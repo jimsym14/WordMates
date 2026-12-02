@@ -117,7 +117,7 @@ export const getUserActivity = async (userId: string): Promise<import('@/types/s
 
     if (snapshot.empty) {
       // User is not in any active lobby or game
-      return { kind: 'online' };
+      return null; // Not in a game. Online/offline comes from live presence, not from here.
     }
 
     const gameDoc = snapshot.docs[0];
@@ -133,7 +133,7 @@ export const getUserActivity = async (userId: string): Promise<import('@/types/s
 
     // Double-check user is still in activePlayers (in case of race condition)
     if (!game.activePlayers?.includes(userId)) {
-      return { kind: 'online' };
+      return null; // Not in a game. Online/offline comes from live presence, not from here.
     }
 
     // Determine if user is waiting in lobby or playing
@@ -176,11 +176,11 @@ export const getUserActivity = async (userId: string): Promise<import('@/types/s
     }
 
     // Fallback to online if status is unexpected
-    return { kind: 'online' };
+    return null; // Not in a game. Online/offline comes from live presence, not from here.
   } catch (error) {
     console.error('Failed to fetch user activity', userId, error);
     // On error, assume user is online but without specific activity
-    return { kind: 'online' };
+    return null; // Not in a game. Online/offline comes from live presence, not from here.
   }
 };
 
@@ -212,6 +212,7 @@ export const listFriends = async (userId: string): Promise<FriendSummary[]> => {
         photoURL: profile?.photoURL ?? null,
         lastInteractionAt: record.lastInteractionAt ? record.lastInteractionAt.toDate().toISOString() : null,
         activity,
+        cosmetics: (profile as { cosmetics?: { frame?: string } } | null)?.cosmetics ?? null,
       } satisfies FriendSummary;
     })
   );

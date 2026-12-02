@@ -291,10 +291,12 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
         if (!chatId || !db) return;
 
         const messagesRef = collection(db, 'chats', chatId, 'messages');
-        const q = query(messagesRef, orderBy('sentAt', 'asc'), limit(100));
+        // Newest 100, newest-first from the server, flipped for display. (Ascending + limit
+        // returned the *oldest* 100, so long chats stopped showing new messages.)
+        const q = query(messagesRef, orderBy('sentAt', 'desc'), limit(100));
 
         const unsubscribeMessages = onSnapshot(q, (snapshot) => {
-            const serverMessages = snapshot.docs.map(doc => {
+            const serverMessages = snapshot.docs.slice().reverse().map(doc => {
                 const data = doc.data();
                 const sentAt = data.sentAt instanceof Timestamp
                     ? data.sentAt.toDate().toISOString()
@@ -348,8 +350,6 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
                         parsedReceipts[uid] = new Date(ts);
                     }
                 });
-
-                console.log('[use-chat-room] Read receipts updated:', parsedReceipts);
                 // Update state with all read receipts
                 setReadReceipts(parsedReceipts);
 
@@ -371,18 +371,15 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
     const markMessagesRead = useCallback(async (options?: { lastSeenAt?: string }) => {
         const latest = options?.lastSeenAt ?? messages[messages.length - 1]?.sentAt;
         if (!latest) {
-            console.log('[markMessagesRead] No latest message timestamp');
             return;
         }
         if (!chatId || !userId) {
-            console.log('[markMessagesRead] Missing chatId or userId');
             return;
         }
 
         const timestamp = new Date(latest).getTime();
         if (!Number.isFinite(timestamp)) return;
         if (timestamp <= lastMarkedReadAtRef.current) {
-            console.log('[markMessagesRead] Already marked as read');
             return;
         }
         lastMarkedReadAtRef.current = timestamp;
@@ -393,13 +390,10 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
 
         // Try socket first, fallback to API if socket unavailable
         if (socket && connected) {
-            console.log('[markMessagesRead] Emitting via socket');
             socket.emit('chat:mark-read', { chatId, lastSeenAt: latest });
         } else {
-            console.log('[markMessagesRead] Socket not available, using API fallback');
             try {
                 const result = await socialPost('/api/chats/mark-read', { chatId, lastSeenAt: latest });
-                console.log('[markMessagesRead] API call succeeded:', result);
             } catch (error) {
                 console.error('[markMessagesRead] API call error:', error);
                 // Don't throw - optimistic update already happened

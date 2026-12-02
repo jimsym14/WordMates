@@ -1,431 +1,334 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { useTheme } from 'next-themes';
-import { ArrowLeft, Trophy, Target, TrendingUp, Gamepad2, Crown, Swords, Handshake, Calendar } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { ArrowLeft } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
+import { useRewards } from '@/components/rewards-provider';
+import { useDailyStats } from '@/hooks/use-daily-stats';
 import { useGameHistory, type GameHistoryEntry } from '@/hooks/use-game-history';
 import { usePlayerNames } from '@/hooks/use-player-names';
-import { Button } from '@/components/ui/button';
+import { ratingBand } from '@/lib/ranked/elo';
 import { cn } from '@/lib/utils';
 
-const formatDate = (isoString: string) => {
-    const date = new Date(isoString);
-    return new Intl.DateTimeFormat('en-US', {
-        month: 'short',
-        day: 'numeric',
-        year: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-    }).format(date);
-};
+type Mode = 'solo' | 'coop' | 'pvp';
+const MODE_OF = (g: GameHistoryEntry): Mode =>
+  g.gameType === 'solo' ? 'solo' : g.multiplayerMode === 'co-op' ? 'coop' : 'pvp';
+const MODE_LABEL: Record<Mode, string> = { solo: 'Solo', coop: 'Co-op', pvp: 'Versus' };
+const MODE_INK: Record<Mode, string> = { solo: 'bg-pink', coop: 'bg-kelly', pvp: 'bg-cobalt' };
+const RESULT_STATE = { win: 'correct', loss: 'absent', draw: 'present' } as const;
 
-const getModeIcon = (game: GameHistoryEntry) => {
-    if (game.gameType === 'solo') return Crown;
-    if (game.multiplayerMode === 'co-op') return Handshake;
-    return Swords;
-};
-
-const getModeLabel = (game: GameHistoryEntry) => {
-    if (game.gameType === 'solo') return 'Solo';
-    if (game.multiplayerMode === 'co-op') return 'Co-op';
-    return 'PvP';
-};
+const shortDate = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const shortTime = (iso: string) =>
+  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 
 export default function StatisticsPage() {
-    const router = useRouter();
-    const { resolvedTheme } = useTheme();
-    const { db, userId, profile } = useFirebase();
-    const { games, loading } = useGameHistory(db, userId);
+  const router = useRouter();
+  const { db, userId, profile } = useFirebase();
+  const { games, loading } = useGameHistory(db, userId);
+  const { streak: dailyStreak, maxStreak: dailyBest } = useDailyStats(profile);
+  const rewards = useRewards();
+  const [shown, setShown] = useState(20);
 
-    const isLightMode = resolvedTheme === 'light';
+  const ids = useMemo(() => {
+    const s = new Set<string>();
+    games.forEach((g) => g.players.forEach((p) => s.add(p)));
+    return Array.from(s);
+  }, [games]);
+  const { getPlayerName } = usePlayerNames({ db, playerIds: ids });
 
-    // Get all unique player IDs for name resolution
-    const allPlayerIds = useMemo(() => {
-        const ids = new Set<string>();
-        games.forEach((game) => {
-            game.players.forEach((playerId) => ids.add(playerId));
-            if (game.winnerId) ids.add(game.winnerId);
-        });
-        return Array.from(ids);
-    }, [games]);
+  const s = useMemo(() => {
+    const won = games.filter((g) => g.result === 'win').length;
+    const lost = games.filter((g) => g.result === 'loss').length;
+    const drawn = games.length - won - lost;
 
-    const { getPlayerName } = usePlayerNames({ db, playerIds: allPlayerIds });
+    // Runs (games are newest first).
+    let current = 0;
+    for (const g of games) {
+      if (g.result === 'win') current++;
+      else break;
+    }
+    let best = 0;
+    let run = 0;
+    for (const g of games) {
+      run = g.result === 'win' ? run + 1 : 0;
+      best = Math.max(best, run);
+    }
 
-    // Calculate statistics
-    const stats = useMemo(() => {
-        const totalGames = games.length;
-        const wins = games.filter((g) => g.result === 'win').length;
-        const losses = games.filter((g) => g.result === 'loss').length;
-        const draws = games.filter((g) => g.result === 'draw').length;
+    // Solo wins by number of guesses.
+    const dist = [0, 0, 0, 0, 0, 0, 0];
+    games.forEach((g) => {
+      if (g.gameType !== 'solo' || g.result !== 'win') return;
+      const n = Array.isArray(g.guesses) ? g.guesses.length : 0;
+      if (n >= 1) dist[Math.min(n, 7) - 1]++;
+    });
+    const soloWins = dist.reduce((a, b) => a + b, 0);
+    const avg = soloWins ? dist.reduce((a, c, i) => a + c * (i + 1), 0) / soloWins : null;
 
-        const soloGames = games.filter((g) => g.gameType === 'solo').length;
-        const pvpGames = games.filter((g) => g.gameType === 'multiplayer' && g.multiplayerMode === 'pvp').length;
-        const coopGames = games.filter((g) => g.gameType === 'multiplayer' && g.multiplayerMode === 'co-op').length;
+    const modes = (['solo', 'coop', 'pvp'] as Mode[]).map((m) => {
+      const list = games.filter((g) => MODE_OF(g) === m);
+      return {
+        mode: m,
+        total: list.length,
+        win: list.filter((g) => g.result === 'win').length,
+        loss: list.filter((g) => g.result === 'loss').length,
+        draw: list.filter((g) => g.result === 'draw').length,
+      };
+    });
 
-        const winRate = totalGames > 0 ? Math.round((wins / totalGames) * 100) : 0;
-
-        // Calculate current streak
-        let currentStreak = 0;
-        for (const game of games) {
-            if (game.result === 'win') {
-                currentStreak++;
-            } else {
-                break;
-            }
-        }
-
-        return {
-            totalGames,
-            wins,
-            losses,
-            draws,
-            winRate,
-            soloGames,
-            pvpGames,
-            coopGames,
-            currentStreak,
-        };
-    }, [games]);
-
-    const resolvePlayerName = (playerId: string) => {
-        if (playerId === userId) return profile?.username ?? 'You';
-        return getPlayerName(playerId) ?? 'Player';
+    return {
+      played: games.length,
+      won,
+      lost,
+      drawn,
+      rate: games.length ? Math.round((won / games.length) * 100) : 0,
+      current,
+      best,
+      dist,
+      distMax: Math.max(1, ...dist),
+      avg,
+      modes,
+      form: games.slice(0, 20).reverse(),
     };
+  }, [games]);
 
-    return (
-        <div
-            className={cn(
-                'relative min-h-screen overflow-x-hidden px-3 py-8 sm:px-8 sm:py-10',
-                isLightMode
-                    ? 'bg-gradient-to-br from-slate-50 via-emerald-50/30 to-blue-50'
-                    : 'bg-[#04050a] text-white'
-            )}
-        >
-            {/* Background blobs */}
-            <div className="pointer-events-none absolute inset-0 overflow-hidden">
-                <div
-                    className={cn(
-                        'absolute -left-20 top-20 h-96 w-96 rounded-full blur-3xl',
-                        isLightMode ? 'bg-emerald-200/40' : 'bg-emerald-500/20'
-                    )}
-                />
-                <div
-                    className={cn(
-                        'absolute -right-20 bottom-20 h-96 w-96 rounded-full blur-3xl',
-                        isLightMode ? 'bg-blue-200/40' : 'bg-blue-500/20'
-                    )}
-                />
-            </div>
+  const nameOf = (id: string) => (id === userId ? profile?.username ?? 'You' : getPlayerName(id) ?? 'Player');
+  const rating = rewards.state?.rating ?? null;
 
-            <div className="relative z-10 mx-auto max-w-7xl">
-                {/* Header */}
-                <div className="mb-8 flex items-center gap-4">
-                    <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => router.push('/')}
-                        className={cn(
-                            'h-12 w-12 rounded-2xl border backdrop-blur-xl transition-colors',
-                            isLightMode
-                                ? 'border-white/60 bg-white/60 hover:bg-white/80'
-                                : 'border-white/15 bg-white/10 hover:bg-white/20'
-                        )}
+  return (
+    <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
+      <div className="flex items-center gap-2 pb-2 pt-[max(env(safe-area-inset-top),0.6rem)]">
+        <button type="button" onClick={() => router.push('/')} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back">
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+      </div>
+
+      <header className="text-center">
+        <div className="rule-thick" />
+        <h1 className="masthead py-2 text-[clamp(2.6rem,11vw,4.6rem)]">Statistics</h1>
+        <div className="rule-double" />
+        <p className="py-2 text-sm text-ink-soft">{profile?.username ? `@${profile.username}, last ${Math.min(s.played, 100)} games` : ' '}</p>
+      </header>
+
+      {/* Box score */}
+      <section className="mt-4 grid grid-cols-2 border-y-[3px] border-ink sm:grid-cols-4" aria-label="Totals">
+        <Figure label="Played" value={s.played} d={0} />
+        <Figure label="Win rate" value={`${s.rate}%`} d={1} />
+        <Figure label="Current run" value={s.current} d={2} />
+        <Figure label="Best run" value={s.best} d={3} />
+      </section>
+
+      <div className="mt-8 grid gap-8 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:gap-10">
+        <div className="min-w-0 space-y-8">
+          {/* Guess distribution */}
+          <section aria-labelledby="dist-h">
+            <SectionHead id="dist-h" title="Solo solves">
+              {s.avg != null && <span className="text-sm text-ink-soft">Average <b className="numeral text-base text-ink">{s.avg.toFixed(1)}</b> guesses</span>}
+            </SectionHead>
+            <ol className="mt-3 space-y-1.5">
+              {s.dist.slice(0, 6).map((n, i) => (
+                <li key={i} className="flex items-center gap-2.5">
+                  <span className="numeral w-4 text-right text-lg font-bold">{i + 1}</span>
+                  <span className="relative h-8 flex-1">
+                    <span
+                      className={cn(
+                        'absolute inset-y-0 left-0 flex min-w-8 origin-left items-center justify-end rounded-[4px] border-2 border-ink px-2 animate-[fx-ray_700ms_cubic-bezier(.3,1.4,.5,1)_both]',
+                        n === s.distMax && n > 0 ? 'bg-kelly text-on-kelly shadow-print-sm' : 'bg-card'
+                      )}
+                      style={{ width: `${Math.max(8, (n / s.distMax) * 100)}%`, animationDelay: `${300 + i * 80}ms` }}
                     >
-                        <ArrowLeft className="h-5 w-5" />
-                    </Button>
-                    <div>
-                        <h1
-                            className={cn(
-                                'text-3xl font-black uppercase tracking-tight sm:text-4xl',
-                                isLightMode ? 'text-slate-900' : 'text-white'
-                            )}
-                        >
-                            Statistics
-                        </h1>
-                        <p className={cn('text-sm', isLightMode ? 'text-slate-600' : 'text-white/60')}>
-                            Your game history and performance
-                        </p>
-                    </div>
-                </div>
+                      <span className="numeral text-sm font-extrabold">{n}</span>
+                    </span>
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </section>
 
-                {/* Stats Grid */}
-                <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                    <StatCard
-                        icon={Gamepad2}
-                        label="Total Games"
-                        value={stats.totalGames}
-                        isLight={isLightMode}
-                    />
-                    <StatCard
-                        icon={Trophy}
-                        label="Win Rate"
-                        value={`${stats.winRate}%`}
-                        isLight={isLightMode}
-                    />
-                    <StatCard
-                        icon={TrendingUp}
-                        label="Current Streak"
-                        value={stats.currentStreak}
-                        isLight={isLightMode}
-                    />
-                    <StatCard
-                        icon={Target}
-                        label="Total Wins"
-                        value={stats.wins}
-                        isLight={isLightMode}
-                    />
-                </div>
-
-                {/* Mode Breakdown */}
-                <div className="mb-8 grid gap-4 sm:grid-cols-3">
-                    <ModeCard
-                        icon={Crown}
-                        label="Solo Games"
-                        value={stats.soloGames}
-                        color="amber"
-                        isLight={isLightMode}
-                    />
-                    <ModeCard
-                        icon={Swords}
-                        label="PvP Games"
-                        value={stats.pvpGames}
-                        color="red"
-                        isLight={isLightMode}
-                    />
-                    <ModeCard
-                        icon={Handshake}
-                        label="Co-op Games"
-                        value={stats.coopGames}
-                        color="green"
-                        isLight={isLightMode}
-                    />
-                </div>
-
-                {/* Game History */}
-                <div
-                    className={cn(
-                        'overflow-hidden rounded-3xl border backdrop-blur-2xl',
-                        isLightMode
-                            ? 'border-white/60 bg-white/60 shadow-xl'
-                            : 'border-white/15 bg-white/10 shadow-[0_20px_70px_rgba(0,0,0,0.5)]'
-                    )}
-                >
-                    <div className={cn('border-b px-6 py-4', isLightMode ? 'border-slate-200' : 'border-white/10')}>
-                        <h2
-                            className={cn(
-                                'flex items-center gap-2 text-lg font-bold uppercase tracking-wide',
-                                isLightMode ? 'text-slate-900' : 'text-white'
-                            )}
-                        >
-                            <Calendar className="h-5 w-5" />
-                            Game History
-                        </h2>
-                    </div>
-
-                    <div className="max-h-[600px] overflow-y-auto custom-scrollbar">
-                        {loading ? (
-                            <div className="flex items-center justify-center py-20">
-                                <div className="text-center">
-                                    <div className="mb-4 inline-block h-8 w-8 animate-spin rounded-full border-4 border-current border-t-transparent opacity-50" />
-                                    <p className={cn('text-sm', isLightMode ? 'text-slate-600' : 'text-white/60')}>
-                                        Loading games...
-                                    </p>
-                                </div>
-                            </div>
-                        ) : games.length === 0 ? (
-                            <div className="py-20 text-center">
-                                <p className={cn('text-sm', isLightMode ? 'text-slate-600' : 'text-white/60')}>
-                                    No games played yet
-                                </p>
-                            </div>
-                        ) : (
-                            <div className="divide-y divide-opacity-10" style={{ borderColor: isLightMode ? 'rgb(226, 232, 240)' : 'rgba(255, 255, 255, 0.1)' }}>
-                                {games.map((game, index) => {
-                                    const ModeIcon = getModeIcon(game);
-                                    const opponent = game.players.find((p) => p !== userId);
-                                    const opponentName = opponent ? resolvePlayerName(opponent) : null;
-
-                                    return (
-                                        <motion.div
-                                            key={game.id}
-                                            initial={{ opacity: 0, y: 20 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            transition={{ delay: index * 0.02 }}
-                                            className={cn(
-                                                'grid grid-cols-[auto_1fr_auto] items-center gap-4 px-6 py-4 transition-colors sm:grid-cols-[auto_1fr_auto_auto_auto]',
-                                                isLightMode ? 'hover:bg-slate-100/50' : 'hover:bg-white/5'
-                                            )}
-                                        >
-                                            {/* Mode Icon */}
-                                            <div
-                                                className={cn(
-                                                    'flex h-10 w-10 items-center justify-center rounded-xl',
-                                                    isLightMode ? 'bg-slate-200/60' : 'bg-white/10'
-                                                )}
-                                            >
-                                                <ModeIcon className="h-5 w-5" />
-                                            </div>
-
-                                            {/* Game Info */}
-                                            <div className="min-w-0">
-                                                <div className="flex items-center gap-2">
-                                                    <span className={cn('font-semibold', isLightMode ? 'text-slate-900' : 'text-white')}>
-                                                        {getModeLabel(game)}
-                                                    </span>
-                                                    {opponentName && (
-                                                        <>
-                                                            <span className={cn('text-xs', isLightMode ? 'text-slate-500' : 'text-white/40')}>
-                                                                vs
-                                                            </span>
-                                                            <span className={cn('text-sm', isLightMode ? 'text-slate-700' : 'text-white/70')}>
-                                                                {opponentName}
-                                                            </span>
-                                                        </>
-                                                    )}
-                                                </div>
-                                                <p className={cn('text-xs', isLightMode ? 'text-slate-500' : 'text-white/50')}>
-                                                    {formatDate(game.completedAt)}
-                                                </p>
-                                            </div>
-
-                                            {/* Result Badge */}
-                                            <div className="hidden sm:block">
-                                                <span
-                                                    className={cn(
-                                                        'inline-block rounded-full px-3 py-1 text-xs font-bold uppercase tracking-wider',
-                                                        game.result === 'win' &&
-                                                        (isLightMode
-                                                            ? 'bg-emerald-100 text-emerald-700'
-                                                            : 'bg-emerald-500/20 text-emerald-300'),
-                                                        game.result === 'loss' &&
-                                                        (isLightMode ? 'bg-red-100 text-red-700' : 'bg-red-500/20 text-red-300'),
-                                                        game.result === 'draw' &&
-                                                        (isLightMode ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-white/70')
-                                                    )}
-                                                >
-                                                    {game.result}
-                                                </span>
-                                            </div>
-
-                                            {/* Guesses */}
-                                            <div className="hidden sm:block text-right">
-                                                <p className={cn('text-sm font-semibold', isLightMode ? 'text-slate-700' : 'text-white/80')}>
-                                                    {Array.isArray(game.guesses) ? game.guesses.length : 0} guesses
-                                                </p>
-                                            </div>
-
-                                            {/* Mobile Result */}
-                                            <div className="block sm:hidden">
-                                                <span
-                                                    className={cn(
-                                                        'inline-block rounded-full px-2.5 py-1 text-xs font-bold uppercase',
-                                                        game.result === 'win' &&
-                                                        (isLightMode
-                                                            ? 'bg-emerald-100 text-emerald-700'
-                                                            : 'bg-emerald-500/20 text-emerald-300'),
-                                                        game.result === 'loss' &&
-                                                        (isLightMode ? 'bg-red-100 text-red-700' : 'bg-red-500/20 text-red-300'),
-                                                        game.result === 'draw' &&
-                                                        (isLightMode ? 'bg-slate-100 text-slate-700' : 'bg-white/10 text-white/70')
-                                                    )}
-                                                >
-                                                    {game.result}
-                                                </span>
-                                            </div>
-                                        </motion.div>
-                                    );
-                                })}
-                            </div>
-                        )}
-                    </div>
-                </div>
-            </div>
-
-            <style jsx global>{`
-        .custom-scrollbar::-webkit-scrollbar {
-          width: 8px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-track {
-          background: ${isLightMode ? 'rgba(226, 232, 240, 0.3)' : 'rgba(255, 255, 255, 0.05)'};
-          border-radius: 10px;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb {
-          background: ${isLightMode ? 'rgba(148, 163, 184, 0.5)' : 'rgba(255, 255, 255, 0.2)'};
-          border-radius: 10px;
-          transition: background 0.2s;
-        }
-        .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-          background: ${isLightMode ? 'rgba(100, 116, 139, 0.7)' : 'rgba(255, 255, 255, 0.3)'};
-        }
-      `}</style>
+          {/* Recent form as a tile row */}
+          <section aria-labelledby="form-h">
+            <SectionHead id="form-h" title="Recent form">
+              <span className="text-sm text-ink-soft">Oldest to newest</span>
+            </SectionHead>
+            {s.form.length ? (
+              <div className="mt-3 grid grid-cols-10 gap-1.5">
+                {s.form.map((g, i) => (
+                  <span
+                    key={g.id}
+                    className="tile text-sm"
+                    data-state={RESULT_STATE[g.result ?? 'draw']}
+                    data-reveal="true"
+                    style={{ '--d': `${400 + i * 45}ms` } as CSSProperties}
+                    title={`${MODE_LABEL[MODE_OF(g)]}, ${g.result}, ${shortDate(g.completedAt)}`}
+                  >
+                    {g.result === 'win' ? 'W' : g.result === 'loss' ? 'L' : 'D'}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-3 text-sm text-ink-soft">{loading ? 'Loading…' : 'No finished games yet.'}</p>
+            )}
+          </section>
         </div>
-    );
+
+        <aside className="min-w-0 space-y-8">
+          {/* By mode */}
+          <section aria-labelledby="mode-h">
+            <SectionHead id="mode-h" title="By mode" />
+            <ul className="mt-1 divide-y divide-ink/15">
+              {s.modes.map((m, i) => (
+                <li key={m.mode} className="py-3">
+                  <div className="flex items-baseline justify-between">
+                    <span className="flex items-center gap-2 font-display text-lg font-bold">
+                      <span className={cn('h-3 w-3 rounded-sm border-[1.5px] border-ink', MODE_INK[m.mode])} aria-hidden />
+                      {MODE_LABEL[m.mode]}
+                    </span>
+                    <span className="numeral text-sm text-ink-soft">
+                      {m.win}–{m.loss}
+                      {m.mode !== 'solo' ? `–${m.draw}` : ''}
+                    </span>
+                  </div>
+                  <div className="mt-2 flex h-3 overflow-hidden rounded-full border-[1.5px] border-ink bg-ink/[0.05]">
+                    {m.total > 0 && (
+                      <>
+                        <span className="h-full origin-left bg-kelly animate-[fx-ray_600ms_ease-out_both]" style={{ width: `${(m.win / m.total) * 100}%`, animationDelay: `${500 + i * 120}ms` }} />
+                        <span className="h-full origin-left bg-sun animate-[fx-ray_600ms_ease-out_both]" style={{ width: `${(m.draw / m.total) * 100}%`, animationDelay: `${600 + i * 120}ms` }} />
+                      </>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          {/* Daily and rating */}
+          <section className="sheet-flat grid grid-cols-3 divide-x divide-ink/20 p-4 text-center" aria-label="Daily and rating">
+            <div>
+              <p className="numeral text-3xl font-extrabold leading-none">{dailyStreak}</p>
+              <p className="mt-1 text-xs text-ink-soft">Daily streak</p>
+            </div>
+            <div>
+              <p className="numeral text-3xl font-extrabold leading-none">{dailyBest}</p>
+              <p className="mt-1 text-xs text-ink-soft">Daily best</p>
+            </div>
+            <button type="button" onClick={() => router.push('/leaderboard')} className="group">
+              <p className="numeral text-3xl font-extrabold leading-none group-hover:text-pink">{rating ? rating.elo : '—'}</p>
+              <p className="mt-1 text-xs text-ink-soft">{rating ? ratingBand(rating.elo) : 'Unrated'}</p>
+            </button>
+          </section>
+        </aside>
+      </div>
+
+      {/* Game log */}
+      <section className="mt-10" aria-labelledby="log-h">
+        <SectionHead id="log-h" title="Game log" />
+        {loading ? (
+          <div className="mt-3 space-y-2" aria-busy>
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="h-12 animate-pulse rounded-md bg-ink/[0.06]" />
+            ))}
+          </div>
+        ) : games.length === 0 ? (
+          <p className="py-10 text-center text-ink-soft">Finished games show up here.</p>
+        ) : (
+          <>
+            <table className="mt-1 w-full border-collapse text-left">
+              <thead>
+                <tr className="border-b-2 border-ink text-xs text-ink-soft">
+                  <th className="py-2 font-semibold">Date</th>
+                  <th className="py-2 font-semibold">Game</th>
+                  <th className="hidden py-2 text-right font-semibold sm:table-cell">Guesses</th>
+                  <th className="py-2 text-right font-semibold">Result</th>
+                </tr>
+              </thead>
+              <tbody>
+                {games.slice(0, shown).map((g) => {
+                  const mode = MODE_OF(g);
+                  const others = g.players.filter((p) => p !== userId);
+                  return (
+                    <tr key={g.id} className="border-b border-ink/15">
+                      <td className="py-2.5 pr-3 align-top">
+                        <span className="block font-semibold">{shortDate(g.completedAt)}</span>
+                        <span className="block text-xs text-ink-soft">{shortTime(g.completedAt)}</span>
+                      </td>
+                      <td className="py-2.5 pr-3 align-top">
+                        <span className="flex items-center gap-2 font-semibold">
+                          <span className={cn('h-2.5 w-2.5 shrink-0 rounded-sm border-[1.5px] border-ink', MODE_INK[mode])} aria-hidden />
+                          {MODE_LABEL[mode]}
+                          {g.wordLength ? <span className="text-xs font-normal text-ink-soft">{g.wordLength} letters</span> : null}
+                        </span>
+                        {others.length > 0 && (
+                          <span className="block truncate text-sm text-ink-soft">
+                            {mode === 'coop' ? 'with ' : 'vs '}
+                            {others.map(nameOf).join(', ')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="numeral hidden py-2.5 text-right align-top text-lg font-bold sm:table-cell">
+                        {Array.isArray(g.guesses) ? g.guesses.length : '—'}
+                      </td>
+                      <td className="py-2.5 text-right align-top">
+                        <span
+                          className={cn(
+                            'stamp text-xs',
+                            g.result === 'win' ? 'text-kelly' : g.result === 'loss' ? 'text-tomato' : 'text-ink-soft'
+                          )}
+                        >
+                          {g.result === 'win' ? 'Won' : g.result === 'loss' ? 'Lost' : 'Draw'}
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+            {games.length > shown && (
+              <button
+                type="button"
+                onClick={() => setShown((n) => n + 20)}
+                className="mx-auto mt-4 block text-sm font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-pink"
+              >
+                Show more
+              </button>
+            )}
+          </>
+        )}
+      </section>
+      <div className="h-10" />
+    </div>
+  );
 }
 
-type StatCardProps = {
-    icon: React.ElementType;
-    label: string;
-    value: number | string;
-    isLight: boolean;
-};
-
-function StatCard({ icon: Icon, label, value, isLight }: StatCardProps) {
-    return (
-        <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className={cn(
-                'overflow-hidden rounded-2xl border p-6 backdrop-blur-2xl transition-transform hover:scale-[1.02]',
-                isLight
-                    ? 'border-white/60 bg-white/60 shadow-lg'
-                    : 'border-white/15 bg-white/10 shadow-[0_8px_32px_rgba(0,0,0,0.3)]'
-            )}
-        >
-            <div className="mb-2 flex items-center justify-between">
-                <Icon className={cn('h-6 w-6', isLight ? 'text-slate-700' : 'text-white/80')} />
-            </div>
-            <div className={cn('text-3xl font-black', isLight ? 'text-slate-900' : 'text-white')}>{value}</div>
-            <div className={cn('mt-1 text-xs font-semibold uppercase tracking-wider', isLight ? 'text-slate-600' : 'text-white/60')}>
-                {label}
-            </div>
-        </motion.div>
-    );
+function Figure({ label, value, d }: { label: string; value: number | string; d: number }) {
+  return (
+    <div
+      className={cn(
+        'px-2 py-4 text-center animate-press-in',
+        d % 2 === 1 && 'border-l border-ink/20',
+        d >= 2 && 'border-t border-ink/20 sm:border-t-0',
+        d === 2 && 'sm:border-l'
+      )}
+      style={{ '--d': `${80 + d * 90}ms` } as CSSProperties}
+    >
+      <p className="numeral text-[clamp(2.4rem,8vw,3.4rem)] font-extrabold leading-none">{value}</p>
+      <p className="mt-1 text-sm text-ink-soft">{label}</p>
+    </div>
+  );
 }
 
-type ModeCardProps = {
-    icon: React.ElementType;
-    label: string;
-    value: number;
-    color: 'amber' | 'red' | 'green';
-    isLight: boolean;
-};
-
-function ModeCard({ icon: Icon, label, value, color, isLight }: ModeCardProps) {
-    const colorClasses = {
-        amber: isLight ? 'from-amber-400/20 to-orange-400/20' : 'from-amber-500/20 to-orange-500/20',
-        red: isLight ? 'from-red-400/20 to-pink-400/20' : 'from-red-500/20 to-pink-500/20',
-        green: isLight ? 'from-emerald-400/20 to-green-400/20' : 'from-emerald-500/20 to-green-500/20',
-    };
-
-    return (
-        <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className={cn(
-                'overflow-hidden rounded-2xl border p-6 backdrop-blur-2xl',
-                `bg-gradient-to-br ${colorClasses[color]}`,
-                isLight ? 'border-white/60 shadow-lg' : 'border-white/15 shadow-[0_8px_32px_rgba(0,0,0,0.3)]'
-            )}
-        >
-            <Icon className={cn('mb-3 h-8 w-8', isLight ? 'text-slate-700' : 'text-white/90')} />
-            <div className={cn('text-3xl font-black', isLight ? 'text-slate-900' : 'text-white')}>{value}</div>
-            <div className={cn('mt-1 text-xs font-semibold uppercase tracking-wider', isLight ? 'text-slate-600' : 'text-white/70')}>
-                {label}
-            </div>
-        </motion.div>
-    );
+function SectionHead({ id, title, children }: { id: string; title: string; children?: React.ReactNode }) {
+  return (
+    <>
+      <div className="rule-thick" />
+      <div className="flex items-baseline justify-between gap-3 py-2">
+        <h2 id={id} className="font-display text-xl font-bold italic">
+          {title}
+        </h2>
+        {children}
+      </div>
+      <div className="rule" />
+    </>
+  );
 }

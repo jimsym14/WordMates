@@ -2,19 +2,24 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { z } from 'zod';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FirebaseError } from 'firebase/app';
 import { updateEmail, updatePassword, updateProfile } from 'firebase/auth';
-import { ArrowLeft, Sparkles, Check } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Monitor, Store, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 import { useFirebase } from '@/components/firebase-provider';
-import { useColorStyle } from '@/components/color-style-provider';
+import { useRewards } from '@/components/rewards-provider';
+import { useSound } from '@/components/sound-provider';
+import { AvatarEditor } from '@/components/profile/avatar-editor';
+import { CATALOG, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { SocialClientError } from '@/lib/social-client';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Slider } from '@/components/ui/slider';
+import { Switch } from '@/components/ui/switch';
 import {
   Form,
   FormControl,
@@ -23,10 +28,9 @@ import {
   FormLabel,
   FormMessage,
 } from '@/components/ui/form';
-import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { useToast } from '@/hooks/use-toast';
 import { isUsernameAvailable, sanitizeUsername, upsertProfile } from '@/lib/profiles';
-import { DEFAULT_PREFERENCES, isGuestProfile, type UserColorStyle } from '@/types/user';
+import { DEFAULT_PREFERENCES, isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
 const passwordField = z
@@ -83,34 +87,14 @@ const initials = (value?: string) => {
     .toUpperCase();
 };
 
-interface StyleOption {
-  value: UserColorStyle;
-  label: string;
-  swatches: string[];
-}
-
-const COLOR_STYLE_OPTIONS: StyleOption[] = [
-  {
-    value: 'default',
-    label: 'Default',
-    swatches: ['#F97316', '#68A85A', '#F5E6D3', '#1E293B', '#FFFFFF'],
-  },
-  {
-    value: 'palomichi',
-    label: 'Palomichi',
-    swatches: ['#E8458B', '#B64090', '#FDE8F0', '#1A0D14', '#FFFFFF'],
-  },
-];
-
 export default function SettingsPage() {
   const router = useRouter();
   const { toast } = useToast();
   const { auth, db, user, profile } = useFirebase();
-  const { colorStyle, setColorStyle } = useColorStyle();
-  const { resolvedTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
+  const rewards = useRewards();
+  const { playSound, volume, setVolume, isMuted, setIsMuted, hapticsEnabled, setHapticsEnabled } = useSound();
   const [isSaving, setIsSaving] = useState(false);
-  const isPalomichi = colorStyle === 'palomichi';
-  const isLightMode = resolvedTheme === 'light';
 
   const defaultValues = useMemo<SettingsValues>(() => ({
     username: profile?.username ?? user?.displayName ?? '',
@@ -185,208 +169,310 @@ export default function SettingsPage() {
         preferences: profile?.preferences ?? DEFAULT_PREFERENCES,
       });
 
-      toast({
-        title: 'Profile updated',
-        description: 'Your changes have been saved.',
-      });
-      router.push('/');
+      toast({ title: 'Saved' });
     } catch (error) {
       console.error('Failed to update profile', error);
       const friendlyMessage =
         error instanceof FirebaseError && error.code === 'auth/requires-recent-login'
-          ? 'Please reauthenticate and try again.'
+          ? 'Sign out and back in, then try again.'
           : error instanceof Error
             ? error.message
             : 'Unable to save changes right now.';
-      toast({ variant: 'destructive', title: 'Update failed', description: friendlyMessage });
+      toast({ variant: 'destructive', title: 'Couldn’t save', description: friendlyMessage });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const heading = profile ? `Hi ${profile.username}, make it yours` : 'Update your profile';
+  const input = 'h-11 rounded-md border-2 border-ink bg-card px-3';
+  const st = rewards.state;
+  const prog = levelProgress(st?.xp ?? 0);
+
+  const jump = (id: string) => {
+    playSound('click_pallo');
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   return (
-    <div className="relative min-h-screen px-4 py-12 text-slate-900 overflow-hidden dark:text-white transition-colors duration-500">
-      {/* ── Background Crossfade ── */}
-      <div 
-        className={cn(
-          "absolute inset-0 -z-20 bg-gradient-to-b from-orange-50 via-amber-50 to-[#ffd8a8] dark:from-[#0c0401] dark:via-[#120601] dark:to-[#1e0900] transition-opacity duration-700 ease-in-out", 
-          !isPalomichi ? "opacity-100" : "opacity-0"
-        )} 
-      />
-      <div 
-        className={cn(
-          "absolute inset-0 -z-20 bg-gradient-to-b from-rose-50 via-pink-50 to-[#ffc4d9] dark:from-[#180811] dark:via-[#240c1a] dark:to-[#331124] transition-opacity duration-700 ease-in-out", 
-          isPalomichi ? "opacity-100" : "opacity-0"
-        )} 
-      />
-
-      <div className="relative z-10 mx-auto flex w-full max-w-4xl flex-col gap-8">
-        <div className="flex items-center justify-between">
-          <Button variant="ghost" className="rounded-full border border-black/10 text-slate-800 dark:border-white/20 dark:text-white" onClick={() => router.push('/')}>
-            <ArrowLeft className="mr-2 h-4 w-4" />
-            Back home
-          </Button>
-          <Sparkles className="h-5 w-5 text-orange-200 transition-colors duration-500 ease-in-out" />
-        </div>
-
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.4, ease: 'easeOut' }}
-          className="overflow-hidden rounded-[40px] border border-black/5 bg-white/60 p-6 shadow-xl backdrop-blur-2xl dark:border-white/10 dark:bg-white/5 dark:shadow-[0_40px_140px_rgba(0,0,0,0.45)]"
-        >
-          <div className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr]">
-            <div>
-              <h1 className="text-3xl font-black uppercase tracking-[0.3em]">{heading}</h1>
-              <p className="mt-2 text-sm text-slate-600 dark:text-white/70">Update your handle, contact info, and security details all in one place.</p>
-
-              {/* ── Color Style Selector ── */}
-              <div className="mt-6">
-                <p className="text-xs font-bold uppercase tracking-[0.4em] text-slate-500 mb-3 dark:text-white/60">Color Style</p>
-                <div className="flex gap-3">
-                  {COLOR_STYLE_OPTIONS.map((option) => {
-                    const isActive = colorStyle === option.value;
-                    return (
-                      <button
-                        key={option.value}
-                        type="button"
-                        onClick={() => setColorStyle(option.value)}
-                        className={cn(
-                          'group relative flex flex-1 flex-col items-center gap-2.5 rounded-2xl border-2 p-4 transition-all duration-200',
-                          isActive
-                            ? 'border-black/20 bg-black/5 shadow-[0_0_30px_rgba(0,0,0,0.05)] dark:border-white/60 dark:bg-white/10 dark:shadow-[0_0_30px_rgba(255,255,255,0.08)]'
-                            : 'border-black/5 bg-black/[0.03] hover:border-black/10 hover:bg-black/[0.06] dark:border-white/10 dark:bg-white/[0.03] dark:hover:border-white/25 dark:hover:bg-white/[0.06]'
-                        )}
-                      >
-                        {isActive && (
-                          <motion.div
-                            layoutId="color-style-check"
-                            className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900 shadow-md dark:bg-white"
-                            transition={{ type: 'spring', stiffness: 500, damping: 30 }}
-                          >
-                            <Check className="h-3 w-3 text-white dark:text-black" />
-                          </motion.div>
-                        )}
-                        <div className="flex gap-1">
-                          {option.swatches.map((color, i) => (
-                            <div
-                              key={i}
-                              className="h-5 w-5 rounded-full border border-black/10 shadow-inner dark:border-white/20"
-                              style={{ backgroundColor: color }}
-                            />
-                          ))}
-                        </div>
-                        <span className={cn(
-                          'text-xs font-bold uppercase tracking-[0.3em] transition-colors',
-                          isActive ? 'text-slate-900 dark:text-white' : 'text-slate-500 group-hover:text-slate-700 dark:text-white/50 dark:group-hover:text-white/70'
-                        )}>
-                          {option.label}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              <Form {...form}>
-                <form className="mt-6 space-y-5" onSubmit={form.handleSubmit(handleSubmit)}>
-                  <FormField
-                    control={form.control}
-                    name="username"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Username</FormLabel>
-                        <FormControl>
-                          <Input {...field} className="rounded-2xl border-black/10 bg-white/50 px-4 py-5 text-slate-900 placeholder:text-slate-500 dark:border-white/30 dark:bg-white/10 dark:text-white dark:placeholder:text-white/50" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="email"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Email</FormLabel>
-                        <FormControl>
-                          <Input type="email" {...field} className="rounded-2xl border-black/10 bg-white/50 px-4 py-5 text-slate-900 placeholder:text-slate-500 dark:border-white/30 dark:bg-white/10 dark:text-white dark:placeholder:text-white/50" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <FormField
-                    control={form.control}
-                    name="photoURL"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Profile image URL</FormLabel>
-                        <FormControl>
-                          <Input {...field} className="rounded-2xl border-black/10 bg-white/50 px-4 py-5 text-slate-900 placeholder:text-slate-500 dark:border-white/30 dark:bg-white/10 dark:text-white dark:placeholder:text-white/50" placeholder="https://" />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <FormField
-                      control={form.control}
-                      name="newPassword"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>New password</FormLabel>
-                          <FormControl>
-                            <Input type="password" {...field} className="rounded-2xl border-black/10 bg-white/50 px-4 py-5 text-slate-900 placeholder:text-slate-500 dark:border-white/30 dark:bg-white/10 dark:text-white dark:placeholder:text-white/50" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                    <FormField
-                      control={form.control}
-                      name="confirmPassword"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel>Confirm password</FormLabel>
-                          <FormControl>
-                            <Input type="password" {...field} className="rounded-2xl border-black/10 bg-white/50 px-4 py-5 text-slate-900 placeholder:text-slate-500 dark:border-white/30 dark:bg-white/10 dark:text-white dark:placeholder:text-white/50" />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </div>
-
-                  <Button type="submit" className="w-full rounded-2xl bg-slate-900 py-5 text-base font-semibold uppercase tracking-[0.3em] text-white hover:bg-slate-800 dark:bg-white/90 dark:text-slate-900 dark:hover:bg-white" disabled={isSaving}>
-                    {isSaving ? 'Saving…' : 'Save profile'}
-                  </Button>
-                </form>
-              </Form>
-            </div>
-
-            <div className="rounded-[32px] border border-black/5 bg-white/40 p-5 text-center shadow-lg dark:border-white/15 dark:bg-white/5 dark:shadow-inner dark:shadow-black/30">
-              <p className="text-xs uppercase tracking-[0.4em] text-slate-500 dark:text-white/60">Preview</p>
-              <Avatar className="mx-auto mt-4 h-28 w-28 rounded-[30px] border-4 border-white/80 dark:border-white/30">
-                <AvatarImage src={previewPhoto || undefined} alt={defaultValues.username} />
-                <AvatarFallback>{initials(defaultValues.username)}</AvatarFallback>
-              </Avatar>
-              <div className="mt-4 rounded-2xl border border-black/5 bg-white/50 px-4 py-3 text-left dark:border-white/15 dark:bg-white/5">
-                <p className="text-sm font-semibold">{form.watch('username') || defaultValues.username || 'Your handle'}</p>
-                <p className="text-xs text-slate-600 dark:text-white/65">{form.watch('email') || defaultValues.email || 'email@wordmates.app'}</p>
-              </div>
-              <p className="mt-4 text-xs text-slate-500 dark:text-white/60">
-                Tip: use a square image URL for the cleanest avatar.
-              </p>
-            </div>
-          </div>
-        </motion.div>
+    <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
+      <div className="flex items-center gap-2 pb-2 pt-[max(env(safe-area-inset-top),0.6rem)]">
+        <button type="button" onClick={() => router.push('/')} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back">
+          <ArrowLeft className="h-5 w-5" />
+        </button>
       </div>
+      <div className="rule-thick" />
+      <h1 className="masthead py-2 text-center text-[clamp(2.6rem,11vw,4.6rem)]">Settings</h1>
+      <div className="rule-double" />
+
+      <div className="mt-6 grid gap-x-10 lg:grid-cols-[17rem_minmax(0,1fr)]">
+        {/* Reader card */}
+        <aside className="lg:sticky lg:top-6 lg:self-start">
+          <section className="sheet relative overflow-hidden p-5 text-center">
+            <div className="mx-auto w-fit animate-[tile-boing_700ms_cubic-bezier(.3,1.5,.5,1)_200ms_both]">
+              <AvatarEditor name={profile?.username} frame={st?.equipped.frame} src={profile?.photoURL} size={104} disabled={!profile || isGuestProfile(profile)} />
+            </div>
+            <p className="mt-3 truncate font-display text-2xl font-extrabold">{profile?.username ?? '—'}</p>
+            <div className="mt-3 flex items-center justify-between text-sm">
+              <span className="font-bold">Level {prog.level}</span>
+              <span className="numeral text-ink-soft">{st ? `${prog.into}/${prog.span} XP` : '…'}</span>
+            </div>
+            <div className="mt-1.5 h-3 overflow-hidden rounded-full border-2 border-ink bg-card">
+              <div className="h-full origin-left bg-pink transition-[width] duration-700 animate-[fx-ray_800ms_cubic-bezier(.3,1.4,.5,1)_both] [--rest:1]" style={{ width: `${Math.round(prog.pct * 100)}%` }} />
+            </div>
+            <p className="mt-3 inline-flex items-center gap-1.5 rounded-md border-2 border-ink bg-sun px-3 py-0.5 font-display text-lg font-extrabold shadow-print-sm">
+              <span className="numeral">{st?.coins ?? 0}</span> ¢
+            </p>
+          </section>
+          <nav className="mt-4 hidden lg:block" aria-label="Sections">
+            <ul className="divide-y divide-ink/15 border-y border-ink/20">
+              {(
+                [
+                  ['s-look', 'Appearance'],
+                  ['s-sound', 'Sound'],
+                  ['s-locker', 'Market'],
+                  ['s-code', 'Code'],
+                  ['s-account', 'Account'],
+                ] as const
+              ).map(([id, label]) => (
+                <li key={id}>
+                  <button type="button" onClick={() => jump(id)} className="group flex w-full items-center justify-between py-2.5 text-left font-display text-lg font-bold hover:text-pink">
+                    {label}
+                    <span className="h-2 w-2 rounded-full bg-ink/20 transition-transform group-hover:scale-150 group-hover:bg-pink" aria-hidden />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        </aside>
+
+        <div className="min-w-0">
+      {/* Appearance */}
+      <Section id="s-look" title="Appearance" first>
+        <div role="radiogroup" aria-label="Light or dark" className="grid grid-cols-3 gap-2">
+          {(
+            [
+              ['light', 'Light', Sun],
+              ['dark', 'Dark', Moon],
+              ['system', 'Auto', Monitor],
+            ] as const
+          ).map(([value, label, Icon]) => (
+            <button
+              key={value}
+              type="button"
+              role="radio"
+              aria-checked={theme === value}
+              onClick={() => {
+                playSound('click_pallo');
+                setTheme(value);
+              }}
+              className={cn('btn-press h-11 text-sm [--press:3px]', theme === value ? 'bg-ink text-paper' : 'bg-card')}
+            >
+              <Icon className={cn('h-4 w-4 transition-transform duration-500', theme === value && 'rotate-[360deg]')} /> {label}
+            </button>
+          ))}
+        </div>
+      </Section>
+
+      {/* Sound */}
+      <Section id="s-sound" title="Sound">
+        <div className="space-y-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsMuted(!isMuted)}
+              className="btn-press h-10 w-10 shrink-0 bg-card [--press:3px]"
+              aria-label={isMuted ? 'Unmute' : 'Mute'}
+            >
+              {isMuted ? <VolumeX className="h-4 w-4" /> : <Volume2 className="h-4 w-4" />}
+            </button>
+            <Slider
+              value={[isMuted ? 0 : Math.round(volume * 100)]}
+              max={100}
+              step={5}
+              onValueChange={([v]) => {
+                if (isMuted && v > 0) setIsMuted(false);
+                setVolume(v / 100);
+              }}
+              onValueCommit={() => playSound('click_pallo')}
+              aria-label="Volume"
+              className="flex-1"
+            />
+            <span className="numeral w-10 text-right font-bold">{isMuted ? 0 : Math.round(volume * 100)}</span>
+          </div>
+          <label className="flex items-center justify-between gap-3">
+            <span className="font-medium">Vibration</span>
+            <Switch checked={hapticsEnabled} onCheckedChange={setHapticsEnabled} />
+          </label>
+        </div>
+      </Section>
+
+      {/* The locker lives in the Market now */}
+      <div id="s-locker" className="scroll-mt-6">
+        <Section title="Look">
+          <button
+            type="button"
+            onClick={() => router.push('/market')}
+            className="sheet group flex w-full items-center gap-4 p-4 text-left transition-transform hover:-translate-y-0.5"
+          >
+            <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md border-2 border-ink bg-pink text-on-pink shadow-print-sm">
+              <Store className="h-5 w-5" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-xl font-bold">Market</span>
+              <span className="block text-sm text-ink-soft">Themes, frames, tiles and keyboards. Hold to try any of them.</span>
+            </span>
+            <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
+          </button>
+        </Section>
+      </div>
+
+      <div id="s-code" className="scroll-mt-6">
+        <CodeBox />
+      </div>
+
+      {/* Account */}
+      <Section id="s-account" title="Account">
+        <Form {...form}>
+          <form className="space-y-4" onSubmit={form.handleSubmit(handleSubmit)}>
+            <FormField
+              control={form.control}
+              name="username"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Username</FormLabel>
+                  <FormControl>
+                    <Input {...field} className={input} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="email"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Email</FormLabel>
+                  <FormControl>
+                    <Input type="email" {...field} className={input} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="photoURL"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Photo URL</FormLabel>
+                  <FormControl>
+                    <Input {...field} className={input} placeholder="https://" />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField
+                control={form.control}
+                name="newPassword"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>New password</FormLabel>
+                    <FormControl>
+                      <Input type="password" autoComplete="new-password" {...field} className={input} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="confirmPassword"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Confirm password</FormLabel>
+                    <FormControl>
+                      <Input type="password" autoComplete="new-password" {...field} className={input} />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
+            <button type="submit" disabled={isSaving} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
+              {isSaving ? 'Saving…' : 'Save'}
+            </button>
+          </form>
+        </Form>
+      </Section>
+        </div>
+      </div>
+      <div className="h-10" />
     </div>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+  aside,
+  first,
+}: {
+  id?: string;
+  title: string;
+  children: React.ReactNode;
+  aside?: React.ReactNode;
+  first?: boolean;
+}) {
+  return (
+    <section id={id} className={cn('scroll-mt-6', first ? 'mt-8 lg:mt-0' : 'mt-8')}>
+      <div className="rule-thick" />
+      <div className="flex items-baseline justify-between py-2">
+        <h2 className="font-display text-xl font-bold italic">{title}</h2>
+        {aside}
+      </div>
+      <div className="rule mb-4" />
+      {children}
+    </section>
+  );
+}
+
+function CodeBox() {
+  const { available, redeem } = useRewards();
+  const { toast } = useToast();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  if (!available) return null;
+  const submit = async () => {
+    if (!code.trim() || busy) return;
+    setBusy(true);
+    try {
+      const unlocked = await redeem(code);
+      setCode('');
+      toast({ title: unlocked.length ? `Unlocked: ${unlocked.join(', ')}` : 'Already unlocked' });
+    } catch (e) {
+      toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Code not recognised' });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Section title="Code">
+      <form
+        className="flex gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <Input value={code} onChange={(e) => setCode(e.target.value)} placeholder="Enter a code" autoCapitalize="none" autoComplete="off" spellCheck={false} className="h-11 flex-1 rounded-md border-2 border-ink bg-card px-3" />
+        <button type="submit" disabled={busy || !code.trim()} className="btn-press h-11 bg-ink px-5 text-paper [--press:3px] disabled:opacity-50">
+          Redeem
+        </button>
+      </form>
+    </Section>
   );
 }

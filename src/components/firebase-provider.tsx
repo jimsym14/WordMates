@@ -43,6 +43,8 @@ import { toast } from '@/hooks/use-toast';
 import { setSocialAuthTokenProvider } from '@/lib/social-client';
 
 const firebaseSingleton = initializeFirebase();
+/** How often a visible tab re-stamps its presence. Readers treat older than ~2.5 beats as offline. */
+export const PRESENCE_BEAT_MS = 25_000;
 const SESSION_LOCKS_STORAGE_KEY = 'wordmates.sessionLocksSilencedAt';
 const SESSION_LOCKS_TOAST_SILENCE_MS = 12 * 60 * 60 * 1000;
 
@@ -112,6 +114,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const [sessionConflict, setSessionConflict] = useState<SessionLockDoc | null>(null);
   const [sessionLocksDisabled, setSessionLocksDisabled] = useState(false);
   const [sessionLocksPrefReady, setSessionLocksPrefReady] = useState(false);
+  const presenceOfflineRef = useRef<(() => Promise<void>) | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const activeUidRef = useRef<string | null>(null);
@@ -464,39 +467,58 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
   }, [db, profileReady, user]);
 
-  // Presence tracking with Firebase Realtime Database
+  // Presence tracking with Firebase Realtime Database.
+  // "online" is only trusted while lastSeen is fresh: we re-stamp it every
+  // PRESENCE_BEAT_MS while the tab is visible, so a record left behind by a
+  // crashed tab, a denied write or a sign-out goes stale on its own.
   useEffect(() => {
     if (!rtdb || !user || user.isAnonymous) return;
 
     const connectedRef = ref(rtdb, '.info/connected');
     const presenceRef = ref(rtdb, `presence/${user.uid}`);
+    let connected = false;
+
+    const announce = () => {
+      if (!connected || document.visibilityState !== 'visible') return;
+      void set(presenceRef, { online: true, lastSeen: serverTimestamp() }).catch(() => {});
+    };
+    const goOffline = () => {
+      void set(presenceRef, { online: false, lastSeen: serverTimestamp() }).catch(() => {});
+    };
 
     const unsubscribe = onValue(connectedRef, (snapshot) => {
-      if (snapshot.val() === true) {
-        // Set user as online
-        set(presenceRef, {
-          online: true,
-          lastSeen: serverTimestamp(),
-        }).catch((error) => {
-          console.error('Failed to set presence', error);
-        });
-
-        // Set user as offline when disconnected
-        onDisconnect(presenceRef)
-          .set({
-            online: false,
-            lastSeen: serverTimestamp(),
-          })
-          .catch((error) => {
-            console.error('Failed to set disconnect handler', error);
-          });
-      }
+      connected = snapshot.val() === true;
+      if (!connected) return;
+      // Register the offline write first, then announce: if the tab dies in between,
+      // the server still flips us to offline.
+      onDisconnect(presenceRef)
+        .set({ online: false, lastSeen: serverTimestamp() })
+        .then(announce)
+        .catch((error) => console.warn('Presence unavailable (check RTDB rules for /presence)', error));
     });
 
-    return () => unsubscribe();
+    const beat = window.setInterval(announce, PRESENCE_BEAT_MS);
+    const onVisibility = () => (document.visibilityState === 'visible' ? announce() : goOffline());
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pagehide', goOffline);
+    presenceOfflineRef.current = async () => {
+      await set(presenceRef, { online: false, lastSeen: serverTimestamp() }).catch(() => {});
+      await onDisconnect(presenceRef).cancel().catch(() => {});
+    };
+
+    return () => {
+      unsubscribe();
+      window.clearInterval(beat);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pagehide', goOffline);
+      presenceOfflineRef.current = null;
+      goOffline();
+    };
   }, [rtdb, user]);
 
   const handleSignOut = useCallback(async () => {
+    // Go offline while we still have permission to write it.
+    await presenceOfflineRef.current?.();
     await releaseSessionLockIfNeeded();
     if (!auth) return;
     await firebaseSignOut(auth);

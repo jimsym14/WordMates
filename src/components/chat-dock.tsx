@@ -21,6 +21,7 @@ import EmojiPicker, { Theme, EmojiClickData } from "emoji-picker-react";
 import { useLongPress } from "use-long-press";
 
 import type { ChatAvailability, ChatContextDescriptor } from "@/types/social";
+import { useProfileCard } from "@/components/profile/profile-card";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -107,6 +108,7 @@ export function ChatDock({
   unreadCount = 0,
   onComposerFocusChange,
 }: ChatDockProps) {
+  const { open: openProfile } = useProfileCard();
   const { toast } = useToast();
   const { userId, user } = useFirebase();
   const { connected: realtimeConnected } = useRealtime();
@@ -662,25 +664,33 @@ export function ChatDock({
                       ? "bottom right"
                       : "top right"
                   }}
-                  className="w-[min(500px,calc(100vw-3rem))] rounded-[28px] border bg-white/95 p-6 shadow-[0_20px_60px_rgba(0,0,0,0.15)] backdrop-blur-2xl dark:border-white/10 dark:bg-gradient-to-b dark:from-[#0c0f19]/95 dark:via-[#0c0f19]/90 dark:to-[#0c0f19]/85 dark:text-white border-gray-200 text-gray-900 max-h-[80vh] flex flex-col"
+                  className="sheet flex max-h-[min(80dvh,36rem)] w-[min(26rem,calc(100vw-2rem))] flex-col p-0"
                 >
-                  <div className="flex items-center justify-between gap-3">
-                    <div>
-                      <p className="text-[0.65rem] uppercase tracking-[0.4em] text-gray-500 dark:text-white/60">Chat with</p>
-                      <p className="text-xl font-comic leading-tight text-gray-900 dark:text-white">{partnerDisplayName}</p>
-                      <p className="mt-1 text-xs text-gray-600 dark:text-white/65">{headerStatus}</p>
+                  <div className="flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-3">
+                    <div className="min-w-0">
+                      <p className="kicker text-sm">Table talk</p>
+                      <p className="truncate font-display text-xl font-extrabold leading-tight">{partnerDisplayName}</p>
+                      <p className="text-xs text-ink-soft">{headerStatus}</p>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => setOpen(false)}
+                      className="grid h-9 w-9 shrink-0 place-items-center rounded-md border-2 border-ink hover:bg-ink/[0.06]"
+                      aria-label="Close chat"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
                   </div>
 
-                  <div className="mt-6 max-h-80 overflow-y-auto px-0 scrollbar-hide overscroll-contain" ref={scrollRef}>
+                  <div className="min-h-[8rem] flex-1 overflow-y-auto overscroll-contain px-4 pt-4 scrollbar-none" ref={scrollRef}>
                     <LayoutGroup>
                       <AnimatePresence initial={false}>
                         {messages.map((entry: ChatMessage, index: number) => {
                           const isSelf = entry.senderId === userId || participantLookup[entry.senderId]?.isSelf;
                           const participant = participantLookup[entry.senderId];
                           const bubbleColors = isSelf
-                            ? "bg-gradient-to-br from-[#0B84FE] to-[#0066CC] text-white shadow-[0_2px_12px_rgba(11,132,254,0.3)]"
-                            : "bg-[#E9E9EB] text-gray-900 dark:bg-white/10 dark:text-white";
+                            ? "bg-cobalt text-on-cobalt"
+                            : "bg-card text-ink";
 
                           // Check if previous message was from same sender
                           // Check if previous message was from same sender
@@ -694,19 +704,12 @@ export function ChatDock({
                           return (
                             <motion.div
                               key={entry.clientMessageId || entry.id}
-                              layout={!isMobile}
-                              initial={{ opacity: 0, y: 10, scale: 0.95 }}
-                              animate={{
-                                opacity: 1,
-                                y: 0,
-                                scale: isActive ? 1.15 : 1,
-                                zIndex: isActive ? 9999 : 0,
-                                filter: (contextMenu && isActive) ? "drop-shadow(0 10px 20px rgba(0,0,0,0.3))" : "none"
-                              }}
-                              exit={{ opacity: 0, y: -10, scale: 0.9 }}
-                              transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                              initial={{ opacity: 0, y: 8 }}
+                              animate={{ opacity: 1, y: 0, scale: isActive ? 1.04 : 1 }}
+                              exit={{ opacity: 0 }}
+                              transition={{ duration: 0.16, ease: "easeOut" }}
                               className={cn(
-                                "flex gap-1.5 md:gap-3 items-end relative",
+                                "relative flex items-end gap-1.5 md:gap-2.5",
                                 isSelf ? "justify-end" : "justify-start",
                                 isGroupEnd ? "mb-4" : "mb-1"
                               )}
@@ -716,34 +719,41 @@ export function ChatDock({
                               style={{ WebkitTouchCallout: "none" }}
                             >
                               {!isSelf && isGroupEnd ? (
-                                <Avatar className="h-7 w-7 md:h-9 md:w-9 border border-gray-300 dark:border-white/15">
+                                <button
+                                  type="button"
+                                  onClick={() => openProfile(entry.senderId, participant?.displayName ?? undefined)}
+                                  className="shrink-0 rounded-full transition-transform hover:scale-110 focus-visible:outline-2"
+                                  aria-label={`${participant?.displayName ?? "Player"}, view profile`}
+                                >
+                                <Avatar className="h-7 w-7 border-2 border-ink md:h-8 md:w-8">
                                   {participant?.photoURL ? (
                                     <AvatarImage src={participant.photoURL} alt={participant?.displayName ?? "Player"} />
                                   ) : (
-                                    <AvatarFallback className="bg-gray-200 text-gray-700 dark:bg-white/10 dark:text-white">
+                                    <AvatarFallback className="bg-sun font-display text-xs font-bold text-on-sun">
                                       {participant?.displayName?.[0]?.toUpperCase() ?? "?"}
                                     </AvatarFallback>
                                   )}
                                 </Avatar>
+                                </button>
                               ) : !isSelf && (
-                                <div className="w-7 md:w-9" />
+                                <div className="w-7 md:w-8" />
                               )}
                               <div className="flex flex-col gap-1 max-w-[80%] relative group">
                                 <div
                                   className={cn(
-                                    "relative px-4 py-2 text-xs md:text-sm shadow-sm transition-all",
-                                    isSelf
-                                      ? "bg-[#0B84FE] text-white rounded-2xl rounded-tr-sm"
-                                      : "bg-[#f68131] text-white dark:bg-white/10 dark:text-white rounded-2xl rounded-tl-sm"
+                                    "relative rounded-lg border-2 border-ink px-3 py-2 text-[0.95rem]",
+                                    bubbleColors,
+                                    isSelf ? "rounded-br-sm" : "rounded-bl-sm",
+                                    isGroupEnd && (isSelf ? "shadow-print-sm" : "shadow-print-sm")
                                   )}
                                   onContextMenu={(e) => handleContextMenu(e, entry.id)}
                                 >
                                   {entry.replyTo && (
-                                    <div className="mb-2 rounded-2xl border bg-white/20 px-3 py-2 text-xs border-gray-300 dark:border-white/20 dark:bg-white/10">
-                                      <p className="text-[0.6rem] uppercase tracking-[0.35em] text-gray-600 dark:text-white/70">
+                                    <div className="mb-2 border-l-[3px] border-current/60 pl-2 text-xs opacity-90">
+                                      <p className="font-display italic">
                                         Replying to {participantLookup[entry.replyTo.senderId]?.displayName ?? "Player"}
                                       </p>
-                                      <p className="line-clamp-2 text-gray-800 dark:text-white/90">{trimPreview(entry.replyTo.text)}</p>
+                                      <p className="line-clamp-2">{trimPreview(entry.replyTo.text)}</p>
                                     </div>
                                   )}
                                   <p className="whitespace-pre-wrap break-words leading-relaxed">{entry.text}</p>
@@ -764,8 +774,8 @@ export function ChatDock({
                                             }
                                           }}
                                           className={cn(
-                                            "flex h-6 w-6 items-center justify-center rounded-full bg-white text-xs shadow-sm ring-1 ring-black/5 dark:bg-gray-800 dark:ring-white/10 transition-transform hover:scale-110",
-                                            uid === user?.uid && "ring-blue-500 dark:ring-blue-400"
+                                            "flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-card text-xs transition-transform hover:scale-110",
+                                            uid === user?.uid && "border-pink"
                                           )}
                                         >
                                           {emoji}
@@ -776,17 +786,17 @@ export function ChatDock({
                                 </div>
                               </div>
                               {isSelf && isGroupEnd ? (
-                                <Avatar className="h-7 w-7 md:h-9 md:w-9 border border-gray-300 dark:border-white/15">
+                                <Avatar className="h-7 w-7 border-2 border-ink md:h-8 md:w-8">
                                   {participant?.photoURL ? (
                                     <AvatarImage src={participant.photoURL} alt={participant?.displayName ?? "Player"} />
                                   ) : (
-                                    <AvatarFallback className="bg-gray-200 text-gray-700 dark:bg-white/10 dark:text-white">
+                                    <AvatarFallback className="bg-sun font-display text-xs font-bold text-on-sun">
                                       {participant?.displayName?.[0]?.toUpperCase() ?? "?"}
                                     </AvatarFallback>
                                   )}
                                 </Avatar>
                               ) : isSelf && (
-                                <div className="w-7 md:w-9" />
+                                <div className="w-7 md:w-8" />
                               )}
                             </motion.div>
                           );
@@ -795,7 +805,7 @@ export function ChatDock({
                     </LayoutGroup>
                   </div>
 
-                  <div className="mt-6 space-y-3">
+                  <div className="space-y-2 border-t-2 border-ink px-3 py-3">
                     <AnimatePresence>
                       {replyTarget && (
                         <motion.div
@@ -803,17 +813,17 @@ export function ChatDock({
                           initial={{ opacity: 0, y: 10 }}
                           animate={{ opacity: 1, y: 0 }}
                           exit={{ opacity: 0, y: 10 }}
-                          className="flex items-center justify-between rounded-2xl border bg-gray-100 px-3 py-2 text-xs border-gray-300 dark:border-white/15 dark:bg-white/5"
+                          className="flex items-center justify-between rounded-md border-l-[3px] border-cobalt bg-cobalt/10 px-3 py-2 text-xs"
                         >
                           <div className="flex-1 min-w-0 mr-2">
-                            <p className="text-[0.6rem] uppercase tracking-[0.35em] text-gray-500 dark:text-white/60 truncate">
+                            <p className="truncate font-display italic text-ink-soft">
                               Replying to {participantLookup[replyTarget.senderId]?.displayName ?? "Player"}
                             </p>
-                            <p className="truncate text-gray-700 dark:text-white/80">{replyTarget.text}</p>
+                            <p className="truncate">{replyTarget.text}</p>
                           </div>
                           <button
                             type="button"
-                            className="ml-2 rounded-full border p-1.5 transition bg-white/50 hover:bg-white border-gray-300 text-gray-600 hover:text-gray-900 dark:border-white/20 dark:bg-white/10 dark:text-white/70 dark:hover:text-white dark:hover:bg-white/20"
+                            className="ml-2 grid h-7 w-7 place-items-center rounded-md hover:bg-ink/10"
                             onClick={() => setReplyTarget(null)}
                             aria-label="Cancel reply"
                           >
@@ -831,7 +841,7 @@ export function ChatDock({
                             exit={{ opacity: 0, y: 10 }}
                             className="absolute -top-6 left-0 right-0 flex justify-center"
                           >
-                            <span className="text-[10px] font-medium text-gray-400 dark:text-white/40 px-2 py-0.5">
+                            <span className="font-display text-xs italic text-ink-soft">
                               {typingUsers.map((id) => participantLookup[id]?.displayName ?? "Player").join(", ")} is typing...
                             </span>
                           </motion.div>
@@ -861,7 +871,7 @@ export function ChatDock({
                                 : "Preparing room…"
                         }
                         disabled={!ready || availability === "guest-blocked" || sending}
-                        className="flex-1 resize-none rounded-2xl border bg-gray-100 text-sm text-gray-900 placeholder:text-gray-500 border-gray-300 dark:border-white/15 dark:bg-white/5 dark:text-white dark:placeholder:text-white/40 py-3 px-4 min-h-[48px] max-h-[120px] scrollbar-hide"
+                        className="min-h-[44px] max-h-[120px] flex-1 resize-none rounded-md border-2 border-ink bg-background px-3 py-2.5 text-base text-ink placeholder:text-ink-soft/70 focus-visible:border-cobalt focus-visible:ring-0 scrollbar-none"
                         rows={1}
                         style={{ height: 'auto', lineHeight: '1.5' }}
                       />
@@ -869,16 +879,16 @@ export function ChatDock({
                         type="button"
                         size="icon"
                         disabled={!ready || availability === "guest-blocked" || sending || !message.trim()}
-                        className="h-12 w-12 shrink-0 rounded-full bg-[#0B84FE] text-white hover:bg-[#0066CC] shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="h-11 w-11 shrink-0 bg-pink text-on-pink"
                         onClick={() => void handleSend()}
                       >
                         <SendHorizonal className="h-5 w-5" />
                       </Button>
                     </div>
                     {availability === "guest-blocked" && (
-                      <p className="text-xs text-rose-200">Guests can read along but must sign in to reply.</p>
+                      <p className="text-xs text-ink-soft">Guests can read along. Sign in to reply.</p>
                     )}
-                    {error && <p className="text-xs text-rose-300">{error}</p>}
+                    {error && <p className="text-xs font-medium text-tomato">{error}</p>}
                   </div>
                 </motion.div>
               )}
@@ -892,7 +902,7 @@ export function ChatDock({
               onPointerUp={handleBubblePointerUp}
               onPointerCancel={handleBubblePointerCancel}
               className={cn(
-                "relative flex h-16 w-16 items-center justify-center rounded-full border shadow-lg transition-all touch-none bg-white text-gray-900 border-gray-300 dark:border-white/20 dark:bg-black/90 dark:text-white",
+                "relative flex h-14 w-14 touch-none items-center justify-center rounded-full border-2 border-ink bg-sun text-on-sun shadow-print",
                 dragOverridePosition && "cursor-grabbing"
               )}
               animate={derivedUnread
@@ -906,9 +916,9 @@ export function ChatDock({
               }}
               whileTap={{ scale: 0.85 }}
             >
-              <MessageCircle className="h-7 w-7" />
+              <MessageCircle className="h-6 w-6" />
               {showUnreadBadge && (
-                <span className="absolute -top-1 -right-1 inline-flex h-6 w-6 items-center justify-center rounded-full bg-[#ff5d73] text-xs font-bold text-white shadow-lg">
+                <span className="absolute -right-1 -top-1 inline-flex h-6 w-6 items-center justify-center rounded-full border-2 border-ink bg-pink text-xs font-bold text-on-pink">
                   !
                 </span>
               )}
@@ -933,7 +943,7 @@ export function ChatDock({
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: -10 }}
               transition={{ type: "spring", stiffness: 400, damping: 25 }}
-              className="absolute flex flex-col gap-2 p-2 rounded-2xl bg-white/80 dark:bg-black/80 backdrop-blur-xl border border-white/20 shadow-2xl min-w-[180px] select-none"
+              className="sheet absolute flex min-w-[200px] select-none flex-col gap-1 p-2"
               style={{
                 position: "fixed",
                 left: Math.min(contextMenu.rect.left, window.innerWidth - 200),
@@ -946,7 +956,7 @@ export function ChatDock({
               onClick={(e) => e.stopPropagation()}
             >
               {/* Reactions */}
-              <div className="flex justify-between px-2 py-2 mb-1 bg-white/10 rounded-xl border border-transparent dark:border-transparent">
+              <div className="mb-1 flex justify-between border-b border-ink/20 px-1 pb-2">
                 {[
                   { emoji: "❤️", label: "Love" },
                   { emoji: "👍", label: "Like" },
@@ -957,14 +967,14 @@ export function ChatDock({
                 ].map((reaction, i) => (
                   <button
                     key={i}
-                    className="p-2 hover:bg-white/20 hover:scale-110 active:scale-95 rounded-full transition-all text-xl border border-transparent hover:border-gray-200 dark:hover:border-white/10"
+                    className="rounded-md p-1.5 text-xl transition-transform hover:scale-110 hover:bg-ink/[0.06] active:scale-95"
                     onClick={() => handleReaction(reaction.emoji)}
                   >
                     {reaction.emoji}
                   </button>
                 ))}
                 <button
-                  className="p-1.5 hover:bg-white/20 rounded-full transition-colors text-gray-700 dark:text-white relative"
+                  className="relative rounded-md p-1.5 transition-colors hover:bg-ink/[0.06]"
                   onClick={() => {
                     if (isMobile) {
                       nativeEmojiInputRef.current?.focus();
@@ -987,7 +997,7 @@ export function ChatDock({
               </div>
               {showEmojiPicker && (
                 <div
-                  className="fixed inset-0 z-[90] flex items-center justify-center bg-black/20 backdrop-blur-sm"
+                  className="fixed inset-0 z-[90] flex items-center justify-center bg-ink/30"
                   onClick={(e) => {
                     e.stopPropagation();
                     setShowEmojiPicker(false);
@@ -1007,7 +1017,7 @@ export function ChatDock({
               {/* Actions */}
               <div className="flex flex-col gap-1">
                 <button
-                  className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-gray-700 dark:text-white hover:bg-white/10 hover:scale-[1.02] active:scale-[0.98] rounded-xl transition-all w-full text-left border border-transparent hover:border-gray-200 dark:hover:border-white/10"
+                  className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-ink/[0.06]"
                   onClick={() => {
                     const msg = messages.find(m => m.id === contextMenu.messageId);
                     if (msg) handleReplyFromMenu(msg);
@@ -1017,14 +1027,14 @@ export function ChatDock({
                   Reply
                 </button>
                 <button
-                  className="flex items-center gap-3 px-3 py-2.5 text-sm font-medium text-gray-700 dark:text-white hover:bg-white/10 hover:scale-[1.02] active:scale-[0.98] rounded-xl transition-all w-full text-left border border-transparent hover:border-gray-200 dark:hover:border-white/10"
+                  className="flex w-full items-center gap-3 rounded-md px-3 py-2.5 text-left text-sm font-semibold transition-colors hover:bg-ink/[0.06]"
                   onClick={() => {
                     const msg = messages.find(m => m.id === contextMenu.messageId);
                     if (msg) handleCopy(msg.text);
                   }}
                 >
                   <Copy className="w-4 h-4" />
-                  Copy Text
+                  Copy text
                 </button>
               </div>
             </motion.div>
@@ -1035,7 +1045,7 @@ export function ChatDock({
       {
         open && !contextMenu && (
           <div
-            className="fixed inset-0 z-[65] bg-black/5 md:bg-transparent"
+            className="fixed inset-0 z-[65] bg-ink/10 md:bg-transparent"
             onClick={() => setOpen(false)}
             aria-hidden="true"
           />

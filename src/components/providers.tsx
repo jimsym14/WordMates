@@ -8,6 +8,11 @@ import { FriendsModalProvider } from '@/components/friends-modal-provider';
 import { RealtimeProvider } from '@/components/realtime-provider';
 import { NotificationsProvider } from '@/components/notifications-provider';
 import { SoundProvider } from '@/components/sound-provider';
+import { FxProvider } from '@/components/fx/fx-provider';
+import { RewardsProvider } from '@/components/rewards-provider';
+import { DockProvider } from '@/components/dock/corner-dock';
+import { PlayLauncherProvider } from '@/components/play/play-launcher';
+import { ProfileCardProvider } from '@/components/profile/profile-card';
 
 export function Providers({ children }: { children: ReactNode }) {
   return (
@@ -17,7 +22,17 @@ export function Providers({ children }: { children: ReactNode }) {
           <RealtimeProvider>
             <NotificationsProvider>
               <SoundProvider>
-                <FriendsModalProvider>{children}</FriendsModalProvider>
+                <FxProvider>
+                  <RewardsProvider>
+                    <PlayLauncherProvider>
+                      <FriendsModalProvider>
+                        <DockProvider>
+                          <ProfileCardProvider>{children}</ProfileCardProvider>
+                        </DockProvider>
+                      </FriendsModalProvider>
+                    </PlayLauncherProvider>
+                  </RewardsProvider>
+                </FxProvider>
               </SoundProvider>
             </NotificationsProvider>
           </RealtimeProvider>

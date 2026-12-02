@@ -1,31 +1,25 @@
+import { getAnswerByIndex } from '@/lib/words/answers';
 
-import { getWordByIndex } from './words.server';
-
-// Use a fixed epoch for consistent day calculation
-const EPOCH_MS = new Date('2024-01-01T00:00:00Z').getTime();
+const EPOCH_MS = Date.UTC(2024, 0, 1);
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 export function getDailyDateIso(date: Date = new Date()): string {
-    // Global word uses UTC date strictly
-    const y = date.getUTCFullYear();
-    const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-    const d = String(date.getUTCDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(date.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+/** Edition number shown on the masthead: days since launch. */
+export function getDailyEditionNumber(date: Date = new Date()): number {
+  return Math.floor((date.getTime() - EPOCH_MS) / MS_PER_DAY) + 1;
 }
 
 export function getDailyWord(date: Date = new Date()): string {
-    const nowMs = date.getTime();
-    const daysSinceEpoch = Math.floor((nowMs - EPOCH_MS) / MS_PER_DAY);
-
-    // Create a seeded random number from the day index
-    const seed = daysSinceEpoch;
-
-    // Simple LCG
-    let t = seed + 0x6D2B79F5;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    const randomInt = ((t ^ (t >>> 14)) >>> 0);
-
-    // Use the deterministic random int as the index
-    return getWordByIndex(randomInt, 5);
+  const day = Math.floor((date.getTime() - EPOCH_MS) / MS_PER_DAY);
+  let t = day + 0x6d2b79f5;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  const randomInt = (t ^ (t >>> 14)) >>> 0;
+  return getAnswerByIndex(randomInt, 5);
 }

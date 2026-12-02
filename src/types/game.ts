@@ -10,6 +10,10 @@ export interface GameDocument {
   creatorDisplayName?: string | null;
   gameType: 'solo' | 'multiplayer' | null;
   multiplayerMode?: 'pvp' | 'co-op' | null;
+  /** Ranked PvP: result moves Elo (settled server-side). */
+  ranked?: boolean;
+  /** Elo of each player when the match began (for the opening card). */
+  ratingsAtStart?: Record<string, number>;
   visibility: LobbyVisibility;
   hasPasscode: boolean;
   passcode?: string | null;

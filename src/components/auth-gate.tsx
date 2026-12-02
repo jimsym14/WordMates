@@ -1,6 +1,5 @@
 'use client';
 
-import { motion } from 'framer-motion';
 import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
@@ -12,21 +11,15 @@ const SYNC_TIMEOUT_SECONDS = 30;
 function Spinner({ countdownSeconds }: { countdownSeconds?: number }) {
   const remaining = countdownSeconds != null ? Math.max(0, SYNC_TIMEOUT_SECONDS - countdownSeconds) : null;
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-      {remaining != null && (
-        <div className="mb-6 inline-flex items-center gap-3 rounded-full border border-white/15 bg-gradient-to-r from-white/5 via-[#ffe1c4]/20 to-[#ff8733]/15 px-5 py-2 text-xs uppercase tracking-[0.4em] text-white/70 shadow-[0_10px_35px_rgba(0,0,0,0.25)]">
-          <span className="text-[0.55rem] tracking-[0.55em]">Sync timer</span>
-          <span className="text-2xl font-digital tracking-[0.35em] text-white drop-shadow-[0_0_14px_rgba(255,176,118,0.6)]">
-            {remaining.toString().padStart(2, '0')} s
-          </span>
-        </div>
-      )}
-      <motion.div
-        className="h-14 w-14 rounded-full border-4 border-muted border-t-primary"
-        animate={{ rotate: 360 }}
-        transition={{ repeat: Infinity, duration: 1.1, ease: 'linear' }}
-      />
-      <p className="mt-6 text-sm uppercase tracking-[0.35em] text-muted-foreground">Syncing profile…</p>
+    <div className="flex min-h-[100dvh] flex-col items-center justify-center px-6 text-center">
+      <p className="masthead text-5xl">WordMates</p>
+      <div className="mt-6 flex gap-1.5" aria-hidden>
+        {[0, 1, 2, 3, 4].map((i) => (
+          <span key={i} className="h-3 w-3 rounded-sm border-2 border-ink bg-pink animate-bump" style={{ animationDelay: `${i * 110}ms`, animationIterationCount: 'infinite' }} />
+        ))}
+      </div>
+      <p className="kicker mt-5 text-lg">Setting the type…</p>
+      {remaining != null && <p className="mt-1 text-sm text-ink-soft">Syncing your profile, {remaining}s</p>}
     </div>
   );
 }
@@ -35,7 +28,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const { user, profile, isAuthReady, isProfileLoading, sessionStatus, retrySessionClaim } = useFirebase();
   const pathname = usePathname();
   const router = useRouter();
-  const onLoginRoute = pathname?.startsWith('/login');
+  const onLoginRoute =
+    pathname?.startsWith('/login') || (process.env.NODE_ENV !== 'production' && pathname?.startsWith('/dev/'));
   const sessionBlocked = sessionStatus === 'blocked';
 
   const shouldRedirectToLogin = Boolean(isAuthReady && !user && !onLoginRoute);
@@ -121,24 +115,17 @@ export function AuthGate({ children }: { children: ReactNode }) {
 
 function SessionConflictScreen({ onRetry }: { onRetry: () => void }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-background px-6 text-center">
-      <motion.div
-        className="flex h-16 w-16 items-center justify-center rounded-full border-4 border-destructive/60 text-destructive"
-        animate={{ scale: [1, 1.05, 1] }}
-        transition={{ repeat: Infinity, duration: 1.8, ease: 'easeInOut' }}
-      >
-        !
-      </motion.div>
-      <h2 className="mt-6 text-base font-semibold uppercase tracking-[0.35em] text-foreground">
-        Signed in elsewhere
-      </h2>
-      <p className="mt-3 max-w-md text-sm text-muted-foreground">
-        Your account is open in another tab or device. Close WordMates there or wait a few seconds for it to
-        disconnect automatically, then try again.
-      </p>
-      <Button className="mt-6" variant="outline" onClick={onRetry}>
-        Retry now
-      </Button>
+    <div className="grid min-h-[100dvh] place-items-center px-6">
+      <div className="w-full max-w-sm text-center">
+        <span className="stamp text-2xl text-tomato">Hold the press</span>
+        <h2 className="mt-6 font-display text-3xl font-extrabold">You’re signed in somewhere else</h2>
+        <p className="mt-3 leading-relaxed text-ink-soft">
+          Close WordMates there, or wait a few seconds for it to disconnect, then try again.
+        </p>
+        <Button className="mt-8 w-full" onClick={onRetry}>
+          Try again
+        </Button>
+      </div>
     </div>
   );
 }

@@ -11,6 +11,22 @@
                     ".write": "auth != null"
                 }
             }
+        },
+        "presence": {
+            "$uid": {
+                ".read": "auth != null",
+                ".write": "auth != null && auth.uid == $uid"
+            }
+        },
+        "chats": {
+            "$chatId": {
+                "typing": {
+                    ".read": "auth != null",
+                    "$uid": {
+                        ".write": "auth != null && auth.uid == $uid"
+                    }
+                }
+            }
         }
     }
 }

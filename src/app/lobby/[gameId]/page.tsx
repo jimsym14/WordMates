@@ -2,26 +2,8 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
-import { motion } from 'framer-motion';
 import { useTheme } from 'next-themes';
-import {
-  AlertTriangle,
-  Check,
-  Clock3,
-  Copy,
-  Crown,
-  Handshake,
-  Hourglass,
-  KeyRound,
-  Link2,
-  Lock,
-  Swords,
-  Timer,
-  Unlock,
-  Users,
-  WifiOff,
-  type LucideIcon,
-} from 'lucide-react';
+import { ArrowLeft, Check, Copy, Crown, Handshake, KeyRound, Link2, Lock, Share2, Swords, Unlock, WifiOff } from 'lucide-react';
 import { arrayUnion, deleteDoc, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 
 import { useFirebase } from '@/components/firebase-provider';
@@ -30,7 +12,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { Logo } from '@/components/logo';
 import { cn } from '@/lib/utils';
 import { usePlayerNames } from '@/hooks/use-player-names';
 import type { GameDocument } from '@/types/game';
@@ -111,100 +92,26 @@ const pickRandomPlayerId = (players: string[]) => {
   return players[index] ?? null;
 };
 
-const ModeBadge = ({ game, isDark }: { game: GameDocument | null; isDark: boolean }) => {
-  if (!game) return null;
-  let label = 'Solo';
-  let Icon = Crown;
-  if (game.gameType === 'multiplayer' && game.multiplayerMode === 'co-op') {
-    label = 'Co-op';
-    Icon = Handshake;
-  } else if (game.gameType === 'multiplayer') {
-    label = 'PvP';
-    Icon = Swords;
-  }
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center gap-2 rounded-full border px-4 py-1 text-xs font-semibold uppercase tracking-[0.25em] sm:tracking-[0.4em]',
-        isDark
-          ? 'border-white/15 bg-white/[0.04] text-white'
-          : 'border-slate-200/80 bg-white text-slate-600'
-      )}
-    >
-      <Icon className="h-4 w-4" />
-      {label}
-    </span>
-  );
+const modeOf = (game: GameDocument | null) => {
+  if (!game || game.gameType !== 'multiplayer') return { label: 'Solo table', Icon: Crown };
+  if (game.multiplayerMode === 'co-op') return { label: 'Co-op table', Icon: Handshake };
+  return { label: 'Head-to-head table', Icon: Swords };
 };
 
-const timerAccentClass: Record<'light' | 'dark', Record<'primary' | 'emerald' | 'amber' | 'muted', string>> = {
-  light: {
-    primary: 'bg-gradient-to-r from-[#ffb27a] to-[#ffdda7] text-[#5f2b00]',
-    emerald: 'bg-gradient-to-r from-[#c9f7de] to-[#9ce8bf] text-[#0f5132]',
-    amber: 'bg-gradient-to-r from-[#ffe8b5] to-[#ffd48a] text-[#7a4b00]',
-    muted: 'bg-slate-100 text-slate-700',
-  },
-  dark: {
-    primary: 'bg-gradient-to-r from-[#f97316] to-[#fabb5a] text-white',
-    emerald: 'bg-gradient-to-r from-[#34d399] to-[#6ee7b7] text-white',
-    amber: 'bg-gradient-to-r from-[#fcd34d] to-[#fb923c] text-slate-900',
-    muted: 'bg-white/10 text-white/80',
-  },
-};
-
-const TimerCard = ({
-  label,
-  value,
-  icon: Icon,
-  accent,
-  isDark,
-}: {
-  label: string;
-  value: string;
-  icon: LucideIcon;
-  accent: 'primary' | 'emerald' | 'amber' | 'muted';
-  isDark: boolean;
-}) => (
-  <div
-    className={cn(
-      'rounded-2xl p-3 transition-all',
-      isDark
-        ? 'border border-white/10 bg-white/5 shadow-[inset_6px_6px_18px_rgba(0,0,0,0.55),inset_-4px_-4px_12px_rgba(255,255,255,0.05)]'
-        : 'glass-panel-soft text-slate-900'
-    )}
-  >
-    <div
-      className={cn(
-        'flex items-center justify-between text-xs font-semibold uppercase tracking-[0.2em] sm:tracking-[0.35em]',
-        isDark ? 'text-white/70' : 'text-slate-500'
-      )}
-    >
-      <span>{label}</span>
-      <Icon className="h-4 w-4" />
-    </div>
-    <div
-      className={cn(
-        'mt-2 rounded-xl px-3 py-2 text-lg font-black tracking-tight shadow-inner',
-        timerAccentClass[isDark ? 'dark' : 'light'][accent]
-      )}
-    >
-      {value}
-    </div>
-  </div>
-);
+const initialsOf = (name: string) =>
+  name
+    .split(/\s+/)
+    .map((s) => s[0])
+    .join('')
+    .slice(0, 2)
+    .toUpperCase() || '?';
 
 const LoadingState = () => (
-  <div className="flex min-h-screen flex-col items-center justify-center gap-6">
-    <Logo />
-    <div className="w-full max-w-2xl space-y-4 rounded-3xl border border-white/10 bg-white/5 p-8 shadow-2xl backdrop-blur">
-      <Skeleton className="h-6 w-32" />
-      <Skeleton className="h-4 w-full" />
-      <Skeleton className="h-4 w-2/3" />
-      <div className="grid gap-4 sm:grid-cols-2">
-        <Skeleton className="h-24 w-full rounded-2xl" />
-        <Skeleton className="h-24 w-full rounded-2xl" />
-      </div>
-      <Skeleton className="h-40 w-full rounded-3xl" />
+  <div className="grid min-h-[100dvh] place-items-center px-6">
+    <div className="flex flex-col items-center gap-4">
+      <p className="masthead text-5xl">The Lobby</p>
+      <Skeleton className="h-4 w-48" />
+      <p className="kicker text-lg">Loading…</p>
     </div>
   </div>
 );
@@ -678,18 +585,18 @@ export default function LobbyPage() {
 
   const statusText = (() => {
     if (noActivePlayers && lobbyCountdown) {
-      return `All players disconnected. Closing in ${lobbyCountdown}.`;
+      return `Everyone left. Closing in ${lobbyCountdown}`;
     }
     if (totalPlayers < 2) {
-      return 'Waiting for another player to join.';
+      return 'Waiting for a player';
     }
     if (activePlayersCount < totalPlayers) {
-      return 'Waiting for everyone to reconnect.';
+      return 'Reconnecting…';
     }
     if (game.status === 'in_progress') {
-      return 'Match starting…';
+      return 'Starting…';
     }
-    return 'Both players connected. Starting soon!';
+    return 'Ready';
   })();
 
   const resolvePlayerName = (playerId?: string | null, fallback = 'Player') => {
@@ -717,347 +624,224 @@ export default function LobbyPage() {
   const matchDisplayValue = matchCountdown ?? formatMatchSettingLabel(game.matchTime);
   const turnDisplayValue = turnCountdown ?? formatTurnSettingLabel(game.turnTime);
 
-  const timerCards = [
-    { label: 'Match limit', value: matchDisplayValue, icon: Timer, accent: 'muted' as const },
-    { label: 'Turn limit', value: turnDisplayValue, icon: Clock3, accent: 'muted' as const },
-    { label: 'Idle close', value: inactivityCountdown ?? '—', icon: Hourglass, accent: 'muted' as const },
-    { label: 'Lobby grace', value: lobbyCountdown ?? '∞', icon: AlertTriangle, accent: 'muted' as const },
+  const mode = modeOf(game);
+  const seats = Math.max(2, totalPlayers);
+  const rules: { label: string; value: string }[] = [
+    { label: 'Letters', value: String(game.wordLength ?? 5) },
+    ...(game.gameType === 'multiplayer' && game.multiplayerMode !== 'co-op'
+      ? [{ label: 'Rounds', value: String(game.roundsSetting ?? 1) }]
+      : []),
+    { label: 'Round clock', value: matchDisplayValue },
+    { label: 'Per turn', value: turnDisplayValue },
   ];
 
+  const shareInvite = async () => {
+    const text = rememberedPasscode ? `Join my WordMates table (code: ${rememberedPasscode})` : 'Join my WordMates table';
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        playSound('pop_tap');
+        await navigator.share({ title: 'WordMates', text, url: inviteLink });
+        return;
+      } catch {
+        // Dismissed share sheet: fall through to copying.
+      }
+    }
+    await copyToClipboard();
+  };
+
   return (
-    <div
-      className={cn(
-        'relative min-h-screen overflow-x-hidden px-3 py-8 text-slate-900 transition-colors sm:px-8 sm:py-10',
-        isDarkTheme ? 'bg-[#04050a] text-white' : 'bg-gradient-to-b from-[#fdfbff] via-[#eef3ff] to-[#dce8ff] text-slate-900'
-      )}
-    >
+    <div className="relative min-h-[100dvh] pb-safe">
       {showPasscodeGate && (
-        <div className="absolute inset-0 z-50 flex items-center justify-center bg-black/80 px-4">
-          <motion.form
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.3, ease: 'easeOut' }}
-            className="w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-white/10 p-6 text-white backdrop-blur-2xl"
+        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 px-4">
+          <form
+            className="sheet animate-press-in w-full max-w-sm space-y-4 p-5"
             onSubmit={(event) => {
               event.preventDefault();
               void handleVerifyPasscode();
             }}
           >
-            <p className="text-xs uppercase tracking-[0.25em] text-white/60 sm:tracking-[0.4em]">Private lobby</p>
-            <h2 className="text-2xl font-black">Enter the passcode to join</h2>
-            <p className="text-sm text-white/70">
-              The host locked this room. Share the passcode privately and enter it below to continue.
-            </p>
+            <span className="stamp text-lg text-tomato">
+              <Lock className="h-4 w-4" /> Private
+            </span>
+            <h2 className="font-display text-2xl font-extrabold leading-tight">This table needs a passcode</h2>
+            <p className="text-sm text-ink-soft">Ask whoever invited you for the code, then enter it here.</p>
             <Input
               value={passcodeInput}
               onChange={(event) => setPasscodeInput(event.target.value)}
               placeholder="Passcode"
+              autoCapitalize="none"
+              autoFocus
               disabled={isVerifyingPasscode}
-              className="border-white/30 bg-white/10 text-base text-white placeholder:text-white/40"
+              className="h-12"
             />
-            {passcodeError && <p className="text-sm text-rose-300">{passcodeError}</p>}
-            <div className="flex flex-wrap gap-3">
-              <Button type="submit" disabled={isVerifyingPasscode} className="flex-1 rounded-2xl bg-white text-slate-900">
-                {isVerifyingPasscode ? 'Checking…' : 'Unlock lobby'}
+            {passcodeError && <p className="text-sm font-medium text-tomato">{passcodeError}</p>}
+            <div className="flex gap-3">
+              <Button type="button" variant="outline" onClick={handleReturnHome} className="flex-1">
+                Back
               </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={handleReturnHome}
-                className="flex-1 rounded-2xl border border-white/20 bg-transparent text-white hover:bg-white/10"
-              >
-                Back home
+              <Button type="submit" disabled={isVerifyingPasscode} className="flex-1">
+                {isVerifyingPasscode ? 'Checking…' : 'Take a seat'}
               </Button>
             </div>
-          </motion.form>
+          </form>
         </div>
       )}
 
-      <div className="pointer-events-none absolute inset-0 opacity-75">
-        <div
-          className={cn(
-            'absolute -left-10 top-0 h-72 w-72 rounded-full blur-[140px]',
-            isDarkTheme ? 'bg-primary/30' : 'bg-primary/20'
-          )}
-        />
-        <div
-          className={cn(
-            'absolute bottom-10 right-0 h-96 w-96 rounded-full blur-[160px]',
-            isDarkTheme ? 'bg-emerald-500/20' : 'bg-emerald-300/40'
-          )}
-        />
-      </div>
+      <div className="mx-auto w-full max-w-3xl px-4 pt-safe">
+        <header className="flex items-center gap-2 py-2">
+          <button
+            type="button"
+            onClick={handleReturnHome}
+            className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]"
+            aria-label="Leave the lobby"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <p className="masthead flex-1 text-center text-[2.1rem]">The Lobby</p>
+          <span className="dock-space" aria-hidden />
+        </header>
+        <div className="rule-double" />
 
-      <div className="relative z-10 mx-auto flex w-full max-w-5xl flex-col gap-6 px-1 sm:px-4 lg:px-0">
-        <motion.section
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.35 }}
-          className={cn(
-            'mx-auto w-full max-w-[520px] space-y-5 overflow-hidden rounded-[28px] border p-4 shadow-[0_35px_80px_rgba(0,0,0,0.35)] backdrop-blur-2xl sm:max-w-3xl sm:space-y-8 sm:p-8 lg:max-w-none lg:rounded-[32px] lg:p-10',
-            isDarkTheme
-              ? 'border-white/15 bg-black/60 text-white/90 shadow-[0_40px_120px_rgba(0,0,0,0.65)]'
-              : 'pale-orange-shell text-slate-900'
-          )}
-        >
-          <div className="grid gap-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:gap-8">
-            <div className="min-w-0 space-y-5 sm:space-y-6">
-              <div
-                className={cn(
-                  'rounded-[24px] px-4 py-3 text-sm sm:px-5 sm:py-4',
-                  isDarkTheme
-                    ? 'border border-white/15 bg-black/20 text-white shadow-[inset_6px_6px_20px_rgba(0,0,0,0.6),inset_-4px_-4px_12px_rgba(255,255,255,0.08)]'
-                    : 'glass-panel-strong text-slate-800'
-                )}
-              >
-                <div className="flex flex-wrap items-center gap-4">
-                  <div className="min-w-0">
-                    <p
-                      className={cn(
-                        'text-[0.55rem] uppercase tracking-[0.3em] sm:tracking-[0.5em]',
-                        isDarkTheme ? 'text-white/60' : 'text-slate-500'
-                      )}
-                    >
-                      Lobby ID
-                    </p>
-                    <p className={cn('font-mono text-base', isDarkTheme ? 'text-white' : 'text-slate-900')}>
-                      {abbreviateId(gameId)}
-                    </p>
-                  </div>
-                  <div
-                    className={cn('hidden h-10 w-px sm:block', isDarkTheme ? 'bg-white/10' : 'bg-slate-200')}
-                  />
-                  <div className="min-w-0">
-                    <p
-                      className={cn(
-                        'text-[0.55rem] uppercase tracking-[0.3em] sm:tracking-[0.5em]',
-                        isDarkTheme ? 'text-white/60' : 'text-slate-500'
-                      )}
-                    >
-                      Signed in
-                    </p>
-                    <p
-                      className={cn('truncate font-semibold', isDarkTheme ? 'text-white' : 'text-slate-900')}
-                      title={currentUserDisplayName}
-                    >
-                      {currentUserDisplayName}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <div className="flex w-full min-w-0 flex-wrap items-center gap-2">
-                <ModeBadge game={game} isDark={isDarkTheme} />
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] sm:tracking-[0.35em]',
-                    isDarkTheme ? 'border-white/10 text-white/80' : 'border-white/70 bg-white/70 text-slate-700'
-                  )}
-                >
-                  <Users className="h-4 w-4" />
-                  {activePlayersCount}/{Math.max(2, totalPlayers)} Ready
-                </span>
-                <span
-                  className={cn(
-                    'inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] sm:tracking-[0.35em]',
-                    isDarkTheme ? 'border-white/15 bg-white/5 text-white/80' : 'border-slate-200 bg-white text-slate-700'
-                  )}
-                >
-                  {isPrivateLobby ? <Lock className="h-4 w-4" /> : <Unlock className="h-4 w-4" />}
-                  {isPrivateLobby ? 'Private' : 'Public'}
-                </span>
-                {isPrivateLobby && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      void handleCopyPasscode();
-                    }}
-                    disabled={!passcodeDisplayValue}
-                    className={cn(
-                      'inline-flex max-w-full items-center gap-2 rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] transition-colors sm:tracking-[0.35em]',
-                      isDarkTheme
-                        ? 'border-white/15 bg-white/5 text-white/80'
-                        : 'border-slate-200 bg-white text-slate-700',
-                      !passcodeDisplayValue && 'opacity-60'
-                    )}
-                    title={passcodeDisplayValue ? 'Copy passcode' : 'Passcode appears after you enter it on this device.'}
-                  >
-                    <KeyRound className="h-4 w-4" />
-                    <span className="font-mono text-xs tracking-normal sm:text-sm">
-                      {passcodeDisplayValue ?? '—'}
-                    </span>
-                    {isPasscodeCopied && <Check className="h-4 w-4" />}
-                  </button>
-                )}
-              </div>
-
-              <p className={cn('break-words text-base leading-relaxed', isDarkTheme ? 'text-white/80' : 'text-slate-600')}>
-                {statusText}
-              </p>
-
-
-              {lobbyCountdown && noActivePlayers && (
-                <div
-                  className={cn(
-                    'flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm',
-                    isDarkTheme ? 'border-amber-500/30 bg-amber-500/10 text-amber-100' : 'border-amber-200 bg-amber-50 text-amber-700'
-                  )}
-                >
-                  <WifiOff className="h-4 w-4" />
-                  <span>Connection lost. Lobby closes in {lobbyCountdown} unless someone returns.</span>
-                </div>
-              )}
-
-              <div className="grid w-full gap-2.5 sm:grid-cols-2 sm:gap-4">
-                {timerCards.map((card) => (
-                  <TimerCard key={card.label} {...card} isDark={isDarkTheme} />
-                ))}
-              </div>
-
-              <Button
-                type="button"
-                onClick={handleReturnHome}
-                className={cn(
-                  'w-full rounded-2xl border px-5 py-3 text-xs font-semibold uppercase tracking-[0.18em] transition-colors sm:tracking-[0.35em]',
-                  isDarkTheme
-                    ? 'border-white/20 bg-white/5 text-white hover:bg-white/10'
-                    : 'border-slate-300 bg-white text-slate-700 shadow-sm hover:bg-slate-50'
-                )}
-              >
-                Return to homepage
-              </Button>
-
-              <div
-                className={cn(
-                  'rounded-3xl px-4 py-4 sm:px-5',
-                  isDarkTheme
-                    ? 'border border-white/10 bg-white/[0.02] shadow-[inset_6px_6px_18px_rgba(0,0,0,0.55),inset_-4px_-4px_12px_rgba(255,255,255,0.05)]'
-                    : 'glass-panel-soft text-slate-900'
-                )}
-              >
-                <p
-                  className={cn(
-                    'text-xs font-semibold uppercase tracking-[0.25em] sm:tracking-[0.4em]',
-                    isDarkTheme ? 'text-white/60' : 'text-slate-500'
-                  )}
-                >
-                  Invite link
-                </p>
-                <div className="mt-3 flex w-full flex-col gap-3 sm:flex-row">
-                  <div
-                    className={cn(
-                      'flex flex-1 items-center gap-2 rounded-2xl px-4 py-3 text-sm font-mono',
-                      isDarkTheme
-                        ? 'border border-white/10 bg-black/20 text-white/80'
-                        : 'glass-panel-soft text-slate-800'
-                    )}
-                  >
-                    <Link2 className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{inviteLink}</span>
-                  </div>
-                  <Button
-                    type="button"
-                    onClick={copyToClipboard}
-                    className="w-full rounded-2xl bg-gradient-to-r from-[#ff7a18] to-[#ffb347] text-black shadow-[0_10px_30px_rgba(0,0,0,0.25)] sm:w-auto"
-                  >
-                    {isCopied ? (
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold">
-                        <Check className="h-4 w-4" /> Copied
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-2 text-sm font-semibold">
-                        <Copy className="h-4 w-4" /> Copy link
-                      </span>
-                    )}
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div
-              className={cn(
-                'min-w-0 space-y-4 rounded-[24px] p-4 sm:space-y-5 sm:p-5',
-                isDarkTheme
-                  ? 'border border-white/10 bg-white/[0.02] shadow-[inset_6px_6px_18px_rgba(0,0,0,0.5),inset_-4px_-4px_12px_rgba(255,255,255,0.05)]'
-                  : 'glass-panel-soft text-slate-900'
-              )}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <p
-                  className={cn(
-                    'text-xs uppercase tracking-[0.25em] sm:tracking-[0.35em]',
-                    isDarkTheme ? 'text-white/60' : 'text-slate-500'
-                  )}
-                >
-                  Players
-                </p>
-                <span
-                  className={cn(
-                    'rounded-full border px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] sm:tracking-[0.3em]',
-                    isDarkTheme
-                      ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
-                      : 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  )}
-                >
-                  {activePlayersCount} online
-                </span>
-              </div>
-
-              <div className="space-y-3">
-                {playersList.length ? (
-                  playersList.map((playerId) => {
-                    const isConnected = activePlayersList.includes(playerId);
-                    return (
-                      <div
-                        key={playerId}
-                        className={cn(
-                          'flex min-w-0 items-center justify-between gap-3 rounded-2xl px-4 py-3',
-                          isDarkTheme
-                            ? 'border border-white/10 bg-gradient-to-r from-white/[0.04] to-transparent'
-                            : 'glass-panel-soft text-slate-900'
-                        )}
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold">{resolvePlayerName(playerId)}</p>
-                          <p className="text-xs text-muted-foreground">{abbreviateId(playerId)}</p>
-                        </div>
-                        <span
-                          className={cn(
-                            'rounded-full px-3 py-1 text-xs font-semibold',
-                            isConnected
-                              ? isDarkTheme
-                                ? 'bg-emerald-500/15 text-emerald-200'
-                                : 'bg-emerald-100 text-emerald-700'
-                              : isDarkTheme
-                                ? 'bg-amber-500/15 text-amber-200'
-                                : 'bg-amber-100 text-amber-700'
-                          )}
-                        >
-                          {isConnected ? 'Connected' : 'Reconnecting'}
-                        </span>
-                      </div>
-                    );
-                  })
-                ) : (
-                  <div
-                    className={cn(
-                      'rounded-2xl border border-dashed px-4 py-6 text-center text-sm',
-                      isDarkTheme ? 'border-white/20 text-white/50' : 'border-slate-200 text-slate-500'
-                    )}
-                  >
-                    Waiting for players to join…
-                  </div>
-                )}
-              </div>
-
-              <p className={cn('text-xs leading-relaxed', isDarkTheme ? 'text-white/60' : 'text-slate-500')}>
-                Need a moment? Lobbies auto-close after {WAITING_FOR_PLAYER_MINUTES} minutes of inactivity. We hold the room for
-                {` ${LOBBY_GRACE_MINUTES} `}
-                additional minutes if everyone disconnects.
-              </p>
-            </div>
+        <section className="mt-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="stamp text-base text-cobalt">
+              <mode.Icon className="h-4 w-4" /> {mode.label}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-md border-2 border-ink px-2 py-0.5 text-sm font-semibold">
+              {isPrivateLobby ? <Lock className="h-3.5 w-3.5" /> : <Unlock className="h-3.5 w-3.5" />}
+              {isPrivateLobby ? 'Invite only' : 'Open to anyone'}
+            </span>
           </div>
-        </motion.section>
+          <h1 className="mt-4 font-display text-[clamp(2rem,8vw,3rem)] font-extrabold leading-[1.05]">{statusText}</h1>
+          <p className="mt-2 text-sm text-ink-soft">
+            Signed in as <span className="font-semibold text-ink">{currentUserDisplayName}</span>
+          </p>
+        </section>
+
+        {lobbyCountdown && noActivePlayers && (
+          <div className="sheet-flat mt-5 flex items-center gap-3 border-sun bg-sun/20 px-4 py-3 text-sm">
+            <WifiOff className="h-4 w-4 shrink-0" />
+            <span>Everyone left. Closing in {lobbyCountdown}.</span>
+          </div>
+        )}
+
+        <div className="mt-6 grid gap-6 md:grid-cols-[1.1fr_1fr]">
+          <section aria-labelledby="seats-heading">
+            <div className="flex items-baseline justify-between">
+              <h2 id="seats-heading" className="font-display text-xl font-bold italic">
+                At the table
+              </h2>
+              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft">
+                <span className="live-dot" aria-hidden /> {activePlayersCount} here
+              </span>
+            </div>
+            <ul className="mt-3 space-y-3">
+              {Array.from({ length: seats }, (_, i) => {
+                const playerId = playersList[i];
+                if (!playerId) {
+                  return (
+                    <li key={`open-${i}`}>
+                      <button
+                        type="button"
+                        onClick={() => void shareInvite()}
+                        className="flex w-full items-center gap-3 rounded-md border-2 border-dashed border-ink/40 p-3 text-left transition-colors hover:border-pink hover:bg-pink/5"
+                      >
+                        <span className="grid h-12 w-12 place-items-center rounded-md border-2 border-dashed border-ink/40 font-display text-2xl text-ink-soft">
+                          ?
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block font-display text-lg font-bold">Seat open</span>
+                          <span className="block text-sm text-ink-soft">Tap to send someone the invite</span>
+                        </span>
+                      </button>
+                    </li>
+                  );
+                }
+                const name = resolvePlayerName(playerId);
+                const connected = activePlayersList.includes(playerId);
+                const host = playerId === game.creatorId;
+                return (
+                  <li key={playerId} className="sheet animate-press-in flex items-center gap-3 p-3">
+                    <span
+                      className={cn(
+                        'grid h-12 w-12 shrink-0 place-items-center rounded-md border-2 border-ink font-display text-xl font-extrabold',
+                        i === 0 ? 'bg-pink text-on-pink' : 'bg-cobalt text-on-cobalt'
+                      )}
+                    >
+                      {initialsOf(name)}
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-display text-lg font-bold">
+                        {name}
+                        {playerId === userId && <span className="font-body text-sm font-medium text-ink-soft"> (you)</span>}
+                      </span>
+                      <span className="flex items-center gap-1.5 text-sm text-ink-soft">
+                        {connected ? (
+                          <>
+                            <span className="live-dot" aria-hidden /> Ready
+                          </>
+                        ) : (
+                          <>
+                            <span className="h-2 w-2 rounded-full bg-sun" aria-hidden /> Reconnecting…
+                          </>
+                        )}
+                      </span>
+                    </span>
+                    {host && <span className="stamp text-xs text-pink">Host</span>}
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+
+          <section className="space-y-5">
+            <div className="sheet sheet-pop p-4">
+              <h2 className="font-display text-xl font-bold italic">Invite someone</h2>
+              <div className="mt-3 flex items-center gap-2 rounded-md border-2 border-ink/25 bg-background px-3 py-2 text-sm">
+                <Link2 className="h-4 w-4 shrink-0 text-ink-soft" />
+                <span className="truncate">{inviteLink.replace(/^https?:\/\//, '')}</span>
+              </div>
+              <div className="mt-3 grid grid-cols-2 gap-2">
+                <Button type="button" onClick={() => void shareInvite()}>
+                  <Share2 className="h-4 w-4" /> Share
+                </Button>
+                <Button type="button" variant="outline" onClick={() => void copyToClipboard()}>
+                  {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                  {isCopied ? 'Copied' : 'Copy link'}
+                </Button>
+              </div>
+              {isPrivateLobby && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPasscode()}
+                  disabled={!passcodeDisplayValue}
+                  className="mt-3 flex w-full items-center gap-2 rounded-md border-2 border-ink px-3 py-2 text-left text-sm font-semibold disabled:opacity-50"
+                  title={passcodeDisplayValue ? 'Copy passcode' : 'The passcode shows on devices that entered it.'}
+                >
+                  <KeyRound className="h-4 w-4" />
+                  <span className="flex-1">Passcode</span>
+                  <span className="font-display text-base">{passcodeDisplayValue ?? 'hidden'}</span>
+                  {isPasscodeCopied && <Check className="h-4 w-4 text-kelly" />}
+                </button>
+              )}
+            </div>
+
+            <div>
+              <h2 className="font-display text-xl font-bold italic">Rules</h2>
+              <dl className="mt-2 divide-y divide-ink/15 border-y-2 border-ink">
+                {rules.map((r) => (
+                  <div key={r.label} className="flex items-baseline justify-between py-2">
+                    <dt className="text-sm text-ink-soft">{r.label}</dt>
+                    <dd className="numeral text-lg font-bold">{r.value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-3 text-xs leading-relaxed text-ink-soft">
+                {inactivityCountdown ? `Closes in ${inactivityCountdown} if nobody joins.` : `Closes after ${WAITING_FOR_PLAYER_MINUTES} idle minutes.`}
+              </p>
+            </div>
+          </section>
+        </div>
       </div>
     </div>
   );

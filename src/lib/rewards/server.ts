@@ -1,0 +1,442 @@
+
+import { createHash } from 'crypto';
+import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+
+import { adminDb } from '@/lib/firebase-admin';
+import { ApiError } from '@/lib/social/errors';
+import {
+  CATALOG,
+  CATALOG_BY_ID,
+  DEFAULT_EQUIPPED,
+  FREE_ITEMS,
+  levelForXp,
+  type ClaimResult,
+  type RewardsState,
+  type Slot,
+} from '@/lib/rewards/catalog';
+import { eloDelta, START_RATING } from '@/lib/ranked/elo';
+import { ACHIEVEMENT_BY_ID, applyCounts, earnedFrom, EMPTY_COUNTS, type Counts } from '@/lib/rewards/achievements';
+import { openSolved, type OpenQ } from '@/lib/play/modes';
+import { asksSolved, type AskAnswer } from '@/lib/play/engine';
+
+/**
+ * Rewards and ratings live in collections only the admin SDK can write
+ * (`rewards`, `rewardClaims`, `ratings`, `rankedResults`): Firestore rules deny
+ * client access by default, so balances can't be edited from the browser.
+ * Every grant is a transaction keyed by its source, so retries never double-pay.
+ */
+
+const REWARDS = 'rewards';
+const CLAIMS = 'rewardClaims';
+const RATINGS = 'ratings';
+const RANKED_RESULTS = 'rankedResults';
+
+type RewardsDoc = {
+  xp?: number;
+  coins?: number;
+  owned?: string[];
+  equipped?: Partial<Record<Slot, string>>;
+  speedClaims?: { day: string; count: number };
+  counts?: Partial<Counts>;
+  achievements?: string[];
+};
+
+type RatingDoc = {
+  elo: number;
+  peak: number;
+  games: number;
+  wins: number;
+  losses: number;
+  draws: number;
+  username?: string | null;
+};
+
+/** Secret codes, stored as SHA-256 so the plain text never ships anywhere. */
+const SECRET_CODES: Record<string, string[]> = {
+  // "teamo"
+  'dc71e742d453ba0320f5797cf44f181b8e946cb48a59baa090c740c6f72b338b': ['theme:teamo', 'frame:hearts', 'tiles:teamo', 'keys:teamo', 'banner:hearts'],
+};
+
+const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
+
+const today = () => new Date().toISOString().slice(0, 10);
+
+function unlockedBy(level: number, peak: number, achievements: string[]) {
+  return CATALOG.filter(
+    (i) => (i.level && level >= i.level) || (i.elo && peak >= i.elo) || (i.achievement && achievements.includes(i.achievement))
+  ).map((i) => i.id);
+}
+
+function toState(r: RewardsDoc, rating: RatingDoc | null): RewardsState {
+  const xp = r.xp ?? 0;
+  const level = levelForXp(xp);
+  const achievements = r.achievements ?? [];
+  const owned = Array.from(new Set([...FREE_ITEMS, ...(r.owned ?? []), ...unlockedBy(level, rating?.peak ?? 0, achievements)]));
+  const equipped = { ...DEFAULT_EQUIPPED, ...(r.equipped ?? {}) };
+  (Object.keys(equipped) as Slot[]).forEach((slot) => {
+    if (!owned.includes(`${slot}:${equipped[slot]}`)) equipped[slot] = DEFAULT_EQUIPPED[slot];
+  });
+  return {
+    xp,
+    coins: r.coins ?? 0,
+    level,
+    owned,
+    equipped,
+    rating: rating
+      ? { elo: rating.elo, peak: rating.peak, games: rating.games, wins: rating.wins, losses: rating.losses, draws: rating.draws }
+      : null,
+    counts: { ...EMPTY_COUNTS, ...(r.counts ?? {}) },
+    achievements,
+  };
+}
+
+export async function getRewardsState(uid: string): Promise<RewardsState> {
+  const [r, rating] = await Promise.all([adminDb.collection(REWARDS).doc(uid).get(), adminDb.collection(RATINGS).doc(uid).get()]);
+  return toState((r.data() as RewardsDoc) ?? {}, rating.exists ? (rating.data() as RatingDoc) : null);
+}
+
+/** Grant inside a transaction; returns the claim summary. */
+async function grant(
+  tx: Transaction,
+  uid: string,
+  claimId: string,
+  amount: { xp: number; coins: number },
+  meta: Record<string, unknown>,
+  extra?: (doc: RewardsDoc) => Partial<RewardsDoc>,
+  /** Counter changes from this claim; new achievements follow from them. */
+  delta?: Partial<Counts>
+): Promise<ClaimResult> {
+  const rewardsRef = adminDb.collection(REWARDS).doc(uid);
+  const claimRef = adminDb.collection(CLAIMS).doc(claimId);
+  const ratingRef = adminDb.collection(RATINGS).doc(uid);
+  const [rSnap, cSnap, ratingSnap] = await Promise.all([tx.get(rewardsRef), tx.get(claimRef), tx.get(ratingRef)]);
+  const current = (rSnap.data() as RewardsDoc) ?? {};
+  const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
+  const before = toState(current, rating);
+  if (cSnap.exists) {
+    return { xp: 0, coins: 0, level: before.level, levelUp: null, unlocked: [], state: before, alreadyClaimed: true };
+  }
+  const counts = delta ? applyCounts(current.counts, delta) : { ...EMPTY_COUNTS, ...(current.counts ?? {}) };
+  const had = current.achievements ?? [];
+  const achieved = earnedFrom(counts).filter((id) => !had.includes(id));
+  const next: RewardsDoc = {
+    ...current,
+    xp: (current.xp ?? 0) + amount.xp,
+    coins: (current.coins ?? 0) + amount.coins,
+    ...(extra ? extra(current) : {}),
+    counts,
+    achievements: [...had, ...achieved],
+  };
+  tx.set(rewardsRef, { ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  tx.set(claimRef, { uid, ...amount, ...meta, createdAt: FieldValue.serverTimestamp() });
+  const after = toState(next, rating);
+  const unlocked = after.owned.filter((id) => !before.owned.includes(id)).map((id) => CATALOG_BY_ID.get(id)?.name ?? id);
+  return {
+    xp: amount.xp,
+    coins: amount.coins,
+    level: after.level,
+    levelUp: after.level > before.level ? after.level : null,
+    unlocked,
+    achieved: achieved.map((id) => ACHIEVEMENT_BY_ID.get(id)?.name ?? id),
+    state: after,
+  };
+}
+
+type GameData = {
+  status?: string;
+  gameType?: string;
+  multiplayerMode?: string | null;
+  players?: string[];
+  winnerId?: string | null;
+  guesses?: unknown[];
+  maxAttempts?: number;
+  ranked?: boolean;
+  roundsSetting?: number;
+  matchState?: { isMatchOver?: boolean; matchWinnerId?: string | null; scores?: Record<string, number> } | null;
+};
+
+/** Reward for a finished game, computed from the server's copy of it. */
+export async function claimGame(uid: string, gameId: string): Promise<ClaimResult> {
+  return adminDb.runTransaction(async (tx) => {
+    const g = (await tx.get(adminDb.collection('games').doc(gameId))).data() as GameData | undefined;
+    if (!g) throw new ApiError(404, 'Game not found');
+    if (g.status !== 'completed') throw new ApiError(409, 'Game is still running');
+    if (!g.players?.includes(uid)) throw new ApiError(403, 'Not a player in this game');
+
+    const coop = g.multiplayerMode === 'co-op';
+    const winner = g.matchState?.matchWinnerId ?? g.winnerId ?? null;
+    const won = coop ? Boolean(g.winnerId) : winner === uid;
+    const draw = !winner && g.gameType === 'multiplayer' && !coop;
+    const tries = g.guesses?.length ?? 0;
+    const spare = Math.max(0, (g.maxAttempts ?? 6) - tries);
+    const roundsWon = g.matchState?.scores?.[uid] ?? 0;
+
+    let xp = won ? 25 + spare * 5 : draw ? 12 : 6;
+    let coins = won ? 8 + spare * 2 : draw ? 4 : 2;
+    if (g.gameType === 'multiplayer') {
+      xp += 5 + roundsWon * 8;
+      coins += roundsWon * 2;
+    }
+    if (g.ranked && won) {
+      xp += 15;
+      coins += 5;
+    }
+    const versus = g.gameType === 'multiplayer' && !coop;
+    return grant(tx, uid, `${uid}_game_${gameId}`, { xp, coins }, { source: 'game', gameId, won }, undefined, {
+      games: 1,
+      wins: won ? 1 : 0,
+      versusWins: versus && won ? 1 : 0,
+      coop: coop ? 1 : 0,
+    });
+  });
+}
+
+/** Daily: one claim per date. Won or not is read from the stored daily history. */
+export async function claimDaily(uid: string, date: string): Promise<ClaimResult> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new ApiError(400, 'Bad date');
+  const todayStr = today();
+  if (date !== todayStr) throw new ApiError(409, 'Only today’s word can be claimed');
+  return adminDb.runTransaction(async (tx) => {
+    const p = (await tx.get(adminDb.collection('profiles').doc(uid))).data() as
+      | { daily?: { history?: Record<string, { result?: string; solved?: boolean; guesses?: number }>; streak?: number } }
+      | undefined;
+    const entry = p?.daily?.history?.[date];
+    if (!entry) throw new ApiError(409, 'Play today’s word first');
+    const won = entry.result === 'won' || entry.solved === true;
+    const streak = Math.min(30, p?.daily?.streak ?? 0);
+    const spare = Math.max(0, 6 - (entry.guesses ?? 6));
+    const xp = won ? 35 + spare * 5 + streak : 10;
+    const coins = won ? 12 + Math.floor(streak / 3) : 3;
+    return grant(tx, uid, `${uid}_daily_${date}`, { xp, coins }, { source: 'daily', date, won }, undefined, {
+      daily: won ? 1 : 0,
+      streak: p?.daily?.streak ?? 0,
+    });
+  });
+}
+
+/** Speed Edition: score is client-reported, so it is capped and rate-limited. */
+export async function claimSpeed(uid: string, runId: string, solved: number, best: number): Promise<ClaimResult> {
+  if (!/^[a-z0-9-]{8,64}$/i.test(runId)) throw new ApiError(400, 'Bad run id');
+  const words = Math.max(0, Math.min(25, Math.floor(solved)));
+  const xp = Math.min(120, 8 + words * 9 + Math.min(10, Math.floor(best)) * 2);
+  const coins = Math.min(40, words * 3);
+  const day = today();
+  return adminDb.runTransaction(async (tx) => {
+    const r = (await tx.get(adminDb.collection(REWARDS).doc(uid))).data() as RewardsDoc | undefined;
+    const used = r?.speedClaims?.day === day ? r.speedClaims.count : 0;
+    // After 12 rewarded runs a day, further runs still count for the board but pay only XP crumbs.
+    const factor = used >= 12 ? 0.1 : 1;
+    return grant(
+      tx,
+      uid,
+      `${uid}_speed_${runId}`,
+      { xp: Math.round(xp * factor), coins: Math.round(coins * factor) },
+      { source: 'speed', solved: words, best },
+      () => ({ speedClaims: { day, count: used + 1 } }),
+      { speedBest: words }
+    );
+  });
+}
+
+type PlayData = {
+  game?: string;
+  style?: string;
+  bot?: string | null;
+  variant?: string;
+  players?: string[];
+  status?: string;
+  words?: Record<string, string[]>;
+  log?: Record<string, AskAnswer[]>;
+  qa?: Record<string, OpenQ[]>;
+  result?: { scores?: Record<string, number>; winner?: string | null } | null;
+};
+
+/** Reward for a finished Rack, Trail, Splice or Twenty-One, read from the server's copy. */
+export async function claimPlay(uid: string, playId: string): Promise<ClaimResult> {
+  return adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(adminDb.collection('plays').doc(playId))).data() as PlayData | undefined;
+    if (!d) throw new ApiError(404, 'Game not found');
+    if (d.status !== 'done') throw new ApiError(409, 'Game is still running');
+    if (!d.players?.includes(uid)) throw new ApiError(403, 'Not a player in this game');
+
+    const versus = d.style === 'pvp' || d.style === 'bot';
+    const won = versus && d.result?.winner === uid;
+    const draw = versus && d.result?.winner === 'draw';
+    const score = d.result?.scores?.[uid] ?? 0;
+    const asks = d.game === 'asks';
+    const open = d.variant === 'open';
+    // Timed games score in hundreds, Twenty-One in questions left (0–21).
+    const effort = asks ? score * 3 : Math.min(60, Math.round(score / 250));
+    const xp = Math.min(110, 10 + effort + (won ? 20 : draw ? 8 : 0));
+    const coins = Math.min(30, 2 + Math.floor(effort / 4) + (won ? 6 : draw ? 2 : 0));
+
+    const words = d.words?.[uid] ?? [];
+    const coopKey = d.style === 'coop' ? 'team' : uid;
+    const log = d.log?.[coopKey] ?? [];
+    const qa = d.qa?.[uid] ?? [];
+    const solvedIn = open ? (openSolved(qa) ? qa.length : 0) : asks && asksSolved(log) ? log.length : 0;
+    return grant(tx, uid, `${uid}_play_${playId}`, { xp, coins }, { source: 'play', playId, won }, undefined, {
+      words: 1,
+      wordWins: won ? 1 : 0,
+      sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
+      coop: d.style === 'coop' ? 1 : 0,
+      longest: words.reduce((m, w) => Math.max(m, w.length), 0),
+      mindReader: !open && solvedIn ? solvedIn : 0,
+      openSolved: open && solvedIn ? 1 : 0,
+    });
+  });
+}
+
+export async function buyItem(uid: string, itemId: string): Promise<RewardsState> {
+  const item = CATALOG_BY_ID.get(itemId);
+  if (!item || !item.price) throw new ApiError(400, 'That item is not for sale');
+  return adminDb.runTransaction(async (tx) => {
+    const ref = adminDb.collection(REWARDS).doc(uid);
+    const [snap, ratingSnap] = await Promise.all([tx.get(ref), tx.get(adminDb.collection(RATINGS).doc(uid))]);
+    const r = (snap.data() as RewardsDoc) ?? {};
+    const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
+    if (toState(r, rating).owned.includes(itemId)) return toState(r, rating);
+    if ((r.coins ?? 0) < item.price!) throw new ApiError(402, 'Not enough coins');
+    const next = { ...r, coins: (r.coins ?? 0) - item.price!, owned: [...(r.owned ?? []), itemId] };
+    tx.set(ref, { coins: next.coins, owned: next.owned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return toState(next, rating);
+  });
+}
+
+export async function equipItem(uid: string, itemId: string): Promise<RewardsState> {
+  const item = CATALOG_BY_ID.get(itemId);
+  if (!item) throw new ApiError(400, 'Unknown item');
+  const state = await getRewardsState(uid);
+  if (!state.owned.includes(itemId)) throw new ApiError(403, 'Unlock it first');
+  const equipped = { ...state.equipped, [item.slot]: item.key };
+  const batch = adminDb.batch();
+  batch.set(adminDb.collection(REWARDS).doc(uid), { equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+  // Mirror to the public profile so friends see your frame.
+  batch.set(adminDb.collection('profiles').doc(uid), { cosmetics: equipped }, { merge: true });
+  await batch.commit();
+  return { ...state, equipped };
+}
+
+export async function redeemCode(uid: string, code: string): Promise<{ state: RewardsState; unlocked: string[] }> {
+  const items = SECRET_CODES[sha256(code.trim().toLowerCase())];
+  if (!items) throw new ApiError(404, 'That code doesn’t match anything');
+  return adminDb.runTransaction(async (tx) => {
+    const ref = adminDb.collection(REWARDS).doc(uid);
+    const [snap, ratingSnap] = await Promise.all([tx.get(ref), tx.get(adminDb.collection(RATINGS).doc(uid))]);
+    const r = (snap.data() as RewardsDoc) ?? {};
+    const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
+    const owned = Array.from(new Set([...(r.owned ?? []), ...items]));
+    const first = items[0];
+    const item = CATALOG_BY_ID.get(first)!;
+    const equipped = { ...DEFAULT_EQUIPPED, ...(r.equipped ?? {}), [item.slot]: item.key };
+    tx.set(ref, { owned, equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.set(adminDb.collection('profiles').doc(uid), { cosmetics: equipped }, { merge: true });
+    const newly = items.filter((id) => !(r.owned ?? []).includes(id));
+    return { state: toState({ ...r, owned, equipped }, rating), unlocked: newly.map((id) => CATALOG_BY_ID.get(id)?.name ?? id) };
+  });
+}
+
+/* ───────────────────────────── Ranked ───────────────────────────── */
+
+export async function getRatings(uids: string[]) {
+  const ids = Array.from(new Set(uids)).slice(0, 10);
+  const snaps = await Promise.all(ids.map((id) => adminDb.collection(RATINGS).doc(id).get()));
+  return Object.fromEntries(snaps.map((s, i) => [ids[i], s.exists ? (s.data() as RatingDoc).elo : START_RATING]));
+}
+
+/**
+ * Settle a finished ranked match once (idempotent: keyed by game id).
+ * Either player may call it; the outcome is read from the game document.
+ */
+export async function settleRanked(callerUid: string, gameId: string) {
+  return adminDb.runTransaction(async (tx) => {
+    const resultRef = adminDb.collection(RANKED_RESULTS).doc(gameId);
+    const gameRef = adminDb.collection('games').doc(gameId);
+    const [resultSnap, gameSnap] = await Promise.all([tx.get(resultRef), tx.get(gameRef)]);
+    if (resultSnap.exists) return resultSnap.data() as { deltas: Record<string, number>; after: Record<string, number> };
+    const g = gameSnap.data() as GameData | undefined;
+    if (!g) throw new ApiError(404, 'Game not found');
+    if (!g.ranked) throw new ApiError(400, 'Not a ranked game');
+    if (g.multiplayerMode === 'co-op' || g.gameType !== 'multiplayer') throw new ApiError(400, 'Only head-to-head games are ranked');
+    const players = (g.players ?? []).filter(Boolean);
+    if (players.length !== 2) throw new ApiError(400, 'Ranked needs exactly two players');
+    if (!players.includes(callerUid)) throw new ApiError(403, 'Not a player in this game');
+    const finished = g.status === 'completed' && ((g.roundsSetting ?? 1) <= 1 || g.matchState?.isMatchOver);
+    if (!finished) throw new ApiError(409, 'Match is not over');
+
+    const [a, b] = players;
+    const refs = players.map((id) => adminDb.collection(RATINGS).doc(id));
+    const profileRefs = players.map((id) => adminDb.collection('profiles').doc(id));
+    const snaps = await Promise.all([...refs, ...profileRefs].map((r) => tx.get(r)));
+    const cur = snaps.slice(0, 2).map((s) => (s.exists ? (s.data() as RatingDoc) : null));
+    const names = snaps.slice(2).map((s) => (s.data() as { username?: string } | undefined)?.username ?? null);
+    const ra = cur[0]?.elo ?? START_RATING;
+    const rb = cur[1]?.elo ?? START_RATING;
+
+    const winner = g.matchState?.matchWinnerId ?? g.winnerId ?? null;
+    const sa: 0 | 0.5 | 1 = !winner ? 0.5 : winner === a ? 1 : 0;
+    const sb: 0 | 0.5 | 1 = (1 - sa) as 0 | 0.5 | 1;
+    const da = eloDelta(ra, rb, sa, cur[0]?.games ?? 0);
+    const db = eloDelta(rb, ra, sb, cur[1]?.games ?? 0);
+
+    const write = (i: number, rating: number, delta: number, score: number) => {
+      const prev = cur[i];
+      const elo = Math.max(100, rating + delta);
+      tx.set(refs[i], {
+        elo,
+        peak: Math.max(prev?.peak ?? START_RATING, elo),
+        games: (prev?.games ?? 0) + 1,
+        wins: (prev?.wins ?? 0) + (score === 1 ? 1 : 0),
+        losses: (prev?.losses ?? 0) + (score === 0 ? 1 : 0),
+        draws: (prev?.draws ?? 0) + (score === 0.5 ? 1 : 0),
+        username: names[i],
+        updatedAt: FieldValue.serverTimestamp(),
+      });
+      return elo;
+    };
+    const after = { [a]: write(0, ra, da, sa), [b]: write(1, rb, db, sb) };
+    const result = { gameId, deltas: { [a]: da, [b]: db }, before: { [a]: ra, [b]: rb }, after, createdAt: FieldValue.serverTimestamp() };
+    tx.set(resultRef, result);
+    return result;
+  });
+}
+
+export async function getLeaderboard(kind: 'elo' | 'xp', limit: number, uid?: string) {
+  const n = Math.max(5, Math.min(100, limit));
+  if (kind === 'elo') {
+    const snap = await adminDb.collection(RATINGS).where('games', '>', 0).orderBy('games').limit(1000).get();
+    const rows = snap.docs
+      .map((d) => ({ uid: d.id, ...(d.data() as RatingDoc) }))
+      .sort((x, y) => y.elo - x.elo);
+    const top = rows.slice(0, n);
+    const mineIdx = uid ? rows.findIndex((r) => r.uid === uid) : -1;
+    return {
+      rows: top.map((r, i) => ({ rank: i + 1, uid: r.uid, name: r.username ?? 'Player', value: r.elo, games: r.games, wins: r.wins, losses: r.losses, draws: r.draws, peak: r.peak })),
+      me: mineIdx >= 0 ? { rank: mineIdx + 1, value: rows[mineIdx].elo, games: rows[mineIdx].games } : null,
+    };
+  }
+  const snap = await adminDb.collection(REWARDS).orderBy('xp', 'desc').limit(n).get();
+  const ids = snap.docs.map((d) => d.id);
+  const profiles = await Promise.all(ids.map((id) => adminDb.collection('profiles').doc(id).get()));
+  let me: { rank: number; value: number } | null = null;
+  if (uid) {
+    const mine = (await adminDb.collection(REWARDS).doc(uid).get()).data() as RewardsDoc | undefined;
+    if (mine?.xp) {
+      const ahead = await adminDb.collection(REWARDS).where('xp', '>', mine.xp).count().get();
+      me = { rank: ahead.data().count + 1, value: mine.xp };
+    }
+  }
+  return {
+    rows: snap.docs.map((d, i) => {
+      const r = d.data() as RewardsDoc;
+      return {
+        rank: i + 1,
+        uid: d.id,
+        name: (profiles[i].data() as { username?: string } | undefined)?.username ?? 'Player',
+        value: r.xp ?? 0,
+        level: levelForXp(r.xp ?? 0),
+      };
+    }),
+    me,
+  };
+}

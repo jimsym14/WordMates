@@ -1,1095 +1,405 @@
 'use client';
 
-import React, { useEffect, useState, useRef, useMemo } from 'react';
-import { createPortal } from 'react-dom';
-import { toast } from '@/hooks/use-toast';
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { Button } from '@/components/ui/button';
-import { X, Trophy, Share2, Timer, Check } from 'lucide-react';
+import { toBlob } from 'html-to-image';
+import { ArrowRight, Check, Share2, X } from 'lucide-react';
+
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { Switch } from '@/components/ui/switch';
+import { toast } from '@/hooks/use-toast';
 import { useFirebase } from '@/components/firebase-provider';
 import { useDailyStats } from '@/hooks/use-daily-stats';
-import { cn } from '@/lib/utils';
-import { useTheme } from 'next-themes';
-import { motion } from 'framer-motion';
-import { toBlob } from 'html-to-image';
-import { useIsMobile } from '@/hooks/use-mobile';
-import { useColorStyle } from '@/components/color-style-provider';
 import { useSound } from '@/components/sound-provider';
+import { getDailyEditionNumber } from '@/lib/daily-word';
+import { cn } from '@/lib/utils';
 import { DictionaryDefinition } from './dictionary-definition';
 
 type DailyResultState = 'won' | 'lost' | null;
 
+const REMINDER_KEY = 'daily_reminder_enabled';
+/** Last edition that opened by itself, per reader, so it only happens once a day. */
+const autoKey = (uid: string) => `wm-paper-auto-${uid}`;
+
+/** Deckled top and bottom edges, fixed so the shared image matches the screen. */
+const TORN = (() => {
+  const pts: string[] = [];
+  const n = 28;
+  const jag = (i: number, seed: number) => ((Math.sin(i * 12.9898 + seed) * 43758.5453) % 1 + 1) % 1;
+  for (let i = 0; i <= n; i++) pts.push(`${((i / n) * 100).toFixed(2)}% ${(jag(i, 1) * 7).toFixed(1)}px`);
+  for (let i = n; i >= 0; i--) pts.push(`${((i / n) * 100).toFixed(2)}% calc(100% - ${(jag(i, 7) * 8).toFixed(1)}px)`);
+  return `polygon(${pts.join(',')})`;
+})();
+
+/** Streak milestones, printed as a ladder under the streak number. */
+const MILESTONES = [
+  { at: 7, label: 'A week' },
+  { at: 30, label: 'A month' },
+  { at: 180, label: 'Half a year' },
+  { at: 365, label: 'A year' },
+];
+
+function ordinal(n: number) {
+  const s = ['th', 'st', 'nd', 'rd'];
+  const v = n % 100;
+  return `${n.toLocaleString()}${s[(v - 20) % 10] || s[v] || s[0]}`;
+}
+
+function untilMidnightUtc() {
+  const now = new Date();
+  const next = new Date(now);
+  next.setUTCHours(24, 0, 0, 0);
+  const diff = Math.max(0, next.getTime() - now.getTime());
+  const h = Math.floor(diff / 3_600_000);
+  const m = Math.floor((diff / 60_000) % 60);
+  const s = Math.floor((diff / 1000) % 60);
+  return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
 export function DailyNewspaperModal({
-    manualOpen,
-    preventAutoOpen,
-    onClose,
-    resultState = null,
+  manualOpen,
+  preventAutoOpen,
+  onClose,
+  resultState = null,
 }: {
-    manualOpen?: boolean;
-    preventAutoOpen?: boolean;
-    onClose?: () => void;
-    resultState?: DailyResultState;
+  manualOpen?: boolean;
+  preventAutoOpen?: boolean;
+  onClose?: () => void;
+  resultState?: DailyResultState;
 }) {
-    const { user, profile } = useFirebase();
-    const { isSolved, hasPlayedToday, dailyWord, streak, dailyDate, history } = useDailyStats(profile);
-    const [isOpen, setIsOpen] = useState(false);
-    const [isReminderEnabled, setIsReminderEnabled] = useState(false);
-    const router = useRouter();
-    const { theme } = useTheme();
-    const [timeLeft, setTimeLeft] = useState("");
-    const [hasCopied, setHasCopied] = useState(false);
-    const [isSharing, setIsSharing] = useState(false);
-    const [dailySolverCount, setDailySolverCount] = useState<number | null>(null);
-    const [debugStreak, setDebugStreak] = useState<number | null>(null);
-    const [debugHasPlayed, setDebugHasPlayed] = useState<boolean | null>(null);
-    const [debugIsSolved, setDebugIsSolved] = useState<boolean | null>(null);
-    const [initialAnimDone, setInitialAnimDone] = useState(false);
-    const [isClosing, setIsClosing] = useState(false); // For exit animations
-    // Debug toggles for performance testing
-    const [disableBackdropBlur, setDisableBackdropBlur] = useState(false);
-    const [disableTierEmoji, setDisableTierEmoji] = useState(false);
-    const [disableGlow, setDisableGlow] = useState(false);
-    const isMobile = useIsMobile();
-    const isLight = theme === 'light';
-    const { colorStyle } = useColorStyle();
-    const isPalomichi = colorStyle === 'palomichi';
+  const router = useRouter();
+  const { user, profile } = useFirebase();
+  const { isSolved, hasPlayedToday, dailyWord, streak, dailyDate, history, savedGuesses } = useDailyStats(profile);
+  const { playSound } = useSound();
 
-    // Get the user's solve rank from today's history entry
-    const solveRank = history?.[dailyDate]?.solveRank ?? null;
+  const [isOpen, setIsOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  /** True while the paper is spinning in; the page doesn't scroll until it lands. */
+  const [landing, setLanding] = useState(true);
+  const [reminder, setReminder] = useState(true);
+  const [timeLeft, setTimeLeft] = useState(untilMidnightUtc);
+  const [solvers, setSolvers] = useState<number | null>(null);
+  const [isSharing, setIsSharing] = useState(false);
+  const [shared, setShared] = useState(false);
+  const paperRef = useRef<HTMLDivElement>(null);
 
-    // Use debug values if set, otherwise real values
-    const displayStreak = debugStreak ?? streak;
-    const displayHasPlayed = debugHasPlayed ?? hasPlayedToday;
-    const displayIsSolved = debugIsSolved ?? isSolved;
+  const today = history?.[dailyDate];
+  const result: DailyResultState = resultState ?? (hasPlayedToday ? (isSolved ? 'won' : 'lost') : null);
+  const won = result === 'won';
+  const solveRank = today?.solveRank ?? null;
+  const tries = today?.guesses ?? null;
+  const edition = getDailyEditionNumber();
+  const dateline = new Date(`${dailyDate}T12:00:00Z`).toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  });
 
-    // Skip Framer Motion animations on mobile to prevent freezing
-    // Desktop keeps full animations
-    const skipAnimations = isMobile;
+  useEffect(() => {
+    setReminder(localStorage.getItem(REMINDER_KEY) !== 'false');
+  }, []);
 
-    // Determine streak tier for effects
-    const getStreakTier = (s: number): 'legendary' | 'master' | 'veteran' | 'blazing' | 'none' => {
-        if (s >= 365) return 'legendary';
-        if (s >= 180) return 'master';
-        if (s >= 30) return 'veteran';
-        if (s >= 7) return 'blazing';
-        return 'none';
+  const show = useCallback(() => {
+    setLeaving(false);
+    setIsOpen(true);
+    playSound('paper_open');
+  }, [playSound]);
+
+  useEffect(() => {
+    if (manualOpen) show();
+  }, [manualOpen, show]);
+
+  // A new edition the reader hasn't finished opens by itself once, shortly after
+  // sign-in. Waits for the profile so we know whether today was already played.
+  const uid = profile?.uid ?? null;
+  useEffect(() => {
+    if (preventAutoOpen || !uid || hasPlayedToday) return;
+    if (localStorage.getItem(REMINDER_KEY) === 'false') return;
+    if (localStorage.getItem(autoKey(uid)) === dailyDate) return;
+    const id = window.setTimeout(() => {
+      if (document.hidden) return;
+      localStorage.setItem(autoKey(uid), dailyDate);
+      show();
+    }, 1400);
+    return () => window.clearTimeout(id);
+  }, [uid, hasPlayedToday, preventAutoOpen, dailyDate, show]);
+
+  // The countdown only ticks while the paper is open.
+  useEffect(() => {
+    if (!isOpen) return;
+    setTimeLeft(untilMidnightUtc());
+    const id = window.setInterval(() => setTimeLeft(untilMidnightUtc()), 1000);
+    return () => window.clearInterval(id);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen || solvers !== null) return;
+    let cancelled = false;
+    fetch('/api/stats/daily-solvers')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!cancelled && data) setSolvers(typeof data.count === 'number' ? data.count : null);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
     };
+  }, [isOpen, solvers]);
 
-    const streakTier = getStreakTier(displayStreak);
-    const isLocalhost = typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.hostname === '192.168.1.9');
+  // Re-arm the spin for the next time it opens.
+  useEffect(() => {
+    if (!isOpen) setLanding(true);
+  }, [isOpen]);
 
-    // Memoize particle config for streak visualization
-    // 0-15 particles based on streak, with color progression
-    const particleConfig = useMemo(() => {
-        // Calculate number of particles: min(streak, 15)
-        const particleCount = Math.min(displayStreak, 15);
-        if (particleCount <= 0) return { particles: [], gradientColors: { from: '#f97316', to: '#fbbf24' } };
+  const close = () => {
+    if (leaving) return;
+    playSound('paper_close');
+    localStorage.setItem(REMINDER_KEY, reminder ? 'true' : 'false');
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    setLeaving(true);
+    window.setTimeout(
+      () => {
+        setIsOpen(false);
+        setLeaving(false);
+        onClose?.();
+      },
+      reduce ? 0 : 380
+    );
+  };
 
-        // Determine current and next color based on streak tier
-        // Tier gradient colors: 15=orange→yellow, 30=yellow→green, 180=blue→purple, 365=purple→bordeaux
-        type ParticleColor = 'orange' | 'yellow' | 'green' | 'blue' | 'purple' | 'bordeaux';
-        let currentColor: ParticleColor = 'orange';
-        let nextColor: ParticleColor = 'yellow';
-        let progress = 0;
+  const play = () => {
+    playSound('pop_tap');
+    localStorage.setItem(REMINDER_KEY, reminder ? 'true' : 'false');
+    setIsOpen(false);
+    onClose?.();
+    router.push('/daily');
+  };
 
-        if (displayStreak >= 365) {
-            currentColor = 'purple';
-            nextColor = 'bordeaux';
-            progress = 1;
-        } else if (displayStreak >= 180) {
-            currentColor = 'blue';
-            nextColor = 'purple';
-            progress = (displayStreak - 180) / (365 - 180);
-        } else if (displayStreak >= 30) {
-            currentColor = 'yellow';
-            nextColor = 'green';
-            progress = (displayStreak - 30) / (180 - 30);
-        } else if (displayStreak >= 15) {
-            currentColor = 'orange';
-            nextColor = 'yellow';
-            progress = (displayStreak - 15) / (30 - 15);
-        } else {
-            currentColor = 'orange';
-            nextColor = 'orange';
-            progress = 0;
-        }
+  const share = async () => {
+    if (isSharing || !paperRef.current) return;
+    playSound('pop_tap');
+    setIsSharing(true);
+    const name = (profile?.username || user?.displayName || 'player').replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
+    const filename = `wordmates-${name}-${dailyDate}.png`;
+    try {
+      const blob = await toBlob(paperRef.current, { cacheBust: true, pixelRatio: 3 });
+      if (!blob) throw new Error('Could not print the image');
+      const file = new File([blob], filename, { type: 'image/png' });
+      if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
+        await navigator.share({ title: `WordMates Daily No. ${edition}`, text: `${window.location.origin}/daily`, files: [file] });
+      } else {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        a.click();
+        URL.revokeObjectURL(url);
+        toast({ title: 'Image saved' });
+      }
+      setShared(true);
+      window.setTimeout(() => setShared(false), 2000);
+    } catch (err) {
+      if (!(err instanceof Error && err.name === 'AbortError')) {
+        toast({ variant: 'destructive', title: 'Couldn’t share', description: 'Try again.' });
+      }
+    } finally {
+      setIsSharing(false);
+    }
+  };
 
-        const colorHex: Record<string, string> = {
-            orange: isPalomichi ? '#E8458B' : '#ea580c',
-            yellow: isPalomichi ? '#F598B8' : '#ca8a04',
-            green: isPalomichi ? '#A03888' : '#16a34a',
-            blue: isPalomichi ? '#7c3aed' : '#0891b2',
-            purple: isPalomichi ? '#4A1525' : '#7c3aed',
-            bordeaux: isPalomichi ? '#2D0B16' : '#9f1239',
-        };
+  const nextMilestone = MILESTONES.find((m) => streak < m.at) ?? null;
 
-        // Gradient colors for background
-        const gradientColors = {
-            from: colorHex[currentColor],
-            to: colorHex[nextColor],
-        };
+  const inProgress = !result && Boolean(savedGuesses?.length);
 
-        // Generate particles positioned AROUND the newspaper (not on it)
-        // Newspaper is roughly 35-65% of screen, so place particles in ring around it
-        const particles: { x: number; y: number; color: string; size: number; delay: number }[] = [];
-        for (let i = 0; i < particleCount; i++) {
-            const seed = (i * 7919) % 100;
+  return (
+    <Dialog open={isOpen} onOpenChange={(open) => !open && close()}>
+      <DialogContent
+        className={cn(
+          // Full-screen layer: no centring transform (keeps text on whole pixels) and no clipping box,
+          // so the spin can overshoot freely. Scrolling switches on only after the paper lands.
+          'block h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-transparent p-0 shadow-none',
+          'left-0 top-0 data-[state=closed]:animate-none data-[state=open]:animate-none [&>button:last-child]:hidden',
+          'overscroll-contain [scrollbar-width:thin]',
+          landing || leaving ? 'overflow-hidden' : 'overflow-y-auto'
+        )}
+      >
+        <PaperBeams leaving={leaving} />
+        <div
+          className="relative flex min-h-full items-center justify-center px-3 py-10"
+          onClick={(e) => e.target === e.currentTarget && close()}
+        >
+        <div
+          className={cn('relative w-full max-w-md', leaving ? 'paper-out' : landing && 'paper-in')}
+          onAnimationEnd={(e) => e.target === e.currentTarget && !leaving && setLanding(false)}
+        >
+          <button
+            type="button"
+            onClick={close}
+            className="absolute right-3 top-4 z-20 grid h-9 w-9 place-items-center rounded-full border-2 border-[hsl(228_38%_16%)] bg-[hsl(42_56%_92%)] text-[hsl(228_38%_16%)] shadow-[2px_2px_0_hsl(228_38%_16%)] transition-transform hover:rotate-90 active:translate-x-px active:translate-y-px active:shadow-none"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" strokeWidth={2.75} />
+          </button>
+          {/* The printable page */}
+          <div className="relative">
+          <div className="paper-under" style={{ clipPath: TORN }} aria-hidden />
+          <div ref={paperRef} className="paper-vintage relative px-5 pb-6 pt-6 sm:px-6" style={{ clipPath: TORN }}>
+            <div className="rule-thick" />
+            <div className="flex items-center gap-3 py-1 pr-11 text-[0.72rem] text-ink-soft">
+              <span className="font-display italic">No. {edition}</span>
+              <span>{dateline}</span>
+            </div>
+            <DialogTitle className="masthead ink-bleed text-center font-masthead text-[clamp(2.6rem,12vw,3.4rem)] font-normal">
+              The Daily Word
+            </DialogTitle>
+            <div className="rule-double mt-2" />
 
-            // Place particles in a ring around center: 15-30% or 70-85% range
-            // Alternate between inner and outer ring positions
-            const isLeftSide = i % 2 === 0;
-            const isTopHalf = (seed % 4) < 2;
-
-            let x, y;
-            if (isLeftSide) {
-                // Left/Right sides: x in 15-30% or 70-85%
-                x = i % 4 < 2 ? 15 + (seed % 15) : 70 + (seed % 15);
-                y = 20 + (seed % 60); // Full height range
-            } else {
-                // Top/Bottom: y in 15-30% or 70-85%  
-                x = 20 + (seed % 60); // Full width range
-                y = isTopHalf ? 15 + (seed % 15) : 70 + (seed % 15);
-            }
-
-            // Color based on progress through tier
-            const colorThreshold = Math.floor(progress * particleCount);
-            const particleColor = i < colorThreshold ? colorHex[nextColor] : colorHex[currentColor];
-
-            // Bigger sizes (8-14px) with more variation
-            const size = 8 + (i % 4) * 2; // 8, 10, 12, 14px
-            const delay = (i % 5) * 0.4; // Staggered animation delays
-
-            particles.push({ x, y, color: particleColor, size, delay });
-        }
-
-        return { particles, gradientColors };
-    }, [displayStreak]);
-
-    const newspaperRef = useRef<HTMLDivElement>(null);
-    const resultSoundKeyRef = useRef<string | null>(null);
-
-    // Countdown Logic
-    useEffect(() => {
-        const calculateTimeLeft = () => {
-            const now = new Date();
-            const tomorrow = new Date(now);
-            tomorrow.setUTCHours(24, 0, 0, 0); // Next UTC Midnight
-            const diff = tomorrow.getTime() - now.getTime();
-
-            if (diff <= 0) return "00:00:00";
-
-            const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-            const minutes = Math.floor((diff / (1000 * 60)) % 60);
-            const seconds = Math.floor((diff / 1000) % 60);
-
-            return `${hours.toString().padStart(2, '0')}:${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')}`;
-        };
-
-        setTimeLeft(calculateTimeLeft());
-        const timer = setInterval(() => {
-            setTimeLeft(calculateTimeLeft());
-        }, 1000);
-
-        return () => clearInterval(timer);
-    }, []);
-
-    // Initialize reminder preference from localStorage
-    useEffect(() => {
-        if (typeof window !== 'undefined') {
-            const enabled = localStorage.getItem('daily_reminder_enabled');
-            setIsReminderEnabled(enabled === 'true');
-        }
-    }, []);
-
-    // Fetch daily solver count
-    useEffect(() => {
-        const fetchSolverCount = async () => {
-            try {
-                const res = await fetch('/api/stats/daily-solvers');
-                if (res.ok) {
-                    const data = await res.json();
-                    setDailySolverCount(data.count ?? null);
-                }
-            } catch (e) {
-                console.warn('Failed to fetch daily solver count', e);
-            }
-        };
-        fetchSolverCount();
-    }, []);
-
-    const handleShare = async () => {
-        if (!process.browser || isSharing || !newspaperRef.current) return;
-        playSound('pop_tap');
-        setIsSharing(true);
-
-        const title = `WordMates Daily ${dailyDate}`;
-        const shareText = `Play at: ${window.location.origin}/daily`;
-        const playerName = profile?.username || user?.displayName || 'player';
-        const safePlayerName = playerName.replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
-        const filename = `wordmates-${safePlayerName}-${dailyDate}.png`;
-
-        try {
-            // Generate Image - skip fonts to avoid CORS issues with external stylesheets
-            const blob = await toBlob(newspaperRef.current, {
-                cacheBust: true,
-                skipFonts: true,
-                style: {
-                    transform: 'scale(1)',
-                }
-            });
-
-            if (!blob) throw new Error("Failed to generate image");
-
-            // Check if Web Share API supports files (typically mobile iOS/Android)
-            const file = new File([blob], filename, { type: 'image/png' });
-            const canShareFiles = typeof navigator.share === 'function' &&
-                typeof navigator.canShare === 'function' &&
-                navigator.canShare({ files: [file] });
-
-            if (canShareFiles) {
-                // Use native share on iOS/Android
-                await navigator.share({
-                    title: title,
-                    text: shareText,
-                    files: [file]
-                });
-                setHasCopied(true);
-            } else {
-                // Desktop: Download the image
-                const url = URL.createObjectURL(blob);
-                const link = document.createElement('a');
-                link.href = url;
-                link.download = filename;
-                document.body.appendChild(link);
-                link.click();
-                document.body.removeChild(link);
-                URL.revokeObjectURL(url);
-
-                toast({ title: "Image downloaded!", className: isLight ? "bg-black text-[#f4ebd0]" : "bg-[#e0d6b9] text-black" });
-                setHasCopied(true);
-            }
-
-            setTimeout(() => setHasCopied(false), 2000);
-        } catch (err) {
-            // User cancelled share dialog is not an error
-            if (err instanceof Error && err.name === 'AbortError') {
-                // User cancelled - do nothing
-            } else {
-                console.error("Failed to share", err);
-                toast({ title: "Failed to share result", variant: "destructive" });
-            }
-        } finally {
-            setIsSharing(false);
-        }
-    };
-
-
-    const { volume, isMuted, playSound, triggerHaptic } = useSound();
-
-    useEffect(() => {
-        if (manualOpen) {
-            setIsOpen(true);
-            playSound('paper_open');
-            return;
-        }
-
-        if (preventAutoOpen) return;
-
-        // Check local storage preference - must be explicitly 'true' to auto-open
-        const enabled = localStorage.getItem('daily_reminder_enabled');
-        if (enabled !== 'true') return;
-
-        // If solved/played, don't auto open
-        if (hasPlayedToday) return;
-
-        // Wait a bit then open
-        const timer = setTimeout(() => {
-            setIsOpen(true);
-            playSound('paper_open');
-        }, 1500);
-        return () => clearTimeout(timer);
-    }, [manualOpen, hasPlayedToday, preventAutoOpen, playSound]);
-
-    useEffect(() => {
-        if (!isOpen) {
-            resultSoundKeyRef.current = null;
-            return;
-        }
-
-        const resolvedResult: DailyResultState = resultState ?? (displayHasPlayed ? (displayIsSolved ? 'won' : 'lost') : null);
-        if (!resolvedResult) return;
-
-        const key = `${dailyDate}:${resolvedResult}`;
-        if (resultSoundKeyRef.current === key) return;
-        resultSoundKeyRef.current = key;
-
-        const timeout = window.setTimeout(() => {
-            playSound(resolvedResult === 'won' ? 'win' : 'loss');
-        }, 140);
-
-        return () => {
-            window.clearTimeout(timeout);
-        };
-    }, [dailyDate, displayHasPlayed, displayIsSolved, isOpen, playSound, resultState]);
-
-    const handleClose = () => {
-        // Trigger exit animations first
-        setIsClosing(true);
-        playSound('paper_close');
-        // Wait for animations to complete before actually closing (snappy!)
-        const closeDelay = isMobile ? 280 : 380;
-        setTimeout(() => {
-            setIsOpen(false);
-            setIsClosing(false);
-            setInitialAnimDone(false); // Reset for next open
-            if (onClose) onClose();
-            // Save reminder preference
-            localStorage.setItem('daily_reminder_enabled', isReminderEnabled ? 'true' : 'false');
-        }, closeDelay);
-    };
-
-    const handlePlay = () => {
-        router.push('/daily');
-        handleClose();
-    };
-
-    // Mark initial animation as done after the newspaper animation completes
-    useEffect(() => {
-        if (isOpen && !initialAnimDone) {
-            const timer = setTimeout(() => setInitialAnimDone(true), isMobile ? 800 : 1500);
-            return () => clearTimeout(timer);
-        }
-    }, [isOpen, initialAnimDone, isMobile]);
-
-    // Calculate delays - 0 if initial animation is done (for instant debug changes)
-    const getDelay = (desktopDelay: number, mobileDelay?: number) => {
-        if (initialAnimDone) return 0;
-        return isMobile ? (mobileDelay ?? desktopDelay) : desktopDelay;
-    };
-
-
-    return (
-        <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-            <DialogContent className={cn(
-                "w-[90%] max-w-[360px] sm:max-w-[400px] overflow-visible border-none bg-transparent shadow-none sm:rounded-none [&>button]:hidden",
-                "p-0",
-                // Disable default dialog animations so our custom Framer Motion one takes full control
-                "data-[state=open]:animate-none data-[state=closed]:animate-none",
-                "data-[state=open]:fade-in-0 data-[state=closed]:fade-out-0",
-                "data-[state=open]:zoom-in-0 data-[state=closed]:zoom-out-0",
-                "data-[state=open]:slide-in-from-left-0 data-[state=open]:slide-in-from-top-0"
-            )}>
-                <DialogTitle className="sr-only">Daily Reminder</DialogTitle>
-                <DialogDescription className="sr-only">
-                    Daily game announcement and statistics.
+            {result ? (
+              <>
+                <div className="relative">
+                  <h2
+                    className="ink-bleed mt-5 font-display text-[2.2rem] font-extrabold leading-[1.02] animate-press-in"
+                    style={{ '--d': '620ms' } as CSSProperties}
+                  >
+                    {won ? (tries ? `Solved in ${tries}/6` : 'Solved') : 'Missed'}
+                  </h2>
+                  <span
+                    className={cn(
+                      'ink-stamp absolute right-0 top-0 rounded-md border-[3px] px-2 py-0.5 font-display text-lg font-black',
+                      won ? 'border-kelly text-kelly' : 'border-tomato text-tomato'
+                    )}
+                    style={{ '--d': '1500ms' } as CSSProperties}
+                    aria-hidden
+                  >
+                    {won ? 'SOLVED' : 'MISSED'}
+                  </span>
+                </div>
+                <DialogDescription className="mt-2 text-[0.95rem] text-ink-soft">
+                  {won ? (solveRank ? `${ordinal(solveRank)} to solve today` : '') : 'Streak reset'}
                 </DialogDescription>
 
-                {/* 1. Blurred Darkening Background - Full screen via portal, fades in after newspaper animation */}
-                {!disableBackdropBlur && displayHasPlayed && displayIsSolved && typeof document !== 'undefined' && createPortal(
-                    skipAnimations ? (
-                        // Mobile version with CSS animations - colored backdrop
-                        <div
-                            className={cn(
-                                "fixed inset-0 pointer-events-none transition-opacity duration-300",
-                                isClosing ? "opacity-0" : "animate-in fade-in duration-500 ease-out"
-                            )}
-                            style={{
-                                // Tier-colored tint using particleConfig colors (darker for mobile visibility)
-                                backgroundColor: displayStreak > 0
-                                    ? `${particleConfig.gradientColors.from}${isLight ? '80' : '99'}` // 80 = 50% opacity, 99 = 60% opacity
-                                    : (isLight ? 'rgba(0,0,0,0.4)' : 'rgba(0,0,0,0.6)'),
-                                backdropFilter: 'blur(4px)',
-                                WebkitBackdropFilter: 'blur(4px)',
-                                zIndex: 49,
-                                animationDelay: isClosing ? '0ms' : '200ms',
-                                animationFillMode: 'backwards',
-                            }}
-                        />
-                    ) : (
-                        // Desktop animated version
-                        <motion.div
-                            key="blurred-bg"
-                            className="fixed inset-0 pointer-events-none"
-                            style={{
-                                backgroundColor: isLight ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.5)',
-                                backdropFilter: 'blur(8px)',
-                                WebkitBackdropFilter: 'blur(8px)',
-                                zIndex: 49,
-                            }}
-                            initial={initialAnimDone ? { opacity: 1 } : { opacity: 0 }}
-                            animate={{ opacity: isClosing ? 0 : 1 }}
-                            transition={{
-                                duration: isClosing ? 0.25 : (initialAnimDone ? 0 : 0.5),
-                                delay: isClosing ? 0 : (initialAnimDone ? 0 : 1.3),
-                                ease: isClosing ? [0.4, 0, 1, 1] : "easeOut",
-                            }}
-                        />
-                    ),
-                    document.body
-                )}
-
-                {/* 2. Animated Starburst Background - Zooms in after newspaper, then breathes (Desktop Only) */}
-                {!isMobile && (
-                    <div className="absolute inset-0 flex items-center justify-center -z-10 pointer-events-none">
-                        {/* Spawn animation (runs once) */}
-                        <motion.div
-                            initial={{ scale: 0, opacity: 0 }}
-                            animate={{ scale: 1.5, opacity: 1 }}
-                            transition={{
-                                duration: initialAnimDone ? 0.2 : 0.6,
-                                delay: initialAnimDone ? 0 : 1.3, // After newspaper spin (1.2s)
-                                ease: [0.34, 1.56, 0.64, 1], // spring-like
-                            }}
-                            className="w-[400%] h-[400%] text-black"
-                        >
-                            {/* Breathing animation (runs infinitely) */}
-                            <motion.div
-                                animate={{ scale: [1, 1.07, 1] }}
-                                transition={{
-                                    duration: 2,
-                                    repeat: Infinity,
-                                    ease: "easeInOut",
-                                }}
-                                className="w-full h-full"
-                            >
-                                <svg viewBox="-50 -50 300 300" className="w-full h-full opacity-90 drop-shadow-xl overflow-visible">
-                                    {/* 22-point Starburst (22 spikes, 44 vertices) */}
-                                    <polygon
-                                        fill="currentColor"
-                                        points={Array.from({ length: 44 }).map((_, i) => {
-                                            const angle = (i * 360) / 44;
-                                            const isOuter = i % 2 === 0;
-                                            const radius = isOuter ? 150 : 120;
-                                            const rad = (angle * Math.PI) / 180;
-                                            return `${100 + radius * Math.cos(rad)},${100 + radius * Math.sin(rad)}`;
-                                        }).join(' ')}
-                                    />
-                                </svg>
-                            </motion.div>
-                        </motion.div>
+                <div className="mt-5 flex justify-center gap-1.5" aria-label={`Today's word: ${dailyWord}`}>
+                  {dailyWord.split('').map((ch, i) => (
+                    <div
+                      key={i}
+                      className="tile w-12 text-2xl"
+                      data-state={won ? 'correct' : 'absent'}
+                      data-reveal="true"
+                      data-win={won ? 'true' : undefined}
+                      style={{ '--d': `${820 + i * 120}ms`, '--hop': '560ms' } as CSSProperties}
+                    >
+                      {ch}
                     </div>
-                )}
+                  ))}
+                </div>
 
-                {/* Floating Emoji - Different per tier */}
-                {!disableTierEmoji && streakTier !== 'none' && displayHasPlayed && displayIsSolved && (
-                    skipAnimations ? (
-                        // Mobile version with CSS animations (no Framer Motion to prevent freeze)
-                        <div
-                            className="absolute top-[-60px] left-1/2 -translate-x-1/2 z-[60] text-6xl animate-in zoom-in-50 slide-in-from-top-12 fade-in duration-700 ease-out"
-                            style={{
-                                animationDelay: '300ms',
-                                animationFillMode: 'backwards',
-                            }}
-                        >
-                            <div
-                                className="relative"
-                                style={{
-                                    animation: 'floatEmoji 3s ease-in-out infinite',
-                                }}
-                            >
-                                {/* Optimized glow effect using a pseudo-element approach via wrapper */}
-                                <div
-                                    className="absolute inset-0 blur-md opacity-70 -z-10"
-                                    style={{
-                                        background: streakTier === 'legendary'
-                                            ? 'radial-gradient(circle, #fbbf24 0%, transparent 70%)'
-                                            : streakTier === 'master'
-                                                ? 'radial-gradient(circle, #a855f7 0%, transparent 70%)'
-                                                : 'radial-gradient(circle, #f97316 0%, transparent 70%)',
-                                        transform: 'scale(1.8)',
-                                    }}
-                                />
-                                <span
-                                    style={{
-                                        filter: `drop-shadow(0 0 6px ${streakTier === 'legendary' ? '#fbbf24' : streakTier === 'master' ? '#a855f7' : '#f97316'})`,
-                                    }}
-                                >
-                                    {streakTier === 'legendary' ? '👑' :
-                                        streakTier === 'master' ? '⚡' : '🔥'}
-                                </span>
-                            </div>
-                            {/* CSS Keyframes injected via style tag */}
-                            <style>{`
-                                @keyframes floatEmoji {
-                                    0%, 100% { transform: translateY(0) rotate(-3deg) scale(1); }
-                                    25% { transform: translateY(-6px) rotate(2deg) scale(1.05); }
-                                    50% { transform: translateY(-3px) rotate(-2deg) scale(1.02); }
-                                    75% { transform: translateY(-8px) rotate(3deg) scale(1.08); }
-                                }
-                            `}</style>
-                        </div>
-                    ) : (
-                        // Desktop animated version
-                        <motion.div
-                            key="floating-emoji"
-                            className="absolute top-[-55px] left-1/2 z-[60] text-5xl sm:text-6xl"
-                            initial={initialAnimDone ? false : { y: -120, x: '-50%', opacity: 0, scale: 0.5 }}
-                            animate={{
-                                y: 0,
-                                x: '-50%',
-                                opacity: 1,
-                                scale: 1,
-                            }}
-                            transition={{
-                                duration: initialAnimDone ? 0 : 0.8,
-                                ease: [0.34, 1.56, 0.64, 1], // spring bounce
-                                delay: initialAnimDone ? 0 : 1.4,
-                            }}
-                        >
-                            <motion.div
-                                animate={{
-                                    y: [-4, 6, -2, 8, -4],
-                                    rotate: [-4, 3, -2, 4, -4],
-                                    scale: [1, 1.06, 1.02, 1.08, 1],
-                                }}
-                                transition={{
-                                    duration: 4,
-                                    repeat: Infinity,
-                                    ease: "easeInOut",
-                                    delay: initialAnimDone ? 0 : 2.2,
-                                }}
-                                style={{
-                                    filter: `drop-shadow(0 0 16px ${streakTier === 'legendary' ? '#fbbf24' :
-                                        streakTier === 'master' ? '#a855f7' :
-                                            '#f97316'
-                                        }) drop-shadow(0 0 32px ${streakTier === 'legendary' ? '#f59e0b' :
-                                            streakTier === 'master' ? '#7c3aed' :
-                                                '#ea580c'
-                                        }) drop-shadow(0 0 48px ${streakTier === 'legendary' ? '#fbbf2480' :
-                                            streakTier === 'master' ? '#a855f780' :
-                                                '#f9731680'
-                                        })`
-                                }}
-                            >
-                                {streakTier === 'legendary' ? '👑' :
-                                    streakTier === 'master' ? '⚡' : '🔥'}
-                            </motion.div>
-                        </motion.div>
-                    )
-                )}
+                <div className="mt-6 grid grid-cols-2 divide-x divide-ink/25 border-y-2 border-ink py-3 text-center">
+                  <div className="animate-press-in" style={{ '--d': '1200ms' } as CSSProperties}>
+                    <p className="numeral ink-bleed text-4xl font-extrabold leading-none">{streak}</p>
+                    <p className="mt-1 text-sm text-ink-soft">day streak</p>
+                  </div>
+                  <div className="animate-press-in" style={{ '--d': '1300ms' } as CSSProperties}>
+                    <p className="numeral ink-bleed text-4xl font-extrabold leading-none">{solvers != null ? solvers.toLocaleString() : '—'}</p>
+                    <p className="mt-1 text-sm text-ink-soft">solved today</p>
+                  </div>
+                </div>
 
-                {/* Background Glow - Only for 180+ (master) and 365 (legendary) - DESKTOP ONLY due to blur performance */}
-                {!isMobile && (streakTier === 'legendary' || streakTier === 'master') && displayHasPlayed && displayIsSolved && (
-                    <motion.div
-                        key="master-legendary-glow"
+                {/* Streak ladder */}
+                <ol className="mt-4 grid grid-cols-4 gap-1.5" aria-label="Streak milestones">
+                  {MILESTONES.map((m, i) => {
+                    const reached = streak >= m.at;
+                    return (
+                      <li
+                        key={m.at}
                         className={cn(
-                            "absolute inset-[-30%] rounded-full blur-3xl -z-10",
-                            streakTier === 'legendary' ? "bg-gradient-radial from-violet-500/50 via-fuchsia-500/25 to-transparent" :
-                                "bg-gradient-radial from-cyan-500/50 via-blue-500/25 to-transparent"
+                          'rounded-md border-2 px-1 py-1.5 text-center animate-press-in',
+                          reached ? 'border-ink bg-sun text-on-sun shadow-[2px_2px_0_var(--shadow-ink)]' : 'border-dashed border-ink/35 text-ink-soft'
                         )}
-                        initial={initialAnimDone ? false : { opacity: 0 }}
-                        animate={{
-                            scale: [1, 1.2, 1],
-                            opacity: [0.5, 0.8, 0.5]
-                        }}
-                        transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
-                    />
+                        style={{ '--d': `${1400 + i * 80}ms`, '--tilt': `${i % 2 ? 1.5 : -1.5}deg` } as CSSProperties}
+                      >
+                        <span className="numeral block text-base font-bold leading-none">{m.at}</span>
+                        <span className="block text-[0.68rem] leading-tight">{m.label}</span>
+                      </li>
+                    );
+                  })}
+                </ol>
+                {nextMilestone && (
+                  <p className="mt-2 text-center font-display text-sm italic text-ink-soft">{nextMilestone.at - streak} to go</p>
                 )}
 
-                {/* 7-Day Streak Roadmap - for streaks less than 7, with left-to-right popup animation */}
-                {displayStreak < 7 && displayHasPlayed && displayIsSolved && (
-                    <div className="absolute top-[-50px] left-1/2 -translate-x-1/2 flex items-center gap-0.5 z-20">
-                        {Array.from({ length: 7 }).map((_, i) => (
-                            skipAnimations ? (
-                                // Mobile version with CSS animations (no Framer Motion to prevent freeze)
-                                <div
-                                    key={`roadmap-${i}`}
-                                    className="flex items-center animate-in slide-in-from-left-4 fade-in duration-300 ease-out"
-                                    style={{
-                                        animationDelay: `${300 + i * 80}ms`,
-                                        animationFillMode: 'backwards',
-                                    }}
-                                >
-                                    {i < displayStreak ? (
-                                        <div
-                                            className="text-2xl sm:text-3xl animate-pulse"
-                                            style={{ animationDuration: '1.5s' }}
-                                        >
-                                            🔥
-                                        </div>
-                                    ) : (
-                                        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 border-gray-400 bg-transparent" />
-                                    )}
-                                    {i < 6 && (
-                                        <div
-                                            className={cn(
-                                                "w-2 sm:w-3 h-0.5",
-                                                i < displayStreak - 1 ? "bg-orange-500" : "bg-gray-400"
-                                            )}
-                                        />
-                                    )}
-                                </div>
-                            ) : (
-                                // Animated version for normal mode
-                                <motion.div
-                                    key={`roadmap-${i}`}
-                                    className="flex items-center"
-                                    initial={initialAnimDone ? false : { opacity: 0, scale: 0.5, x: -30 }}
-                                    animate={{ opacity: 1, scale: 1, x: 0 }}
-                                    transition={{
-                                        duration: initialAnimDone ? 0 : 0.4,
-                                        delay: initialAnimDone ? 0 : (1.4 + i * 0.12), // After newspaper (1.2s) + stagger
-                                        ease: [0.34, 1.56, 0.64, 1], // spring bounce
-                                    }}
-                                >
-                                    {/* Flame emoji for completed, empty circle for remaining */}
-                                    {i < displayStreak ? (
-                                        <motion.div
-                                            className="text-2xl sm:text-3xl"
-                                            animate={{ scale: [1, 1.1, 1] }}
-                                            transition={{ duration: 1.2, repeat: Infinity, ease: "easeInOut" }}
-                                            style={{ filter: 'drop-shadow(0 0 6px rgba(249,115,22,0.9))' }}
-                                        >
-                                            🔥
-                                        </motion.div>
-                                    ) : (
-                                        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full border-2 border-gray-400 bg-transparent" />
-                                    )}
-                                    {/* Connecting line (except after last) */}
-                                    {i < 6 && (
-                                        <div
-                                            className={cn(
-                                                "w-2 sm:w-3 h-0.5",
-                                                i < displayStreak - 1 ? "bg-orange-500" : "bg-gray-400"
-                                            )}
-                                        />
-                                    )}
-                                </motion.div>
-                            )
-                        ))}
-                    </div>
-                )}
-
-                {/* 3. Background Glow - Desktop version only (mobile uses colored backdrop instead) */}
-
-                {/* 3. Background Glow - Desktop version (larger, animated) */}
-                {!isMobile && !disableGlow && displayStreak > 0 && displayHasPlayed && displayIsSolved && (
-                    skipAnimations ? (
-                        // Static version for debug mode
-                        <div
-                            className="absolute inset-[-50%] pointer-events-none -z-20"
-                            style={{
-                                background: isLight
-                                    ? `radial-gradient(ellipse 60% 60% at 50% 50%, ${particleConfig.gradientColors.from} 0%, ${particleConfig.gradientColors.from}80 20%, ${particleConfig.gradientColors.from}40 40%, transparent 70%)`
-                                    : `radial-gradient(ellipse 60% 60% at 50% 50%, ${particleConfig.gradientColors.from} 0%, ${particleConfig.gradientColors.from}90 20%, ${particleConfig.gradientColors.from}50 40%, transparent 70%)`,
-                                opacity: 0.7,
-                            }}
-                        />
-                    ) : (
-                        // Animated version for normal mode
-                        <motion.div
-                            key="streak-glow"
-                            className="absolute inset-[-50%] pointer-events-none -z-20"
-                            style={{
-                                background: isLight
-                                    ? `radial-gradient(ellipse 60% 60% at 50% 50%, ${particleConfig.gradientColors.from} 0%, ${particleConfig.gradientColors.from}80 20%, ${particleConfig.gradientColors.from}40 40%, transparent 70%)`
-                                    : `radial-gradient(ellipse 60% 60% at 50% 50%, ${particleConfig.gradientColors.from} 0%, ${particleConfig.gradientColors.from}90 20%, ${particleConfig.gradientColors.from}50 40%, transparent 70%)`,
-                            }}
-                            initial={initialAnimDone ? { opacity: 0.7 } : { opacity: 0 }}
-                            animate={{ opacity: [0.5, 0.9, 0.5] }}
-                            transition={{
-                                duration: 3,
-                                repeat: Infinity,
-                                ease: "easeInOut",
-                                delay: initialAnimDone ? 0 : 1.3, // After newspaper spin
-                            }}
-                        />
-                    )
-                )}
-
-                {/* Bright Colored Particles - DESKTOP ONLY, fades in after newspaper */}
-                {!isMobile && displayStreak > 0 && displayHasPlayed && displayIsSolved && typeof document !== 'undefined' && createPortal(
-                    <motion.div
-                        className="fixed inset-0 pointer-events-none z-[60] overflow-hidden"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: initialAnimDone ? 0.2 : 0.5, delay: initialAnimDone ? 0 : 1.3 }}
+                <div className="mt-5 border-t border-ink/25 pt-4">
+                  <DictionaryDefinition word={dailyWord} isWinState={won} />
+                </div>
+                <p className="mt-4 text-center text-[0.7rem] text-ink-soft">WordMates, @{profile?.username || user?.displayName || 'reader'}</p>
+              </>
+            ) : (
+              <>
+                <h2
+                  className="ink-bleed mt-5 font-display text-[2.2rem] font-extrabold leading-[1.02] animate-press-in"
+                  style={{ '--d': '620ms' } as CSSProperties}
+                >
+                  {inProgress ? `${savedGuesses!.length} of 6 used` : 'Not played yet'}
+                </h2>
+                <DialogDescription className="mt-2 text-[0.95rem] text-ink-soft">
+                  {streak > 0 ? `${streak}-day streak` : 'No streak yet'}
+                </DialogDescription>
+                <div className="mt-6 flex justify-center gap-1.5" aria-hidden>
+                  {dailyWord.split('').map((_, i) => (
+                    <div
+                      key={i}
+                      className="ink-stamp"
+                      style={{ '--d': `${800 + i * 110}ms`, transform: 'none' } as CSSProperties}
                     >
-                        {/* Grain Overlay */}
-                        <div
-                            className="absolute inset-0 opacity-[0.06]"
-                            style={{
-                                backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
-                            }}
-                        />
-
-                        {/* Bright colored floating particles */}
-                        {particleConfig.particles.map((particle, i) => (
-                            <motion.div
-                                key={`particle-${i}`}
-                                className="absolute rounded-full"
-                                style={{
-                                    left: `${particle.x}%`,
-                                    top: `${particle.y}%`,
-                                    width: particle.size,
-                                    height: particle.size,
-                                    backgroundColor: particle.color,
-                                    boxShadow: `
-                                        0 0 ${particle.size * 2}px ${particle.color},
-                                        0 0 ${particle.size * 4}px ${particle.color},
-                                        0 0 ${particle.size * 8}px ${particle.color},
-                                        0 0 ${particle.size * 12}px ${particle.color}50
-                                    `,
-                                }}
-                                animate={{
-                                    x: [-30 + (i % 4) * 15, 30 - (i % 4) * 15, -30 + (i % 4) * 15],
-                                    y: [-25 + (i % 3) * 12, 25 - (i % 3) * 12, -25 + (i % 3) * 12],
-                                    opacity: [0.7, 1, 0.7],
-                                    scale: [0.9, 1.4, 0.9],
-                                }}
-                                transition={{
-                                    duration: 4 + (i % 5) * 1,
-                                    repeat: Infinity,
-                                    ease: "easeInOut",
-                                    delay: particle.delay,
-                                }}
-                            />
-                        ))}
-                    </motion.div>,
-                    document.body
-                )}
-
-                    <motion.div
-                        ref={newspaperRef}
-                        initial={isMobile ? { scale: 0.5, opacity: 0, y: -50 } : { scale: 0, rotate: -720, opacity: 0 }}
-                        animate={isClosing
-                            ? (isMobile
-                                // Mobile exit: quick flip and fly away
-                                ? { scale: 0.3, opacity: 0, y: 150, rotate: 15, x: 30 }
-                                // Desktop exit: fast spin-shrink and fly up
-                                : { scale: 0, rotate: 180, opacity: 0, y: -120 })
-                            : (isMobile
-                                // Mobile enter: bouncy pop in
-                                ? { scale: 1, opacity: 1, y: 0 }
-                                // Desktop enter: spin in
-                                : { scale: 1, rotate: 0, opacity: 1 })}
-                        transition={isClosing
-                            ? {
-                                duration: isMobile ? 0.25 : 0.35,
-                                ease: [0.4, 0, 1, 1] // Accelerating out - snappy!
-                            }
-                            : (isMobile
-                                ? { duration: 0.5, ease: [0.34, 1.56, 0.64, 1] } // Spring for mobile
-                                : { duration: 1.2, ease: [0.5, 0, 1, 1] })} // Spin for desktop
-                        className="relative z-[53] flex w-full max-w-md flex-col gap-3 sm:gap-4 will-change-transform"
-                    >
-                    <div className={cn(
-                        "relative overflow-hidden border-4 shadow-2xl",
-                        // Less intense shadow on mobile for performance
-                        isMobile ? "shadow-lg" : "shadow-2xl",
-                        isPalomichi 
-                            ? isLight ? "bg-[#FEEAF0] border-[#7F1D3C] text-[#7F1D3C]" : "bg-[#F598B8] border-[#3E0A1E] text-[#3E0A1E]"
-                            : isLight ? "bg-[#f4ebd0] border-[#2b1409] text-[#2b1409]" : "bg-[#e0d6b9] border-black text-black"
-                    )}>
-                    <div className={cn("border-b-4 p-2 sm:p-3 text-center relative z-10", isPalomichi && !isLight ? "border-[#3E0A1E]" : "border-black")}>
-                        <div className={cn("flex items-center justify-center border-b-2 pb-1.5", isPalomichi && !isLight ? "border-[#3E0A1E]" : "border-black")}>
-                            <span className={cn("border-2 px-2 py-0.5 sm:px-3 font-serif text-xs sm:text-sm font-bold uppercase tracking-widest shadow-[2px_2px_0px_0px_rgba(0,0,0,0.2)]", 
-                              isPalomichi 
-                                ? isLight ? "border-[#7F1D3C] bg-[#7F1D3C] text-[#FEEAF0]" : "border-[#3E0A1E] bg-[#3E0A1E] text-[#F598B8]"
-                                : "border-black bg-black text-[#f4ebd0]"
-                            )}>
-                                {dailyDate}
-                            </span>
-                        </div>
-                        <h2 className="mt-1.5 font-serif text-xl sm:text-2xl font-black uppercase tracking-tight whitespace-nowrap">DAILY REMINDER</h2>
-                        <div className="mt-1 flex items-center justify-center gap-4 text-[8px] sm:text-[9px] font-bold uppercase tracking-widest">
-                            <span>Vol. {dailyDate.replace(/-/g, '')}</span>
-                        </div>
+                      <div className="tile w-12 rotate-[10deg] text-2xl" data-filled="true">
+                        {i === 2 ? '?' : ''}
+                      </div>
                     </div>
+                  ))}
+                </div>
+                <div className="h-2" />
+              </>
+            )}
+          </div>
 
-                    {/* Content Body */}
-                    <div className="p-3 sm:p-4">
-                        {displayHasPlayed ? (
-                            <div className="flex flex-col items-center gap-2 sm:gap-3 text-center">
-                                <h3 className="font-serif text-sm sm:text-base font-bold uppercase">
-                                    {displayIsSolved ? 'EXTRA! EXTRA! YOU DID IT!' : 'SCANDAL! WORD MISSED!'}
-                                </h3>
+          </div>
 
-                                {/* Word with inline icon */}
-                                <p className="text-[10px] sm:text-xs font-bold uppercase tracking-wider opacity-60">The word was</p>
-                                <div className="flex items-center justify-center gap-2">
-                                    <div className="flex gap-0.5">
-                                        {dailyWord.toUpperCase().split('').map((letter, idx) => (
-                                            <div
-                                                key={idx}
-                                                className={cn(
-                                                    "w-7 h-7 sm:w-8 sm:h-8 flex items-center justify-center text-sm sm:text-base font-black border-2 border-black shadow-[1px_1px_0px_0px_rgba(0,0,0,1)]",
-                                                    displayIsSolved 
-                                                      ? isPalomichi ? "bg-[#E8458B] text-white" : "bg-[#6aaa64] text-white" 
-                                                      : isPalomichi && !isLight ? "bg-[#543b44] text-[rgba(255,255,255,0.8)]" : "bg-[#787c7e] text-white"
-                                                )}
-                                            >
-                                                {letter}
-                                            </div>
-                                        ))}
-                                    </div>
-                                </div>
+          {/* Controls (not part of the shared image) */}
+          <div className="relative -mt-1">
+          <div className="paper-under" style={{ clipPath: TORN }} aria-hidden />
+          <div className="paper-vintage relative space-y-3 border-t-2 border-dashed border-ink/40 px-5 pb-5 pt-4 sm:px-6" style={{ clipPath: TORN }}>
+            {result ? (
+              <button type="button" onClick={() => void share()} disabled={isSharing} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
+                {shared ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
+                {isSharing ? 'Preparing…' : shared ? 'Shared' : 'Share'}
+              </button>
+            ) : (
+              <button type="button" onClick={play} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
+                {inProgress ? 'Continue' : 'Play'} <ArrowRight className="h-4 w-4" />
+              </button>
+            )}
+            <div className="flex items-center justify-between gap-3 text-sm">
+              <span className="text-ink-soft">
+                Next word in <span className="numeral font-bold text-ink">{timeLeft}</span>
+              </span>
+              <label className="flex items-center gap-2 font-medium">
+                Open daily
+                <Switch checked={reminder} onCheckedChange={setReminder} aria-label="Open the paper automatically when there is a new word" />
+              </label>
+            </div>
+          </div>
+          </div>
+        </div>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
-                                <p className="font-serif text-[10px] sm:text-xs leading-tight opacity-70">
-                                    {displayIsSolved
-                                        ? "Statistics confirm: You are a genius."
-                                        : "Better luck next time, champion."
-                                    }
-                                </p>
-
-                                {/* Newspaper-style Stats Section */}
-                                <div className="grid w-full grid-cols-2 border-t border-b border-dashed border-black/50 py-2 sm:py-3 mt-4">
-                                    {/* Streak Column */}
-                                    <div className="flex flex-col items-center justify-center border-r border-dashed border-black/50 px-2">
-                                        <span className="text-[8px] sm:text-[9px] font-serif uppercase tracking-[0.15em] opacity-70">Current Streak</span>
-
-                                        {/* Streak Number - Black for 0-6, Ink-colored gradient for 7+ */}
-                                        {displayStreak < 7 ? (
-                                            <span className="text-3xl sm:text-4xl font-serif font-black leading-tight">{displayStreak}</span>
-                                        ) : (
-                                            <span
-                                                className="text-3xl sm:text-4xl font-serif font-black leading-tight"
-                                                style={{
-                                                    backgroundImage: `linear-gradient(135deg, ${particleConfig.gradientColors.from} 0%, ${particleConfig.gradientColors.from} 60%, ${particleConfig.gradientColors.to} 100%)`,
-                                                    backgroundSize: '100% 100%',
-                                                    WebkitBackgroundClip: 'text',
-                                                    WebkitTextFillColor: 'transparent',
-                                                }}
-                                            >
-                                                {displayStreak}
-                                            </span>
-                                        )}
-
-                                        {/* Newspaper-style Progress Indicators - Like ink dots */}
-                                        {displayStreak >= 7 && (
-                                            <div className="flex items-center gap-[2px] mt-1">
-                                                {Array.from({ length: 15 }).map((_, i) => {
-                                                    const isFilled = i < Math.min(displayStreak, 15);
-                                                    const barColor = particleConfig.particles[i]?.color || '#ea580c';
-                                                    return (
-                                                        <div
-                                                            key={`bar-${i}`}
-                                                            className="w-[2px] h-[5px] rounded-[1px]"
-                                                            style={{
-                                                                backgroundColor: isFilled ? barColor : 'rgba(0,0,0,0.12)',
-                                                                opacity: isFilled ? 0.9 : 0.4,
-                                                            }}
-                                                        />
-                                                    );
-                                                })}
-                                            </div>
-                                        )}
-
-                                        <span className="text-[7px] sm:text-[8px] font-serif italic opacity-60 mt-0.5">consecutive days</span>
-                                    </div>
-
-                                    {/* Solver Rank Column */}
-                                    <div className="flex flex-col items-center justify-center px-2">
-                                        <span className="text-[8px] sm:text-[9px] font-serif uppercase tracking-[0.15em] opacity-70">Solved Rank</span>
-                                        {solveRank !== null ? (
-                                            <>
-                                                <span className="text-3xl sm:text-4xl font-serif font-black leading-tight">
-                                                    {solveRank.toLocaleString()}{(() => {
-                                                        const n = solveRank;
-                                                        const s = ['th', 'st', 'nd', 'rd'];
-                                                        const v = n % 100;
-                                                        return <sup className="text-xs font-normal">{s[(v - 20) % 10] || s[v] || s[0]}</sup>;
-                                                    })()}
-                                                </span>
-                                                <span className="text-[7px] sm:text-[8px] font-serif italic opacity-60 mt-0.5">to solve today</span>
-                                            </>
-                                        ) : (
-                                            <span className="text-xl sm:text-2xl font-serif font-black">—</span>
-                                        )}
-                                    </div>
-                                </div>
-
-                                <div className="mt-2 sm:mt-3 flex w-full flex-col gap-2">
-                                    <Button
-                                        onClick={handleShare}
-                                        disabled={isSharing}
-                                        className={cn(
-                                            "w-full rounded-none border-2 border-black bg-black text-white shadow-[2px_2px_0px_0px_rgba(0,0,0,0.5)] transition-all hover:-translate-y-0.5 hover:shadow-[3px_3px_0px_0px_rgba(0,0,0,0.5)] active:translate-y-0 active:shadow-none text-xs sm:text-sm uppercase font-bold tracking-widest gap-1.5 py-2 sm:py-2.5",
-                                            hasCopied ? "bg-green-600 border-green-800" : ""
-                                        )}
-                                    >
-                                        {isSharing ? (
-                                            <span>@{profile?.username || user?.displayName || 'WORDMATES'}</span>
-                                        ) : (
-                                            <>
-                                                {hasCopied ? <Check className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> : <Share2 className="h-3.5 w-3.5 sm:h-4 sm:w-4" />}
-                                                {hasCopied ? "SENT!" : "SHARE RESULTS"}
-                                            </>
-                                        )}
-                                    </Button>
-
-                                    <div className="flex items-center justify-center gap-1.5 text-[9px] sm:text-[10px] font-bold uppercase tracking-widest opacity-70">
-                                        <Timer className="h-3 w-3 sm:h-4 sm:w-4" />
-                                        <span>Next Word In: {timeLeft}</span>
-                                    </div>
-                                </div>
-                            </div>
-                        ) : (
-                            <div className="flex flex-col items-center gap-4 sm:gap-6 text-center">
-
-                                <div className="space-y-1 sm:space-y-2">
-                                    <h3 className="font-serif text-xl sm:text-2xl font-bold uppercase">BREAKING NEWS</h3>
-                                    <p className="font-serif text-base sm:text-lg leading-tight sm:leading-snug">
-                                        Millions puzzle over today's mystery. Can you solve it before the deadline?
-                                    </p>
-                                </div>
-
-                                <Button
-                                    onClick={handlePlay}
-                                    className="w-full rounded-none border-2 border-black bg-black text-white shadow-[3px_3px_0px_0px_rgba(0,0,0,0.5)] sm:shadow-[4px_4px_0px_0px_rgba(0,0,0,0.5)] transition-transform hover:-translate-y-1 hover:shadow-[5px_5px_0px_0px_rgba(0,0,0,0.5)] active:translate-y-0 active:shadow-none text-sm sm:text-lg"
-                                >
-                                    PLAY
-                                </Button>
-
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="checkbox"
-                                        id="reminder-opt-in"
-                                        checked={isReminderEnabled}
-                                        onChange={(e) => {
-                                            const val = e.target.checked;
-                                            setIsReminderEnabled(val);
-                                            playSound('click_pallo');
-                                            triggerHaptic('light');
-                                        }}
-                                        className="border-black accent-black"
-                                    />
-                                    <label htmlFor="reminder-opt-in" className="text-[10px] sm:text-xs font-bold uppercase tracking-wide cursor-pointer">
-                                        Remind me automatically every day
-                                    </label>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-
-                    {/* Footer */}
-                    <div className="bg-black p-1.5 sm:p-2 text-center text-[9px] sm:text-[10px] font-bold uppercase text-[#f4ebd0]">
-                        WordMates Reminder Co. Est 2024
-                    </div>
-
-                    <motion.button
-                        onClick={handleClose}
-                        whileHover={{ scale: 1.1, rotate: 90 }}
-                        whileTap={{ scale: 0.9, rotate: 90 }}
-                        className="absolute right-2 top-2 sm:right-3 sm:top-3 z-50 rounded-full border-2 border-black bg-white p-1 sm:p-1.5 text-black shadow-[2px_2px_0px_0px_rgba(0,0,0,1)] hover:bg-[#ff5555] hover:text-white transition-colors"
-                        aria-label="Close"
-                    >
-                        <X className="h-3.5 w-3.5 sm:h-4 sm:w-4 stroke-[3]" />
-                    </motion.button>
-                    </div>
-
-                    {/* Dictionary Definition Card below Modal */}
-                    {displayHasPlayed && (
-                        <div className="w-full">
-                            <DictionaryDefinition word={dailyWord} isWinState={displayIsSolved} />
-                        </div>
-                    )}
-                </motion.div>
-
-                {/* Debug buttons - localhost only */}
-                {isLocalhost && (
-                    <div className="absolute bottom-[-60px] left-0 right-0 flex flex-wrap justify-center gap-1 z-50">
-                        <span className="text-white text-[10px] font-bold mr-2">DEBUG:</span>
-                        {[0, 7, 15, 30, 180, 365].map((val) => (
-                            <button
-                                key={val}
-                                onClick={() => setDebugStreak(val === 0 ? null : val)}
-                                className={cn(
-                                    "px-2 py-0.5 text-[10px] font-bold rounded border",
-                                    (debugStreak === val || (val === 0 && debugStreak === null))
-                                        ? "bg-white text-black border-white"
-                                        : "bg-transparent text-white border-white/50 hover:bg-white/20"
-                                )}
-                            >
-                                {val === 0 ? 'Reset' : val}
-                            </button>
-                        ))}
-                        <button
-                            onClick={() => {
-                                // Cycle through ranges: 0-6, 7-14, 15-29, 30-179, 180-364, 365+
-                                const ranges = [
-                                    { min: 0, max: 6, label: '0-6' },
-                                    { min: 7, max: 14, label: '7-14' },
-                                    { min: 15, max: 29, label: '15-29' },
-                                    { min: 30, max: 179, label: '30-179' },
-                                    { min: 180, max: 364, label: '180-364' },
-                                    { min: 365, max: 400, label: '365+' },
-                                ];
-                                // Find current range index based on displayStreak
-                                let currentIdx = ranges.findIndex(r => displayStreak >= r.min && displayStreak <= r.max);
-                                if (currentIdx === -1) currentIdx = 0;
-                                // Go to next range
-                                const nextIdx = (currentIdx + 1) % ranges.length;
-                                const nextRange = ranges[nextIdx];
-                                // Pick middle value of range
-                                const nextVal = Math.floor((nextRange.min + nextRange.max) / 2);
-                                setDebugStreak(nextVal === 0 ? null : nextVal);
-                            }}
-                            className="px-2 py-0.5 text-[10px] font-bold rounded border bg-gradient-to-r from-orange-500 via-purple-500 to-cyan-500 text-white border-white/50 hover:opacity-80"
-                        >
-                            🔄 Cycle
-                        </button>
-                        <span className="text-white text-[10px] mx-1">|</span>
-                        <button
-                            onClick={() => setDebugHasPlayed(v => v === null ? true : v ? false : null)}
-                            className={cn(
-                                "px-2 py-0.5 text-[10px] font-bold rounded border",
-                                debugHasPlayed !== null
-                                    ? "bg-white text-black border-white"
-                                    : "bg-transparent text-white border-white/50 hover:bg-white/20"
-                            )}
-                        >
-                            Played: {debugHasPlayed === null ? 'Real' : debugHasPlayed ? '✓' : '✗'}
-                        </button>
-                        <button
-                            onClick={() => setDebugIsSolved(v => v === null ? true : v ? false : null)}
-                            className={cn(
-                                "px-2 py-0.5 text-[10px] font-bold rounded border",
-                                debugIsSolved !== null
-                                    ? "bg-white text-black border-white"
-                                    : "bg-transparent text-white border-white/50 hover:bg-white/20"
-                            )}
-                        >
-                            Solved: {debugIsSolved === null ? 'Real' : debugIsSolved ? '✓' : '✗'}
-                        </button>
-                        <span className="text-white text-[10px] mx-1">|</span>
-                        <button
-                            onClick={() => setDisableBackdropBlur(v => !v)}
-                            className={cn(
-                                "px-2 py-0.5 text-[10px] font-bold rounded border",
-                                disableBackdropBlur
-                                    ? "bg-red-500 text-white border-red-500"
-                                    : "bg-transparent text-white border-white/50 hover:bg-white/20"
-                            )}
-                        >
-                            Blur: {disableBackdropBlur ? 'OFF' : 'ON'}
-                        </button>
-                        <button
-                            onClick={() => setDisableTierEmoji(v => !v)}
-                            className={cn(
-                                "px-2 py-0.5 text-[10px] font-bold rounded border",
-                                disableTierEmoji
-                                    ? "bg-red-500 text-white border-red-500"
-                                    : "bg-transparent text-white border-white/50 hover:bg-white/20"
-                            )}
-                        >
-                            Emoji: {disableTierEmoji ? 'OFF' : 'ON'}
-                        </button>
-                        <button
-                            onClick={() => setDisableGlow(v => !v)}
-                            className={cn(
-                                "px-2 py-0.5 text-[10px] font-bold rounded border",
-                                disableGlow
-                                    ? "bg-red-500 text-white border-red-500"
-                                    : "bg-transparent text-white border-white/50 hover:bg-white/20"
-                            )}
-                        >
-                            Glow: {disableGlow ? 'OFF' : 'ON'}
-                        </button>
-                    </div>
-                )}
-            </DialogContent>
-        </Dialog >
-    );
+/** Cartoon sunburst behind the paper: thick cream and yellow wedges turning slowly. */
+function PaperBeams({ leaving }: { leaving: boolean }) {
+  return (
+    <div className={cn('paper-beams pointer-events-none fixed inset-0 overflow-hidden', leaving && 'paper-beams-out')} aria-hidden>
+      <div className="paper-beams-wheel" />
+    </div>
+  );
 }

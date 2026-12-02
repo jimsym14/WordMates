@@ -1,781 +1,460 @@
 'use client';
 
-import { useMemo, useState, useEffect, useRef } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
+import { WordsTitle } from '@/components/words-title';
 import { useRouter } from 'next/navigation';
-import { useTheme } from 'next-themes';
-import { Compass, Crown, User, UserPlus, Users, Newspaper } from 'lucide-react';
-import { motion, useScroll, useTransform, useSpring, useMotionValue, useDragControls, animate } from 'framer-motion';
+import { ArrowRight, Compass, HelpCircle, Puzzle, Route, Shuffle, Store, Swords, Trophy, User, Zap } from 'lucide-react';
+import { WORD_GAMES, type WordGameId } from '@/lib/play/modes';
+import { usePlayLauncher } from '@/components/play/play-launcher';
+import { useRewards } from '@/components/rewards-provider';
+import { levelForXp } from '@/lib/rewards/catalog';
 
-import { Logo } from '@/components/logo';
-import { GraffitiBackground } from '@/components/graffiti-background';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { SettingsModal } from '@/components/settings-modal';
-import GreetingChanger from '@/components/greeting-changer';
-import { Separator } from '@/components/ui/separator';
-import { Button } from '@/components/ui/button';
-import { useIsMobile } from '@/hooks/use-mobile';
 import { UserMenu } from '@/components/user-menu';
 import { useFirebase } from '@/components/firebase-provider';
-import { isGuestProfile } from '@/types/user';
-import { cn } from '@/lib/utils';
-import { useColorStyle } from '@/components/color-style-provider';
 import { useOnlinePlayers } from '@/hooks/use-online-players';
 import { useFriendsModal } from '@/components/friends-modal-provider';
 import { useSound } from '@/components/sound-provider';
-import { useOverviewStats, type LeaderboardStat } from '@/hooks/use-overview-stats';
-import { LobbyInviteToast } from '@/components/lobby-invite-toast';
+import { useOverviewStats } from '@/hooks/use-overview-stats';
 import { DailyNewspaperModal } from '@/components/daily/daily-newspaper-modal';
 import { useDailyStats } from '@/hooks/use-daily-stats';
+import { getDailyEditionNumber } from '@/lib/daily-word';
+import { isGuestProfile } from '@/types/user';
+import { cn } from '@/lib/utils';
 import type { GameType } from '@/types/game';
 
-type PageMode = GameType | 'daily';
+type ModalState = {
+  isOpen: boolean;
+  gameType: GameType | null;
+  inviteFriendId?: string;
+  inviteFriendUsername?: string;
+  prefilledPasscode?: string;
+};
 
-export default function Home() {
+
+export default function FrontPage() {
   const router = useRouter();
   const { profile, user } = useFirebase();
-  const { playSound, triggerHaptic } = useSound();
-  const [showDailyModal, setShowDailyModal] = useState(false);
-  const [modalState, setModalState] = useState<{
-    isOpen: boolean;
-    gameType: GameType | null;
-    inviteFriendId?: string;
-    inviteFriendUsername?: string;
-    prefilledPasscode?: string;
-  }>({ isOpen: false, gameType: null });
-
-  const [activeMode, setActiveMode] = useState<PageMode>('solo');
-  const isMobile = useIsMobile();
-  const guest = profile ? isGuestProfile(profile) : false;
-  const signedIn = Boolean(user);
-  const playerId = user?.uid ?? null;
-  const statusLabel = signedIn ? (guest ? 'Guest mode' : 'Signed in') : 'Not signed in';
-  const displayName = profile?.username ?? user?.displayName ?? (signedIn ? 'Player' : 'WordMates');
-  const { count: livePlayersOnline, live: livePlayersEnabled } = useOnlinePlayers();
-  const { resolvedTheme } = useTheme();
-  const isLightMode = resolvedTheme === 'light';
+  const { playSound } = useSound();
+  const rewards = useRewards();
+  const { count: liveCount, live } = useOnlinePlayers();
   const { openFriendsModal, pendingRequestCount, unreadChatCount, setOnOpenInviteSettings } = useFriendsModal();
-  const { colorStyle } = useColorStyle();
-  const isPalomichi = colorStyle === 'palomichi';
-  const heroGlowDark = 'radial-gradient(circle, hsl(var(--primary) / 0.55) 0%, hsl(var(--hero-glow-soft) / 0.9) 45%, hsl(var(--hero-glow-strong) / 0.08) 75%)';
-  const heroGlowLight = isPalomichi
-    ? 'radial-gradient(circle, rgba(232, 69, 139, 0.75) 0%, rgba(245, 152, 184, 0.7) 40%, rgba(253, 214, 229, 0.35) 65%, rgba(255, 184, 212, 0.12) 80%)'
-    : 'radial-gradient(circle, rgba(255, 143, 53, 0.8) 0%, rgba(255, 193, 134, 0.78) 40%, rgba(255, 175, 110, 0.35) 65%, rgba(255, 160, 96, 0.12) 80%)';
-  
-  const dragY = useMotionValue(0);
-  const dragControls = useDragControls();
-  const [isExpanded, setIsExpanded] = useState(false);
-  const [windowHeight, setWindowHeight] = useState(0);
-  const [isDragging, setIsDragging] = useState(true);
-  const panelRef = useRef<HTMLDivElement>(null);
-  const internalScrollerRef = useRef<HTMLDivElement>(null);
+  const { stats } = useOverviewStats(user?.uid ?? null);
+  const { streak, maxStreak, history, dailyDate } = useDailyStats(profile);
 
-  const [mounted, setMounted] = useState(false);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const { scrollY } = useScroll();
-  const smoothScrollY = useSpring(scrollY, {
-    stiffness: 100,
-    damping: 30,
-    restDelta: 0.001
-  });
-
+  const [paperOpen, setPaperOpen] = useState(false);
+  const launcher = usePlayLauncher();
+  const [modal, setModal] = useState<ModalState>({ isOpen: false, gameType: null });
+  // A friend's invite can ask us to open the multiplayer setup pre-filled.
   useEffect(() => {
-    setMounted(true);
-    if (typeof window !== 'undefined') {
-      const h = window.innerHeight;
-      setWindowHeight(h);
-      if (isMobile) {
-        dragY.set(h * 0.65);
-      }
-    }
-  }, [isMobile, dragY]);
-
-  const scrollValue = isMobile ? dragY : smoothScrollY;
-  
-  // On mobile: 0 = fully expanded, peekY = collapsed peek state
-  const logoScale = useTransform(
-    scrollValue,
-    isMobile ? [0, windowHeight * 0.65] : [0, 200],
-    isMobile ? [0.4, 0.9] : [1, 0.4]
-  );
-  const logoOpacity = useTransform(
-    scrollValue,
-    isMobile ? [0, windowHeight * 0.35, windowHeight * 0.65] : [0, 60, 150],
-    isMobile ? [0, 0.3, 1] : [1, 1, 0]
-  );
-  const logoY = useTransform(
-    scrollValue,
-    isMobile ? [0, windowHeight * 0.65] : [0, 150],
-    isMobile ? [-40, 0] : [0, -30]
-  );
-
-  const heroGlowBackground = isLightMode ? heroGlowLight : heroGlowDark;
-
-  // Register callback for opening settings modal with invite friend datar
-  useEffect(() => {
-    const handleOpenInviteSettings = (friendId: string, username: string, passcode: string) => {
-      setModalState({
+    setOnOpenInviteSettings((friendId: string, username: string, passcode: string) => {
+      setModal({
         isOpen: true,
         gameType: 'multiplayer',
         inviteFriendId: friendId,
         inviteFriendUsername: username,
         prefilledPasscode: passcode,
       });
-    };
-    setOnOpenInviteSettings(handleOpenInviteSettings);
+    });
   }, [setOnOpenInviteSettings]);
 
-  const modeConfig: Record<
-    PageMode,
-    {
-      title: string;
-      subtitle: string;
-      description: string;
-      vibe: string;
-      gradient: string;
-      icon: typeof User;
-      perks: string[];
-    }
-  > = {
-    solo: {
-      title: 'Solo',
-      subtitle: 'Daily calm grind',
-      description:
-        'Dial in your Wordle grind with selectable word sizes, personal speed runs, and leaderboard climbs every time you clutch a solve.',
-      vibe: 'Zen focus + gentle pressure',
-      gradient: isPalomichi
-        ? 'linear-gradient(135deg, #E8458B 0%, #F598B8 60%, #FDD6E5 100%)'
-        : 'linear-gradient(135deg, #E37924 0%, #FFB347 60%, #FFD9A0 100%)',
-      icon: User,
-      perks: ['Custom word sizes', 'Timed mode', 'Leaderboard ready'],
-    },
-    multiplayer: {
-      title: 'Multiplayer',
-      subtitle: 'PvP & Co-op',
-      description:
-        'Jump into co-op boards or PvP bouts with customizable turn timers, match clocks, and word sizes that keep every round wild.',
-      vibe: 'Arcade energy + team hype',
-      gradient: isPalomichi
-        ? 'linear-gradient(140deg, #B64090 0%, #9A3080 55%, #A03888 100%)'
-        : 'linear-gradient(140deg, #658F41 0%, #76B66B 55%, #55A05E 100%)',
-      icon: Users,
-      perks: ['Co-op & PvP', 'Custom timers', 'Word size control'],
-    },
-    daily: {
-      title: 'Daily Word',
-      subtitle: 'Global Event',
-      description: 'One word, one world. Join the daily ritual and compete with everyone.',
-      vibe: 'Daily Ritual + Global Stats',
-      gradient: isPalomichi
-        ? 'linear-gradient(135deg, #FFB8D4 0%, #F175A5 50%, #E8458B 100%)'
-        : 'linear-gradient(135deg, #FDE047 0%, #FACC15 50%, #EAB308 100%)',
-      icon: Newspaper,
-      perks: ['Streaks', 'Global Stats', 'Newspaper'],
-    },
-  };
+  const guest = profile ? isGuestProfile(profile) : false;
+  const name = profile?.username ?? user?.displayName ?? 'Reader';
+  const edition = getDailyEditionNumber();
+  const today = history?.[dailyDate];
+  const solvedTotal = history ? Object.values(history).filter((d) => d.result === 'won').length : 0;
+  const unread = pendingRequestCount + unreadChatCount;
+  const readerCount = live && liveCount != null ? Math.max(liveCount, user ? 1 : 0) : stats?.playersOnline ?? 0;
+  const readers = readerCount > 0 ? readerCount : null;
 
-  const { stats: overviewStats, error: statsError } = useOverviewStats(playerId);
-
-  const heroStats = useMemo(() => {
-    const baselinePlayers = livePlayersEnabled && livePlayersOnline != null
-      ? livePlayersOnline
-      : overviewStats?.playersOnline ?? null;
-    const minimumSelfPresence = signedIn || guest ? 1 : 0;
-    const playersOnlineCount = baselinePlayers != null
-      ? Math.max(baselinePlayers, minimumSelfPresence)
-      : minimumSelfPresence > 0
-        ? minimumSelfPresence
-        : null;
-    const playersOnlineValue = playersOnlineCount != null
-      ? playersOnlineCount.toLocaleString('en-US')
-      : '—';
-    const selfOnlyHelper = minimumSelfPresence > 0 && (baselinePlayers == null || baselinePlayers < minimumSelfPresence);
-    const playersOnlineHelper = !livePlayersEnabled
-      ? 'Live view paused'
-      : selfOnlyHelper
-        ? 'Counting your active session'
-        : undefined;
-
-    const personalSolved = overviewStats?.userWordsSolvedToday;
-    const solvedCount = personalSolved != null
-      ? personalSolved
-      : overviewStats?.wordsSolvedToday ?? null;
-    const solvedValue = solvedCount != null ? solvedCount.toLocaleString('en-US') : '—';
-    const solvedLabel = personalSolved != null ? 'Your words solved today' : 'Words solved today';
-
-    return [
-      {
-        label: 'Players online',
-        value: playersOnlineValue,
-        helper: playersOnlineHelper,
-      },
-      {
-        label: solvedLabel,
-        value: solvedValue,
-      },
-    ];
-  }, [guest, livePlayersEnabled, livePlayersOnline, overviewStats, signedIn]);
-
-  const topFinders = useMemo(
-    () => ([
-      {
-        label: 'Most words today',
-        player: overviewStats?.mostWordsToday?.displayName ?? 'No data yet',
-        count: overviewStats?.mostWordsToday?.count ?? 0,
-      },
-      {
-        label: 'Monthly legend',
-        player: overviewStats?.monthlyLegend?.displayName ?? 'No data yet',
-        count: overviewStats?.monthlyLegend?.count ?? 0,
-      },
-    ]),
-    [overviewStats]
+  const dateline = useMemo(
+    () =>
+      new Date(`${dailyDate}T12:00:00Z`).toLocaleDateString(undefined, {
+        weekday: 'long',
+        month: 'long',
+        day: 'numeric',
+        year: 'numeric',
+      }),
+    [dailyDate]
   );
 
-  const { streak, maxStreak, history: dailyHistory } = useDailyStats(profile);
-  const solvedCount = dailyHistory ? Object.values(dailyHistory).filter(d => d.result === 'won').length : 0;
+  const lead = today
+    ? today.result === 'won'
+      ? {
+          kicker: `No. ${edition}`,
+          headline: `Solved in ${today.guesses}`,
+          body: `${streak}-day streak`,
+          cta: 'See results',
+        }
+      : {
+          kicker: `No. ${edition}`,
+          headline: 'Missed today',
+          body: 'Streak reset',
+          cta: 'See the answer',
+        }
+    : {
+        kicker: `No. ${edition}`,
+        headline: 'The Daily Word',
+        body: streak > 0 ? `${streak}-day streak on the line` : '',
+        cta: 'Play',
+      };
 
-  const dailyStatsList = useMemo(() => ([
-    { label: 'Current Streak', value: streak },
-    { label: 'Best Streak', value: maxStreak },
-    { label: 'Solved', value: solvedCount },
-  ]), [streak, maxStreak, solvedCount]);
-
-  const handleOpenModal = (type: PageMode) => {
+  const openMode = (type: GameType) => {
     playSound('pop_tap');
-    if (type === 'daily') {
-      setShowDailyModal(true);
-      setActiveMode('daily');
-      return;
-    }
-    setModalState({ isOpen: true, gameType: type });
-    setActiveMode(type);
+    setModal({ isOpen: true, gameType: type });
   };
 
-  const handleBrowseLobbies = () => {
+  const openDaily = () => {
     playSound('pop_tap');
-    router.push('/lobbies');
+    if (today) setPaperOpen(true);
+    else router.push('/daily');
   };
-
-  const handleFriendsClick = () => {
-    openFriendsModal();
-  };
-
-  const activeDetails = modeConfig[activeMode];
-
-  const browseLobbiesButton = (
-    <Button
-      type="button"
-      onClick={handleBrowseLobbies}
-      className={cn(
-        'group flex w-full items-center justify-center gap-3 rounded-[26px] border px-5 py-3 text-[0.7rem] font-semibold uppercase tracking-[0.2em] shadow-[0_18px_45px_rgba(0,0,0,0.18)] sm:px-6 sm:py-4 sm:text-xs sm:tracking-[0.4em]',
-        isLightMode
-          ? 'border-slate-200 bg-gradient-to-r from-[#ff8f3f] to-[#ffb347] text-slate-900'
-          : 'border-white/20 bg-white/10 text-white'
-      )}
-    >
-      <Compass className="h-4 w-4" /> Browse lobbies
-    </Button>
-  );
-
-  const modesList = (
-    <div className="flex flex-col gap-4 sm:gap-5">
-      {(Object.entries(modeConfig) as [PageMode, (typeof modeConfig)['solo']][])
-        .filter(([type]) => type !== 'daily')
-        .map(([type, config]) => {
-          const Icon = config.icon;
-          const isActive = activeMode === type;
-          const isVisuallyActive = isMobile || isActive;
-          return (
-            <motion.button
-              key={type}
-              type="button"
-              onClick={() => handleOpenModal(type)}
-              onMouseEnter={() => setActiveMode(type)}
-              onFocus={() => setActiveMode(type)}
-              aria-pressed={isActive}
-              style={{ background: isVisuallyActive ? config.gradient : undefined }}
-              className={cn(
-                'mode-card group relative w-full overflow-hidden rounded-[28px] border p-5 text-left transition duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background',
-                isVisuallyActive
-                  ? 'border-white/70 text-white shadow-[0_30px_90px_rgba(0,0,0,0.25)]'
-                  : 'neu-card text-foreground dark:bg-card/70 dark:text-foreground/90'
-              )}
-            >
-              <div className="flex items-center justify-between gap-4">
-                <span className="rounded-full bg-white/70 px-3 py-1 text-xs font-semibold uppercase tracking-[0.2em] text-foreground/80 dark:bg-black/20 dark:text-white/80 sm:tracking-[0.3em]">
-                  {config.subtitle}
-                </span>
-              </div>
-              <h3 className="mt-4 flex items-center gap-3 text-2xl font-black uppercase tracking-[0.15em] sm:tracking-[0.25em]">
-                <Icon className="h-6 w-6" />
-                {config.title}
-              </h3>
-              <div
-                className={cn(
-                  'play-pill mt-4 flex items-center justify-between rounded-full border px-4 py-2 text-[0.65rem] font-semibold uppercase tracking-[0.2em] shadow-sm transition-colors sm:text-sm sm:tracking-[0.3em]',
-                  isVisuallyActive
-                    ? 'border-white/70 bg-white/10 text-white'
-                    : isLightMode
-                      ? 'border-white/70 bg-gradient-to-r from-white/95 via-white/80 to-white/65 text-slate-900/80 shadow-[0_18px_45px_rgba(15,23,42,0.12)]'
-                      : 'border-foreground/30 bg-foreground/10 text-foreground/80'
-                )}
-              >
-                <span className="relative z-10">Play now</span>
-                <motion.span
-                  className={cn(
-                    'relative z-10 inline-flex h-8 w-8 items-center justify-center rounded-full border border-transparent transition-colors',
-                    isActive
-                      ? 'bg-white/20 text-white'
-                      : isLightMode
-                        ? 'border-white/80 bg-white text-slate-900 shadow-[0_8px_20px_rgba(15,23,42,0.18)]'
-                        : 'bg-foreground/5 text-foreground'
-                  )}
-                  animate={{ x: isActive ? 6 : 0 }}
-                >
-                  →
-                </motion.span>
-              </div>
-            </motion.button>
-          );
-        })}
-    </div>
-  );
-
-  const dailyConfig = modeConfig['daily'];
-  const isDailyActive = activeMode === 'daily';
-  const isDailyVisuallyActive = isMobile || isDailyActive;
-
-  const dailyButton = (
-    <motion.button
-      type="button"
-      onClick={() => handleOpenModal('daily')}
-      onMouseEnter={() => setActiveMode('daily')}
-      onFocus={() => setActiveMode('daily')}
-      aria-pressed={isDailyActive}
-      style={{ background: isDailyVisuallyActive ? dailyConfig.gradient : undefined }}
-      className={cn(
-        'group relative flex w-full items-center justify-center gap-3 overflow-hidden rounded-full border px-6 py-4 text-sm font-black uppercase tracking-[0.2em] shadow-sm transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:text-base sm:tracking-[0.25em]',
-        isDailyVisuallyActive
-          ? 'border-white/70 text-white shadow-[0_30px_90px_rgba(0,0,0,0.25)]'
-          : isLightMode
-            ? 'border-white/70 bg-gradient-to-r from-white/95 via-white/80 to-white/65 text-slate-900/80 shadow-[0_18px_45px_rgba(15,23,42,0.12)]'
-            : 'border-foreground/30 bg-foreground/10 text-foreground/80'
-      )}
-    >
-      <Newspaper className="h-5 w-5 sm:h-6 sm:w-6" />
-      {dailyConfig.title}
-      <motion.span
-        className={cn(
-          'ml-2 inline-flex h-6 w-6 items-center justify-center rounded-full border border-transparent transition-colors sm:h-8 sm:w-8',
-          isDailyActive
-            ? 'bg-white/20 text-white'
-            : isLightMode
-              ? 'border-white/80 bg-white text-slate-900 shadow-[0_8px_20px_rgba(15,23,42,0.18)]'
-              : 'bg-foreground/5 text-foreground'
-        )}
-        animate={{ x: isDailyActive ? 4 : 0 }}
-      >
-        →
-      </motion.span>
-    </motion.button>
-  );
 
   return (
-    <div 
-      ref={containerRef}
-      className={cn(
-        "relative flex min-h-screen flex-col items-center justify-start animate-theme",
-        isMobile ? "h-screen overflow-hidden px-0 pt-0" : "px-4 pt-10 pb-12 sm:px-6 sm:pt-12 overflow-visible animate-theme"
-      )}
-    >
-      <DailyNewspaperModal manualOpen={showDailyModal} onClose={() => setShowDailyModal(false)} />
-      <div className="pointer-events-none absolute inset-0 -z-10">
-        {isLightMode && (
-          <div
-            className={cn(
-              'absolute inset-0',
-              isPalomichi
-                ? 'bg-[radial-gradient(130%_95%_at_18%_10%,rgba(248,224,234,0.82)_0%,rgba(255,250,253,0.96)_45%,rgba(246,248,236,0.95)_100%)]'
-                : 'bg-[radial-gradient(130%_95%_at_18%_10%,rgba(247,236,219,0.82)_0%,rgba(255,253,249,0.96)_45%,rgba(238,245,230,0.95)_100%)]'
-            )}
-          />
-        )}
-        {!isMobile && (
-          <GraffitiBackground
-            position="absolute"
-            zIndex={0}
-            className="opacity-95"
-          />
-        )}
-        <div
-          className="absolute left-1/2 top-24 h-[520px] w-[520px] -translate-x-1/2 rounded-full blur-[140px]"
-          style={{ background: heroGlowBackground }}
-        />
-      </div>
-
-      <motion.div
-        className={cn(
-          "relative z-10 w-full text-center sm:px-0 flex flex-col items-center justify-center cursor-pointer",
-          isMobile ? "h-[65vh] shrink-0" : "px-4"
-        )}
-        style={isMobile ? { scale: logoScale, opacity: logoOpacity, y: logoY } : {}}
-        onClick={() => {
-          playSound('pop_tap');
-          router.push('/');
-        }}
-      >
-        {isMobile && <GraffitiBackground position="absolute" zIndex={0} className="opacity-60" />}
-        <Logo className={isMobile ? "w-[340px] h-auto" : ""} />
-      </motion.div>
-
-      <motion.section
-        ref={panelRef}
-        drag={isMobile ? 'y' : false}
-        dragControls={dragControls}
-        dragListener={isMobile ? (!isExpanded || isDragging) : false}
-        dragConstraints={isMobile ? { top: 0, bottom: windowHeight * 0.65 } : false}
-        dragElastic={0.05}
-        onDragEnd={(_, info) => {
-          if (!isMobile) return;
-          const peekY = windowHeight * 0.65;
-          const velocity = info.velocity.y;
-          const currentY = dragY.get();
-
-          // Snappy Snap Logic: Easier to snap up (requires only 20% drag)
-          if (velocity < -50 || currentY < peekY * 0.8) {
-            animate(dragY, 0, { type: 'spring', damping: 40, stiffness: 450, restDelta: 0.1 });
-            setIsExpanded(true);
-            triggerHaptic('medium');
-          } else {
-            animate(dragY, peekY, { type: 'spring', damping: 40, stiffness: 450, restDelta: 0.1 });
-            setIsExpanded(false);
-            triggerHaptic('medium');
-          }
-        }}
-        onPointerUp={() => {
-          if (isMobile) triggerHaptic('light'); // Immediate release feedback
-        }}
-        style={isMobile ? { y: dragY, touchAction: isExpanded && !isDragging ? 'auto' : 'none' } : { overflowY: 'visible' }}
-        className={cn(
-          'neu-shell relative z-20 w-full max-w-4xl rounded-t-[32px] !rounded-b-none backdrop-blur-xl sm:rounded-[36px] sm:!rounded-b-[36px] flex flex-col',
-          isMobile 
-            ? 'fixed top-0 left-0 right-0 h-screen shadow-[0_-15px_60px_rgba(0,0,0,0.6)] !transition-none' 
-            : 'relative mt-8 sm:mt-10 overflow-visible overflow-y-visible h-auto p-5 sm:p-10',
-          isLightMode
-            ? isPalomichi
-              ? 'bg-[#FFF9FC] text-slate-900 transition-[background] duration-700 ease-out sm:bg-[#FFF9FC]'
-              : 'bg-[#FFFCF8] text-slate-900 transition-[background] duration-700 ease-out sm:bg-[#FFFCF8]'
-            : 'bg-[#121212] text-white sm:bg-transparent'
-        )}
-      >
-        {/* Universal Top Header (Handle + Profile + Greeting) */}
-        {isMobile && (
-          <div 
-            className="flex w-full shrink-0 flex-col items-center justify-start pt-4 pb-4 active:scale-[0.99] transition-all z-[50] relative transform-gpu"
-            style={{ cursor: 'grab', touchAction: 'none' }}
-            onPointerDown={(e) => {
-              dragControls.start(e);
-              triggerHaptic('light');
-            }}
-            onPointerUp={() => triggerHaptic('medium')}
-            onClick={(e) => {
-              // Exclude clicks on interactive buttons (Profile Pill, Theme Toggle, etc.)
-              if ((e.target as HTMLElement).closest('button')) return;
-              
-              const peekY = windowHeight * 0.65;
-              const nextExpanded = !isExpanded;
-              
-              if (nextExpanded) {
-                animate(dragY, 0, { type: 'spring', damping: 40, stiffness: 450, restDelta: 0.1 });
-              } else {
-                animate(dragY, peekY, { type: 'spring', damping: 40, stiffness: 450, restDelta: 0.1 });
-              }
-              
-              setIsExpanded(nextExpanded);
-              triggerHaptic('medium');
-            }}
-          >
-            {/* Visual Handle Bar */}
-            <div className="h-1.5 w-14 rounded-full bg-foreground/15 backdrop-blur-md mb-6" />
-
-            {/* Profile Pill Row (Restored to top) */}
-            <div className="relative z-10 mb-4 w-full px-4 transform-gpu">
-              <div
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-[28px] px-4 py-3 text-sm transition-colors duration-300 sm:gap-5 backdrop-blur-3xl',
-                  isLightMode
-                    ? 'bg-[#FFFFFD] shadow-[0_16px_34px_rgba(108,133,78,0.12),0_10px_24px_rgba(231,141,72,0.14)] text-slate-900'
-                    : 'border border-white/15 bg-black/40 text-white shadow-[inset_6px_6px_18px_rgba(0,0,0,0.5),inset_-4px_-4px_12px_rgba(255,255,255,0.05)]'
-                )}
-              >
-                <div className="flex flex-1 items-center gap-3">
-                  <UserMenu 
-                    variant="icon" 
-                    className="h-11 w-11 shrink-0" 
-                    onOpen={() => {
-                      if (!isExpanded) {
-                        const peekY = windowHeight * 0.65;
-                        animate(dragY, 0, { type: 'spring', damping: 40, stiffness: 450, restDelta: 0.1 });
-                        setIsExpanded(true);
-                        triggerHaptic('medium');
-                      }
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <p className={cn('text-[0.55rem] uppercase tracking-[0.4em]', isLightMode ? 'text-slate-600' : 'text-white/60')}>
-                      {statusLabel}
-                    </p>
-                    <p className={cn('truncate text-base font-semibold', isLightMode ? 'text-slate-900' : 'text-white')} title={displayName}>
-                      {displayName}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    onClick={handleFriendsClick}
-                    className={cn(
-                      'relative h-10 w-10 border bg-transparent',
-                      isLightMode ? 'border-slate/60 bg-white/60 text-slate-900' : 'border-white/25 text-white'
-                    )}
-                  >
-                    <UserPlus className="h-5 w-5" />
-                    {(pendingRequestCount > 0 || unreadChatCount > 0) && (
-                      <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.3rem] items-center justify-center rounded-full bg-destructive px-1 text-[0.65rem] font-semibold text-destructive-foreground animate-shake-periodic">
-                        {pendingRequestCount + unreadChatCount > 99 ? '99+' : pendingRequestCount + unreadChatCount}
-                      </span>
-                    )}
-                  </Button>
-                  <ThemeToggle
-                    className={cn(
-                      'h-10 w-10 rounded-full border',
-                      isLightMode ? 'border-slate/60 bg-white/60 text-slate-900' : 'border-white/25 text-white'
-                    )}
-                  />
-                </div>
-              </div>
-            </div>
-            
-            {/* The greeting text */}
-            <div className="w-full px-4 overflow-hidden pointer-events-none mt-1">
-              <GreetingChanger />
-            </div>
-          </div>
-        )}
-
-        <div
-          ref={isMobile ? internalScrollerRef : undefined}
-          className={cn(
-            "w-full flex flex-col",
-            isMobile
-              ? "h-full overflow-y-auto overscroll-contain px-5 pb-40"
-              : "h-auto max-h-none overflow-visible overflow-y-visible"
-          )}
-          onScroll={isMobile ? (e) => {
-            const target = e.currentTarget;
-            // More lenient threshold for top detection to capture drag earlier
-            if (target.scrollTop <= 10) {
-              setIsDragging(true);
-            } else {
-              setIsDragging(false);
-            }
-          } : undefined}
-        >
-        <div className="pointer-events-none absolute inset-0 rounded-[36px] border border-white/5" />
-        <div className="pointer-events-none absolute -right-16 top-8 h-64 w-64 rounded-full blur-[140px] opacity-70" style={{ background: activeDetails.gradient }} />
-
-
-
-
-        {!isMobile && (
-          <div className="relative z-40 mb-6">
-            <div className="relative z-10 w-full px-4 transform-gpu">
-              <div
-                className={cn(
-                  'flex w-full items-center gap-3 rounded-[28px] px-4 py-3 text-sm transition-colors duration-300 sm:gap-5 backdrop-blur-3xl',
-                  isLightMode
-                    ? 'bg-[#FFFBF7] shadow-[0_8px_20px_rgba(0,0,0,0.1)] text-slate-900'
-                    : 'border border-white/15 bg-black/40 text-white shadow-[inset_6px_6px_18px_rgba(0,0,0,0.5),inset_-4px_-4px_12px_rgba(255,255,255,0.05)]'
-                )}
-              >
-                <div className="flex flex-1 items-center gap-3">
-                  <UserMenu
-                    variant="icon"
-                    className="h-11 w-11 shrink-0"
-                    onOpen={() => {
-                      if (!isExpanded) {
-                        const peekY = windowHeight * 0.65;
-                        animate(dragY, 0, { type: 'spring', damping: 40, stiffness: 450, restDelta: 0.1 });
-                        setIsExpanded(true);
-                        triggerHaptic('medium');
-                      }
-                    }}
-                  />
-                  <div className="min-w-0">
-                    <p className={cn('text-[0.55rem] uppercase tracking-[0.4em]', isLightMode ? 'text-slate-600' : 'text-white/60')}>
-                      {statusLabel}
-                    </p>
-                    <p className={cn('truncate text-base font-semibold', isLightMode ? 'text-slate-900' : 'text-white')} title={displayName}>
-                      {displayName}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="ghost"
-                    onClick={handleFriendsClick}
-                    className={cn(
-                      'relative h-10 w-10 border bg-transparent',
-                      isLightMode ? 'border-slate/60 bg-white/60 text-slate-900' : 'border-white/25 text-white'
-                    )}
-                  >
-                    <UserPlus className="h-5 w-5" />
-                    {(pendingRequestCount > 0 || unreadChatCount > 0) && (
-                      <span className="absolute -right-1 -top-1 flex h-5 min-w-[1.3rem] items-center justify-center rounded-full bg-destructive px-1 text-[0.65rem] font-semibold text-destructive-foreground animate-shake-periodic">
-                        {pendingRequestCount + unreadChatCount > 99 ? '99+' : pendingRequestCount + unreadChatCount}
-                      </span>
-                    )}
-                  </Button>
-                  <ThemeToggle
-                    className={cn(
-                      'h-10 w-10 rounded-full border',
-                      isLightMode ? 'border-slate/60 bg-white/60 text-slate-900' : 'border-white/25 text-white'
-                    )}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="relative grid gap-8 lg:grid-cols-[1.2fr_1fr] lg:gap-10">
-          <div className="space-y-8">
-            <div className="hidden text-center lg:block lg:mt-8">
-              <GreetingChanger />
-            </div>
-            <div
-              className={cn(
-                'lg:hidden rounded-[32px] p-4',
-                isLightMode ? 'bg-[#FFFFFD] shadow-[0_18px_40px_rgba(108,133,78,0.1),0_10px_24px_rgba(231,141,72,0.12)] text-slate-900' : 'neu-card'
-              )}
-            >
-              <p className="text-center text-xs font-semibold uppercase tracking-[0.5em] text-muted-foreground">Modes</p>
-              <div className="mt-4 space-y-4">
-                <div className="mb-4">{dailyButton}</div>
-                {modesList}
-                {browseLobbiesButton}
-              </div>
-            </div>
-            <Separator className="border-border/70 lg:-mt-2" />
-            <div
-              className={cn(
-                'grid gap-4 rounded-3xl p-4 sm:grid-cols-2',
-                isLightMode ? 'glass-panel-soft' : 'neu-card'
-              )}
-            >
-              {heroStats.map((stat) => (
-                <div
-                  key={stat.label}
-                  className={cn(
-                    'rounded-2xl p-4',
-                    isLightMode ? 'bg-[#FFFFFD] shadow-[0_12px_30px_rgba(108,133,78,0.1),0_8px_18px_rgba(231,141,72,0.1)] text-slate-900' : 'neu-card sunset-card'
-                  )}
-                >
-                  <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">{stat.label}</p>
-                  <p className="mt-2 text-2xl font-black tracking-tight">{stat.value}</p>
-                  {stat.helper && (
-                    <p className="mt-1 text-xs text-muted-foreground">{stat.helper}</p>
-                  )}
-                </div>
-              ))}
-            </div>
-            {statsError && (
-              <p className="text-center text-xs text-rose-400">{statsError}</p>
-            )}
-            <div
-              className={cn(
-                'grid gap-4 rounded-3xl p-4 sm:grid-cols-2',
-                isLightMode ? 'glass-panel-soft' : 'neu-card'
-              )}
-            >
-              {topFinders.map((finder) => (
-                <div
-                  key={finder.label}
-                  className={cn(
-                    'rounded-2xl p-4',
-                    isLightMode ? 'bg-[#FFFFFD] shadow-[0_12px_30px_rgba(108,133,78,0.1),0_8px_18px_rgba(231,141,72,0.1)] text-slate-900' : 'neu-card sunset-card'
-                  )}
-                >
-                  <p className="flex items-center gap-2 text-xs uppercase tracking-[0.3em] text-muted-foreground">
-                    <Crown className="h-4 w-4 text-amber-400" />
-                    {finder.label}
-                  </p>
-                  <p className="mt-3 text-lg font-semibold">{finder.player}</p>
-                  <p className="text-sm text-muted-foreground">{finder.count} words solved</p>
-                </div>
-              ))}
-            </div>
-
-            {/* Daily Stats Section */}
-            <div
-              className={cn(
-                'grid gap-4 rounded-3xl p-4 sm:grid-cols-3 mt-4',
-                isLightMode ? 'glass-panel-soft' : 'neu-card'
-              )}
-            >
-              <div className="col-span-full mb-2">
-                <p className="flex items-center gap-2 text-xs uppercase tracking-[0.3em] text-muted-foreground">
-                  <Newspaper className="h-4 w-4 text-[hsl(var(--primary))]" />
-                  Daily Performance
+    <div className="relative min-h-[100dvh] pb-safe">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
+        {/* Top bar: reader, social, theme */}
+        <div className="flex items-center gap-2 pt-safe">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 py-3">
+            <UserMenu variant="icon" className="h-10 w-10 shrink-0" />
+            <div className="min-w-0 leading-tight">
+              <p className="truncate font-semibold">{name}</p>
+              {rewards.state && (
+                <p className="text-xs text-ink-soft">
+                  Level {levelForXp(rewards.state.xp)} · {rewards.state.coins} ¢
                 </p>
-              </div>
-              {dailyStatsList.map((stat) => (
-                <div
-                  key={stat.label}
-                  className={cn(
-                    'rounded-2xl p-4',
-                    isLightMode ? 'bg-[#FFFFFD] shadow-[0_12px_30px_rgba(108,133,78,0.1),0_8px_18px_rgba(231,141,72,0.1)] text-slate-900' : 'neu-card sunset-card'
-                  )}
-                >
-                  <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground">{stat.label}</p>
-                  <p className="mt-2 text-2xl font-black tracking-tight">{stat.value}</p>
-                </div>
-              ))}
+              )}
             </div>
           </div>
-
-          <div className="hidden space-y-5 lg:block">
-            <p
-              className={cn(
-                'text-center text-xs font-semibold uppercase tracking-[0.5em] text-muted-foreground',
-                isMobile ? '' : 'mt-8'
-              )}
-            >
-              Modes
-            </p>
-            <div className="mb-4">{dailyButton}</div>
-            {modesList}
-            <div className="pt-2">{browseLobbiesButton}</div>
-          </div>
+          {/* Friends, sound and settings live in the corner dock (every page). */}
+          <span className="w-[8.5rem] shrink-0" aria-hidden />
         </div>
-        {isMobile && <div className="h-4 w-full shrink-0" />}
-      </div>
-    </motion.section>
 
+        {/* Masthead */}
+        <header className="pt-2 text-center">
+          <div className="rule-thick" />
+          <div className="flex items-center justify-between gap-3 py-1.5 text-[0.78rem] text-ink-soft">
+            <span className="font-display italic">No. {edition}</span>
+            <span className="hidden sm:inline">{dateline}</span>
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <span className="live-dot" aria-hidden />
+              {readers != null ? `${readers.toLocaleString()} online` : 'Live'}
+            </span>
+          </div>
+          <h1 className="masthead py-1 text-[clamp(3.1rem,15vw,6.2rem)]">WordMates</h1>
+          <div className="rule-double mt-2" />
+          <p className="py-2 text-[0.8rem] text-ink-soft sm:hidden">{dateline}</p>
+        </header>
+
+        <main className="mt-5 grid gap-8 lg:mt-7 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] lg:gap-x-10 lg:gap-y-6">
+          {/* Daily Word: first on phones, top-right on desktop */}
+          <section className="min-w-0 lg:col-start-2 lg:row-start-1" aria-labelledby="daily-heading">
+            <button
+              type="button"
+              onClick={openDaily}
+              className="sheet group relative block w-full overflow-hidden p-5 text-left transition-transform duration-200 hover:-rotate-[0.6deg] sm:p-6"
+            >
+              <span className="halftone pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full opacity-70" aria-hidden />
+              <span className="relative flex items-baseline justify-between gap-3">
+                <span className="kicker text-base">{lead.kicker}</span>
+                {today && (
+                  <span
+                    className={cn(
+                      'stamp text-xs',
+                      today.result === 'won' ? 'text-kelly' : 'text-tomato'
+                    )}
+                  >
+                    {today.result === 'won' ? 'Solved' : 'Missed'}
+                  </span>
+                )}
+              </span>
+              <h2
+                id="daily-heading"
+                className="relative mt-1 font-display text-[clamp(1.9rem,6vw,2.6rem)] font-extrabold leading-[1.02] tracking-[-0.01em] [font-variation-settings:'SOFT'_50,'opsz'_144]"
+              >
+                {lead.headline}
+              </h2>
+              {lead.body && <p className="relative mt-1.5 font-display text-[1.02rem] text-ink-soft">{lead.body}</p>}
+              <span className="btn-press relative mt-5 h-12 w-full bg-pink px-5 text-on-pink [--press:4px]">
+                {lead.cta}
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </span>
+            </button>
+          </section>
+
+          {/* Play: the WORDS row is the section title */}
+          <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" aria-label="Play">
+            <div className="rule-thick" />
+            <WordsTitle
+              className="mx-auto max-w-[26rem] py-4 lg:mx-0 lg:max-w-[30rem]"
+              tileClassName="text-[clamp(1.7rem,8vw,2.9rem)]"
+            />
+            <div className="rule" />
+
+            {/* Classic: the guessing grid */}
+            <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4">
+              <ModeCard icon={<User className="h-6 w-6" />} title="Solo" body="4, 5 or 6 letters" accent="pink" onClick={() => openMode('solo')} tilt={-0.8} />
+              <ModeCard icon={<Swords className="h-6 w-6" />} title="Multiplayer" body="Invite, or open a lobby" accent="cobalt" onClick={() => openMode('multiplayer')} tilt={0.6} />
+              <ModeCard
+                icon={<Zap className="h-6 w-6" />}
+                title="Speed"
+                body="Two minutes, many words"
+                accent="tomato"
+                onClick={() => {
+                  playSound('pop_tap');
+                  router.push('/speed');
+                }}
+                tilt={-0.5}
+                wideOnPhone
+              />
+            </ul>
+
+            {/* Word games: solo, against the bot, a friend, or together */}
+            <h3 className="mt-7 flex items-baseline justify-between border-b border-ink/25 pb-1.5">
+              <span className="font-display text-xl font-bold italic">More games</span>
+              <span className="text-xs text-ink-soft">Solo, bot, versus or co-op</span>
+            </h3>
+            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4">
+              {WORD_GAMES.map((g, i) => (
+                <ModeCard
+                  key={g.id}
+                  icon={GAME_ICONS[g.id]}
+                  title={g.name}
+                  body={g.blurb}
+                  accent={g.accent}
+                  onClick={() => {
+                    playSound('pop_tap');
+                    launcher.openWordGame(g.id);
+                  }}
+                  tilt={i % 2 ? 0.7 : -0.7}
+                  compact
+                />
+              ))}
+            </ul>
+
+            <ul className="mt-6 grid divide-y divide-ink/15 border-y border-ink/20 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <SectionRow
+                icon={<Compass className="h-5 w-5" />}
+                title="Open lobbies"
+                body={readers ? `${readers.toLocaleString()} online` : 'Join a public game'}
+                onClick={() => {
+                  playSound('pop_tap');
+                  router.push('/lobbies');
+                }}
+                accent="kelly"
+              />
+              <SectionRow
+                icon={<Trophy className="h-5 w-5" />}
+                title="Standings"
+                body={rewards.state?.rating ? `Rating ${rewards.state.rating.elo}` : 'Ratings and levels'}
+                onClick={() => {
+                  playSound('pop_tap');
+                  router.push('/leaderboard');
+                }}
+                accent="sun"
+              />
+              <SectionRow
+                icon={<Store className="h-5 w-5" />}
+                title="Market"
+                body={rewards.state ? `${rewards.state.coins} coins` : 'Themes, frames, tiles'}
+                onClick={() => {
+                  playSound('pop_tap');
+                  router.push('/market');
+                }}
+                accent="pink"
+              />
+            </ul>
+          </section>
+
+          {/* Record and today's leaders */}
+          <aside className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-2">
+            <section className="sheet-flat p-4 sm:p-5">
+              <div className="flex items-baseline justify-between">
+                <p className="kicker">Record</p>
+                {!guest && user && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      router.push('/statistics');
+                    }}
+                    className="text-sm font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-pink"
+                  >
+                    Statistics
+                  </button>
+                )}
+              </div>
+              <dl className="mt-3 grid grid-cols-3 divide-x divide-ink/20 text-center">
+                <Stat label="Streak" value={streak} />
+                <Stat label="Best" value={maxStreak} />
+                <Stat label="Solved" value={solvedTotal} />
+              </dl>
+            </section>
+
+            <section>
+              <div className="rule-thick" />
+              <h3 className="py-2 font-display text-xl font-bold italic">Today</h3>
+              <div className="rule" />
+              <dl className="divide-y divide-ink/15">
+                <Leader label="Most words" name={stats?.mostWordsToday?.displayName} count={stats?.mostWordsToday?.count} />
+                <Leader label="Top this month" name={stats?.monthlyLegend?.displayName} count={stats?.monthlyLegend?.count} />
+                <div className="flex items-baseline justify-between gap-3 py-3">
+                  <dt className="text-sm text-ink-soft">Words solved</dt>
+                  <dd className="numeral text-2xl font-bold">
+                    {stats?.wordsSolvedToday != null ? stats.wordsSolvedToday.toLocaleString() : '—'}
+                  </dd>
+                </div>
+              </dl>
+            </section>
+          </aside>
+        </main>
+      </div>
+
+      <DailyNewspaperModal manualOpen={paperOpen} onClose={() => setPaperOpen(false)} />
       <SettingsModal
-        isOpen={modalState.isOpen}
-        gameType={modalState.gameType}
-        onClose={() => setModalState({ isOpen: false, gameType: null })}
-        inviteFriendId={modalState.inviteFriendId}
-        inviteFriendUsername={modalState.inviteFriendUsername}
-        prefilledPasscode={modalState.prefilledPasscode}
+        isOpen={modal.isOpen}
+        gameType={modal.gameType}
+        onClose={() => setModal({ isOpen: false, gameType: null })}
+        inviteFriendId={modal.inviteFriendId}
+        inviteFriendUsername={modal.inviteFriendUsername}
+        prefilledPasscode={modal.prefilledPasscode}
       />
-      <LobbyInviteToast />
+    </div>
+  );
+}
+
+const ACCENTS = {
+  pink: 'bg-pink text-on-pink',
+  cobalt: 'bg-cobalt text-on-cobalt',
+  kelly: 'bg-kelly text-on-kelly',
+  sun: 'bg-sun text-on-sun',
+  tomato: 'bg-tomato text-on-tomato',
+} as const;
+
+const GAME_ICONS: Record<WordGameId, React.ReactNode> = {
+  rack: <Shuffle className="h-5 w-5" />,
+  trail: <Route className="h-5 w-5" />,
+  splice: <Puzzle className="h-5 w-5" />,
+  asks: <HelpCircle className="h-5 w-5" />,
+};
+
+/** Equal-height play card: icon and arrow share the top line so the title always has the full width. */
+function ModeCard({
+  icon,
+  title,
+  body,
+  onClick,
+  accent,
+  tilt,
+  compact,
+  wideOnPhone,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  body: string;
+  onClick: () => void;
+  accent: keyof typeof ACCENTS;
+  tilt: number;
+  compact?: boolean;
+  wideOnPhone?: boolean;
+}) {
+  return (
+    <li className={cn(wideOnPhone && 'col-span-2 sm:col-span-1')}>
+      <button
+        type="button"
+        onClick={onClick}
+        className={cn(
+          'group sheet relative flex h-full w-full flex-col items-stretch text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none',
+          compact ? 'gap-3 p-3.5 sm:p-4' : 'gap-4 p-4 sm:gap-5 sm:p-5',
+          wideOnPhone && 'max-sm:flex-row max-sm:items-center'
+        )}
+        style={{ '--tilt': `${tilt}deg` } as CSSProperties}
+      >
+        <span className="flex items-start justify-between">
+          <span
+            className={cn(
+              'grid shrink-0 place-items-center rounded-md border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
+              compact ? 'h-10 w-10' : 'h-12 w-12 sm:h-14 sm:w-14',
+              ACCENTS[accent]
+            )}
+          >
+            {icon}
+          </span>
+          <ArrowRight className={cn('mt-1 h-5 w-5 shrink-0 transition-transform duration-150 group-hover:translate-x-1', wideOnPhone && 'max-sm:hidden')} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span
+            className={cn(
+              'block font-display font-extrabold leading-[1.05] break-words hyphens-auto',
+              compact ? 'text-[1.2rem] sm:text-[1.25rem]' : 'text-[1.25rem] sm:text-[1.3rem] xl:text-[1.45rem]'
+            )}
+          >
+            {title}
+          </span>
+          <span className={cn('mt-1 block leading-snug text-ink-soft', compact ? 'text-[0.84rem]' : 'text-[0.9rem]')}>{body}</span>
+        </span>
+        {wideOnPhone && <ArrowRight className="h-5 w-5 shrink-0 sm:hidden" />}
+      </button>
+    </li>
+  );
+}
+
+function SectionRow({
+  icon,
+  title,
+  body,
+  onClick,
+  accent,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  body: string;
+  onClick: () => void;
+  accent: keyof typeof ACCENTS;
+}) {
+  return (
+    <li>
+      <button
+        type="button"
+        onClick={onClick}
+        className="group flex h-full w-full items-center gap-3 px-1 py-3.5 text-left transition-colors active:bg-ink/[0.04] sm:px-4"
+      >
+        <span
+          className={cn(
+            'grid h-10 w-10 shrink-0 place-items-center rounded-md border-2 border-ink shadow-print-sm transition-transform duration-150 group-hover:-rotate-3 group-active:translate-x-[2px] group-active:translate-y-[2px] group-active:shadow-none',
+            ACCENTS[accent]
+          )}
+        >
+          {icon}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block whitespace-nowrap font-display text-[1.15rem] font-bold leading-tight">{title}</span>
+          <span className="block text-[0.92rem] leading-snug text-ink-soft">{body}</span>
+        </span>
+        <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-1 sm:hidden" />
+      </button>
+    </li>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: number }) {
+  return (
+    <div className="px-1">
+      <dd className="numeral text-[2.4rem] font-extrabold leading-none">{value}</dd>
+      <dt className="mt-1 text-[0.8rem] text-ink-soft">{label}</dt>
+    </div>
+  );
+}
+
+function Leader({ label, name, count }: { label: string; name?: string | null; count?: number | null }) {
+  const has = name && name !== '-' && (count ?? 0) > 0;
+  return (
+    <div className="flex items-baseline justify-between gap-3 py-3">
+      <dt className="min-w-0">
+        <span className="block text-sm text-ink-soft">{label}</span>
+        <span className="block truncate font-display text-lg font-bold">{has ? name : '—'}</span>
+      </dt>
+      {has && <dd className="numeral shrink-0 text-2xl font-bold">{count}</dd>}
     </div>
   );
 }

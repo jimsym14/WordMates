@@ -1,110 +1,44 @@
-import wordsData from '../../words.json';
-import fourAnswers from '../../4_answers.json';
-import fourValid from '../../4_valid.json';
-import sixAnswers from '../../6_answers.json';
-import sixValid from '../../6_valid.json';
-import type { GuessScore } from './wordle';
+import { randomInt } from 'crypto';
+import valid4 from '@/data/words/valid-4.json';
+import valid5 from '@/data/words/valid-5.json';
+import valid6 from '@/data/words/valid-6.json';
+import { clampWordLength, getAnswers, normalizeWord } from '@/lib/words/answers';
 
-type WordLength = number;
+export { normalizeWord } from '@/lib/words/answers';
 
-type WordsJson = Record<string, string[]>;
+const RAW_VALID: Record<number, string[]> = { 4: valid4, 5: valid5, 6: valid6 };
+const validSets = new Map<number, Set<string>>();
 
-// Cache for answer words (used for solution selection)
-const answersCache = new Map<WordLength, string[]>();
-
-// Cache for all valid words (used for guess validation)
-const validCache = new Map<WordLength, string[]>();
-
-const wordsJson = wordsData as WordsJson;
-const fourAnswersJson = fourAnswers as WordsJson;
-const fourValidJson = fourValid as WordsJson;
-const sixAnswersJson = sixAnswers as WordsJson;
-const sixValidJson = sixValid as WordsJson;
-
-/**
- * Get list of answer words for a given word length.
- * These are the words that can be chosen as solutions.
- */
-function getAnswersList(length: WordLength): string[] {
-	if (!answersCache.has(length)) {
-		let answers: string[] = [];
-		if (length === 4) {
-			answers = fourAnswersJson['4'] ?? [];
-		} else if (length === 6) {
-			answers = sixAnswersJson['6'] ?? [];
-		} else {
-			// 5-letter words use the existing combined list
-			answers = wordsJson[String(length)] ?? [];
-		}
-		const cleaned = answers.map((word) => word.toLowerCase());
-		answersCache.set(length, cleaned);
-	}
-
-	return answersCache.get(length) ?? [];
+function getValidSet(length: number): Set<string> {
+  const len = clampWordLength(length);
+  let set = validSets.get(len);
+  if (!set) {
+    set = new Set([...RAW_VALID[len], ...getAnswers(len)]);
+    validSets.set(len, set);
+  }
+  return set;
 }
 
-/**
- * Get list of all valid guessable words for a given word length.
- * This includes answer words plus additional valid words.
- */
-function getValidList(length: WordLength): string[] {
-	if (!validCache.has(length)) {
-		let allWords: string[] = [];
-		if (length === 4) {
-			const answers = fourAnswersJson['4'] ?? [];
-			const valid = fourValidJson['4'] ?? [];
-			allWords = [...answers, ...valid];
-		} else if (length === 6) {
-			const answers = sixAnswersJson['6'] ?? [];
-			const valid = sixValidJson['6'] ?? [];
-			allWords = [...answers, ...valid];
-		} else {
-			// 5-letter words use the existing combined list
-			allWords = wordsJson[String(length)] ?? [];
-		}
-		// Deduplicate and normalize
-		const normalized = [...new Set(allWords.map((word) => word.toLowerCase()))];
-		validCache.set(length, normalized);
-	}
-
-	return validCache.get(length) ?? [];
+/** O(1) dictionary lookup. */
+export function isValidWord(word: string, length: number): boolean {
+  if (!word || word.length !== length) return false;
+  return getValidSet(length).has(normalizeWord(word));
 }
 
-export function getRandomWord(length: WordLength): string {
-	const list = getAnswersList(length);
-	if (!list.length) {
-		throw new Error(`No words available for length ${length}`);
-	}
-
-	const index = Math.floor(Math.random() * list.length);
-	return list[index];
+export function getRandomWord(length: number): string {
+  const list = getAnswers(length);
+  return list[randomInt(list.length)];
 }
 
-export function isValidWord(word: string, length: WordLength): boolean {
-	if (!word || word.length !== length) {
-		return false;
-	}
-
-	const normalized = word.toLowerCase();
-	const list = getValidList(length);
-	return list.includes(normalized);
+/** `count` distinct answers for a multi-round match. */
+export function getRandomSolutions(length: number, count: number): string[] {
+  const list = getAnswers(length);
+  const picked = new Set<string>();
+  const target = Math.min(count, list.length);
+  while (picked.size < target) picked.add(list[randomInt(list.length)]);
+  return [...picked];
 }
 
-export function getWordCount(length: WordLength): number {
-	return getValidList(length).length;
-}
-
-export function normalizeWord(word: string): string {
-	return word.trim().toLowerCase();
-}
-
-
-export function getWordByIndex(index: number, length: WordLength): string {
-	const list = getAnswersList(length);
-	if (!list.length) {
-		throw new Error(`No words available for length ${length}`);
-	}
-	// Use modulo to ensure index is valid
-	const safeIndex = ((index % list.length) + list.length) % list.length;
-	return list[safeIndex];
+export function getWordCount(length: number): number {
+  return getValidSet(length).size;
 }

@@ -1,68 +1,63 @@
-import { useRef, useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { motion } from 'framer-motion';
 import { useSound } from '@/components/sound-provider';
 
 export interface SettingsSegmentedControlProps<T extends string | number> {
-    options: { value: T; label: React.ReactNode }[];
-    value: T;
-    onChange: (value: T) => void;
-    gameType?: 'solo' | 'multiplayer' | null;
+  options: { value: T; label: React.ReactNode }[];
+  value: T;
+  onChange: (value: T) => void;
+  gameType?: 'solo' | 'multiplayer' | null;
+  'aria-label'?: string;
 }
 
+/**
+ * A row of printer's slugs: one ink block slides under the chosen option.
+ * Only transform animates, so it stays smooth on low-end phones.
+ */
 export function SettingsSegmentedControl<T extends string | number>({
-    options,
-    value,
-    onChange,
-    gameType
+  options,
+  value,
+  onChange,
+  gameType,
+  'aria-label': ariaLabel,
 }: SettingsSegmentedControlProps<T>) {
-    const { playSound, triggerHaptic } = useSound();
-    const containerRef = useRef<HTMLDivElement>(null);
+  const { playSound, triggerHaptic } = useSound();
+  const currentIndex = options.findIndex((opt) => opt.value === value);
+  const activeIndex = currentIndex === -1 ? 0 : currentIndex;
+  const fill = gameType === 'solo' ? 'bg-pink' : gameType === 'multiplayer' ? 'bg-cobalt' : 'bg-ink';
 
-    const currentIndex = options.findIndex(opt => opt.value === value);
-    const activeIndex = currentIndex === -1 ? 0 : currentIndex;
-
-    const activeColorClass = gameType === 'solo'
-        ? "text-orange-700 dark:text-orange-400"
-        : "text-emerald-700 dark:text-emerald-400";
-
-    return (
-        <div
-            className="bg-neutral-100/50 dark:bg-neutral-900/30 p-1.5 rounded-xl border border-black/5 dark:border-white/5 flex relative isolate"
-            ref={containerRef}
-        >
-            <div
-                className="absolute inset-y-1.5 rounded-lg shadow-sm transition-transform duration-300 ease-spring border border-slate-300/50 bg-slate-200/60 backdrop-blur-md dark:bg-zinc-700/60 dark:backdrop-blur-md dark:border-zinc-600/50 dark:border"
-                style={{
-                    left: '0.375rem',
-                    width: `calc((100% - 0.75rem) / ${options.length})`,
-                    transform: `translateX(calc(${activeIndex} * 100%))`
-                }}
-            />
-
-            {options.map((option) => {
-                const isActive = option.value === value;
-
-                return (
-                    <button
-                        key={String(option.value)}
-                        type="button"
-                        onClick={() => {
-                            triggerHaptic('light');
-                            onChange(option.value);
-                            playSound('click_pallo');
-                        }}
-                        className={cn(
-                            "flex-1 relative z-10 flex items-center justify-center py-2.5 rounded-lg text-sm font-bold font-moms transition-colors",
-                            isActive
-                                ? activeColorClass
-                                : "text-muted-foreground hover:text-foreground/70"
-                        )}
-                    >
-                        {option.label}
-                    </button>
-                );
-            })}
-        </div>
-    );
+  return (
+    <div role="radiogroup" aria-label={ariaLabel} className="relative isolate flex rounded-md border-2 border-ink bg-card p-1">
+      <div
+        aria-hidden
+        className={cn('absolute inset-y-1 left-1 -z-10 rounded-[0.25rem] transition-transform duration-200 ease-out', fill)}
+        style={{
+          width: `calc((100% - 0.5rem) / ${options.length})`,
+          transform: `translateX(${activeIndex * 100}%)`,
+        }}
+      />
+      {options.map((option) => {
+        const isActive = option.value === value;
+        return (
+          <button
+            key={String(option.value)}
+            type="button"
+            role="radio"
+            aria-checked={isActive}
+            onClick={() => {
+              if (isActive) return;
+              triggerHaptic('light');
+              onChange(option.value);
+              playSound('click_pallo');
+            }}
+            className={cn(
+              'relative flex min-h-10 flex-1 items-center justify-center gap-1.5 rounded-[0.25rem] px-2 text-[0.95rem] font-bold transition-colors duration-150',
+              isActive ? (gameType === 'solo' ? 'text-on-pink' : gameType ? 'text-on-cobalt' : 'text-paper') : 'text-ink-soft hover:text-ink'
+            )}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
 }

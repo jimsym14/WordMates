@@ -3,7 +3,7 @@
 import { createHash } from 'crypto';
 import type { FirebaseOptions } from 'firebase/app';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
-import { getRandomWord, normalizeWord } from '@/lib/words.server';
+import { getRandomSolutions, getRandomWord, normalizeWord } from '@/lib/words.server';
 
 // A simple random ID generator
 function generateGameId(length = 6) {
@@ -172,13 +172,7 @@ export async function createGame(
     const maxDraws = roundsSetting;
 
     // Generate N unique solutions
-    const solutions: string[] = [];
-    while (solutions.length < roundsSetting) {
-      const candidate = normalizeWord(getRandomWord(normalizedLength));
-      if (!solutions.includes(candidate)) {
-        solutions.push(candidate);
-      }
-    }
+    const solutions = getRandomSolutions(normalizedLength, roundsSetting);
     const solution = solutions[0];
     const maxAttempts = 6;
 
@@ -220,6 +214,7 @@ export async function createGame(
 
     const initialGameData = {
       ...gameSettings,
+      ranked: Boolean(gameSettings.ranked) && gameSettings.gameType === 'multiplayer' && gameSettings.multiplayerMode === 'pvp',
       roundsSetting,
       solutions,
       wordLength: normalizedLength,
@@ -364,7 +359,7 @@ export async function advanceGameRound(
       status: 'completed',
       completedAt: new Date().toISOString(),
       winnerId: matchWinnerId, // Set overarching winner
-      completionMessage: 'Match Concluded'
+      completionMessage: null
     });
     return { success: true, isMatchOver: true };
   }
@@ -493,7 +488,7 @@ export async function toggleEndVote(
       winnerId: null,
       'matchState.isMatchOver': true,
       'matchState.matchWinnerId': null, // Explicit tie
-      completionMessage: 'Match Ended in a Tie (Mutual Agreement)',
+      completionMessage: 'Draw agreed',
       endedBy: 'vote'
     });
     return { success: true, isMatchOver: true, cancelled: true };
@@ -539,7 +534,7 @@ export async function surrenderMatch(
     winnerId: otherPlayerId || null,
     'matchState.isMatchOver': true,
     'matchState.matchWinnerId': otherPlayerId || null,
-    completionMessage: 'Match Concluded by Surrender',
+    completionMessage: 'Conceded',
     endedBy: userId
   });
 

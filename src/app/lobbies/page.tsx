@@ -2,12 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { AnimatePresence, motion } from 'framer-motion';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
-import { Filter, Link2, Lock, Search, ShieldCheck } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { ArrowLeft, Handshake, Lock, Plus, Search, Swords } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
+import { ProfileFrame } from '@/components/profile-frame';
+import { SettingsModal } from '@/components/settings-modal';
 import { Input } from '@/components/ui/input';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -62,17 +62,11 @@ const fallbackHostLabel = (creatorId?: string | null) => {
 
 const deriveLobbyMode = (lobby: GameDocument): LobbyMode => (lobby.multiplayerMode === 'co-op' ? 'co-op' : 'pvp');
 
-const modePillStyles: Record<LobbyMode, string> = {
-  'pvp': 'bg-pink-100 text-pink-700 dark:bg-pink-500/15 dark:text-pink-200',
-  'co-op': 'bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-200',
-};
 
 export default function LobbyBrowserPage() {
   const router = useRouter();
   const { db } = useFirebase();
   const { playSound } = useSound();
-  const { resolvedTheme } = useTheme();
-  const isDark = resolvedTheme === 'dark';
 
   const [lobbies, setLobbies] = useState<LobbyWithId[]>([]);
   const [loading, setLoading] = useState(true);
@@ -84,6 +78,7 @@ export default function LobbyBrowserPage() {
   const [passcodeErrors, setPasscodeErrors] = useState<Record<string, string | null>>({});
   const [unlockingLobbyId, setUnlockingLobbyId] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
+  const [creating, setCreating] = useState(false);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -105,7 +100,7 @@ export default function LobbyBrowserPage() {
         .filter((game) => typeof game.lastActivityAt === 'string' && game.lastActivityAt.length > 0);
       setLobbies(nextLobbies);
       setLoading(false);
-    });
+    }, () => setLoading(false));
     return () => unsubscribe();
   }, [db]);
 
@@ -233,361 +228,226 @@ export default function LobbyBrowserPage() {
       router.push(`/lobby/${lobby.id}`);
     } catch (error) {
       console.error('Failed to unlock lobby', error);
-      setPasscodeErrors((prev) => ({ ...prev, [lobby.id]: 'Something went wrong. Please try again.' }));
+      setPasscodeErrors((prev) => ({ ...prev, [lobby.id]: 'Couldn’t check the passcode. Try again.' }));
     } finally {
       setUnlockingLobbyId(null);
     }
   };
 
-  const totalActive = lobbies.filter((lobby) => isLobbyFresh(lobby, activityCutoff)).length;
   const totalWaiting = visibleWaitingLobbies.length;
-  const totalPrivate = visibleWaitingLobbies.filter((lobby) => (lobby.visibility ?? 'public') === 'private').length;
   const showLoadingState = loading && !lobbies.length;
 
-  const overviewMetrics = [
-    {
-      label: 'Active lobbies',
-      value: totalActive.toString().padStart(2, '0'),
-      note: 'Live right now',
-    },
-    {
-      label: 'Waiting rooms',
-      value: totalWaiting.toString().padStart(2, '0'),
-      note: 'Ready for players',
-    },
-    {
-      label: 'Private rooms',
-      value: totalPrivate.toString().padStart(2, '0'),
-      note: 'Locked squads',
-    },
-  ];
-
-  const renderFilterButton = <ValueType extends string>(
-    label: string,
-    value: ValueType,
-    activeValue: ValueType,
-    onSelect: (next: ValueType) => void,
-  ) => (
-    <Button
+  const chip = <V extends string>(label: string, value: V, active: V, onSelect: (v: V) => void) => (
+    <button
+      key={label}
       type="button"
-      variant={value === activeValue ? 'default' : 'outline'}
+      aria-pressed={value === active}
       onClick={() => {
+        if (value === active) return;
         onSelect(value);
         playSound('click_pallo');
       }}
       className={cn(
-        'rounded-full border px-4 py-2 text-xs font-semibold uppercase tracking-[0.3em] transition',
-        value === activeValue
-          ? 'bg-gradient-to-r from-[#ff7a18] to-[#ffb347] text-slate-900'
-          : 'border-slate-300 bg-transparent text-muted-foreground dark:border-white/20 dark:text-white/70'
+        'relative h-9 shrink-0 px-3 text-sm font-semibold transition-colors',
+        value === active ? 'text-ink' : 'text-ink-soft hover:text-ink'
       )}
     >
       {label}
-    </Button>
+      <span
+        className={cn(
+          'absolute inset-x-2 bottom-0.5 h-[3px] origin-left rounded-full bg-pink transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.5,.5,1)]',
+          value === active ? 'scale-x-100' : 'scale-x-0'
+        )}
+      />
+    </button>
   );
 
   return (
-    <div
-      className={cn(
-        'min-h-screen w-full bg-gradient-to-b from-[#04050a] via-[#0a0f1f] to-[#04050a] px-4 py-10 text-white sm:px-8',
-        !isDark && 'from-[#f8fbff] via-[#f1f4ff] to-white text-slate-900'
-      )}
-    >
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-10">
-        <header
-          className={cn(
-            'space-y-6 rounded-[32px] border p-6 shadow-[0_30px_80px_rgba(0,0,0,0.2)] backdrop-blur-2xl',
-            isDark
-              ? 'border-white/10 bg-white/10 text-white'
-              : 'border-slate-200 bg-white/85 text-slate-900 shadow-[0_30px_80px_rgba(15,23,42,0.1)]'
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h1 className="text-3xl font-black uppercase tracking-[0.25em] sm:text-4xl">Lobby browser</h1>
-            </div>
-            <div className="flex gap-3">
-              <Button
-                variant="secondary"
-                className={cn(
-                  'rounded-full border px-6 py-3 text-xs font-semibold uppercase tracking-[0.4em]',
-                  isDark ? 'border-white/30 text-white hover:bg-white/10' : 'border-slate-300 text-slate-700 hover:bg-slate-50'
-                )}
-                onClick={() => {
-                  playSound('quick_pop');
-                  router.push('/');
-                }}
-              >
-                Home
-              </Button>
-            </div>
-          </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {overviewMetrics.map((metric) => (
-              <div
-                key={metric.label}
-                className={cn(
-                  'rounded-2xl border p-4 text-sm',
-                  isDark ? 'border-white/15 bg-white/10' : 'border-slate-200 bg-white'
-                )}
-              >
-                <p
-                  className={cn(
-                    'text-[0.55rem] uppercase tracking-[0.5em]',
-                    isDark ? 'text-white/60' : 'text-slate-500'
-                  )}
-                >
-                  {metric.label}
-                </p>
-                <p className="mt-2 text-3xl font-black">{metric.value}</p>
-                <p className={cn('text-xs', isDark ? 'text-white/70' : 'text-slate-500')}>{metric.note}</p>
-              </div>
-            ))}
-          </div>
+    <div className="min-h-[100dvh] pb-safe">
+      <div className="mx-auto w-full max-w-5xl px-4 pt-safe sm:px-6">
+        <div className="flex items-center gap-2 pb-2 pt-1">
+          <button
+            type="button"
+            onClick={() => {
+              playSound('quick_pop');
+              router.push('/');
+            }}
+            className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]"
+            aria-label="Back"
+          >
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+        </div>
+
+        <header className="text-center">
+          <div className="rule-thick" />
+          <h1 className="masthead py-2 text-[clamp(2.6rem,11vw,4.6rem)]">Lobbies</h1>
+          <div className="rule-double" />
         </header>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,360px)_1fr]">
-          <section
-            className={cn(
-              'relative space-y-6 rounded-[28px] border p-6 pb-12 shadow-[0_30px_60px_rgba(0,0,0,0.2)] backdrop-blur-md lg:self-start',
-              'overflow-hidden',
-              isDark ? 'border-white/10 bg-white/10 text-white' : 'border-slate-200 bg-white text-slate-900'
-            )}
+        <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+          <p className="font-display text-[1.9rem] font-extrabold leading-none">
+            <span className="numeral">{totalWaiting}</span> waiting
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              playSound('pop_tap');
+              setCreating(true);
+            }}
+            className="btn-press h-11 bg-pink px-4 text-on-pink [--press:3px]"
           >
-            <div className="space-y-6">
-              <div>
-                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.5em]">
-                  <Filter className={cn('h-4 w-4', isDark ? 'text-white/60' : 'text-slate-500')} />
-                  <span className={cn(isDark ? 'text-white/70' : 'text-slate-500')}>Visibility</span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {renderFilterButton('All', 'all', visibilityFilter, setVisibilityFilter)}
-                  {renderFilterButton('Public', 'public', visibilityFilter, setVisibilityFilter)}
-                  {renderFilterButton('Private', 'private', visibilityFilter, setVisibilityFilter)}
-                </div>
-              </div>
-              <div>
-                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.5em]">
-                  <ShieldCheck className={cn('h-4 w-4', isDark ? 'text-white/60' : 'text-slate-500')} />
-                  <span className={cn(isDark ? 'text-white/70' : 'text-slate-500')}>Mode</span>
-                </div>
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {renderFilterButton('Multiplayer', 'multiplayer', modeFilter, setModeFilter)}
-                  {renderFilterButton('PvP', 'pvp', modeFilter, setModeFilter)}
-                  {renderFilterButton('Co-op', 'co-op', modeFilter, setModeFilter)}
-                  {renderFilterButton('All', 'all', modeFilter, setModeFilter)}
-                </div>
-              </div>
-            </div>
-            <div
-              className={cn(
-                'pointer-events-none absolute inset-x-0 bottom-0 hidden h-16 bg-gradient-to-b lg:block',
-                isDark ? 'from-transparent to-white/10' : 'from-transparent to-slate-100'
-              )}
-            />
-          </section>
-
-          <section
-            className={cn(
-              'space-y-5 rounded-[28px] border p-6 shadow-[0_30px_60px_rgba(0,0,0,0.2)] backdrop-blur-md',
-              isDark ? 'border-white/10 bg-white/10 text-white' : 'border-slate-200 bg-white text-slate-900'
-            )}
-          >
-            <div className="flex flex-wrap items-center gap-4">
-              <div className="relative min-w-[220px] flex-1">
-                <Search
-                  className={cn(
-                    'pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2',
-                    isDark ? 'text-white/50' : 'text-slate-500'
-                  )}
-                />
-                <Input
-                  value={searchTerm}
-                  onChange={(event) => setSearchTerm(event.target.value)}
-                  placeholder="Search host usernames"
-                  className={cn(
-                    'w-full rounded-2xl border pl-10 text-base',
-                    isDark
-                      ? 'border-white/20 bg-white/5 text-white placeholder:text-white/40'
-                      : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-400'
-                  )}
-                />
-              </div>
-              <p className={cn('text-xs uppercase tracking-[0.4em]', isDark ? 'text-white/60' : 'text-slate-500')}>
-                {filteredLobbies.length} lobbies match
-              </p>
-            </div>
-
-            <div className="space-y-3">
-              {showLoadingState ? (
-                <div className="space-y-3">
-                  {Array.from({ length: 4 }).map((_, index) => (
-                    <div
-                      key={index}
-                      className={cn(
-                        'h-16 animate-pulse rounded-2xl',
-                        isDark ? 'bg-white/5' : 'bg-slate-100'
-                      )}
-                    />
-                  ))}
-                </div>
-              ) : filteredLobbies.length === 0 ? (
-                <div
-                  className={cn(
-                    'rounded-2xl border p-6 text-center',
-                    isDark ? 'border-white/15 bg-white/5 text-white/80' : 'border-slate-200 bg-slate-50 text-slate-600'
-                  )}
-                >
-                  <p className="text-sm">No lobbies match. Try switching filters or hosting one.</p>
-                </div>
-              ) : (
-                <ul className="space-y-3">
-                  {filteredLobbies.map((lobby) => {
-                    const visibility = lobby.visibility ?? 'public';
-                    const isPrivateLobby = visibility === 'private';
-                    const lobbyMode = deriveLobbyMode(lobby);
-                    const hostName =
-                      lobby.creatorDisplayName?.trim() ||
-                      lobby.playerAliases?.[lobby.creatorId]?.trim() ||
-                      getPlayerName(lobby.creatorId) ||
-                      fallbackHostLabel(lobby.creatorId);
-                    const playersCount = lobby.players?.length ?? 0;
-                    const activeCount = lobby.activePlayers?.length ?? 0;
-                    const isExpanded = expandedPrivateId === lobby.id;
-                    const isStale = staleLobbyIds.has(lobby.id);
-
-                    const containerClasses = cn(
-                      'rounded-2xl border px-4 py-3 shadow-[0_12px_25px_rgba(0,0,0,0.15)] focus-within:ring-2 focus-within:ring-offset-2 transition',
-                      isPrivateLobby
-                        ? 'border-violet-400/40 bg-gradient-to-r from-[#12051b] to-[#241233] text-white focus-within:ring-violet-300 focus-within:ring-offset-transparent'
-                        : 'border-slate-200 bg-white text-slate-900 hover:border-emerald-300 focus-within:ring-emerald-400 focus-within:ring-offset-white dark:border-white/10 dark:bg-white/5 dark:text-white'
-                    );
-
-                    return (
-                      <li key={lobby.id}>
-                        <motion.div layout className={containerClasses}>
-                          <div
-                            role="button"
-                            tabIndex={0}
-                            className="flex flex-wrap items-center justify-between gap-4 outline-none"
-                            onClick={() => handleLobbyClick(lobby)}
-                            onKeyDown={(event) => {
-                              if (event.key === 'Enter' || event.key === ' ') {
-                                event.preventDefault();
-                                handleLobbyClick(lobby);
-                              }
-                            }}
-                          >
-                            <div className="min-w-0">
-                              <p className="truncate text-base font-semibold">{hostName}</p>
-                              <div className="mt-1 flex flex-wrap gap-2 text-[0.65rem] uppercase tracking-[0.3em]">
-                                <span
-                                  className={cn(
-                                    'rounded-full px-2 py-0.5 text-[0.65rem] font-semibold',
-                                    isPrivateLobby
-                                      ? 'bg-white/20 text-white'
-                                      : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-100'
-                                  )}
-                                >
-                                  {isPrivateLobby ? 'Private' : 'Public'}
-                                </span>
-                                <span
-                                  className={cn(
-                                    'rounded-full px-2 py-0.5 text-[0.65rem] font-semibold',
-                                    modePillStyles[lobbyMode]
-                                  )}
-                                >
-                                  {lobbyMode === 'co-op' ? 'Co-op' : 'PvP'}
-                                </span>
-                                {isStale && (
-                                  <span
-                                    className={cn(
-                                      'rounded-full px-2 py-0.5 text-[0.65rem] font-semibold',
-                                      isPrivateLobby
-                                        ? 'bg-white/15 text-white/80'
-                                        : 'bg-amber-100 text-amber-700 dark:bg-amber-400/20 dark:text-amber-100'
-                                    )}
-                                  >
-                                    Idle 10m+
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                            <div className="text-right text-xs">
-                              <p className="text-sm font-bold">
-                                {playersCount}{' '}
-                                <span className={cn(isDark ? 'text-white/60' : 'text-slate-500')}>players</span>
-                              </p>
-                              <p className={cn('text-[0.65rem] uppercase tracking-[0.3em]', isDark ? 'text-white/60' : 'text-slate-500')}>
-                                {activeCount} active
-                              </p>
-                              <div className="mt-1 flex items-center justify-end gap-1 text-[0.65rem] uppercase tracking-[0.3em]">
-                                {isPrivateLobby ? (
-                                  <>
-                                    <Lock className="h-3 w-3" />
-                                    Hidden
-                                  </>
-                                ) : (
-                                  <>
-                                    <Link2 className="h-3 w-3" />
-                                    {lobby.id.toUpperCase()}
-                                  </>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-
-                          <AnimatePresence initial={false}>
-                            {isPrivateLobby && isExpanded && (
-                              <motion.div
-                                key="passcode"
-                                initial={{ opacity: 0, height: 0 }}
-                                animate={{ opacity: 1, height: 'auto' }}
-                                exit={{ opacity: 0, height: 0 }}
-                                transition={{ duration: 0.2 }}
-                                className="mt-3 space-y-2"
-                                onClick={(event) => event.stopPropagation()}
-                              >
-                                <div className="flex flex-col gap-2 sm:flex-row">
-                                  <Input
-                                    autoFocus
-                                    value={passcodeDrafts[lobby.id] ?? ''}
-                                    onChange={(event) => handlePasscodeChange(lobby.id, event.target.value)}
-                                    placeholder="Enter passcode"
-                                    disabled={unlockingLobbyId === lobby.id}
-                                    className={cn(
-                                      'flex-1 border px-3 py-2 text-sm',
-                                      isDark
-                                        ? 'border-white/20 bg-white/10 text-white placeholder:text-white/40'
-                                        : 'border-slate-200 bg-white text-slate-900 placeholder:text-slate-400'
-                                    )}
-                                  />
-                                  <Button
-                                    type="button"
-                                    onClick={() => submitPrivatePasscode(lobby)}
-                                    disabled={unlockingLobbyId === lobby.id}
-                                    className="whitespace-nowrap rounded-xl px-5 text-xs font-semibold uppercase tracking-[0.3em]"
-                                  >
-                                    {unlockingLobbyId === lobby.id ? 'Checking…' : 'Unlock lobby'}
-                                  </Button>
-                                </div>
-                                {passcodeErrors[lobby.id] && (
-                                  <p className="text-xs text-rose-400">{passcodeErrors[lobby.id]}</p>
-                                )}
-                              </motion.div>
-                            )}
-                          </AnimatePresence>
-                        </motion.div>
-                      </li>
-                    );
-                  })}
-                </ul>
-              )}
-            </div>
-          </section>
+            <Plus className="h-4 w-4" /> New lobby
+          </button>
         </div>
+
+        <div className="mt-4 flex flex-col gap-2 border-y-2 border-ink py-2 sm:flex-row sm:items-center">
+          <div className="relative sm:w-64">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
+            <Input
+              value={searchTerm}
+              onChange={(event) => setSearchTerm(event.target.value)}
+              placeholder="Host name"
+              className="h-10 pl-9"
+              type="search"
+              aria-label="Search by host"
+            />
+          </div>
+          <div className="-mx-4 flex flex-1 gap-1 overflow-x-auto px-4 scrollbar-none sm:mx-0 sm:justify-end sm:px-0">
+            {chip('All', 'multiplayer' as typeof modeFilter, modeFilter, setModeFilter)}
+            {chip('Versus', 'pvp' as typeof modeFilter, modeFilter, setModeFilter)}
+            {chip('Co-op', 'co-op' as typeof modeFilter, modeFilter, setModeFilter)}
+            <span className="mx-1 my-2 w-px shrink-0 bg-ink/25" />
+            {chip('Any', 'all' as typeof visibilityFilter, visibilityFilter, setVisibilityFilter)}
+            {chip('Open', 'public' as typeof visibilityFilter, visibilityFilter, setVisibilityFilter)}
+            {chip('Passcode', 'private' as typeof visibilityFilter, visibilityFilter, setVisibilityFilter)}
+          </div>
+        </div>
+
+        <div className="mt-6">
+          {showLoadingState ? (
+            <ul className="grid gap-4 sm:grid-cols-2">
+              {Array.from({ length: 4 }).map((_, index) => (
+                <li key={index} className="h-36 animate-pulse rounded-md border-2 border-dashed border-ink/20 bg-ink/[0.04]" />
+              ))}
+            </ul>
+          ) : filteredLobbies.length === 0 ? (
+            <div className="mx-auto max-w-sm py-14 text-center">
+              <div className="mx-auto flex w-fit gap-1.5" aria-hidden>
+                {'none'.split('').map((ch, i) => (
+                  <span key={i} className="tile w-11 text-xl" data-state="absent" data-reveal="true" style={{ '--d': `${i * 120}ms` } as React.CSSProperties}>
+                    {ch}
+                  </span>
+                ))}
+              </div>
+              <p className="mt-5 font-display text-2xl font-bold">No open lobbies</p>
+              <p className="mt-1 text-ink-soft">{searchTerm || modeFilter !== 'multiplayer' || visibilityFilter !== 'all' ? 'Clear the filters or start one.' : 'Start one and it shows up here.'}</p>
+              <Button
+                className="mt-5"
+                onClick={() => {
+                  playSound('pop_tap');
+                  setCreating(true);
+                }}
+              >
+                New lobby
+              </Button>
+            </div>
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2">
+              {filteredLobbies.map((lobby, index) => {
+                const isPrivateLobby = (lobby.visibility ?? 'public') === 'private';
+                const lobbyMode = deriveLobbyMode(lobby);
+                const hostName =
+                  lobby.creatorDisplayName?.trim() ||
+                  lobby.playerAliases?.[lobby.creatorId]?.trim() ||
+                  getPlayerName(lobby.creatorId) ||
+                  fallbackHostLabel(lobby.creatorId);
+                const playersCount = lobby.players?.length ?? 0;
+                const seats = Math.max(2, playersCount);
+                const activeCount = lobby.activePlayers?.length ?? 0;
+                const isExpanded = expandedPrivateId === lobby.id;
+                const isStale = staleLobbyIds.has(lobby.id);
+                const coop = lobbyMode === 'co-op';
+
+                return (
+                  <li
+                    key={lobby.id}
+                    className={cn('animate-press-in', isStale && 'opacity-60')}
+                    style={{ '--d': `${Math.min(index, 10) * 60}ms`, '--tilt': `${index % 2 ? 0.4 : -0.4}deg` } as React.CSSProperties}
+                  >
+                    <div className={cn('sheet relative overflow-hidden', coop ? 'sheet-cobalt' : 'sheet-pop')}>
+                      <span className={cn('absolute inset-y-0 left-0 w-1.5', coop ? 'bg-cobalt' : 'bg-pink')} aria-hidden />
+                      <button
+                        type="button"
+                        className="group flex w-full items-start gap-3 p-4 pl-5 text-left"
+                        onClick={() => handleLobbyClick(lobby)}
+                        aria-expanded={isPrivateLobby ? isExpanded : undefined}
+                      >
+                        <ProfileFrame name={hostName} size={44} tone={coop ? 'cobalt' : 'pink'} />
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-display text-lg font-bold leading-tight">{hostName}</span>
+                          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                            {coop ? <Handshake className="h-3.5 w-3.5" /> : <Swords className="h-3.5 w-3.5" />}
+                            <span>{coop ? 'Co-op' : 'Versus'}</span>
+                            <span>{lobby.wordLength ?? 5} letters</span>
+                            {isPrivateLobby && (
+                              <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                <Lock className="h-3.5 w-3.5" /> Passcode
+                              </span>
+                            )}
+                          </span>
+                          {/* Seats as tiles */}
+                          <span className="mt-3 flex items-center gap-1.5" aria-label={`${playersCount} of ${seats} seats taken`}>
+                            {Array.from({ length: seats }, (_, i) => (
+                              <span key={i} className="tile w-7 text-[0.7rem]" data-filled={i < playersCount ? 'true' : undefined} data-state={i < playersCount ? (coop ? 'correct' : 'present') : undefined}
+                              />
+                            ))}
+                            <span className="ml-1.5 text-xs text-ink-soft">
+                              {isStale ? 'Quiet for 10m' : `${activeCount} here`}
+                            </span>
+                          </span>
+                        </span>
+                        <span className="stamp mt-1 shrink-0 text-sm text-ink transition-transform duration-200 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:-rotate-6 group-hover:scale-110">
+                          Join
+                        </span>
+                      </button>
+
+                      {isPrivateLobby && isExpanded && (
+                        <form
+                          className="animate-press-in space-y-2 border-t border-dashed border-ink/30 px-4 pb-4 pl-5 pt-3"
+                          onSubmit={(event) => {
+                            event.preventDefault();
+                            void submitPrivatePasscode(lobby);
+                          }}
+                        >
+                          <div className="flex gap-2">
+                            <Input
+                              autoFocus
+                              autoCapitalize="none"
+                              value={passcodeDrafts[lobby.id] ?? ''}
+                              onChange={(event) => handlePasscodeChange(lobby.id, event.target.value)}
+                              placeholder="Passcode"
+                              disabled={unlockingLobbyId === lobby.id}
+                              className="h-11 flex-1"
+                            />
+                            <Button type="submit" disabled={unlockingLobbyId === lobby.id}>
+                              {unlockingLobbyId === lobby.id ? 'Checking…' : 'Join'}
+                            </Button>
+                          </div>
+                          {passcodeErrors[lobby.id] && <p className="text-sm font-medium text-tomato">{passcodeErrors[lobby.id]}</p>}
+                        </form>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <div className="h-10" />
       </div>
 
+      <SettingsModal isOpen={creating} gameType={creating ? 'multiplayer' : null} onClose={() => setCreating(false)} />
     </div>
   );
 }

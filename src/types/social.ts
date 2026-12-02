@@ -30,6 +30,7 @@ export type FriendSummary = {
   photoURL?: string | null;
   lastInteractionAt?: string | null;
   activity?: FriendActivityState | null;
+  cosmetics?: { frame?: string; theme?: string } | null;
 };
 
 export type FriendRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';

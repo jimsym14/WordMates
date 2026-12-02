@@ -2,6 +2,9 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { Synth, type Cue } from '@/lib/sfx/synth';
+
+export type { Cue, FxMode, TileMark } from '@/lib/sfx/synth';
 
 type SoundID = 
   | 'cancel' 
@@ -32,6 +35,8 @@ interface SoundContextType {
   setIsMuted: (isMuted: boolean) => void;
   setHapticsEnabled: (enabled: boolean) => void;
   playSound: (id: SoundID) => void;
+  /** Synthesised, mode-aware cue (tile notes, round/game results, rewards). */
+  playCue: (cue: Cue) => void;
   triggerHaptic: (type: HapticType) => void;
 }
 
@@ -204,6 +209,42 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const audioCtxRef = useRef<AudioContext | null>(null);
+  const buffersRef = useRef<Partial<Record<SoundID, AudioBuffer>>>({});
+
+  const ensureAudioContext = useCallback((): AudioContext | null => {
+    if (typeof window === 'undefined') return null;
+    if (audioCtxRef.current) return audioCtxRef.current;
+    const Ctor = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctor) return null;
+    const ctx = new Ctor({ latencyHint: 'interactive' });
+    audioCtxRef.current = ctx;
+    (Object.keys(SOUND_URLS) as SoundID[]).forEach((id) => {
+      fetch(SOUND_URLS[id])
+        .then((res) => res.arrayBuffer())
+        .then((data) => ctx.decodeAudioData(data))
+        .then((buffer) => {
+          buffersRef.current[id] = buffer;
+        })
+        .catch(() => {});
+    });
+    return ctx;
+  }, []);
+
+  // Unlock + decode on the first interaction so the first real tap is instant.
+  useEffect(() => {
+    const unlock = () => {
+      const ctx = ensureAudioContext();
+      if (ctx?.state === 'suspended') void ctx.resume();
+    };
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true });
+    window.addEventListener('keydown', unlock, { once: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [ensureAudioContext]);
+
   const playSound = useCallback((soundId: SoundID) => {
     // Map certain sounds to automated haptics
     if (['tap', 'cancel'].includes(soundId)) triggerHaptic('light');
@@ -215,7 +256,7 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
     if (isMutedRef.current) return;
 
     // Log to debug console if on localhost
-    if (window.location.hostname === 'localhost') {
+    if (window.location.hostname === 'localhost' && window.localStorage.getItem('wm-sound-debug') === '1') {
       const logId = Math.random().toString(36).substring(7);
       setDebugLogs((prev) => [{ id: logId, soundId, timestamp: Date.now() }, ...prev].slice(0, 3));
       
@@ -225,16 +266,72 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
       }, 3000);
     }
 
-    // Lazy load audio
+    // Low-latency path: decoded Web Audio buffers (overlapping, no seek lag).
+    const ctx = ensureAudioContext();
+    const buffer = buffersRef.current[soundId];
+    if (ctx && buffer) {
+      if (ctx.state === 'suspended') void ctx.resume();
+      const source = ctx.createBufferSource();
+      const gain = ctx.createGain();
+      gain.gain.value = volumeRef.current;
+      source.buffer = buffer;
+      source.connect(gain).connect(ctx.destination);
+      source.start();
+      return;
+    }
+
+    // Fallback while buffers decode: HTMLAudio.
     if (!audioRefs.current[soundId]) {
       audioRefs.current[soundId] = new Audio(SOUND_URLS[soundId]);
     }
-
     const audio = audioRefs.current[soundId];
     audio.volume = volumeRef.current;
     audio.currentTime = 0;
-    audio.play().catch(e => console.warn('Sound playback failed:', e));
-  }, [triggerHaptic]);
+    audio.play().catch(() => {});
+  }, [triggerHaptic, ensureAudioContext]);
+
+  const synthRef = useRef<Synth | null>(null);
+  const playCue = useCallback(
+    (cue: Cue) => {
+      switch (cue.kind) {
+        case 'invalid':
+          triggerHaptic('warning');
+          break;
+        case 'roundWin':
+        case 'combo':
+        case 'coin':
+        case 'unlock':
+          triggerHaptic('success');
+          break;
+        case 'gameWin':
+        case 'gameLoss':
+        case 'opening':
+        case 'levelUp':
+          triggerHaptic('heavy');
+          break;
+        case 'roundLoss':
+          triggerHaptic('medium');
+          break;
+        case 'reveal':
+          if (cue.marks.includes('correct')) triggerHaptic('light');
+          break;
+        default:
+          break;
+      }
+      if (isMutedRef.current) return;
+      const ctx = ensureAudioContext();
+      if (!ctx) return;
+      if (ctx.state === 'suspended') void ctx.resume();
+      try {
+        if (!synthRef.current) synthRef.current = new Synth(ctx);
+        synthRef.current.setVolume(volumeRef.current);
+        synthRef.current.play(cue);
+      } catch {
+        /* audio is decoration: never let it break the game */
+      }
+    },
+    [ensureAudioContext, triggerHaptic]
+  );
 
   const value = useMemo(() => ({
     volume,
@@ -244,8 +341,9 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
     setIsMuted,
     setHapticsEnabled,
     playSound,
+    playCue,
     triggerHaptic
-  }), [volume, isMuted, hapticsEnabled, setVolume, setIsMuted, setHapticsEnabled, playSound, triggerHaptic]);
+  }), [volume, isMuted, hapticsEnabled, setVolume, setIsMuted, setHapticsEnabled, playSound, playCue, triggerHaptic]);
 
   return (
     <SoundContext.Provider value={value}>

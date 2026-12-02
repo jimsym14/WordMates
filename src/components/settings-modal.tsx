@@ -2,34 +2,11 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { motion, AnimatePresence } from 'framer-motion';
-import { z } from 'zod';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Crown, Users, Gamepad2, Hourglass, Swords, Handshake, Lock, Unlock } from 'lucide-react';
-import { useTheme } from 'next-themes';
+import { Globe, Handshake, Link2, Swords, Trophy, UserPlus } from 'lucide-react';
 
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogFooter,
-} from '@/components/ui/dialog';
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from '@/components/ui/form';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Separator } from '@/components/ui/separator';
+import { FriendPicker, type PickedFriend } from '@/components/play/friend-picker';
 import { createGame } from '@/lib/actions/game';
 import { rememberLobbyPasscode } from '@/lib/lobby-passcode';
 import { sendGameInviteAction } from '@/lib/actions/notifications';
@@ -37,8 +14,16 @@ import { socialPost } from '@/lib/social-client';
 import { useToast } from '@/hooks/use-toast';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
+import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 import type { GameType } from '@/types/game';
+
+/**
+ * Setup for the classic guessing grid.
+ *  Solo: letters and clock.
+ *  Multiplayer: first how people get in (invite a friend, share a link or code,
+ *  or a public lobby), then the mode, then the rules.
+ */
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -49,40 +34,8 @@ interface SettingsModalProps {
   prefilledPasscode?: string;
 }
 
-const passcodeField = z
-  .string()
-  .optional()
-  .transform((value) => value?.trim() ?? '');
-
-const formSchema = z
-  .object({
-    wordLength: z.number().min(4).max(6),
-    matchTime: z.enum(['unlimited', '3', '5']),
-    roundsSetting: z.number().optional(),
-    turnTime: z.enum(['unlimited', '30', '60']),
-    visibility: z.enum(['public', 'private']),
-    passcode: passcodeField,
-  })
-  .superRefine((data, ctx) => {
-    if (data.visibility === 'private' && !data.passcode) {
-      ctx.addIssue({
-        code: z.ZodIssueCode.custom,
-        path: ['passcode'],
-        message: 'Private lobbies need a passcode.',
-      });
-    }
-  });
-
-type FormValues = z.infer<typeof formSchema>;
-
-const FORM_DEFAULTS: FormValues = {
-  wordLength: 5,
-  matchTime: 'unlimited',
-  roundsSetting: 1,
-  turnTime: 'unlimited',
-  visibility: 'public',
-  passcode: '',
-};
+type Access = 'friend' | 'code' | 'public';
+type Mode = 'pvp' | 'co-op' | 'ranked';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -93,382 +46,280 @@ const firebaseConfig = {
   appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
 };
 
+/** Short, unambiguous lobby code (no 0/O, 1/I). */
+const makeCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+
+const ACCESS: { id: Access; Icon: typeof Globe; title: string; body: string }[] = [
+  { id: 'friend', Icon: UserPlus, title: 'Invite a friend', body: 'Private table. They get a notification and a chat message.' },
+  { id: 'code', Icon: Link2, title: 'Share a link or code', body: 'Private table. Send the link or code anywhere.' },
+  { id: 'public', Icon: Globe, title: 'Public lobby', body: 'Listed in Open lobbies. Anyone can sit down.' },
+];
+
+const MODES: { id: Mode; Icon: typeof Swords; title: string; body: string }[] = [
+  { id: 'pvp', Icon: Swords, title: 'Versus', body: 'Take turns; first to the word wins' },
+  { id: 'co-op', Icon: Handshake, title: 'Co-op', body: 'One board, solved together' },
+  { id: 'ranked', Icon: Trophy, title: 'Ranked', body: 'Versus for two; moves ratings' },
+];
 
 export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, inviteFriendUsername, prefilledPasscode }: SettingsModalProps) {
   const router = useRouter();
   const { toast } = useToast();
-  const { theme } = useTheme();
   const { userId, user, profile } = useFirebase();
-  const [multiplayerMode, setMultiplayerMode] = useState<'pvp' | 'co-op'>('pvp');
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const isAuthReady = Boolean(userId);
-
-  const form = useForm<FormValues>({
-    resolver: zodResolver(formSchema),
-    defaultValues: inviteFriendId && prefilledPasscode
-      ? { ...FORM_DEFAULTS, visibility: 'private', passcode: prefilledPasscode }
-      : FORM_DEFAULTS,
-  });
-
   const { playSound } = useSound();
+  const guest = isGuestProfile(profile);
+  const solo = gameType === 'solo';
+
+  const [access, setAccess] = useState<Access>('friend');
+  const [friend, setFriend] = useState<PickedFriend | null>(null);
+  const [code, setCode] = useState('');
+  const [mode, setMode] = useState<Mode>('pvp');
+  const [wordLength, setWordLength] = useState(5);
+  const [rounds, setRounds] = useState(1);
+  const [matchTime, setMatchTime] = useState<'unlimited' | '3' | '5'>('unlimited');
+  const [turnTime, setTurnTime] = useState<'unlimited' | '30' | '60'>('unlimited');
+  const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (isOpen) {
-      playSound('pop_tap');
-      const defaults = inviteFriendId && prefilledPasscode
-        ? { ...FORM_DEFAULTS, visibility: 'private' as const, passcode: prefilledPasscode }
-        : FORM_DEFAULTS;
-      form.reset(defaults);
-      setMultiplayerMode('pvp');
-    }
-  }, [isOpen, form, inviteFriendId, prefilledPasscode, playSound]);
+    if (!isOpen) return;
+    playSound('pop_tap');
+    const preset = inviteFriendId ? { uid: inviteFriendId, name: inviteFriendUsername ?? 'your friend' } : null;
+    setFriend(preset);
+    setAccess(preset ? 'friend' : guest ? 'code' : 'friend');
+    setCode(prefilledPasscode || makeCode());
+    setMode('pvp');
+    setWordLength(5);
+    setRounds(1);
+    setMatchTime('unlimited');
+    setTurnTime('unlimited');
+  }, [isOpen, inviteFriendId, inviteFriendUsername, prefilledPasscode, guest, playSound]);
 
-  const visibilityValue = form.watch('visibility');
+  const isPrivate = !solo && access !== 'public';
+  const ready = Boolean(userId) && (solo || access !== 'friend' || Boolean(friend)) && (!isPrivate || code.trim().length >= 3);
 
-  const handleStartGame = async (values: FormValues) => {
-    if (!userId) {
-      toast({
-        variant: "destructive",
-        title: "User Error",
-        description: "Could not identify user. Please refresh and try again.",
-      });
-      return;
-    }
-
+  const start = async () => {
+    if (!userId || !ready) return;
     playSound('ready');
-    setIsSubmitting(true);
+    setBusy(true);
     try {
-      const cleanedPasscode = values.visibility === 'private' ? values.passcode : '';
-      const gameSettings = {
-        ...values,
-        passcode: cleanedPasscode ?? '',
+      const passcode = isPrivate ? code.trim() : '';
+      const multiplayerMode = mode === 'co-op' ? 'co-op' : 'pvp';
+      const settings = {
+        wordLength,
+        matchTime,
+        turnTime: solo ? 'unlimited' : turnTime,
+        roundsSetting: !solo && multiplayerMode === 'pvp' ? rounds : 1,
+        visibility: isPrivate ? 'private' : 'public',
+        passcode,
         gameType,
-        multiplayerMode: gameType === 'multiplayer' ? multiplayerMode : null,
+        multiplayerMode: solo ? null : multiplayerMode,
+        ranked: !solo && mode === 'ranked',
         creatorId: userId,
         creatorDisplayName: profile?.username ?? user?.displayName ?? 'Player',
       };
-      const authToken = await user?.getIdToken?.();
-      if (!authToken) {
-        throw new Error('Unable to fetch auth token.');
-      }
+      const token = await user?.getIdToken?.();
+      if (!token) throw new Error('Not signed in');
+      const gameId = await createGame(settings, firebaseConfig, token);
+      if (!gameId) throw new Error('Failed');
+      if (passcode) rememberLobbyPasscode(gameId, passcode);
 
-      const gameId = await createGame(gameSettings, firebaseConfig, authToken);
-
-      if (gameId) {
-        if (values.visibility === 'private' && cleanedPasscode) {
-          rememberLobbyPasscode(gameId, cleanedPasscode);
+      if (!solo && access === 'friend' && friend) {
+        const url = `${window.location.origin}/lobby/${gameId}?passcode=${encodeURIComponent(passcode)}`;
+        try {
+          await sendGameInviteAction(friend.uid, gameId, passcode, token);
+          const chat = await socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: friend.uid });
+          if (chat.chat?.chatId) await socialPost('/api/chats/message', { chatId: chat.chat.chatId, text: `Join my table: ${url}` });
+          toast({ title: `Invite sent to ${friend.name}` });
+        } catch {
+          toast({ variant: 'destructive', title: 'Table ready, invite didn’t send', description: 'Share the link from the lobby.' });
         }
-
-        // If inviting a friend, send the invite via chat
-        if (inviteFriendId) {
-          try {
-            const lobbyUrl = typeof window === 'undefined' ? `/lobby/${gameId}` : `${window.location.origin}/lobby/${gameId}`;
-            const lobbyUrlWithPasscode = cleanedPasscode ? `${lobbyUrl}?passcode=${cleanedPasscode}` : lobbyUrl;
-
-            // Send game invite notification
-            await sendGameInviteAction(inviteFriendId, gameId, cleanedPasscode || null, authToken);
-
-            // Open chat room and send message with the link
-            try {
-              const chatResponse = await socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
-                context: 'friend',
-                userId: inviteFriendId,
-              });
-              const chatId = chatResponse.chat?.chatId;
-
-              if (chatId) {
-                const inviteMessage = cleanedPasscode
-                  ? `Join me: ${lobbyUrlWithPasscode} (code: ${cleanedPasscode})`
-                  : `Join me: ${lobbyUrlWithPasscode}`;
-
-                await socialPost('/api/chats/message', {
-                  chatId,
-                  text: inviteMessage,
-                });
-              }
-            } catch (chatError) {
-              console.warn('Failed to send chat message:', chatError);
-            }
-
-            // Copy to clipboard
-            if (typeof window !== 'undefined' && navigator?.clipboard?.writeText) {
-              const clipboardText = cleanedPasscode
-                ? `${lobbyUrlWithPasscode} (code: ${cleanedPasscode})`
-                : lobbyUrlWithPasscode;
-              navigator.clipboard
-                .writeText(clipboardText)
-                .catch(() => undefined);
-            }
-
-            toast({
-              title: values.visibility === 'private' ? 'Private lobby ready' : 'Lobby ready',
-              description: inviteFriendUsername
-                ? `Invitation sent to @${inviteFriendUsername}.`
-                : 'Invitation sent to your friend.',
-            });
-          } catch (inviteError) {
-            console.warn('Failed to send invite:', inviteError);
-            toast({
-              variant: 'destructive',
-              title: 'Lobby created but invite failed',
-              description: 'We copied the lobby link to your clipboard—send it manually.',
-            });
-          }
-        }
-
-        router.push(gameType === 'multiplayer' ? `/lobby/${gameId}` : `/game/${gameId}`);
-        onClose();
-      } else {
-        throw new Error('Failed to create game.');
       }
-    } catch (error) {
-      console.error('Failed to start game:', error);
-      toast({
-        variant: "destructive",
-        title: "Error",
-        description: "Could not create the game. Please try again.",
-      });
+      onClose();
+      router.push(solo ? `/game/${gameId}` : `/lobby/${gameId}`);
+    } catch {
+      toast({ variant: 'destructive', title: 'Couldn’t set up the game', description: 'Try again.' });
     } finally {
-      setIsSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const handleMultiplayerClick = (mode: 'pvp' | 'co-op') => {
-    setMultiplayerMode(mode);
-  };
+  const cta = !userId
+    ? 'Connecting…'
+    : busy
+      ? 'Setting the type…'
+      : solo
+        ? 'Start'
+        : access === 'friend'
+          ? friend
+            ? `Invite ${friend.name}`
+            : 'Pick a friend'
+          : access === 'code'
+            ? 'Open private table'
+            : 'Open public lobby';
+
+  const label = 'text-[0.95rem] font-semibold';
 
   return (
-    <Dialog open={isOpen} onOpenChange={onClose}>
-      <AnimatePresence>
-        {isOpen && (
-          <DialogContent className={cn(
-            "max-w-md w-[95vw] p-0 overflow-hidden max-h-[90vh] flex flex-col backdrop-blur-3xl border-white/20 shadow-2xl",
-            gameType === 'solo'
-              ? "bg-[radial-gradient(circle_at_top_right,rgba(249,115,22,0.25)_0%,rgba(255,255,255,0.9)_40%,rgba(255,255,255,0.9)_100%)] dark:bg-[radial-gradient(circle_at_top_right,rgba(249,115,22,0.15)_0%,rgba(20,20,20,0.9)_40%,rgba(20,20,20,0.95)_100%)]"
-              : "bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.25)_0%,rgba(255,255,255,0.9)_40%,rgba(255,255,255,0.9)_100%)] dark:bg-[radial-gradient(circle_at_top_right,rgba(16,185,129,0.15)_0%,rgba(20,20,20,0.9)_40%,rgba(20,20,20,0.95)_100%)]",
-            "rounded-3xl"
-          )}>
-            <DialogHeader className={cn(
-              "px-4 py-3 text-white shrink-0",
-              gameType === 'solo'
-                ? "bg-gradient-to-br from-amber-500 to-orange-600"
-                : "bg-gradient-to-br from-emerald-500 to-teal-600"
-            )}>
-              <DialogTitle className="flex items-center text-lg md:text-xl font-comic tracking-wide text-white drop-shadow-md">
-                {gameType === 'solo' ? <Crown className="mr-2 h-5 w-5" /> : <Users className="mr-2 h-5 w-5" />}
-                {gameType === 'solo' ? 'Singleplayer' : 'Multiplayer'}
-              </DialogTitle>
-            </DialogHeader>
+    <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0">
+        <DialogHeader className="shrink-0 space-y-0 px-5 pb-3 pt-5 text-left">
+          <DialogTitle className="pr-10 font-display text-[2rem] font-extrabold leading-tight">{solo ? 'Solo' : 'Multiplayer'}</DialogTitle>
+          <DialogDescription className="text-[0.95rem] text-ink-soft">{solo ? 'Find the word in six tries' : 'Classic grid with friends'}</DialogDescription>
+        </DialogHeader>
+        <div className={cn('mx-5 h-[3px]', solo ? 'bg-pink' : 'bg-cobalt')} />
 
-            <div className="flex-1 overflow-y-auto px-4 py-4">
-              <Form {...form}>
-                <form onSubmit={form.handleSubmit(handleStartGame)} id="settings-form" className="space-y-5">
-
-                  {/* Multiplayer Mode Toggle - Top Level */}
-                  {gameType === 'multiplayer' && (
-                    <SettingsSegmentedControl
-                      gameType={gameType}
-                      value={multiplayerMode}
-                      onChange={(val) => handleMultiplayerClick(val)}
-                      options={[
-                        { value: 'pvp', label: <div className="flex items-center gap-2"><Swords className="h-4 w-4" /> PvP</div> },
-                        { value: 'co-op', label: <div className="flex items-center gap-2"><Handshake className="h-4 w-4" /> Co-op</div> },
-                      ]}
-                    />
-                  )}
-
-                  {/* Game Rules Section */}
-                  <div className="space-y-3">
-                    <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground/80 ml-1">Game Rules</h3>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-
-                      {/* Word Length */}
-                      <FormField
-                        control={form.control}
-                        name="wordLength"
-                        render={({ field }) => (
-                          <FormItem className="space-y-1.5">
-                            <FormLabel className="text-xs font-semibold flex items-center gap-1.5 text-foreground/80">
-                              <Gamepad2 className="h-3.5 w-3.5" /> Word Length
-                            </FormLabel>
-                            <FormControl>
-                              <SettingsSegmentedControl
-                                gameType={gameType}
-                                value={field.value}
-                                onChange={field.onChange}
-                                options={[
-                                  { value: 4, label: '4' },
-                                  { value: 5, label: '5' },
-                                  { value: 6, label: '6' },
-                                ]}
-                              />
-                            </FormControl>
-                          </FormItem>
+        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
+          {!solo && (
+            <section className="space-y-2">
+              <p className={label}>How people join</p>
+              <div className="space-y-2" role="radiogroup" aria-label="How people join">
+                {ACCESS.map(({ id, Icon, title, body }) => {
+                  const on = access === id;
+                  const off = guest && id === 'friend';
+                  return (
+                    <div key={id}>
+                      <button
+                        type="button"
+                        role="radio"
+                        aria-checked={on}
+                        disabled={off}
+                        onClick={() => {
+                          if (!on) playSound('click_pallo');
+                          setAccess(id);
+                        }}
+                        className={cn(
+                          'flex w-full items-center gap-3 rounded-md border-2 border-ink p-3 text-left transition-[transform,background-color,box-shadow] duration-150 disabled:opacity-40',
+                          on ? 'bg-ink text-paper shadow-[3px_3px_0_hsl(var(--cobalt))]' : 'bg-card hover:-translate-y-px'
                         )}
-                      />
-
-                      {/* Rounds - Multiplayer PvP Only */}
-                      {gameType === 'multiplayer' && multiplayerMode === 'pvp' && (
-                        <FormField
-                          control={form.control}
-                          name="roundsSetting"
-                          render={({ field }) => (
-                            <FormItem className="space-y-1.5">
-                              <FormLabel className="text-xs font-semibold flex items-center gap-1.5 text-foreground/80">
-                                <Swords className="h-3.5 w-3.5" /> Rounds
-                              </FormLabel>
-                              <FormControl>
-                                <SettingsSegmentedControl
-                                  gameType={gameType}
-                                  value={Number(field.value)}
-                                  onChange={field.onChange}
-                                  options={[
-                                    { value: 1, label: '1' },
-                                    { value: 3, label: '3' },
-                                    { value: 5, label: '5' },
-                                  ]}
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
+                      >
+                        <span className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-md border-2', on ? 'border-paper/60' : 'border-ink')}>
+                          <Icon className="h-5 w-5" />
+                        </span>
+                        <span className="min-w-0">
+                          <span className="block font-display text-lg font-bold leading-tight">{title}</span>
+                          <span className={cn('block text-[0.84rem] leading-snug', on ? 'opacity-80' : 'text-ink-soft')}>{off ? 'Make an account to add friends' : body}</span>
+                        </span>
+                      </button>
+                      {on && id === 'friend' && (
+                        <div className="mt-2 animate-press-in">
+                          <FriendPicker value={friend} onChange={setFriend} disabled={guest} />
+                        </div>
                       )}
-
-                      {/* Match Time */}
-                      <FormField
-                        control={form.control}
-                        name="matchTime"
-                        render={({ field }) => (
-                          <FormItem className="space-y-1.5">
-                            <FormLabel className="text-xs font-semibold flex items-center gap-1.5 text-foreground/80">
-                              <Hourglass className="h-3.5 w-3.5" /> Round Time
-                            </FormLabel>
-                            <FormControl>
-                              <SettingsSegmentedControl
-                                gameType={gameType}
-                                value={field.value}
-                                onChange={field.onChange}
-                                options={[
-                                  { value: 'unlimited', label: '∞' },
-                                  { value: '3', label: '3m' },
-                                  { value: '5', label: '5m' }
-                                ]}
-                              />
-                            </FormControl>
-                          </FormItem>
-                        )}
-                      />
-
-                      {/* Turn Time - Multiplayer Only */}
-                      {gameType === 'multiplayer' && (
-                        <FormField
-                          control={form.control}
-                          name="turnTime"
-                          render={({ field }) => (
-                            <FormItem className="space-y-1.5">
-                              <FormLabel className="text-xs font-semibold flex items-center gap-1.5 text-foreground/80">
-                                <Hourglass className="h-3.5 w-3.5" /> Turn Limit
-                              </FormLabel>
-                              <FormControl>
-                                <SettingsSegmentedControl
-                                  gameType={gameType}
-                                  value={field.value}
-                                  onChange={field.onChange}
-                                  options={[
-                                    { value: 'unlimited', label: '∞' },
-                                    { value: '30', label: '30s' },
-                                    { value: '60', label: '60s' }
-                                  ]}
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Lobby Settings - Multiplayer Only */}
-                  {gameType === 'multiplayer' && (
-                    <div className="space-y-3">
-                      <Separator className="bg-black/5 dark:bg-white/10" />
-                      <h3 className="text-xs font-bold uppercase tracking-wider text-muted-foreground/80 ml-1">Lobby Settings</h3>
-
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <FormField
-                          control={form.control}
-                          name="visibility"
-                          render={({ field }) => (
-                            <FormItem className="space-y-1.5">
-                              <FormLabel className="text-xs font-semibold flex items-center gap-1.5 text-foreground/80">
-                                <Lock className="h-3.5 w-3.5" /> Visibility
-                              </FormLabel>
-                              <FormControl>
-                                <SettingsSegmentedControl
-                                  gameType={gameType}
-                                  value={field.value}
-                                  onChange={field.onChange}
-                                  options={[
-                                    { value: 'public', label: 'PUBLIC' },
-                                    { value: 'private', label: 'PRIVATE' },
-                                  ]}
-                                />
-                              </FormControl>
-                            </FormItem>
-                          )}
-                        />
-
-                        {/* Passcode - conditional */}
-                        {visibilityValue === 'private' && (
-                          <FormField
-                            control={form.control}
-                            name="passcode"
-                            render={({ field }) => (
-                              <FormItem className="space-y-1.5">
-                                <FormLabel className="text-xs font-semibold flex items-center gap-1.5 text-foreground/80">
-                                  <Lock className="h-3.5 w-3.5" /> Passcode
-                                </FormLabel>
-                                <FormControl>
-                                  <Input
-                                    {...field}
-                                    type="password"
-                                    placeholder="Secret phrase..."
-                                    className="h-[38px] rounded-xl bg-neutral-100/50 dark:bg-neutral-900/30 border-black/5 dark:border-white/5 focus-visible:ring-emerald-500 font-moms text-sm"
-                                  />
-                                </FormControl>
-                              </FormItem>
-                            )}
+                      {on && id === 'code' && (
+                        <label className="mt-2 flex items-center gap-2 animate-press-in">
+                          <span className="text-sm text-ink-soft">Code</span>
+                          <input
+                            value={code}
+                            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
+                            className="h-11 min-w-0 flex-1 rounded-md border-2 border-ink bg-card px-3 font-display text-xl font-bold tracking-[0.25em]"
+                            aria-label="Lobby code"
+                            autoCapitalize="characters"
+                            autoComplete="off"
+                            spellCheck={false}
                           />
-                        )}
-                      </div>
+                        </label>
+                      )}
                     </div>
-                  )}
+                  );
+                })}
+              </div>
+            </section>
+          )}
 
-                </form>
-              </Form>
+          {!solo && (
+            <section className="space-y-2">
+              <p className={label}>Mode</p>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Mode">
+                {MODES.map(({ id, Icon, title, body }) => {
+                  const on = mode === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        if (!on) playSound('click_pallo');
+                        setMode(id);
+                      }}
+                      className={cn(
+                        'flex h-full flex-col items-start rounded-md border-2 border-ink p-2.5 text-left transition-[transform,background-color] duration-150',
+                        on ? 'bg-cobalt text-on-cobalt shadow-print-sm' : 'bg-card hover:-translate-y-px'
+                      )}
+                    >
+                      <Icon className="h-5 w-5" />
+                      <span className="mt-1 block font-display text-base font-bold leading-tight">{title}</span>
+                      <span className={cn('block text-[0.74rem] leading-snug', on ? 'opacity-85' : 'text-ink-soft')}>{body}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          <section className="space-y-4">
+            {!solo && <p className={label}>Rules</p>}
+            <div className="space-y-2">
+              <p className="text-sm text-ink-soft">Letters per word</p>
+              <SettingsSegmentedControl
+                aria-label="Letters per word"
+                gameType={gameType}
+                value={wordLength}
+                onChange={setWordLength}
+                options={[4, 5, 6].map((n) => ({ value: n, label: String(n) }))}
+              />
             </div>
+            {!solo && mode !== 'co-op' && (
+              <div className="space-y-2">
+                <p className="text-sm text-ink-soft">Rounds (best of)</p>
+                <SettingsSegmentedControl aria-label="Rounds" gameType={gameType} value={rounds} onChange={setRounds} options={[1, 3, 5].map((n) => ({ value: n, label: String(n) }))} />
+              </div>
+            )}
+            <div className={cn('grid gap-3', !solo && 'grid-cols-2')}>
+              <div className="space-y-2">
+                <p className="text-sm text-ink-soft">Round clock</p>
+                <SettingsSegmentedControl
+                  aria-label="Round clock"
+                  gameType={gameType}
+                  value={matchTime}
+                  onChange={setMatchTime}
+                  options={[
+                    { value: 'unlimited', label: 'Off' },
+                    { value: '3', label: '3m' },
+                    { value: '5', label: '5m' },
+                  ]}
+                />
+              </div>
+              {!solo && (
+                <div className="space-y-2">
+                  <p className="text-sm text-ink-soft">Per turn</p>
+                  <SettingsSegmentedControl
+                    aria-label="Time per turn"
+                    gameType={gameType}
+                    value={turnTime}
+                    onChange={setTurnTime}
+                    options={[
+                      { value: 'unlimited', label: 'Off' },
+                      { value: '30', label: '30s' },
+                      { value: '60', label: '60s' },
+                    ]}
+                  />
+                </div>
+              )}
+            </div>
+          </section>
+        </div>
 
-            <DialogFooter className="p-4 pt-2 shrink-0">
-              <Button
-                type="submit"
-                form="settings-form"
-                size="lg"
-                className={cn(
-                  "w-full h-11 text-base font-bold font-moms uppercase tracking-widest shadow-lg transition-all hover:scale-[1.02] active:scale-[0.98] rounded-xl",
-                  gameType === 'solo'
-                    ? "bg-gradient-to-r from-amber-500 to-orange-600 hover:from-amber-600 hover:to-orange-700 text-white shadow-orange-500/20"
-                    : "bg-gradient-to-r from-emerald-500 to-teal-600 hover:from-emerald-600 hover:to-teal-700 text-white shadow-emerald-500/20"
-                )}
-                disabled={isSubmitting || !isAuthReady}
-              >
-                {!isAuthReady ? 'Connecting…' : isSubmitting ? 'Starting...' : inviteFriendId ? 'Start & Invite' : 'Start Game'}
-              </Button>
-            </DialogFooter>
-          </DialogContent >
-        )
-        }
-      </AnimatePresence >
-    </Dialog >
+        <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
+          <button
+            type="button"
+            onClick={() => void start()}
+            disabled={!ready || busy}
+            className={cn('btn-press h-12 w-full text-base [--press:4px]', solo ? 'bg-pink text-on-pink' : 'bg-cobalt text-on-cobalt')}
+          >
+            {cta}
+          </button>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }

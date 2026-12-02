@@ -330,7 +330,12 @@ export const sendChatMessage = async (
   await adminDb
     .collection(CHATS_COLLECTION)
     .doc(chatId)
-    .update({ lastMessageAt: now, [`readReceipts.${senderId}`]: now });
+    .update({
+      lastMessageAt: now,
+      lastMessageText: String(payload.text ?? '').slice(0, 140),
+      lastSenderId: senderId,
+      [`readReceipts.${senderId}`]: now,
+    });
 
   // Update ALL memberships with the new lastMessageAt so unread badges update
   const batch = adminDb.batch();

@@ -1,205 +1,120 @@
 'use client';
 
-import React, { memo, useCallback, type CSSProperties } from 'react';
-import { RotateCcw, CornerDownLeft, Delete } from 'lucide-react';
-import { Button } from '@/components/ui/button';
+import { memo, type CSSProperties } from 'react';
+import { CornerDownLeft, Delete } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { useIsMobile } from '@/hooks/use-mobile';
 import type { GuessScore } from '@/lib/wordle';
 
-import { useSound } from '@/components/sound-provider';
-
-const keyboardRows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
-
-const keyboardTone: Record<GuessScore, string> = {
-    correct: 'bg-[hsla(var(--game-correct)/0.95)] text-[hsl(var(--game-correct-foreground))] border-[hsla(var(--game-correct)/0.45)] shadow-[0_10px_26px_rgba(0,0,0,0.15)]',
-    present: 'bg-[hsla(var(--primary)/0.9)] text-[hsl(var(--primary-foreground))] border-[hsla(var(--primary)/0.5)] shadow-[0_10px_26px_rgba(0,0,0,0.15)]',
-    absent: 'bg-muted text-muted-foreground border-transparent',
-};
-
-// Memoized individual key to prevent re-renders
-interface KeyboardKeyProps {
-    letter: string;
-    hint: GuessScore | undefined;
-    isMobile: boolean;
-    isLightMode: boolean;
-    canInteract: boolean;
-    pulseActive: boolean;
-    feedbackEvaluation: GuessScore | undefined;
-    feedbackDelay: number | undefined;
-    onPress: (letter: string) => void;
-}
-
-const KeyboardKey = memo(function KeyboardKey({
-    letter,
-    hint,
-    isMobile,
-    isLightMode,
-    canInteract,
-    pulseActive,
-    feedbackEvaluation,
-    feedbackDelay,
-    onPress,
-}: KeyboardKeyProps) {
-    const isAbsentKey = hint === 'absent';
-    const keyStyle: CSSProperties | undefined = feedbackDelay !== undefined
-        ? { ['--key-feedback-delay' as string]: `${feedbackDelay}ms` }
-        : undefined;
-
-    const { playSound, triggerHaptic } = useSound();
-
-    const handleTouch = useCallback((e: React.PointerEvent | React.TouchEvent) => {
-        triggerHaptic('light');
-        playSound('tap');
-        onPress(letter);
-    }, [letter, onPress, playSound, triggerHaptic]);
-
-    return (
-        <button
-            key={letter}
-            type="button"
-            style={keyStyle}
-            className={cn(
-                'group relative isolate flex h-9 w-7 flex-none touch-manipulation items-center justify-center rounded-[18px] border text-xs font-semibold uppercase tracking-wide shadow-[inset_0_1px_0_rgba(255,255,255,0.8)] transition-all duration-200 ease-out hover:-translate-y-1 hover:shadow-[0_14px_32px_rgba(0,0,0,0.25)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[hsla(var(--primary)/0.5)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent sm:h-11 sm:w-9 sm:text-sm lg:h-12 lg:w-10',
-                hint
-                    ? 'border-transparent text-white dark:text-white'
-                    : 'border-gray-400 bg-white/90 text-[#2b140c] backdrop-blur shadow-md dark:border-white/10 dark:bg-white/10 dark:text-white/80',
-                hint && keyboardTone[hint],
-                isAbsentKey && !isLightMode && 'dark:bg-white/[0.04] dark:text-white/30 dark:border-white/10 dark:opacity-45 dark:hover:opacity-60 dark:hover:-translate-y-0 dark:hover:shadow-none',
-                !isMobile && pulseActive && 'animate-key-pop',
-                isMobile && 'active:scale-95 active:bg-black/5 dark:active:bg-white/10 active:transition-none',
-                feedbackEvaluation && 'keyboard-feedback',
-                feedbackEvaluation && `keyboard-feedback-${feedbackEvaluation}`,
-                (!canInteract) && 'opacity-60'
-            )}
-            onPointerDown={handleTouch}
-            disabled={!canInteract}
-            aria-label={`Use letter ${letter}`}
-        >
-            <span className="relative z-[1]">{letter}</span>
-            <span className="pointer-events-none absolute inset-0 -z-[1] rounded-[18px] opacity-0 transition-opacity duration-200 group-hover:opacity-100" style={{ background: 'radial-gradient(circle at 50% 0%, rgba(255,255,255,0.8), transparent 58%)' }} />
-        </button>
-    );
-});
+const ROWS = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
 
 export interface KeyboardProps {
-    hints: Record<string, GuessScore>;
-    onAddLetter: (letter: string) => void;
-    onDelete: () => void;
-    onSubmit: () => void;
-    onReset: () => void;
-    isSubmitting: boolean;
-    canInteract: boolean;
-    isLightMode: boolean;
-    keyPulse: { letter: string; id: number } | null;
-    keyboardFeedback: {
-        entries: Array<{ letter: string; evaluation: GuessScore; delay: number }>;
-    } | null;
+  hints: Record<string, GuessScore>;
+  /** Letters that just changed colour, with their stagger delay (ms). */
+  flash?: Record<string, number> | null;
+  onLetter: (letter: string) => void;
+  onBackspace: () => void;
+  onEnter: () => void;
+  disabled?: boolean;
+  enterReady?: boolean;
+  className?: string;
 }
 
+/**
+ * On-screen keyboard. Keys act on pointerdown (no click delay) and call
+ * preventDefault so the hidden native input keeps focus: the phone keyboard
+ * and these keys can be used interchangeably without either closing.
+ */
 export const Keyboard = memo(function Keyboard({
-    hints,
-    onAddLetter,
-    onDelete,
-    onSubmit,
-    onReset,
-    isSubmitting,
-    canInteract,
-    isLightMode,
-    keyPulse,
-    keyboardFeedback,
+  hints,
+  flash,
+  onLetter,
+  onBackspace,
+  onEnter,
+  disabled,
+  enterReady,
+  className,
 }: KeyboardProps) {
-    const isMobile = useIsMobile();
+  const press = (fn: () => void) => (e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    if (!disabled) fn();
+  };
 
-    // Pre-compute feedback map for O(1) lookup instead of O(n) .find()
-    const feedbackMap = React.useMemo(() => {
-        if (!keyboardFeedback) return {};
-        const map: Record<string, { evaluation: GuessScore; delay: number }> = {};
-        for (const entry of keyboardFeedback.entries) {
-            map[entry.letter] = { evaluation: entry.evaluation, delay: entry.delay };
-        }
-        return map;
-    }, [keyboardFeedback]);
-
-    const { playSound, triggerHaptic } = useSound();
-
-    // Memoized handlers for action buttons
-    const handleReset = useCallback((e: React.PointerEvent | React.TouchEvent) => {
-        triggerHaptic('light');
-        playSound('cancel');
-        onReset();
-    }, [onReset, playSound, triggerHaptic]);
-
-    const handleSubmit = useCallback((e: React.PointerEvent | React.TouchEvent) => {
-        triggerHaptic('light');
-        playSound('tap');
-        onSubmit();
-    }, [onSubmit, playSound, triggerHaptic]);
-
-    const handleDelete = useCallback((e: React.PointerEvent | React.TouchEvent) => {
-        triggerHaptic('light');
-        playSound('tap');
-        onDelete();
-    }, [onDelete, playSound, triggerHaptic]);
-
-    const handleAddLetter = useCallback((letter: string) => {
-        onAddLetter(letter);
-    }, [onAddLetter]);
-
-    return (
-        <div className="space-y-2.5">
-            {keyboardRows.map((row) => (
-                <div
-                    key={row}
-                    className="mx-auto flex w-full max-w-[280px] items-center justify-center gap-1 sm:max-w-[360px] sm:gap-1.5 lg:max-w-[420px]"
-                >
-                    {row.split('').map((letter) => {
-                        const feedback = feedbackMap[letter];
-                        return (
-                            <KeyboardKey
-                                key={letter}
-                                letter={letter}
-                                hint={hints[letter]}
-                                isMobile={isMobile}
-                                isLightMode={isLightMode}
-                                canInteract={canInteract}
-                                pulseActive={keyPulse?.letter === letter}
-                                feedbackEvaluation={feedback?.evaluation}
-                                feedbackDelay={feedback?.delay}
-                                onPress={handleAddLetter}
-                            />
-                        );
-                    })}
-                </div>
-            ))}
-            <div className="flex flex-wrap items-center justify-center gap-2 sm:flex-nowrap">
-                <Button
-                    variant="ghost"
-                    className="shrink-0 gap-2 touch-manipulation rounded-2xl border border-[hsla(var(--accent)/0.5)] bg-[hsla(var(--accent)/0.15)] px-5 py-2 text-[hsl(var(--accent))] shadow-[0_12px_28px_hsla(var(--accent)/0.2)] dark:border-[hsla(var(--accent)/0.4)] dark:bg-white/5 dark:text-[hsl(var(--accent-foreground))] sm:px-6"
-                    onPointerDown={handleReset}
-                    disabled={!canInteract}
-                >
-                    <RotateCcw className="h-4 w-4" /> Reset
-                </Button>
-                <button
-                    type="button"
-                    className="flex h-10 w-20 touch-manipulation items-center justify-center rounded-2xl border border-transparent bg-[hsl(var(--primary))] text-sm font-semibold uppercase text-[hsl(var(--primary-foreground))] shadow-[0_15px_35px_hsla(var(--primary)/0.35)] transition-all hover:-translate-y-0.5 sm:h-12 sm:w-24 dark:bg-[hsl(var(--primary))] dark:text-[hsl(var(--primary-foreground))]"
-                    onPointerDown={handleSubmit}
-                    disabled={!canInteract || isSubmitting}
-                    aria-label="Submit guess"
-                >
-                    <CornerDownLeft className="h-5 w-5" aria-hidden="true" />
-                </button>
-                <button
-                    type="button"
-                    className="flex h-10 w-16 touch-manipulation items-center justify-center rounded-2xl border border-transparent bg-[hsl(var(--destructive))] text-sm font-semibold uppercase text-[hsl(var(--destructive-foreground))] shadow-[0_12px_30px_hsla(var(--destructive)/0.3)] transition-all hover:-translate-y-0.5 sm:h-12 sm:w-18 sm:text-sm dark:bg-[hsl(var(--destructive))] dark:text-[hsl(var(--destructive-foreground))]"
-                    onPointerDown={handleDelete}
-                    disabled={!canInteract || isSubmitting}
-                    aria-label="Delete letter"
-                >
-                    <Delete className="h-5 w-5" aria-hidden="true" />
-                </button>
-            </div>
+  return (
+    <div className={cn('flex w-full flex-col gap-[7px] px-1.5', className)} aria-label="Keyboard">
+      {ROWS.map((row, r) => (
+        <div key={row} className={cn('flex w-full gap-[5px]', r === 1 && 'px-[4.5%]')}>
+          {r === 2 && (
+            <button
+              type="button"
+              className={cn('key key-wide', enterReady && !disabled && 'bg-pink')}
+              style={enterReady && !disabled ? ({ '--key-bg': 'hsl(var(--pink))', '--key-fg': 'hsl(var(--on-pink))' } as CSSProperties) : undefined}
+              onPointerDown={press(onEnter)}
+              onClick={(e) => e.detail === 0 && !disabled && onEnter()}
+              disabled={disabled}
+              aria-label="Submit guess"
+            >
+              <CornerDownLeft className="h-5 w-5" aria-hidden />
+            </button>
+          )}
+          {row.split('').map((letter) => {
+            const delay = flash?.[letter];
+            return (
+              <button
+                key={letter}
+                type="button"
+                className="key"
+                data-state={hints[letter]}
+                data-flash={delay !== undefined ? 'true' : undefined}
+                style={delay !== undefined ? ({ '--d': `${delay}ms` } as CSSProperties) : undefined}
+                onPointerDown={press(() => onLetter(letter))}
+                onClick={(e) => e.detail === 0 && !disabled && onLetter(letter)}
+                disabled={disabled}
+                aria-label={`${letter}${hints[letter] ? `, ${hints[letter]}` : ''}`}
+              >
+                {letter}
+              </button>
+            );
+          })}
+          {r === 2 && (
+            <button
+              type="button"
+              className="key key-wide"
+              onPointerDown={press(onBackspace)}
+              onClick={(e) => e.detail === 0 && !disabled && onBackspace()}
+              disabled={disabled}
+              aria-label="Delete letter"
+            >
+              <Delete className="h-5 w-5" aria-hidden />
+            </button>
+          )}
         </div>
-    );
+      ))}
+    </div>
+  );
+});
+
+/** Compact alphabet strip shown while the phone's own keyboard is open. */
+export const HintStrip = memo(function HintStrip({ hints }: { hints: Record<string, GuessScore> }) {
+  return (
+    <div className="flex w-full justify-center gap-[3px] px-2" aria-label="Letters used">
+      {'abcdefghijklmnopqrstuvwxyz'.split('').map((l) => {
+        const s = hints[l];
+        return (
+          <span
+            key={l}
+            className={cn(
+              'grid h-6 min-w-0 flex-1 place-items-center rounded-[3px] text-[0.7rem] font-bold uppercase leading-none transition-colors',
+              s === 'correct' && 'bg-kelly text-on-kelly',
+              s === 'present' && 'bg-sun text-on-sun',
+              s === 'absent' && 'text-ink/25 line-through',
+              !s && 'bg-paper-raised text-ink ring-1 ring-ink/25'
+            )}
+          >
+            {l}
+          </span>
+        );
+      })}
+    </div>
+  );
 });

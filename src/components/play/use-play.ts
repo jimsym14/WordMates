@@ -1,0 +1,86 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState } from 'react';
+
+import { socialGet, socialPost } from '@/lib/social-client';
+import type { PlayView } from '@/lib/play/server';
+import type { Ask, AskAnswer } from '@/lib/play/engine';
+
+import { usePlayLive } from './use-play-live';
+
+export type { PlayView };
+
+/** Live state of one word game, polled while anyone is still playing. */
+export function usePlay(id: string) {
+  const [view, setView] = useState<PlayView | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const alive = useRef(true);
+
+  const refresh = useCallback(async () => {
+    try {
+      const v = await socialGet<PlayView>(`/api/play/${id}`);
+      if (alive.current) {
+        setView(v);
+        setError(null);
+      }
+      return v;
+    } catch (e) {
+      if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t load the game');
+      return null;
+    }
+  }, [id]);
+
+  useEffect(() => {
+    alive.current = true;
+    void Promise.resolve().then(refresh);
+    return () => {
+      alive.current = false;
+    };
+  }, [refresh]);
+
+  // The other player's changes arrive as a bump on the live channel; polling is only the fallback.
+  const { here, bump } = usePlayLive(id, refresh);
+  const status = view?.status;
+  const social = view?.style === 'pvp' || view?.style === 'coop';
+  useEffect(() => {
+    if (!status || status === 'done' || (!social && status === 'live')) return;
+    const t = window.setInterval(() => {
+      if (!document.hidden) void refresh();
+    }, 6000);
+    return () => window.clearInterval(t);
+  }, [status, social, refresh]);
+
+  const act = useCallback(
+    async (action: string, extra: Record<string, unknown> = {}) => {
+      const v = await socialPost<PlayView>(`/api/play/${id}`, { action, ...extra });
+      if (alive.current) setView(v);
+      bump();
+      return v;
+    },
+    [id, bump]
+  );
+
+  const sendWord = useCallback(
+    async (word: string) => {
+      const r = await socialPost<{ ok: boolean; reason?: string; word?: string }>(`/api/play/${id}`, { action: 'word', word });
+      if (r.ok) bump();
+      return r;
+    },
+    [id, bump]
+  );
+
+  const ask = useCallback(
+    async (q: Ask) => {
+      const r = await socialPost<{ ok: boolean; reason?: string; entry?: AskAnswer; done?: boolean; secret?: string }>(`/api/play/${id}`, {
+        action: 'ask',
+        ask: q,
+      });
+      void refresh();
+      bump();
+      return r;
+    },
+    [id, refresh, bump]
+  );
+
+  return { view, error, refresh, act, sendWord, ask, setView, here, bump };
+}

@@ -1,8 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useState, type SVGProps } from 'react';
-import Image from 'next/image';
-import { motion } from 'framer-motion';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Loader2, RefreshCcw } from 'lucide-react';
 import { z } from 'zod';
@@ -20,7 +18,6 @@ import {
   type User,
 } from 'firebase/auth';
 
-import { useIsMobile } from '@/hooks/use-mobile';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -83,28 +80,28 @@ const COPY = {
     google: 'Continue with Google',
   },
   toasts: {
-    guestReady: { title: 'Guest ready', description: 'Enjoy the next puzzle!' },
-    guestFailed: { title: 'Something went wrong', description: 'We could not create a guest session.' },
-    signIn: { title: 'Back in the grid', description: 'Good luck!' },
-    signUp: { title: 'Account created', description: 'Handle locked in, time to play!' },
-    welcomeBack: (username: string) => ({ title: 'Welcome back', description: `Good to see you, ${username}!` }),
-    usernameSaved: (username: string) => ({ title: 'Username saved', description: `Welcome ${username}!` }),
+    guestReady: { title: 'Playing as guest', description: '' },
+    guestFailed: { title: 'Couldn’t start a guest session', description: 'Try again.' },
+    signIn: { title: 'Signed in', description: '' },
+    signUp: { title: 'Account created', description: '' },
+    welcomeBack: (username: string) => ({ title: `Signed in as ${username}`, description: '' }),
+    usernameSaved: (username: string) => ({ title: `Username set: ${username}`, description: '' }),
   },
   errors: {
     usernameTaken: 'That handle is already taken.',
     usernameInvalid: 'Use letters, numbers, dots, dashes, or underscores.',
     userNotFound: 'No account found with that username.',
-    guestTaken: 'Handle already in use. Try another vibe!',
+    guestTaken: 'That name is taken.',
     credentialsRequired: 'Provide a username or an email to continue.',
     usernameSaveFailed: "We couldn't save that username. Try again.",
     lookupUnavailable: 'Username lookup is temporarily unavailable. Try email instead.',
   },
   dialog: {
-    title: 'Pick your permanent username',
-    description: 'It shows up in leaderboards and shared lobbies.',
+    title: 'Choose a username',
+    description: 'Shown on leaderboards and in lobbies. You can’t change it later.',
     cancel: 'Cancel',
-    confirm: 'Save handle',
-    shuffle: 'Need inspo',
+    confirm: 'Save',
+    shuffle: 'Random',
   },
 } as const;
 
@@ -191,15 +188,9 @@ export default function LoginPage() {
   const [pendingMeta, setPendingMeta] = useState<{ email?: string | null; photoURL?: string | null }>({});
   const [activeTab, setActiveTab] = useState<TabKey>('signin');
   const [hasDismissedDialog, setHasDismissedDialog] = useState(false);
-  const isMobile = useIsMobile();
 
   const copy = COPY;
   const tabOrder: TabKey[] = ['signin', 'signup', 'guest'];
-  const activeIndex = tabOrder.indexOf(activeTab);
-  const safeActiveIndex = Math.max(activeIndex, 0);
-  const tabSlotWidth = 100 / tabOrder.length;
-  const indicatorWidth = `calc(${tabSlotWidth}% - 0.5rem)`;
-  const indicatorOffset = `calc(${safeActiveIndex * tabSlotWidth}% + 0.25rem)`;
 
   const usernameForm = useForm<UsernameValues>({
     resolver: zodResolver(usernameSchema),
@@ -535,317 +526,221 @@ export default function LoginPage() {
 
   if (showRedirectScreen) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-[#1a0800] via-[#050301] to-[#120400] text-white">
-        <Loader2 className="mb-4 h-10 w-10 animate-spin" />
-        <p className="text-lg font-semibold tracking-[0.3em] uppercase text-white/80">Redirecting home…</p>
+      <div className="grid min-h-[100dvh] place-items-center">
+        <div className="flex flex-col items-center gap-3">
+          <Loader2 className="h-8 w-8 animate-spin text-pink" />
+          <p className="kicker text-lg">Signing in…</p>
+        </div>
       </div>
     );
   }
 
+  const field =
+    'h-12 rounded-md border-2 border-ink bg-card px-3.5 text-base text-ink placeholder:text-ink-soft/70 focus-visible:ring-0 focus-visible:border-cobalt focus-visible:shadow-[3px_3px_0_hsl(var(--cobalt))]';
+  const primary = 'btn-press h-12 w-full bg-pink text-base text-on-pink [--press:4px]';
+  const secondary = 'btn-press h-12 w-full bg-card text-base [--press:3px]';
+  const googleButton = (
+    <button type="button" className={secondary} onClick={handleGoogleLogin} disabled={googleLoading}>
+      {googleLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : <GoogleIcon className="h-5 w-5" />}
+      {copy.buttons.google}
+    </button>
+  );
+  const blurbs: Record<TabKey, string> = {
+    signin: '',
+    signup: '',
+    guest: 'Progress is saved on this device only.',
+  };
+
   return (
-    <div className="relative min-h-screen overflow-hidden bg-gradient-to-b from-[#1a0800] via-[#050301] to-[#120400] text-white font-moms">
-      <OrangePulseBackdrop reducedMotion={Boolean(isMobile)} />
-      <div className="relative z-10 mx-auto flex min-h-screen max-w-5xl flex-col items-center justify-start gap-12 px-4 pb-12 pt-16">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.6 }}
-          className="flex w-full flex-col items-center gap-6 text-center"
-        >
-          <div className="relative h-24 w-72 sm:h-28 sm:w-80">
-            <Image
-              src="/logo.png"
-              alt="WordMates"
-              fill
-              priority
-              sizes="(max-width: 640px) 70vw, 320px"
-              className="object-contain"
-            />
-          </div>
-        </motion.div>
+    <div className="relative min-h-[100dvh] pb-safe">
+      <div className="mx-auto flex w-full max-w-md flex-col px-4 pt-safe">
+        <header className="pt-8 text-center">
+          <div className="rule-thick" />
+          <h1 className="masthead text-[clamp(3.2rem,17vw,5rem)]">WordMates</h1>
+          <div className="rule-double mt-3" />
+        </header>
 
         {sessionConflict && (
-          <div className="mb-6 w-full max-w-3xl rounded-2xl border border-amber-400/30 bg-amber-50/10 px-6 py-4 text-amber-100">
-            Your account is open in another tab or device. Close that session or wait for it to sign out, then try
-            again.
+          <div className="sheet-flat mt-6 border-sun bg-sun/20 px-4 py-3 text-sm">
+            Your account is open in another tab or device. Close that session or wait for it to sign out, then try again.
           </div>
         )}
 
-        <div className="w-full max-w-3xl rounded-[36px] border border-white/20 bg-white/10 p-1 shadow-[0_35px_120px_rgba(0,0,0,0.45)] backdrop-blur-3xl">
-          <div className="rounded-[32px] border border-white/25 bg-white/5 p-6 text-white shadow-inner shadow-black/30 sm:p-10">
-            <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabKey)}>
-              <TabsList className="relative grid w-full grid-cols-3 gap-0 rounded-full border border-[#ff945a]/40 bg-gradient-to-r from-[#3b1c0f] via-[#1c0d06] to-[#3b1c0f] p-1 text-sm font-semibold uppercase tracking-wide shadow-[inset_0_6px_18px_rgba(0,0,0,0.45)]">
-                <motion.div
-                  aria-hidden
-                  className="pointer-events-none absolute inset-y-1 rounded-full border border-white/15 bg-gradient-to-r from-[#ff7a1a] via-[#ff5300] to-[#1b0902] shadow-[0_18px_40px_rgba(0,0,0,0.55)]"
-                  style={{ width: indicatorWidth }}
-                  animate={{ left: indicatorOffset }}
-                  initial={false}
-                  transition={{ type: 'spring', stiffness: 320, damping: 30 }}
-                />
-                {tabOrder.map((tab) => (
-                  <TabsTrigger
-                    key={tab}
-                    value={tab}
-                    onClick={() => playSound('click_pallo')}
-                    className={cn(
-                      'relative z-10 rounded-full px-3 py-2 text-[0.7rem] font-black tracking-[0.35em] transition-colors',
-                      'bg-transparent data-[state=active]:bg-transparent data-[state=active]:text-white data-[state=inactive]:bg-transparent data-[state=inactive]:text-white/60'
-                    )}
-                  >
-                    <span className="relative block">{copy.tabs[tab]}</span>
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-              <motion.div
-                layout
-                transition={{ type: 'spring', stiffness: 240, damping: 34 }}
-                className="mt-6 space-y-0"
+        <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabKey)} className="mt-6">
+          <TabsList className="grid h-auto w-full grid-cols-3 gap-0 rounded-none border-b-2 border-ink bg-transparent p-0">
+            {tabOrder.map((tab) => (
+              <TabsTrigger
+                key={tab}
+                value={tab}
+                onClick={() => playSound('click_pallo')}
+                className={cn(
+                  'relative rounded-none bg-transparent px-2 pb-2.5 pt-1 font-display text-lg font-bold text-ink-soft shadow-none transition-colors',
+                  'data-[state=active]:bg-transparent data-[state=active]:text-ink data-[state=active]:shadow-none',
+                  "after:absolute after:inset-x-3 after:-bottom-[2px] after:h-[5px] after:origin-center after:scale-x-0 after:rounded-full after:bg-pink after:transition-transform after:duration-200 after:content-[''] data-[state=active]:after:scale-x-100"
+                )}
               >
-                <TabsContent value="signin" className="mt-0 focus-visible:outline-none">
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3, ease: 'easeOut' }}
-                  >
-                    <Form {...signInForm}>
-                      <form className="space-y-4" onSubmit={signInForm.handleSubmit(handleSignIn)}>
-                        <FormField
-                          control={signInForm.control}
-                          name="identifier"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{copy.labels.identifier}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  {...field}
-                                  autoComplete="username"
-                                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-base text-white placeholder:text-white/40 font-comic"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={signInForm.control}
-                          name="password"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{copy.labels.password}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="password"
-                                  autoComplete="current-password"
-                                  {...field}
-                                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-base text-white placeholder:text-white/40 font-comic"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <Button 
-                          type="submit" 
-                          className="w-full rounded-2xl bg-white/90 py-5 text-base font-semibold text-slate-900 hover:bg-white"
-                          onClick={() => playSound('pop_tap')}
-                        >
-                          {copy.buttons.signIn}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full rounded-2xl border-white/30 bg-transparent py-5 text-base font-semibold text-white hover:bg-white/10"
-                          onClick={handleGoogleLogin}
-                          disabled={googleLoading}
-                        >
-                          {googleLoading ? (
-                            <Loader2 className="mr-3 h-5 w-5 animate-spin" />
-                          ) : (
-                            <GoogleIcon className="mr-3 h-5 w-5" />
-                          )}
-                          {copy.buttons.google}
-                        </Button>
-                      </form>
-                    </Form>
-                  </motion.div>
-                </TabsContent>
+                {copy.tabs[tab]}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-                <TabsContent value="signup" className="mt-0 focus-visible:outline-none">
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3, ease: 'easeOut' }}
-                  >
-                    <Form {...signUpForm}>
-                      <form className="space-y-4" onSubmit={signUpForm.handleSubmit(handleSignUp)}>
-                        <FormField
-                          control={signUpForm.control}
-                          name="username"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{copy.labels.username}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  {...field}
-                                  autoComplete="username"
-                                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-base text-white placeholder:text-white/40 font-comic"
-                                />
-                              </FormControl>
-                              {copy.helper.username && <p className="text-xs text-white/60">{copy.helper.username}</p>}
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={signUpForm.control}
-                          name="email"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{copy.labels.email}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="email"
-                                  autoComplete="email"
-                                  {...field}
-                                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-base text-white placeholder:text-white/40 font-comic"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={signUpForm.control}
-                          name="password"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{copy.labels.password}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="password"
-                                  autoComplete="new-password"
-                                  {...field}
-                                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-base text-white placeholder:text-white/40 font-comic"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={signUpForm.control}
-                          name="confirmPassword"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>{copy.labels.confirmPassword}</FormLabel>
-                              <FormControl>
-                                <Input
-                                  type="password"
-                                  autoComplete="new-password"
-                                  {...field}
-                                  className="rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-base text-white placeholder:text-white/40 font-comic"
-                                />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <Button 
-                          type="submit" 
-                          className="w-full rounded-2xl bg-white/90 py-5 text-base font-semibold text-slate-900 hover:bg-white"
-                          onClick={() => playSound('pop_tap')}
-                        >
-                          {copy.buttons.signUp}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="w-full rounded-2xl border-white/30 bg-transparent py-5 text-base font-semibold text-white hover:bg-white/10"
-                          onClick={handleGoogleLogin}
-                          disabled={googleLoading}
-                        >
-                          {googleLoading ? (
-                            <Loader2 className="mr-3 h-5 w-5 animate-spin" />
-                          ) : (
-                            <GoogleIcon className="mr-3 h-5 w-5" />
-                          )}
-                          {copy.buttons.google}
-                        </Button>
-                      </form>
-                    </Form>
-                  </motion.div>
-                </TabsContent>
+          {blurbs[activeTab] && <p className="mt-4 text-sm text-ink-soft">{blurbs[activeTab]}</p>}
 
-                <TabsContent value="guest" className="mt-0 focus-visible:outline-none">
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3, ease: 'easeOut' }}
-                  >
-                    <div className="space-y-4">
-                      <Label htmlFor="guest-handle" className="text-sm text-white/70">
-                        {copy.labels.guestHandle}
-                      </Label>
-                      <div className="flex flex-col gap-3 sm:flex-row">
-                        <Input
-                          id="guest-handle"
-                          value={guestName}
-                          onChange={(event) => {
-                            setGuestName(event.target.value);
-                            setGuestError(null);
-                          }}
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          className="flex-1 rounded-2xl border border-white/20 bg-white/10 px-4 py-5 text-lg text-white font-comic tracking-tight"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="rounded-2xl border-white/30 bg-transparent px-4 py-5 text-white hover:bg-white/10"
-                          onClick={() => {
-                            cycleGuestName();
-                            playSound('pop_tap');
-                          }}
-                        >
-                          <RefreshCcw className="mr-2 h-4 w-4" />
-                          {copy.buttons.random}
-                        </Button>
-                      </div>
-                      {copy.helper.guest && <p className="text-xs text-white/50">{copy.helper.guest}</p>}
-                      {guestError && <p className="text-sm text-rose-300">{guestError}</p>}
-                      <Button
-                        type="button"
-                        className="w-full rounded-2xl bg-white/90 py-5 text-base font-semibold text-slate-900 hover:bg-white"
-                        onClick={handleGuestEnter}
-                        disabled={guestLoading}
-                      >
-                        {guestLoading ? (
-                          <span className="flex items-center justify-center">
-                            <Loader2 className="mr-2 h-5 w-5 animate-spin text-slate-900" />
-                            Loading…
-                          </span>
-                        ) : (
-                          copy.buttons.guest
-                        )}
-                      </Button>
-                    </div>
-                  </motion.div>
-                </TabsContent>
-              </motion.div>
-            </Tabs>
+          <div className="sheet mt-4 p-5">
+            <TabsContent value="signin" className="mt-0 animate-press-in focus-visible:outline-none">
+              <Form {...signInForm}>
+                <form className="space-y-4" onSubmit={signInForm.handleSubmit(handleSignIn)}>
+                  <FormField
+                    control={signInForm.control}
+                    name="identifier"
+                    render={({ field: f }) => (
+                      <FormItem>
+                        <FormLabel className="font-semibold">{copy.labels.identifier}</FormLabel>
+                        <FormControl>
+                          <Input {...f} autoComplete="username" autoCapitalize="none" className={field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={signInForm.control}
+                    name="password"
+                    render={({ field: f }) => (
+                      <FormItem>
+                        <FormLabel className="font-semibold">{copy.labels.password}</FormLabel>
+                        <FormControl>
+                          <Input type="password" autoComplete="current-password" {...f} className={field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <button type="submit" className={primary} onClick={() => playSound('pop_tap')}>
+                    {copy.buttons.signIn}
+                  </button>
+                  <Divider />
+                  {googleButton}
+                </form>
+              </Form>
+            </TabsContent>
 
-            {authFeedback && <p className="mt-6 text-center text-sm text-rose-200">{authFeedback}</p>}
+            <TabsContent value="signup" className="mt-0 animate-press-in focus-visible:outline-none">
+              <Form {...signUpForm}>
+                <form className="space-y-4" onSubmit={signUpForm.handleSubmit(handleSignUp)}>
+                  <FormField
+                    control={signUpForm.control}
+                    name="username"
+                    render={({ field: f }) => (
+                      <FormItem>
+                        <FormLabel className="font-semibold">{copy.labels.username}</FormLabel>
+                        <FormControl>
+                          <Input {...f} autoComplete="username" autoCapitalize="none" className={field} />
+                        </FormControl>
+                        {copy.helper.username && <p className="text-xs text-ink-soft">{copy.helper.username}</p>}
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={signUpForm.control}
+                    name="email"
+                    render={({ field: f }) => (
+                      <FormItem>
+                        <FormLabel className="font-semibold">{copy.labels.email}</FormLabel>
+                        <FormControl>
+                          <Input type="email" autoComplete="email" {...f} className={field} />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <FormField
+                      control={signUpForm.control}
+                      name="password"
+                      render={({ field: f }) => (
+                        <FormItem>
+                          <FormLabel className="font-semibold">{copy.labels.password}</FormLabel>
+                          <FormControl>
+                            <Input type="password" autoComplete="new-password" {...f} className={field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={signUpForm.control}
+                      name="confirmPassword"
+                      render={({ field: f }) => (
+                        <FormItem>
+                          <FormLabel className="font-semibold">{copy.labels.confirmPassword}</FormLabel>
+                          <FormControl>
+                            <Input type="password" autoComplete="new-password" {...f} className={field} />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                  <button type="submit" className={primary} onClick={() => playSound('pop_tap')}>
+                    {copy.buttons.signUp}
+                  </button>
+                  <Divider />
+                  {googleButton}
+                </form>
+              </Form>
+            </TabsContent>
+
+            <TabsContent value="guest" className="mt-0 animate-press-in focus-visible:outline-none">
+              <div className="space-y-4">
+                <Label htmlFor="guest-handle" className="font-semibold">
+                  {copy.labels.guestHandle}
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="guest-handle"
+                    value={guestName}
+                    onChange={(event) => {
+                      setGuestName(event.target.value);
+                      setGuestError(null);
+                    }}
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    className={cn(field, 'flex-1 font-display text-lg font-semibold')}
+                  />
+                  <button
+                    type="button"
+                    className="btn-press h-12 w-12 shrink-0 bg-sun [--press:3px]"
+                    aria-label={copy.buttons.random}
+                    onClick={() => {
+                      cycleGuestName();
+                      playSound('pop_tap');
+                    }}
+                  >
+                    <RefreshCcw className="h-4 w-4" />
+                  </button>
+                </div>
+                {copy.helper.guest && <p className="text-xs text-ink-soft">{copy.helper.guest}</p>}
+                {guestError && <p className="text-sm font-medium text-tomato">{guestError}</p>}
+                <button type="button" className={primary} onClick={handleGuestEnter} disabled={guestLoading}>
+                  {guestLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : copy.buttons.guest}
+                </button>
+              </div>
+            </TabsContent>
           </div>
-        </div>
+        </Tabs>
+
+        {authFeedback && (
+          <p role="alert" className="mt-4 text-center text-sm font-semibold text-tomato">
+            {authFeedback}
+          </p>
+        )}
       </div>
 
       <Dialog open={usernameDialogOpen} onOpenChange={(open) => (open ? setUsernameDialogOpen(true) : resetUsernameDialog())}>
-        <DialogContent className="font-moms sm:max-w-md">
+        <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{copy.dialog.title}</DialogTitle>
             <DialogDescription>{copy.dialog.description}</DialogDescription>
@@ -855,18 +750,13 @@ export default function LoginPage() {
               <FormField
                 control={usernameForm.control}
                 name="username"
-                render={({ field }) => (
+                render={({ field: f }) => (
                   <FormItem>
-                    <FormLabel>Username</FormLabel>
+                    <FormLabel className="font-semibold">Username</FormLabel>
                     <FormControl>
-                      <div className="flex gap-3">
-                        <Input {...field} className="flex-1 rounded-2xl border border-white/20 px-4 py-5 font-comic" />
-
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          onClick={() => usernameForm.setValue('username', generateGuestHandle())}
-                        >
+                      <div className="flex gap-2">
+                        <Input {...f} className={cn(field, 'flex-1')} />
+                        <Button type="button" variant="secondary" onClick={() => usernameForm.setValue('username', generateGuestHandle())}>
                           {copy.dialog.shuffle}
                         </Button>
                       </div>
@@ -891,6 +781,16 @@ export default function LoginPage() {
   );
 }
 
+function Divider() {
+  return (
+    <div className="flex items-center gap-3 text-sm text-ink-soft" aria-hidden>
+      <span className="h-px flex-1 bg-ink/20" />
+      <span className="font-display italic">or</span>
+      <span className="h-px flex-1 bg-ink/20" />
+    </div>
+  );
+}
+
 function authMessage(error: FirebaseError) {
   switch (error.code) {
     case 'auth/invalid-credential':
@@ -907,90 +807,30 @@ function authMessage(error: FirebaseError) {
 
 const GoogleIcon = (props: SVGProps<SVGSVGElement>) => (
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" {...props}>
-    <path
-      fill="#fff"
-      d="M21.35 11.1H12v2.86h5.33c-.22 1.38-1.6 4.05-5.33 4.05a6.67 6.67 0 1 1 0-13.34 6.2 6.2 0 0 1 4.38 1.72l2.46-2.38A10 10 0 1 0 22 12a8.6 8.6 0 0 0-.65-4.19Z"
-    />
+    <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.2 3.32v2.77h3.57c2.08-1.92 3.27-4.74 3.27-8.1Z" />
+    <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84A11 11 0 0 0 12 23Z" />
+    <path fill="#FBBC05" d="M5.84 14.1a6.6 6.6 0 0 1 0-4.2V7.06H2.18a11 11 0 0 0 0 9.88l3.66-2.84Z" />
+    <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.2 1.64l3.15-3.15A10.6 10.6 0 0 0 12 1 11 11 0 0 0 2.18 7.06l3.66 2.84C6.71 7.31 9.14 5.38 12 5.38Z" />
   </svg>
 );
 
-function OrangePulseBackdrop({ reducedMotion = false }: { reducedMotion?: boolean }) {
-  return (
-    <div className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
-      <div className="absolute inset-0 bg-gradient-to-br from-[#401600] via-[#1b0600] to-[#2a0c00] opacity-95" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_center,_rgba(255,155,92,0.35),_transparent_65%)]" />
-      {reducedMotion ? (
-        <>
-          <div
-            aria-hidden
-            className="absolute left-1/2 top-[-20%] h-[95vh] w-[120vw] -translate-x-1/2 opacity-85 blur-[70px]"
-            style={{ background: 'radial-gradient(circle at center, rgba(255,190,130,0.78), rgba(10,5,2,0))' }}
-          />
-          <div
-            aria-hidden
-            className="absolute inset-x-0 bottom-[-10%] h-[70vh] opacity-70 blur-[70px]"
-            style={{ background: 'radial-gradient(circle at center, rgba(255,94,0,0.62), rgba(10,5,2,0))' }}
-          />
-        </>
-      ) : (
-        <>
-          <motion.div
-            aria-hidden
-            className="absolute left-1/2 top-[-35%] h-[120vh] w-[150vw] -translate-x-1/2 opacity-90 blur-[120px]"
-            style={{ background: 'radial-gradient(circle at center, rgba(255,190,130,0.85), rgba(10,5,2,0))' }}
-            animate={{ scale: [0.95, 1.2, 0.95], y: [-20, 10, -20] }}
-            transition={{ duration: 18, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <motion.div
-            aria-hidden
-            className="absolute bottom-[-25%] left-1/3 h-[120vh] w-[140vh] opacity-85 blur-[150px]"
-            style={{ background: 'radial-gradient(circle at center, rgba(255,120,64,0.9), rgba(10,5,2,0))' }}
-            animate={{ scale: [1.05, 0.9, 1.05], x: [0, 80, 0] }}
-            transition={{ duration: 24, repeat: Infinity, ease: 'easeInOut' }}
-          />
-          <motion.div
-            aria-hidden
-            className="absolute inset-x-0 bottom-[-5%] h-[90vh] opacity-80 blur-[120px]"
-            style={{ background: 'radial-gradient(circle at center, rgba(255,94,0,0.75), rgba(10,5,2,0))' }}
-            animate={{ scale: [0.85, 1.25, 0.85], y: [0, -30, 0] }}
-            transition={{ duration: 26, repeat: Infinity, ease: 'easeInOut' }}
-          />
-        </>
-      )}
-    </div>
-  );
-}
 function SessionConflictScreen({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: () => void }) {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-gradient-to-b from-[#1a0800] via-[#050301] to-[#120400] px-6 text-center text-white font-moms">
-      <OrangePulseBackdrop />
-      <motion.div
-        className="flex h-20 w-20 items-center justify-center rounded-full border-4 border-rose-500/60 text-3xl font-bold text-rose-500 bg-rose-500/10"
-        animate={{ scale: [1, 1.05, 1] }}
-        transition={{ repeat: Infinity, duration: 2, ease: 'easeInOut' }}
-      >
-        !
-      </motion.div>
-      <h2 className="mt-8 text-xl font-black uppercase tracking-[0.2em] text-white">
-        Active elsewhere
-      </h2>
-      <p className="mt-4 max-w-md text-base text-white/60 leading-relaxed font-sans">
-        You are signed in on another device (or have an old tab open). Switching will disconnect the other session.
-      </p>
-      <div className="mt-10 flex w-full max-w-xs flex-col gap-3">
-        <Button
-          className="w-full rounded-2xl bg-white text-slate-900 font-bold tracking-wide hover:bg-white/90 py-6"
-          onClick={onRetry}
-        >
-          Switch to this device
-        </Button>
-        <Button
-          variant="ghost"
-          className="w-full text-white/40 hover:text-white hover:bg-white/5"
-          onClick={onSignOut}
-        >
-          Sign out
-        </Button>
+    <div className="grid min-h-[100dvh] place-items-center px-6">
+      <div className="w-full max-w-sm text-center">
+        <span className="stamp text-2xl text-tomato">Hold the press</span>
+        <h2 className="mt-6 font-display text-3xl font-extrabold">You’re signed in somewhere else</h2>
+        <p className="mt-3 leading-relaxed text-ink-soft">
+          WordMates is open on another device or in an old tab. Switching here will disconnect that one.
+        </p>
+        <div className="mt-8 flex flex-col gap-3">
+          <button type="button" className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]" onClick={onRetry}>
+            Switch to this device
+          </button>
+          <button type="button" className="h-11 text-sm font-semibold text-ink-soft underline underline-offset-4" onClick={onSignOut}>
+            Sign out
+          </button>
+        </div>
       </div>
     </div>
   );

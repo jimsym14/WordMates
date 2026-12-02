@@ -49,8 +49,8 @@ export function FriendsModalProvider({ children }: { children: ReactNode }) {
     }
     if (guest) {
       toast({
-        title: "Sign in to use friends",
-        description: "Only registered players can send requests and keep persistent chats.",
+        title: "Sign up to add friends",
+        description: "Guest accounts can’t add friends or chat.",
       });
       return;
     }
