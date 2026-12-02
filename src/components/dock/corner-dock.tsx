@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { LogOut, Moon, Settings, Sun, Users, Volume2, VolumeX } from 'lucide-react';
@@ -30,87 +30,114 @@ export interface GameDockContext {
   onLeave?: () => void;
 }
 
-const Ctx = createContext<{ set: (c: GameDockContext | null) => void } | null>(null);
+type DockCtx = {
+  set: (c: GameDockContext | null) => void;
+  game: GameDockContext | null;
+  openGameSheet: () => void;
+  /** A page header that shows the buttons itself; the fixed corner copy hides meanwhile. */
+  claim: () => () => void;
+};
+const Ctx = createContext<DockCtx | null>(null);
 
 /** Call from a game screen to make the settings button game-specific while it is mounted. */
 export function useGameDock(context: GameDockContext | null) {
   const ctx = useContext(Ctx);
+  const set = ctx?.set;
   useEffect(() => {
-    if (!ctx) return;
-    ctx.set(context);
-    return () => ctx.set(null);
-  }, [ctx, context]);
+    if (!set) return;
+    set(context);
+    return () => set(null);
+  }, [set, context]);
 }
 
 const HIDDEN_ON = ['/login', '/dev/paper'];
 
 export function DockProvider({ children }: { children: ReactNode }) {
   const [game, setGame] = useState<GameDockContext | null>(null);
-  const value = useMemo(() => ({ set: setGame }), []);
+  const [sheet, setSheet] = useState(false);
+  const [claims, setClaims] = useState(0);
+  const claim = useCallback(() => {
+    setClaims((n) => n + 1);
+    return () => setClaims((n) => n - 1);
+  }, []);
+  const openGameSheet = useCallback(() => setSheet(true), []);
+  const value = useMemo(() => ({ set: setGame, game, openGameSheet, claim }), [game, openGameSheet, claim]);
   return (
     <Ctx.Provider value={value}>
       {children}
-      <CornerDock game={game} />
+      <CornerDock hidden={claims > 0} />
+      {game && <GameSheet open={sheet} onOpenChange={setSheet} game={game} />}
       <MobileTabBar />
       <LobbyInviteToast />
     </Ctx.Provider>
   );
 }
 
-function CornerDock({ game }: { game: GameDockContext | null }) {
+function CornerDock({ hidden }: { hidden: boolean }) {
+  const pathname = usePathname() ?? '/';
+  // Wait for the page to say whether its header carries the buttons, so they never show twice.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+
+  if (!mounted || hidden || HIDDEN_ON.some((p) => pathname.startsWith(p))) return null;
+  return <DockControls className="fixed right-3 z-40 sm:right-4" style={{ top: 'max(env(safe-area-inset-top), 0.6rem)' }} />;
+}
+
+/** Sound, friends and settings inside a page's own header (home banner, page bar). */
+export function InlineDock({ className }: { className?: string }) {
+  const ctx = useContext(Ctx);
+  const claim = ctx?.claim;
+  useLayoutEffect(() => claim?.(), [claim]);
+  return <DockControls className={className} />;
+}
+
+/** Sound, friends and settings. */
+function DockControls({ className, style }: { className?: string; style?: CSSProperties }) {
+  const ctx = useContext(Ctx);
+  const game = ctx?.game ?? null;
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const { isMuted, setIsMuted, playSound } = useSound();
   const { openFriendsModal, pendingRequestCount, unreadChatCount } = useFriendsModal();
-  const [sheet, setSheet] = useState(false);
   const unread = pendingRequestCount + unreadChatCount;
-
-  if (HIDDEN_ON.some((p) => pathname.startsWith(p))) return null;
 
   const onSettings = () => {
     playSound('pop_tap');
-    if (game) setSheet(true);
+    if (game) ctx?.openGameSheet();
     else if (pathname !== '/settings') router.push('/settings');
   };
 
   return (
-    <>
-      <nav
-        aria-label="Quick controls"
-        className="fixed right-3 z-40 flex items-center gap-1.5 sm:right-4"
-        style={{ top: 'max(env(safe-area-inset-top), 0.6rem)' }}
+    <nav aria-label="Quick controls" className={cn('flex items-center gap-1.5', className)} style={style}>
+      <DockButton
+        label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
+        pressed={!isMuted}
+        onClick={() => {
+          const next = !isMuted;
+          setIsMuted(next);
+          if (!next) playSound('pop_tap');
+        }}
       >
-        <DockButton
-          label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
-          pressed={!isMuted}
-          onClick={() => {
-            const next = !isMuted;
-            setIsMuted(next);
-            if (!next) playSound('pop_tap');
-          }}
-        >
-          {isMuted ? <VolumeX className="h-[1.1rem] w-[1.1rem]" /> : <Volume2 className="h-[1.1rem] w-[1.1rem]" />}
-        </DockButton>
-        <DockButton
-          label={unread ? `Friends and chats, ${unread} unread` : 'Friends and chats'}
-          onClick={() => {
-            playSound('pop_tap');
-            openFriendsModal();
-          }}
-        >
-          <Users className="h-[1.1rem] w-[1.1rem]" />
-          {unread > 0 && (
-            <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-[0.62rem] font-bold text-on-pink animate-bump">
-              {unread > 99 ? '99+' : unread}
-            </span>
-          )}
-        </DockButton>
-        <DockButton label={game ? 'Game settings' : 'Settings'} onClick={onSettings} current={!game && pathname === '/settings'}>
-          <Settings className="h-[1.1rem] w-[1.1rem]" />
-        </DockButton>
-      </nav>
-      {game && <GameSheet open={sheet} onOpenChange={setSheet} game={game} />}
-    </>
+        {isMuted ? <VolumeX className="h-[1.1rem] w-[1.1rem]" /> : <Volume2 className="h-[1.1rem] w-[1.1rem]" />}
+      </DockButton>
+      <DockButton
+        label={unread ? `Friends and chats, ${unread} unread` : 'Friends and chats'}
+        onClick={() => {
+          playSound('pop_tap');
+          openFriendsModal();
+        }}
+      >
+        <Users className="h-[1.1rem] w-[1.1rem]" />
+        {unread > 0 && (
+          <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-[0.62rem] font-bold text-on-pink animate-bump">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+      </DockButton>
+      <DockButton label={game ? 'Game settings' : 'Settings'} onClick={onSettings} current={!game && pathname === '/settings'}>
+        <Settings className="h-[1.1rem] w-[1.1rem]" />
+      </DockButton>
+    </nav>
   );
 }
 

@@ -83,17 +83,15 @@ export default function MarketPage() {
 
       {/* Mirror: you, wearing what's equipped or being tried */}
       <section className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
-        <Banner banner={wearing('banner')} className="h-9 border-b-2 border-ink" />
-        <div className="px-4 pb-3">
-        <div className="-mt-5 flex items-end gap-4">
-          <span className="rounded-full bg-paper">
+        <Banner banner={wearing('banner')} className="flex items-center gap-3 border-b-2 border-ink p-3 sm:gap-4 sm:p-4">
+          <span className="relative shrink-0 rounded-full bg-paper">
             <ProfileFrame name={profile?.username} src={profile?.photoURL} frame={frame} size={64} />
           </span>
-          <div className="min-w-0 flex-1">
-            <p className="truncate font-display text-xl font-extrabold">
+          <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-1.5 shadow-print-sm sm:max-w-md">
+            <p className="truncate font-display text-xl font-extrabold leading-tight">
               <NameInk ink={wearing('ink')}>{profile?.username ?? 'You'}</NameInk>
             </p>
-            <TitleLine title={wearing('title')} className="-mt-0.5" />
+            <TitleLine title={wearing('title')} />
             {trying && <p className="text-xs font-semibold text-pink-text">Trying {trying.name}</p>}
             {lp && (
               <div className="mt-1 flex items-center gap-2 text-sm">
@@ -104,13 +102,13 @@ export default function MarketPage() {
               </div>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-1.5 rounded-md border-2 border-ink bg-sun px-3 py-1.5 text-on-sun shadow-print-sm">
+          <div className="relative ml-auto flex shrink-0 items-center gap-1.5 rounded-md border-2 border-ink bg-sun px-3 py-1.5 text-on-sun shadow-print-sm">
             <Coins className="h-4 w-4" />
             <span className="numeral text-lg font-black">{state?.coins ?? 0}</span>
             <span className="sr-only">coins</span>
           </div>
-        </div>
-        <div className="board-paper mt-3 flex items-center gap-1.5 rounded-md p-1.5" aria-hidden>
+        </Banner>
+        <div className="board-paper flex items-center gap-1.5 px-3 py-3 sm:px-4" aria-hidden>
           {['W', 'O', 'R', 'D', 'S'].map((ch, i) => (
             <span key={i} className="tile w-9 text-lg" data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}>
               {ch}
@@ -123,7 +121,6 @@ export default function MarketPage() {
               </span>
             ))}
           </span>
-        </div>
         </div>
       </section>
 

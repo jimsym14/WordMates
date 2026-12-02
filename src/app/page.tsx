@@ -22,6 +22,8 @@ import { getDailyEditionNumber } from '@/lib/daily-word';
 import { isGuestProfile } from '@/types/user';
 import { StreakLine, TopPlayers, WeekStrip } from '@/components/home/podium';
 import { cn } from '@/lib/utils';
+import { Banner, NameInk } from '@/components/cosmetics/looks';
+import { InlineDock } from '@/components/dock/corner-dock';
 import type { GameType } from '@/types/game';
 
 type ModalState = {
@@ -116,19 +118,25 @@ export default function FrontPage() {
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 xl:max-w-[76rem] lg:pb-6 short:pb-3">
         {/* Top bar: reader, social, theme */}
         <div className="flex items-center gap-2 pt-safe">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 py-3 lg:py-2 short:py-1.5">
-            <UserMenu variant="icon" className="h-10 w-10 shrink-0" />
-            <div className="min-w-0 leading-tight">
-              <p className="truncate font-semibold">{name}</p>
-              {rewards.state && (
-                <p className="text-xs text-ink-soft">
-                  Level {levelForXp(rewards.state.xp)} · {rewards.state.coins} ¢
+          <div className="flex min-w-0 flex-1 py-3 lg:py-2 short:py-1.5">
+            <Banner
+              banner={rewards.state?.equipped.banner}
+              className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
+            >
+              <UserMenu variant="icon" className="relative h-10 w-10 shrink-0" />
+              <div className="relative min-w-0 rounded-md border-[1.5px] border-ink bg-paper/95 px-2.5 py-1 leading-tight">
+                <p className="truncate font-semibold">
+                  <NameInk ink={rewards.state?.equipped.ink}>{name}</NameInk>
                 </p>
-              )}
-            </div>
+                {rewards.state && (
+                  <p className="text-xs text-ink-soft">
+                    Level {levelForXp(rewards.state.xp)} · {rewards.state.coins} ¢
+                  </p>
+                )}
+              </div>
+              <InlineDock className="relative ml-auto shrink-0" />
+            </Banner>
           </div>
-          {/* Friends, sound and settings live in the corner dock (every page). */}
-          <span className="w-[8.5rem] shrink-0" aria-hidden />
         </div>
 
         {/* Masthead */}
@@ -203,7 +211,7 @@ export default function FrontPage() {
           <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" aria-label="Play">
             <div className="rule-thick" />
             <WordsTitle
-              className="mx-auto max-w-[26rem] py-4 lg:mx-0 lg:max-w-[23rem] lg:py-2.5 short:max-w-[20rem] short:py-2"
+              className="mx-auto max-w-[26rem] py-4 lg:max-w-[23rem] lg:py-2.5 short:max-w-[20rem] short:py-2"
               tileClassName="text-[clamp(1.7rem,8vw,2.9rem)] lg:text-[2.1rem] short:text-[1.8rem]"
             />
             <div className="rule" />

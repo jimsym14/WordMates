@@ -5,13 +5,14 @@ import { useRouter } from 'next/navigation';
 import { ArrowLeft } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
+import { InlineDock } from '@/components/dock/corner-dock';
 import { cn } from '@/lib/utils';
 
 /**
  * The top bar of every inner page. It stays pinned while the page scrolls, so
  * Back is always one tap away, and once the big masthead has scrolled off it
  * shows the page name so you can still see where you are.
- * The corner dock (sound, friends, settings) sits over its right end.
+ * Sound, friends and settings sit at its right end.
  */
 export function PageBar({
   title,
@@ -51,7 +52,7 @@ export function PageBar({
         className
       )}
     >
-      <div className="flex h-9 items-center gap-1">
+      <div className="flex h-10 items-center gap-1">
         <button
           type="button"
           onClick={() => {
@@ -74,7 +75,7 @@ export function PageBar({
         >
           {title}
         </p>
-        <span className="dock-space" aria-hidden />
+        <InlineDock className="shrink-0" />
       </div>
     </div>
   );
