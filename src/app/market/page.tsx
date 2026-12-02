@@ -48,8 +48,8 @@ const FILTERS: { id: Filter; label: string }[] = [
 
 export default function MarketPage() {
   const router = useRouter();
-  const { profile } = useFirebase();
-  const { state, available, preview } = useRewards();
+  const { profile, user } = useFirebase();
+  const { state, equipped, available, preview } = useRewards();
   const { playSound } = useSound();
   const [slot, setSlot] = useState<Shelf>('theme');
   const [filter, setFilter] = useState<Filter>('all');
@@ -70,7 +70,7 @@ export default function MarketPage() {
     [slot, filter, state]
   );
 
-  const wearing = (s: Slot) => (trying?.slot === s ? trying.key : state?.equipped[s]);
+  const wearing = (s: Slot) => (trying?.slot === s ? trying.key : equipped?.[s]);
   const frame = wearing('frame');
   const lp = state ? levelProgress(state.xp) : null;
 
@@ -85,7 +85,7 @@ export default function MarketPage() {
       <section className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
         <Banner banner={wearing('banner')} className="flex items-center gap-3 border-b-2 border-ink p-3 sm:gap-4 sm:p-4">
           <span className="relative shrink-0 rounded-full bg-paper">
-            <ProfileFrame name={profile?.username} src={profile?.photoURL} frame={frame} size={64} />
+            <ProfileFrame name={profile?.username} src={profile?.photoURL || user?.photoURL} frame={frame} size={64} />
           </span>
           <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-1.5 shadow-print-sm sm:max-w-md">
             <p className="truncate font-display text-xl font-extrabold leading-tight">

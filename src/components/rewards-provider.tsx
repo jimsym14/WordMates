@@ -38,6 +38,8 @@ type ClaimInput = { source: 'game' | 'daily' | 'speed' | 'play'; id: string; sol
 
 interface RewardsContextValue {
   state: RewardsState | null;
+  /** What you wear: the server's answer, or the last one cached on this device while it loads. */
+  equipped: Record<Slot, string> | null;
   loading: boolean;
   available: boolean;
   refresh: () => Promise<void>;
@@ -64,11 +66,16 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const guest = profile ? isGuestProfile(profile) : true;
   const available = Boolean(user && !guest);
 
-  // Paint the cached look immediately.
+  // Paint the cached look immediately, and keep it for headers until the server answers.
+  const [cachedEquipped, setCachedEquipped] = useState<Record<Slot, string> | null>(null);
   useEffect(() => {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
-      if (cached) applyEquipped({ ...DEFAULT_EQUIPPED, ...cached });
+      if (cached) {
+        const full = { ...DEFAULT_EQUIPPED, ...cached };
+        applyEquipped(full);
+        setCachedEquipped(full);
+      }
     } catch {
       /* ignore */
     }
@@ -169,9 +176,10 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     if (item) applyEquipped({ ...base, [item.slot]: item.key });
   }, []);
 
+  const equipped = state?.equipped ?? (available || !profile ? cachedEquipped : null);
   const value = useMemo(
-    () => ({ state, loading, available, refresh, claim, buy, equip, redeem, preview }),
-    [state, loading, available, refresh, claim, buy, equip, redeem, preview]
+    () => ({ state, equipped, loading, available, refresh, claim, buy, equip, redeem, preview }),
+    [state, equipped, loading, available, refresh, claim, buy, equip, redeem, preview]
   );
 
   return <RewardsContext.Provider value={value}>{children}</RewardsContext.Provider>;

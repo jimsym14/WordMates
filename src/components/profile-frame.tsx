@@ -118,7 +118,7 @@ export const ProfileFrame = memo(function ProfileFrame({
       >
         {src ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt="" className="h-full w-full rounded-full object-cover" draggable={false} />
+          <img src={src} alt="" className="h-full w-full rounded-full object-cover" draggable={false} referrerPolicy="no-referrer" />
         ) : (
           initialsOf(name)
         )}

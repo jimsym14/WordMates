@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { LogOut, Moon, Settings, Sun, Users, Volume2, VolumeX } from 'lucide-react';
@@ -51,6 +51,7 @@ export function useGameDock(context: GameDockContext | null) {
 }
 
 const HIDDEN_ON = ['/login', '/dev/paper'];
+const noopSubscribe = () => () => {};
 
 export function DockProvider({ children }: { children: ReactNode }) {
   const [game, setGame] = useState<GameDockContext | null>(null);
@@ -76,8 +77,7 @@ export function DockProvider({ children }: { children: ReactNode }) {
 function CornerDock({ hidden }: { hidden: boolean }) {
   const pathname = usePathname() ?? '/';
   // Wait for the page to say whether its header carries the buttons, so they never show twice.
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
 
   if (!mounted || hidden || HIDDEN_ON.some((p) => pathname.startsWith(p))) return null;
   return <DockControls className="fixed right-3 z-40 sm:right-4" style={{ top: 'max(env(safe-area-inset-top), 0.6rem)' }} />;

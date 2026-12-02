@@ -120,13 +120,13 @@ export default function FrontPage() {
         <div className="flex items-center gap-2 pt-safe">
           <div className="flex min-w-0 flex-1 py-3 lg:py-2 short:py-1.5">
             <Banner
-              banner={rewards.state?.equipped.banner}
-              className="flex w-full min-w-0 items-center gap-2.5 rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
+              banner={rewards.equipped?.banner}
+              className="flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
             >
               <UserMenu variant="icon" className="relative h-10 w-10 shrink-0" />
               <div className="relative min-w-0 rounded-md border-[1.5px] border-ink bg-paper/95 px-2.5 py-1 leading-tight">
                 <p className="truncate font-semibold">
-                  <NameInk ink={rewards.state?.equipped.ink}>{name}</NameInk>
+                  <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
                 </p>
                 {rewards.state && (
                   <p className="text-xs text-ink-soft">

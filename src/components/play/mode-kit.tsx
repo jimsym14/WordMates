@@ -117,8 +117,8 @@ export function ModeInfoPanel({ open, onClose, accent, title, steps }: { open: b
             <li key={i} className="flex items-center gap-3 animate-press-in" style={{ '--d': `${i * 90}ms` } as CSSProperties}>
               <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-sm font-black', a.bg, a.on)}>{i + 1}</span>
               <div className="flex min-h-[4.25rem] flex-1 items-center gap-3 rounded-lg border-2 border-ink bg-card p-2.5">
-                <div className="grid w-[6.6rem] shrink-0 place-items-center">{s.visual}</div>
-                <p className="text-[0.92rem] font-semibold leading-snug">{s.text}</p>
+                <div className="grid w-[7.5rem] shrink-0 place-items-center overflow-hidden py-1">{s.visual}</div>
+                <p className="min-w-0 flex-1 text-[0.92rem] font-semibold leading-snug">{s.text}</p>
               </div>
             </li>
           ))}
@@ -157,7 +157,7 @@ export function useLoop(frames: number, ms = 700) {
   return i;
 }
 
-export function TileRow({ word, marks, size }: { word: string; marks?: ('correct' | 'present' | 'absent' | undefined)[]; size?: number }) {
+export function TileRow({ word, marks, size = 20 }: { word: string; marks?: ('correct' | 'present' | 'absent' | undefined)[]; size?: number }) {
   return (
     <span className="flex gap-[3px]">
       {word.split('').map((c, i) => (
@@ -241,20 +241,32 @@ export function DemoPoints() {
 
 const TRAIL_GRID = ['C', 'A', 'T', 'S', 'O', 'R', 'E', 'P', 'L', 'I', 'N', 'D', 'M', 'U', 'G', 'H'];
 /** Sliding C-A-R-E across a 4×4 grid. */
+const TRAIL_TILE = 16;
+const TRAIL_GAP = 2;
+const TRAIL_SIDE = TRAIL_TILE * 4 + TRAIL_GAP * 3;
 export function DemoTrail() {
   const path = [0, 1, 5, 6];
   const f = useLoop(6, 520);
   const shown = path.slice(0, Math.min(path.length, f + 1));
   const done = f >= 4;
-  const c = (i: number) => [((i % 4) + 0.5) * 25, (Math.floor(i / 4) + 0.5) * 25];
+  // Centre of tile i, in the same pixels the grid is laid out in.
+  const c = (i: number) => [(i % 4) * (TRAIL_TILE + TRAIL_GAP) + TRAIL_TILE / 2, Math.floor(i / 4) * (TRAIL_TILE + TRAIL_GAP) + TRAIL_TILE / 2];
   return (
-    <span className="relative grid grid-cols-4 gap-[2px] rounded border-[1.5px] border-ink bg-paper-sunk p-[2px]" style={{ width: 76 }}>
-      {TRAIL_GRID.map((ch, i) => (
-        <MiniTile key={i} ch={ch} size={16} state={shown.includes(i) ? (done ? 'correct' : 'present') : 'filled'} />
-      ))}
+    <span className="relative inline-block rounded border-[1.5px] border-ink bg-paper-sunk p-[2px]">
+      <span className="grid" style={{ gridTemplateColumns: `repeat(4, ${TRAIL_TILE}px)`, gap: TRAIL_GAP }}>
+        {TRAIL_GRID.map((ch, i) => (
+          <MiniTile key={i} ch={ch} size={TRAIL_TILE} state={shown.includes(i) ? (done ? 'correct' : 'present') : 'filled'} />
+        ))}
+      </span>
       {shown.length > 1 && (
-        <svg className="pointer-events-none absolute inset-[2px]" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
-          <polyline points={shown.map((i) => c(i).join(',')).join(' ')} fill="none" stroke="hsl(var(--ink) / 0.6)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        <svg
+          className="pointer-events-none absolute left-[2px] top-[2px]"
+          width={TRAIL_SIDE}
+          height={TRAIL_SIDE}
+          viewBox={`0 0 ${TRAIL_SIDE} ${TRAIL_SIDE}`}
+          aria-hidden
+        >
+          <polyline points={shown.map((i) => c(i).join(',')).join(' ')} fill="none" stroke="hsl(var(--ink) / 0.6)" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       )}
     </span>
@@ -266,13 +278,13 @@ export function DemoSplice() {
   const joined = f >= 2;
   return (
     <span className="relative block h-[44px] w-[96px] rounded border-[1.5px] border-ink bg-paper-sunk">
-      <span className="absolute left-[4px] top-[12px] flex">
+      <span className="absolute left-[10px] top-[11px] flex">
         <MiniTile ch="P" size={18} state={joined ? 'correct' : 'filled'} />
         <MiniTile ch="L" size={18} state={joined ? 'correct' : 'filled'} />
       </span>
       <span
-        className="absolute top-[12px] flex transition-[left,transform] duration-500 ease-out"
-        style={{ left: joined ? 40 : 58, transform: f === 1 ? 'translateY(-6px) scale(1.1) rotate(-3deg)' : undefined }}
+        className="absolute top-[11px] flex transition-[left,transform] duration-500 ease-out"
+        style={{ left: joined ? 46 : 56, transform: f === 1 ? 'translateY(-6px) scale(1.1) rotate(-3deg)' : undefined }}
       >
         <MiniTile ch="A" size={18} state={joined ? 'correct' : 'filled'} />
         <MiniTile ch="Y" size={18} state={joined ? 'correct' : 'filled'} />

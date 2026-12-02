@@ -25,7 +25,7 @@
 
 <table align="center">
   <tr>
-    <td align="center"><img src="docs/media/gameplay.gif" width="250" alt="Solving a word in three guesses"></td>
+    <td align="center"><img src="docs/media/gameplay.gif" width="250" alt="Solving GRIME in three guesses"></td>
     <td align="center"><img src="docs/media/home.jpg" width="250" alt="Front page"></td>
     <td align="center"><img src="docs/media/win.jpg" width="250" alt="Win sheet with the word's definition"></td>
   </tr>
@@ -48,16 +48,6 @@ University team project.
 | **Speed** | Two minutes to solve as many words as you can. Streaks add time |
 | **Rack, Trail, Splice, Twenty-One** | Short word games to play solo, against a bot, against a friend or together |
 
-<table align="center">
-  <tr>
-    <td align="center"><img src="docs/media/rack.jpg" width="250" alt="Rack against the bot"></td>
-    <td align="center"><img src="docs/media/solved.jpg" width="250" alt="Solved burst"></td>
-  </tr>
-  <tr>
-    <td align="center"><sub>Rack vs the bot</sub></td>
-    <td align="center"><sub>Solved</sub></td>
-  </tr>
-</table>
 
 ## Also in the box
 

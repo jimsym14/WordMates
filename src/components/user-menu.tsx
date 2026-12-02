@@ -109,7 +109,7 @@ export function UserMenu({ className, variant = 'chip', onOpen }: UserMenuProps)
         )}
       >
         <Avatar className={variant === 'icon' ? 'h-full w-full' : 'h-9 w-9'}>
-          <AvatarImage src={profile?.photoURL ?? undefined} alt={username} />
+          <AvatarImage src={profile?.photoURL || user.photoURL || undefined} alt={username} referrerPolicy="no-referrer" />
           <AvatarFallback className="bg-sun font-display font-bold text-on-sun">{initials(username)}</AvatarFallback>
         </Avatar>
         {variant === 'chip' ? (
