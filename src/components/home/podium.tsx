@@ -1,24 +1,23 @@
 'use client';
 
-import { useState, type CSSProperties, type ReactNode } from 'react';
-import { Crown, Flame, Medal, Sparkles, Trophy } from 'lucide-react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 
 import { ProfileFrame } from '@/components/profile-frame';
 import { useSound } from '@/components/sound-provider';
 import type { LeaderboardStat } from '@/hooks/use-overview-stats';
 import { cn } from '@/lib/utils';
 
-/* ── Flames ─────────────────────────────────────────────────────────────── */
+/* ── Flame ──────────────────────────────────────────────────────────────── */
 
-/** A cartoon flame that licks upward. Size it with width/height classes. */
+/** A small printed flame that flickers. Size it with width/height classes. */
 export function FlameMark({ className, style, dim }: { className?: string; style?: CSSProperties; dim?: boolean }) {
   return (
     <svg viewBox="0 0 32 44" className={cn('overflow-visible', className)} style={style} aria-hidden>
-      <g className="flame">
+      <g className={dim ? undefined : 'flame'}>
         <path
           d="M16 1c3 7 12 13 12 25a12 12 0 0 1-24 0c0-6 3-10 6-13 0 4 2 7 4 7-1-7 0-13 2-19Z"
-          fill={dim ? 'hsl(var(--ink) / 0.18)' : 'hsl(var(--tomato))'}
-          stroke="hsl(var(--line))"
+          fill={dim ? 'hsl(var(--ink) / 0.14)' : 'hsl(var(--tomato))'}
+          stroke={dim ? 'hsl(var(--ink) / 0.35)' : 'hsl(var(--line))'}
           strokeWidth="2"
           strokeLinejoin="round"
         />
@@ -32,63 +31,64 @@ export function FlameMark({ className, style, dim }: { className?: string; style
   );
 }
 
-/** A few embers drifting up out of whatever they sit in. */
-function Embers({ n = 6 }: { n?: number }) {
-  return (
-    <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0" aria-hidden>
-      {Array.from({ length: n }, (_, i) => (
-        <span
-          key={i}
-          className="ember absolute bottom-0 h-1.5 w-1.5 rounded-full bg-sun"
-          style={
-            {
-              left: `${12 + ((i * 37) % 76)}%`,
-              '--dx': `${(i % 2 ? 1 : -1) * (6 + (i % 3) * 5)}px`,
-              '--d': `${i * 260}ms`,
-              '--t': `${1300 + (i % 3) * 400}ms`,
-              boxShadow: '0 0 6px hsl(var(--sun))',
-            } as CSSProperties
-          }
-        />
-      ))}
-    </span>
-  );
+/** Counts up from zero once, so numbers land instead of just appearing. */
+function useCountUp(target: number, ms = 700) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const span = reduced || target <= 0 ? 0 : ms;
+    let raf = 0;
+    const t0 = performance.now();
+    const tick = (t: number) => {
+      const p = span ? Math.min(1, (t - t0) / span) : 1;
+      setN(Math.round(target * (1 - Math.pow(1 - p, 3))));
+      if (p < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target, ms]);
+  return n;
 }
 
-/* ── Podium ─────────────────────────────────────────────────────────────── */
+/* ── Top players ────────────────────────────────────────────────────────── */
 
-const PLACES = [
-  { place: 2, h: 'h-16', tone: 'bg-cobalt text-on-cobalt', ring: 'hsl(var(--cobalt))', Icon: Medal },
-  { place: 1, h: 'h-24', tone: 'bg-sun text-on-sun', ring: 'hsl(var(--sun))', Icon: Crown },
-  { place: 3, h: 'h-11', tone: 'bg-tomato text-on-tomato', ring: 'hsl(var(--tomato))', Icon: Medal },
+const RANK_TONE = [
+  { text: 'text-[hsl(var(--sun-text))]', bar: 'bg-sun' },
+  { text: 'text-cobalt', bar: 'bg-cobalt' },
+  { text: 'text-tomato', bar: 'bg-tomato' },
 ] as const;
 
 /**
- * Today's and this month's top three, on a winners' podium: rays turning
- * behind first place, flames along its step, and the counts on the blocks.
+ * Today's and this month's top three as a box score: rank, reader, and a bar
+ * for wins measured against the leader. Always three rows, so the card keeps
+ * its height whether or not anyone has played yet.
  */
-export function LeaderPodium({
+export function TopPlayers({
   today,
   month,
   solvedToday,
+  meId,
+  className,
 }: {
   today: LeaderboardStat[];
   month: LeaderboardStat[];
   solvedToday: number | null;
+  meId?: string | null;
+  className?: string;
 }) {
   const { playSound } = useSound();
   const [range, setRange] = useState<'today' | 'month'>('today');
   const list = range === 'today' ? today : month;
-  const byPlace = (p: number) => list[p - 1] ?? null;
-  const empty = list.length === 0;
+  const max = Math.max(1, ...list.map((e) => e.count));
+  const solved = useCountUp(solvedToday ?? 0);
 
   return (
-    <section className="sheet relative overflow-hidden p-4 sm:p-5" aria-labelledby="podium-heading">
-      <div className="flex items-center justify-between gap-2">
-        <h3 id="podium-heading" className="flex items-center gap-1.5 font-display text-xl font-extrabold">
-          <Trophy className="h-5 w-5 text-[hsl(var(--sun-text))]" /> Top players
+    <section className={cn('sheet flex flex-col p-4 sm:p-5', className)} aria-labelledby="top-heading">
+      <div className="flex items-baseline justify-between gap-3 border-b-2 border-ink pb-2">
+        <h3 id="top-heading" className="font-display text-xl font-extrabold">
+          Top players
         </h3>
-        <div role="tablist" aria-label="When" className="flex rounded-full border-2 border-ink p-0.5 text-xs font-bold">
+        <div role="tablist" aria-label="When" className="flex gap-3 text-sm font-semibold">
           {(
             [
               ['today', 'Today'],
@@ -105,7 +105,10 @@ export function LeaderPodium({
                 playSound('click_pallo');
                 setRange(k);
               }}
-              className={cn('rounded-full px-3 py-1 transition-colors', range === k ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink')}
+              className={cn(
+                'relative pb-0.5 transition-colors',
+                range === k ? 'text-ink after:absolute after:inset-x-0 after:-bottom-[2px] after:h-[3px] after:rounded-full after:bg-pink' : 'text-ink-soft hover:text-ink'
+              )}
             >
               {label}
             </button>
@@ -113,135 +116,126 @@ export function LeaderPodium({
         </div>
       </div>
 
-      {/* Stage */}
-      <div key={range} className="relative mt-3 grid grid-cols-3 items-end gap-1.5 pt-4">
-        {/* Rays behind first place */}
-        <span className="podium-rays pointer-events-none absolute left-1/2 top-[38%] h-[22rem] w-[22rem] -translate-x-1/2 -translate-y-1/2 rounded-full" aria-hidden />
-        {PLACES.map(({ place, h, tone, ring, Icon }, i) => {
-          const e = byPlace(place);
-          const first = place === 1;
+      <ol key={range} className="divide-y divide-ink/15">
+        {[0, 1, 2].map((i) => {
+          const e = list[i] ?? null;
+          const tone = RANK_TONE[i];
+          const me = Boolean(e?.playerId && e.playerId === meId);
           return (
-            <div key={place} className="relative flex min-w-0 flex-col items-center">
-              {/* Who */}
-              <div className={cn('relative flex flex-col items-center', first ? 'mb-2' : 'mb-1.5')}>
-                {first && e && <Icon className="crown-bob absolute -top-5 h-6 w-6 fill-sun text-ink" />}
-                <span className="rounded-full p-[3px]" style={{ background: e ? ring : 'transparent' }}>
-                  {e ? (
-                    <ProfileFrame name={e.displayName} size={first ? 54 : 42} />
-                  ) : (
-                    <span className={cn('grid place-items-center rounded-full border-2 border-dashed border-ink/40 text-ink-soft', first ? 'h-[54px] w-[54px]' : 'h-[42px] w-[42px]')}>
-                      ?
-                    </span>
-                  )}
+            <li
+              key={i}
+              className={cn('relative flex items-center gap-3 py-2.5 animate-press-in', !e && 'opacity-55')}
+              style={{ animationDelay: `${i * 70}ms` }}
+            >
+              <span className={cn('numeral w-6 shrink-0 text-center font-display text-[1.7rem] font-black italic leading-none', tone.text)}>{i + 1}</span>
+              {e ? (
+                <ProfileFrame name={e.displayName} size={34} />
+              ) : (
+                <span className="h-[34px] w-[34px] shrink-0 rounded-full border-2 border-dashed border-ink/35" aria-hidden />
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className={cn('truncate font-semibold', !e && 'italic text-ink-soft')}>{e ? e.displayName : 'Open seat'}</span>
+                  {me && <span className="shrink-0 rounded-sm bg-pink px-1 text-[0.65rem] font-bold uppercase text-on-pink">You</span>}
+                  {i === 0 && e && <FlameMark className="h-4 w-3 shrink-0" />}
                 </span>
-                <span className={cn('mt-1 max-w-full truncate px-1 text-center font-bold', first ? 'text-sm' : 'text-xs')}>
-                  {e ? e.displayName : 'Open'}
+                <span className="mt-1 block h-1.5 overflow-hidden rounded-full bg-ink/10">
+                  <span
+                    className={cn('home-bar block h-full rounded-full', tone.bar)}
+                    style={{ width: e ? `${Math.max(8, (e.count / max) * 100)}%` : '0%', animationDelay: `${120 + i * 90}ms` }}
+                  />
                 </span>
-              </div>
-              {/* Step */}
-              <div
-                className={cn('podium-step relative w-full rounded-t-md border-2 border-b-0 border-ink', h, tone)}
-                style={{ '--d': `${[180, 0, 320][i]}ms` } as CSSProperties}
-              >
-                {first && e && (
-                  <>
-                    <span className="absolute -top-3.5 left-1 flex" aria-hidden>
-                      <FlameMark className="h-6 w-5" style={{ '--d': '0ms' } as CSSProperties} />
-                    </span>
-                    <span className="absolute -top-3.5 right-1 flex" aria-hidden>
-                      <FlameMark className="h-6 w-5" style={{ '--d': '300ms' } as CSSProperties} />
-                    </span>
-                    <Embers n={5} />
-                  </>
-                )}
-                <span className="flex h-full flex-col items-center justify-center leading-none">
-                  <span className={cn('numeral font-black', first ? 'text-3xl' : 'text-xl')}>{place}</span>
-                  {e && <span className="mt-0.5 text-[0.7rem] font-bold opacity-90">{e.count} {e.count === 1 ? 'win' : 'wins'}</span>}
-                </span>
-              </div>
-            </div>
+              </span>
+              <span className="w-9 shrink-0 text-right">
+                <span className="numeral block text-lg font-black leading-none">{e ? e.count : '–'}</span>
+                <span className="block text-[0.65rem] text-ink-soft">{e?.count === 1 ? 'win' : 'wins'}</span>
+              </span>
+            </li>
           );
         })}
-      </div>
-      <div className="h-1.5 rounded-b-md border-2 border-t-0 border-ink bg-ink/20" aria-hidden />
+      </ol>
 
-      {empty && <p className="mt-3 text-center text-sm text-ink-soft">{range === 'today' ? 'No winners yet today. Take the top step.' : 'Nobody has won this month yet.'}</p>}
-
-      {range === 'today' && (
-        <div className="mt-3 flex items-center justify-between gap-3 rounded-md bg-ink/[0.05] px-3 py-2">
-          <span className="flex items-center gap-2 text-sm font-semibold">
-            <Sparkles className="h-4 w-4 text-pink" /> Words solved today
-          </span>
-          <span className="numeral text-2xl font-black">{solvedToday != null ? solvedToday.toLocaleString() : '—'}</span>
-        </div>
-      )}
+      <p className="mt-auto flex items-baseline justify-between border-t-2 border-ink pt-2 text-sm">
+        <span className="text-ink-soft">{list.length === 0 ? (range === 'today' ? 'No winners yet today' : 'No winners yet this month') : 'Words solved today'}</span>
+        {list.length > 0 && <span className="numeral text-lg font-black">{solvedToday != null ? solved.toLocaleString() : '–'}</span>}
+      </p>
     </section>
   );
 }
 
 /* ── Record ─────────────────────────────────────────────────────────────── */
 
-/**
- * Your streak, best and total as three printed tiles. The streak tile burns
- * hotter (bigger flame, embers) the longer the streak runs.
- */
-export function RecordCard({
-  streak,
-  best,
-  solved,
-  action,
+type DayResult = 'won' | 'lost' | null;
+
+const dayKey = (d: Date) => d.toISOString().slice(0, 10);
+
+/** The last seven dailies ending today, oldest first. */
+function lastWeek(history: Record<string, { result: 'won' | 'lost' }> | undefined, todayKey: string) {
+  const end = new Date(`${todayKey}T12:00:00Z`);
+  return Array.from({ length: 7 }, (_, k) => {
+    const d = new Date(end);
+    d.setUTCDate(end.getUTCDate() - (6 - k));
+    const key = dayKey(d);
+    return {
+      key,
+      initial: d.toLocaleDateString(undefined, { weekday: 'narrow', timeZone: 'UTC' }),
+      result: (history?.[key]?.result ?? null) as DayResult,
+      today: key === todayKey,
+    };
+  });
+}
+
+/** The last seven dailies as a row of tiles; today's waits with a "?" until played. */
+export function WeekStrip({
+  history,
+  todayKey,
+  className,
 }: {
-  streak: number;
-  best: number;
-  solved: number;
-  action?: ReactNode;
+  history?: Record<string, { result: 'won' | 'lost' }>;
+  todayKey: string;
+  className?: string;
 }) {
-  const heat = Math.min(1, streak / 14);
-  const flameSize = 1.6 + heat * 1.1; // rem
+  const week = lastWeek(history, todayKey);
   return (
-    <section className="sheet relative overflow-hidden p-4 sm:p-5" aria-labelledby="record-heading">
-      <div className="flex items-center justify-between">
-        <h3 id="record-heading" className="font-display text-xl font-extrabold">Your record</h3>
-        {action}
-      </div>
-      <dl className="mt-3 grid grid-cols-3 gap-2">
-        {/* Streak */}
-        <div
-          className={cn(
-            'relative flex flex-col items-center overflow-hidden rounded-lg border-2 border-ink px-1 pb-2 pt-1.5 shadow-print-sm -rotate-1',
-            streak > 0 ? 'bg-tomato text-on-tomato' : 'bg-paper-sunk text-ink'
-          )}
-        >
-          {streak > 0 && <Embers n={Math.min(7, 2 + streak)} />}
-          <FlameMark dim={streak === 0} style={{ width: `${flameSize * 0.75}rem`, height: `${flameSize}rem` }} />
-          <dd className="numeral text-[2rem] font-black leading-none">{streak}</dd>
-          <dt className="mt-0.5 text-[0.72rem] font-bold opacity-90">day streak</dt>
-        </div>
-        {/* Best */}
-        <div className="flex flex-col items-center rounded-lg border-2 border-ink bg-sun px-1 pb-2 pt-1.5 text-on-sun shadow-print-sm rotate-1">
-          <Crown className="h-7 w-7" strokeWidth={2.25} />
-          <dd className="numeral text-[2rem] font-black leading-none">{best}</dd>
-          <dt className="mt-0.5 text-[0.72rem] font-bold opacity-90">best streak</dt>
-        </div>
-        {/* Solved */}
-        <div className="flex flex-col items-center rounded-lg border-2 border-ink bg-kelly px-1 pb-2 pt-1.5 text-on-kelly shadow-print-sm -rotate-[0.5deg]">
-          <span className="flex h-7 items-end gap-[2px]" aria-hidden>
-            {[0, 1, 2].map((k) => (
-              <span key={k} className="h-4 w-3 rounded-[3px] border-[1.5px] border-current" style={{ transform: `translateY(${k === 1 ? -3 : 0}px)` }} />
-            ))}
+    <ol className={cn('grid grid-cols-7 gap-1.5', className)} aria-label="Last seven days">
+      {week.map((d) => (
+        <li key={d.key} className="flex flex-col items-center gap-1">
+          <span
+            className={cn(
+              'grid aspect-square w-full max-w-[2.3rem] place-items-center rounded-[5px] border-2 text-xs font-black',
+              d.result === 'won' && 'border-ink bg-kelly text-on-kelly',
+              d.result === 'lost' && 'border-ink bg-tomato text-on-tomato',
+              !d.result && !d.today && 'border-ink/20 bg-ink/[0.04]',
+              !d.result && d.today && 'record-today border-dashed border-pink text-pink'
+            )}
+            aria-label={`${d.key}: ${d.result === 'won' ? 'solved' : d.result === 'lost' ? 'missed' : d.today ? 'not played yet' : 'no play'}`}
+          >
+            {d.result === 'won' ? '✓' : d.result === 'lost' ? '×' : d.today ? '?' : ''}
           </span>
-          <dd className="numeral text-[2rem] font-black leading-none">{solved}</dd>
-          <dt className="mt-0.5 text-[0.72rem] font-bold opacity-90">dailies solved</dt>
-        </div>
-      </dl>
-      {streak > 0 ? (
-        <p className="mt-3 flex items-center justify-center gap-1.5 text-center text-sm font-semibold">
-          <Flame className="h-4 w-4 text-tomato" />
-          {streak >= best && best > 0 ? 'Your best run ever. Keep it lit.' : `${Math.max(1, best - streak + 1)} more to beat your best`}
-        </p>
-      ) : (
-        <p className="mt-3 text-center text-sm text-ink-soft">Solve today’s word to light a streak.</p>
-      )}
-    </section>
+          <span className={cn('text-[0.65rem] leading-none', d.today ? 'font-bold text-ink' : 'text-ink-soft')}>{d.initial}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Streak with its flame, then best and total, on one printed line. */
+export function StreakLine({ streak, best, solved, action }: { streak: number; best: number; solved: number; action?: ReactNode }) {
+  const shown = useCountUp(streak);
+  const heat = Math.min(1, streak / 14);
+  return (
+    <div className="flex items-end gap-2">
+      <FlameMark dim={streak === 0} style={{ width: `${1.15 + heat * 0.5}rem`, height: `${1.55 + heat * 0.65}rem` }} />
+      <p className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5 leading-none">
+        <span>
+          <span className="numeral font-display text-[1.9rem] font-black leading-none">{shown}</span>
+          <span className="ml-1 text-sm font-semibold">day streak</span>
+        </span>
+        <span className="text-sm text-ink-soft">
+          best <b className="numeral text-ink">{best}</b> · solved <b className="numeral text-ink">{solved}</b>
+        </span>
+      </p>
+      {action}
+    </div>
   );
 }

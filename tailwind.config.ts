@@ -12,6 +12,10 @@ export default {
   ],
   theme: {
     extend: {
+      screens: {
+        // Desktop windows that aren't very tall (laptops): the home page tightens up to fit.
+        short: { raw: '(min-width: 1024px) and (max-height: 840px)' },
+      },
       fontFamily: {
         body,
         sans: body,

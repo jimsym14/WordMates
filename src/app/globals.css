@@ -875,16 +875,26 @@ html.wm-noscroll body {
   100% { transform: translate(var(--dx, 0px), -70px) scale(0.3); opacity: 0; }
 }
 .ember { animation: ember-rise var(--t, 1600ms) ease-out infinite; animation-delay: var(--d, 0ms); }
-.podium-rays {
-  background: repeating-conic-gradient(from 0deg, hsl(var(--sun) / 0.55) 0deg 9deg, transparent 9deg 22deg);
-  -webkit-mask-image: radial-gradient(circle, #000 0 18%, transparent 62%);
-          mask-image: radial-gradient(circle, #000 0 18%, transparent 62%);
-  animation: fx-spin 22s linear infinite;
+/* Bars grow in from the left when a box score appears. */
+@keyframes home-bar { from { transform: scaleX(0); } }
+.home-bar { transform-origin: left; animation: home-bar 700ms cubic-bezier(.2,.9,.3,1.1) both; }
+/* Today's unplayed tile breathes, asking to be filled. */
+@keyframes record-today { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+.record-today { animation: record-today 2.6s ease-in-out infinite; }
+/* Idle: each card's icon gives a small nudge in turn, one at a time. */
+@keyframes idle-nudge {
+  0%, 90%, 100% { transform: none; }
+  93% { transform: translateY(-3px) rotate(-7deg); }
+  96% { transform: translateY(0) rotate(5deg); }
 }
-@keyframes podium-rise { from { transform: scaleY(0); } to { transform: scaleY(1); } }
-.podium-step { transform-origin: bottom; animation: podium-rise 620ms cubic-bezier(.2,.9,.3,1.25) both; animation-delay: var(--d, 0ms); }
-@keyframes crown-bob { 0%, 100% { transform: translateY(0) rotate(-6deg); } 50% { transform: translateY(-3px) rotate(4deg); } }
-.crown-bob { animation: crown-bob 2.4s ease-in-out infinite; }
+.idle-nudge { animation: idle-nudge var(--period, 18s) ease-in-out infinite; animation-delay: var(--d, 0ms); }
+/* Idle: a slow drift for big watermark icons. */
+@keyframes idle-drift { 0%, 100% { transform: rotate(-4deg) translateY(0); } 50% { transform: rotate(4deg) translateY(-4px); } }
+.idle-drift { animation: idle-drift 7s ease-in-out infinite; animation-delay: var(--d, 0ms); }
+/* Idle: the Play arrow leans forward every few seconds. */
+@keyframes idle-lean { 0%, 84%, 100% { transform: translateX(0); } 89% { transform: translateX(5px); } 94% { transform: translateX(0); } 97% { transform: translateX(3px); } }
+.idle-lean { animation: idle-lean 5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) {
-  .flame, .flame-inner, .ember, .podium-rays, .podium-step, .crown-bob { animation: none; }
+  .flame, .flame-inner, .ember, .home-bar, .record-today, .idle-nudge, .idle-drift, .idle-lean { animation: none; }
 }
+
