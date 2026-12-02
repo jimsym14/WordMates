@@ -72,8 +72,26 @@ export interface HowStep {
   text: string;
 }
 
-/** Slides up inside the popup: three short steps, each with a live picture. */
-export function ModeInfoPanel({ open, onClose, accent, title, steps }: { open: boolean; onClose: () => void; accent: Accent; title: string; steps: HowStep[] }) {
+/**
+ * Three short steps, each with a live picture. On phones it slides up from the
+ * bottom; on wider screens it opens as a centred card. Inside a popup it covers
+ * the popup; on a page (`fixed`) it covers the screen.
+ */
+export function ModeInfoPanel({
+  open,
+  onClose,
+  accent,
+  title,
+  steps,
+  fixed = false,
+}: {
+  open: boolean;
+  onClose: () => void;
+  accent: Accent;
+  title: string;
+  steps: HowStep[];
+  fixed?: boolean;
+}) {
   const { playSound } = useSound();
   useEffect(() => {
     if (!open) return;
@@ -89,11 +107,21 @@ export function ModeInfoPanel({ open, onClose, accent, title, steps }: { open: b
   if (!open) return null;
   const a = ACCENT[accent];
   return (
-    <div className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40 backdrop-blur-[2px] animate-in fade-in-0" onClick={onClose}>
+    <div
+      className={cn(
+        'inset-0 flex flex-col justify-end bg-ink/40 backdrop-blur-[2px] animate-in fade-in-0 sm:items-center sm:justify-center sm:p-4',
+        fixed ? 'fixed z-50 sm:bg-ink/50' : 'absolute z-30'
+      )}
+      onClick={onClose}
+    >
       <div
         role="dialog"
         aria-label={`How ${title} works`}
-        className="max-h-[88%] overflow-y-auto rounded-t-xl border-t-2 border-ink bg-paper px-5 pb-5 pt-4 shadow-[0_-4px_0_var(--shadow-ink)] animate-in slide-in-from-bottom-8 duration-300"
+        className={cn(
+          'max-h-[88%] overflow-y-auto border-ink bg-paper px-5 pb-5 pt-4 animate-in duration-300',
+          'max-sm:rounded-t-xl max-sm:border-t-2 max-sm:shadow-[0_-4px_0_var(--shadow-ink)] max-sm:slide-in-from-bottom-8',
+          'sm:w-full sm:max-w-md sm:rounded-xl sm:border-2 sm:shadow-print sm:zoom-in-95 sm:fade-in-0'
+        )}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between">

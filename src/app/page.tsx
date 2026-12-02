@@ -227,7 +227,7 @@ export default function FrontPage() {
                 accent="tomato"
                 onClick={() => {
                   playSound('pop_tap');
-                  router.push('/speed');
+                  launcher.openSpeed();
                 }}
                 tilt={-0.5}
                 idle={2}

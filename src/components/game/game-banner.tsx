@@ -4,6 +4,7 @@ import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'rea
 import { ArrowLeft, Eye } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { InlineDock } from '@/components/dock/corner-dock';
 
 /**
  * One banner for every game screen: back button + masthead title, then a strip
@@ -69,7 +70,7 @@ export function GameBanner({
         className
       )}
     >
-      <div className="flex h-9 items-center gap-1.5">
+      <div className="flex h-10 items-center gap-1.5">
         <button
           type="button"
           onClick={onBack}
@@ -81,7 +82,7 @@ export function GameBanner({
         <h1 ref={titleRef} className="masthead min-w-0 flex-1 overflow-hidden whitespace-nowrap pb-0.5 pt-1 text-[1.95rem] leading-none sm:text-[2.2rem]">
           {title}
         </h1>
-        <span className="dock-space" aria-hidden />
+        <InlineDock className="shrink-0" />
       </div>
       <div className="h-2" />
       <div className="rule-double" />

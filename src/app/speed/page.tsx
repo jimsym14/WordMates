@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { Info, User, Zap } from 'lucide-react';
+import { Home, Info, RotateCcw, User, Zap } from 'lucide-react';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner } from '@/components/game/game-banner';
@@ -17,6 +17,7 @@ import { cn } from '@/lib/utils';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
 import { howToSteps } from '@/components/play/how-to';
+import { HowToList, SpeedStats, saveSpeedBest, useSpeedBest } from '@/components/play/speed-kit';
 
 /**
  * Speed Edition: solve as many five-letter words as you can before the clock runs out.
@@ -27,7 +28,6 @@ import { howToSteps } from '@/components/play/how-to';
 const LENGTH = 5;
 const TRIES = 6;
 const START_MS = 120_000;
-const BEST_KEY = 'wm-speed-best';
 
 type Phase = 'ready' | 'countdown' | 'running' | 'over';
 
@@ -66,7 +66,6 @@ export default function SpeedPage() {
   const [missed, setMissed] = useState<string[]>([]);
   const [left, setLeft] = useState(START_MS);
   const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
-  const [best, setBest] = useState(0);
   const [locked, setLocked] = useState(false);
 
   const deadline = useRef(0);
@@ -75,9 +74,9 @@ export default function SpeedPage() {
   const runId = useRef('');
   const lastWarn = useRef(0);
 
-  useEffect(() => {
-    setBest(Number(localStorage.getItem(BEST_KEY) ?? 0) || 0);
-  }, []);
+  const best = useSpeedBest();
+  // Personal best before this run, so the results can say "New best".
+  const [prevBest, setPrevBest] = useState(0);
 
   const nextWord = useCallback(() => {
     const w = pickWord(used.current);
@@ -97,9 +96,18 @@ export default function SpeedPage() {
     setStreak(0);
     setBestStreak(0);
     setLeft(START_MS);
+    setPrevBest(Number(localStorage.getItem('wm-speed-best') ?? 0) || 0);
     setCount(3);
     setPhase('countdown');
   }, [playSound]);
+
+  // Started from the front page's Speed popup: skip the intro and count in.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('go') !== '1') return;
+    router.replace('/speed');
+    start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // 3, 2, 1, go.
   useEffect(() => {
@@ -146,10 +154,7 @@ export default function SpeedPage() {
   useEffect(() => {
     if (phase !== 'over') return;
     const n = solved.length;
-    if (n > best) {
-      localStorage.setItem(BEST_KEY, String(n));
-      setBest(n);
-    }
+    if (n > best) saveSpeedBest(n);
     void (async () => {
       await fx.fire({
         kind: 'game',
@@ -218,9 +223,13 @@ export default function SpeedPage() {
     return i >= 0 ? i : null;
   }, [guesses, word]);
 
+  const live = phase === 'running' || phase === 'countdown';
+  const steps = howToSteps('speed');
+  const twoCol = phase !== 'over' || solved.length > 0 || missed.length > 0;
+
   return (
     <div
-      className="relative mx-auto flex w-full max-w-[34rem] flex-col"
+      className={cn('relative mx-auto flex w-full max-w-[34rem] flex-col', !live && 'lg:max-w-5xl lg:px-6')}
       style={{ height: 'var(--app-h, 100dvh)', '--heat': heat / 10 } as CSSProperties}
     >
       {/* Heat glow: grows with the streak. */}
@@ -238,37 +247,41 @@ export default function SpeedPage() {
         onBack={() => router.push('/')}
         mode={{ icon: User, label: 'Solo', detail: `${LENGTH} letters, ${TRIES} tries each` }}
       >
-        {/* Clock + score */}
-        <div className="flex items-center gap-3 py-2">
-          <span className={cn('numeral w-16 text-2xl font-extrabold tabular-nums', urgent && 'text-tomato animate-bump')} key={urgent ? Math.ceil(left / 1000) : 'calm'}>
-            {fmt(phase === 'running' ? left : phase === 'over' ? 0 : START_MS)}
-          </span>
-          <div className="relative h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-card">
-            <div
-              className={cn('absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear', urgent ? 'bg-tomato' : 'bg-sun')}
-              style={{ width: `${Math.min(100, (Math.max(0, phase === 'running' ? left : 0) / START_MS) * 100)}%` }}
-            />
-          </div>
-          <span className="flex items-baseline gap-1">
-            <span className="numeral text-2xl font-extrabold">{solved.length}</span>
-            <span className="text-sm text-ink-soft">solved</span>
-          </span>
-        </div>
-        {/* Streak pips */}
-        <div className="flex h-5 items-center gap-1" aria-label={`Streak ${streak}`}>
-          {Array.from({ length: Math.max(5, Math.min(10, streak + 1)) }, (_, i) => (
-            <span
-              key={i}
-              className={cn('h-2 flex-1 rounded-full border border-ink/40 transition-colors duration-300', i < streak ? (i < 3 ? 'bg-sun' : i < 6 ? 'bg-tomato' : 'bg-pink') : 'bg-transparent')}
-              style={i < streak ? { boxShadow: `0 0 ${4 + i * 1.5}px hsl(var(${i < 3 ? '--sun' : i < 6 ? '--tomato' : '--pink'}))` } : undefined}
-            />
-          ))}
-          {bonus && (
-            <span key={bonus.id} className="ml-2 font-display text-sm font-black text-kelly animate-stamp-in">
-              +{bonus.s}s
-            </span>
-          )}
-        </div>
+        {live && (
+          <>
+            {/* Clock + score */}
+            <div className="flex items-center gap-3 py-2">
+              <span className={cn('numeral w-16 text-2xl font-extrabold tabular-nums', urgent && 'text-tomato animate-bump')} key={urgent ? Math.ceil(left / 1000) : 'calm'}>
+                {fmt(phase === 'running' ? left : START_MS)}
+              </span>
+              <div className="relative h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-card">
+                <div
+                  className={cn('absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear', urgent ? 'bg-tomato' : 'bg-sun')}
+                  style={{ width: `${Math.min(100, (Math.max(0, phase === 'running' ? left : START_MS) / START_MS) * 100)}%` }}
+                />
+              </div>
+              <span className="flex items-baseline gap-1">
+                <span className="numeral text-2xl font-extrabold">{solved.length}</span>
+                <span className="text-sm text-ink-soft">solved</span>
+              </span>
+            </div>
+            {/* Streak pips */}
+            <div className="flex h-5 items-center gap-1" aria-label={`Streak ${streak}`}>
+              {Array.from({ length: Math.max(5, Math.min(10, streak + 1)) }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn('h-2 flex-1 rounded-full border border-ink/40 transition-colors duration-300', i < streak ? (i < 3 ? 'bg-sun' : i < 6 ? 'bg-tomato' : 'bg-pink') : 'bg-transparent')}
+                  style={i < streak ? { boxShadow: `0 0 ${4 + i * 1.5}px hsl(var(${i < 3 ? '--sun' : i < 6 ? '--tomato' : '--pink'}))` } : undefined}
+                />
+              ))}
+              {bonus && (
+                <span key={bonus.id} className="ml-2 font-display text-sm font-black text-kelly animate-stamp-in">
+                  +{bonus.s}s
+                </span>
+              )}
+            </div>
+          </>
+        )}
       </GameBanner>
 
       {phase === 'running' && word ? (
@@ -284,44 +297,52 @@ export default function SpeedPage() {
           intensity={heat * 2}
           status={<span className="numeral text-base">{TRIES - guesses.length} left</span>}
         />
+      ) : phase === 'countdown' ? (
+        <div className="flex flex-1 items-center justify-center">
+          <span key={count} className="numeral text-[7rem] font-black leading-none animate-stamp-in">
+            {count > 0 ? count : 'Go'}
+          </span>
+        </div>
       ) : (
-        <div className="flex flex-1 flex-col items-center justify-center gap-6 px-6 text-center">
-          {phase === 'countdown' ? (
-            <span key={count} className="numeral text-[7rem] font-black leading-none animate-stamp-in">
-              {count > 0 ? count : 'Go'}
-            </span>
-          ) : (
-            <>
+        <div className="flex flex-1 items-center overflow-y-auto px-4 py-6 lg:px-0">
+          <div className={cn('mx-auto grid w-full max-w-sm items-center gap-8', twoCol ? 'lg:max-w-none lg:grid-cols-2 lg:gap-12' : 'lg:max-w-md')}>
+            {/* Left: the intro card, or your results */}
+            <div className="flex flex-col gap-5">
               {phase === 'over' ? (
-                <div className="w-full max-w-sm">
-                  <p className="numeral text-6xl font-black">{solved.length}</p>
-                  <p className="text-ink-soft">words · best streak {bestStreak} · personal best {best}</p>
-                  {(solved.length > 0 || missed.length > 0) && (
-                    <ul className="mt-5 flex flex-wrap justify-center gap-1.5">
-                      {solved.map((s) => (
-                        <li key={s.word} className="rounded border-2 border-ink bg-kelly px-2 py-0.5 font-display text-sm font-bold uppercase text-on-kelly">
-                          {s.word}
-                        </li>
-                      ))}
-                      {missed.map((w) => (
-                        <li key={w} className="rounded border-2 border-dashed border-ink/40 px-2 py-0.5 font-display text-sm font-bold uppercase text-ink-soft line-through">
-                          {w}
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                <div className="overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print">
+                  <div className="relative overflow-hidden border-b-2 border-ink bg-tomato px-5 py-4 text-on-tomato">
+                    <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
+                    <p className="relative kicker text-sm text-current">Time’s up</p>
+                    <p className="relative mt-1 flex items-baseline gap-2">
+                      <span className="numeral text-6xl font-black leading-none lg:text-7xl">{solved.length}</span>
+                      <span className="font-display text-xl font-bold">{solved.length === 1 ? 'word' : 'words'}</span>
+                      {solved.length > prevBest && prevBest > 0 && <span className="stamp ml-auto text-xs text-current">New best</span>}
+                    </p>
+                  </div>
+                  <dl className="grid grid-cols-3 gap-2 px-4 py-4 text-center">
+                    {[
+                      ['Best streak', String(bestStreak), 'bg-sun text-on-sun'],
+                      ['Missed', String(missed.length), 'bg-card'],
+                      ['Your best', String(Math.max(best, solved.length)), 'bg-pink text-on-pink'],
+                    ].map(([k, v, tone], i) => (
+                      <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2.5 shadow-print-sm', tone, i === 1 ? 'rotate-1' : '-rotate-1')}>
+                        <dd className="numeral text-xl font-black leading-none">{v}</dd>
+                        <dt className="mt-1 text-[0.7rem] font-bold opacity-90">{k}</dt>
+                      </div>
+                    ))}
+                  </dl>
                 </div>
               ) : (
-                <div className="relative w-full max-w-sm overflow-hidden rounded-xl border-2 border-ink bg-card text-left shadow-print">
-                  <div className="relative overflow-hidden border-b-2 border-ink bg-tomato px-4 pb-4 pt-4 text-on-tomato">
+                <div className="overflow-hidden rounded-xl border-2 border-ink bg-card text-left shadow-print">
+                  <div className="relative overflow-hidden border-b-2 border-ink bg-tomato px-5 py-4 text-on-tomato lg:py-6">
                     <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
-                    <div className="relative flex items-center gap-3">
-                      <span className="grid h-12 w-12 -rotate-6 place-items-center rounded-lg border-2 border-ink bg-sun text-on-sun shadow-print-sm">
-                        <Zap className="h-6 w-6 fill-current" />
+                    <div className="relative flex items-center gap-3 lg:gap-4">
+                      <span className="grid h-12 w-12 -rotate-6 place-items-center rounded-lg border-2 border-ink bg-sun text-on-sun shadow-print-sm lg:h-14 lg:w-14">
+                        <Zap className="h-6 w-6 fill-current lg:h-7 lg:w-7" />
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="font-display text-2xl font-extrabold leading-none">Beat the clock</p>
-                        <p className="mt-1 text-sm font-semibold opacity-90">Solve fast, earn time, chain streaks</p>
+                        <p className="font-display text-2xl font-extrabold leading-none lg:text-[2rem]">Beat the clock</p>
+                        <p className="mt-1 text-sm font-semibold opacity-90 lg:text-base">Solve fast, earn time, chain streaks</p>
                       </div>
                     </div>
                     <button
@@ -330,36 +351,85 @@ export default function SpeedPage() {
                         playSound('pop_tap');
                         setInfo(true);
                       }}
-                      className="relative mt-3 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm"
+                      className="relative mt-3 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm lg:hidden"
                     >
                       <Info className="h-3.5 w-3.5" strokeWidth={2.75} /> How to play
                     </button>
                   </div>
-                  <div className="px-4 py-4">
-                    <div className="flex justify-center"><DemoGuess size={36} /></div>
-                    <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-                      {[
-                        ['Clock', '2:00', 'bg-sun text-on-sun'],
-                        ['Per solve', '+5–16s', 'bg-kelly text-on-kelly'],
-                        ['Your best', String(best), 'bg-pink text-on-pink'],
-                      ].map(([k, v, tone], i) => (
-                        <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2 shadow-print-sm', tone, i === 1 ? 'rotate-1' : '-rotate-1')}>
-                          <dd className="numeral text-xl font-black leading-none">{v}</dd>
-                          <dt className="mt-1 text-[0.7rem] font-bold opacity-90">{k}</dt>
-                        </div>
-                      ))}
-                    </dl>
+                  <div className="px-4 py-5 lg:px-6 lg:py-7">
+                    <div className="flex justify-center">
+                      <DemoGuess size={40} />
+                    </div>
+                    <SpeedStats best={best} className="mt-5" />
                   </div>
                 </div>
               )}
-              <button type="button" onClick={start} className="btn-press h-14 w-full max-w-sm bg-tomato text-lg text-on-tomato [--press:4px]">
-                {phase === 'over' ? 'Play again' : 'Start'}
-              </button>
-            </>
-          )}
+              <div className="flex gap-3">
+                {phase === 'over' && (
+                  <button type="button" onClick={() => router.push('/')} className="btn-press h-14 flex-1 bg-card text-base [--press:4px]">
+                    <Home className="h-4 w-4" /> Front page
+                  </button>
+                )}
+                <button type="button" onClick={start} className="btn-press h-14 flex-[1.4] bg-tomato text-lg text-on-tomato [--press:4px]">
+                  {phase === 'over' ? (
+                    <>
+                      <RotateCcw className="h-4 w-4" /> Play again
+                    </>
+                  ) : (
+                    'Start'
+                  )}
+                </button>
+              </div>
+            </div>
+
+            {/* Right: how it works (desktop), or the words from this run */}
+            {phase === 'over' ? (
+              (solved.length > 0 || missed.length > 0) && (
+                <div className="space-y-4 rounded-xl border-2 border-ink bg-card p-5 shadow-print">
+                  <div>
+                    <h2 className="font-display text-2xl font-extrabold">This run</h2>
+                    <div className="rule-thick mt-2" />
+                  </div>
+                  {solved.length > 0 && (
+                    <section>
+                      <p className="kicker text-sm">Solved</p>
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {solved.map((w) => (
+                          <li key={w.word} className="flex items-center gap-1.5 rounded border-2 border-ink bg-kelly px-2 py-0.5 font-display text-sm font-bold uppercase text-on-kelly">
+                            {w.word}
+                            <span className="font-body text-[0.7rem] font-semibold normal-case opacity-80">{w.tries}/6</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                  {missed.length > 0 && (
+                    <section>
+                      <p className="kicker text-sm">Missed</p>
+                      <ul className="mt-2 flex flex-wrap gap-1.5">
+                        {missed.map((w) => (
+                          <li key={w} className="rounded border-2 border-dashed border-ink/40 px-2 py-0.5 font-display text-sm font-bold uppercase text-ink-soft line-through">
+                            {w}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  )}
+                </div>
+              )
+            ) : (
+              <section className="hidden lg:block" aria-labelledby="speed-how">
+                <h2 id="speed-how" className="font-display text-2xl font-extrabold">
+                  How it works
+                </h2>
+                <div className="rule-thick mt-2" />
+                <HowToList steps={steps} className="mt-5" />
+              </section>
+            )}
+          </div>
         </div>
       )}
-      <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={howToSteps('speed')} />
+      <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={steps} fixed />
     </div>
   );
 }
