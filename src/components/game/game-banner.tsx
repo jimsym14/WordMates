@@ -60,25 +60,34 @@ export function GameBanner({
   const showPlayers = Boolean(players && players.length > 0);
 
   return (
-    <header className={cn('shrink-0 px-3 pt-safe', className)}>
-      <div className="flex items-center gap-2 py-1.5">
+    <header
+      className={cn(
+        // Pinned to the top while the page scrolls, painted edge to edge behind
+        // the padded column so nothing shows through at the sides.
+        'sticky top-0 z-30 shrink-0 bg-paper/95 px-3 pt-[max(env(safe-area-inset-top),0.6rem)] backdrop-blur-md',
+        'shadow-[0_0_0_100vmax_hsl(var(--paper)/0.95)] [clip-path:inset(0_-100vmax)]',
+        className
+      )}
+    >
+      <div className="flex h-9 items-center gap-1.5">
         <button
           type="button"
           onClick={onBack}
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-md text-ink hover:bg-ink/[0.06]"
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-md text-ink hover:bg-ink/[0.06] active:bg-ink/10"
           aria-label="Back to front page"
         >
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <h1 ref={titleRef} className="masthead min-w-0 flex-1 overflow-hidden whitespace-nowrap py-1 text-[1.55rem] sm:text-[1.9rem]">
+        <h1 ref={titleRef} className="masthead min-w-0 flex-1 overflow-hidden whitespace-nowrap pb-0.5 pt-1 text-[1.95rem] leading-none sm:text-[2.2rem]">
           {title}
         </h1>
         <span className="dock-space" aria-hidden />
       </div>
+      <div className="h-2" />
       <div className="rule-double" />
 
       {showStrip && (
-        <div className="flex min-h-[2.6rem] items-center gap-2 pt-2.5 pb-1.5">
+        <div className="flex min-h-[2.6rem] items-center gap-2 pb-1.5 pl-1 pt-3">
           {mode && (
             <span className="stamp min-w-0 shrink truncate text-[0.8rem] text-pink">
               {ModeIcon && <ModeIcon className="h-3.5 w-3.5 shrink-0" />}

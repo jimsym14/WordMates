@@ -26,49 +26,95 @@ const MESSAGES: Record<Exclude<WordVerdict, 'ok'>, string> = {
   short: 'Three letters at least',
 };
 
-/** The little stamp that answers each submitted word, plus its sound. */
+type Chip = { id: number; text: string; good: boolean };
+
+/**
+ * The little stamps that answer each submitted word, plus their sounds.
+ * Words that land close together each get their own stamp (stacked, newest
+ * first) and their sounds play one after another instead of on top of each other.
+ * A burst of two or more good words in a row adds a combo stamp.
+ */
 export function useVerdict() {
-  const { playCue, playSound, triggerHaptic } = useSound();
-  const [chip, setChip] = useState<{ id: number; text: string; good: boolean } | null>(null);
-  const timer = useRef<number | null>(null);
+  const { playCue, triggerHaptic } = useSound();
+  const [chips, setChips] = useState<Chip[]>([]);
+  const nextSoundAt = useRef(0);
+  const burst = useRef<{ n: number; at: number }>({ n: 0, at: 0 });
+  const timers = useRef(new Set<number>());
+  const seq = useRef(0);
+
+  const later = useCallback((fn: () => void, ms: number) => {
+    const t = window.setTimeout(() => {
+      timers.current.delete(t);
+      fn();
+    }, ms);
+    timers.current.add(t);
+  }, []);
+
+  const push = useCallback(
+    (chip: Omit<Chip, 'id'>, life = 1400) => {
+      const id = ++seq.current;
+      setChips((c) => [{ ...chip, id }, ...c].slice(0, 3));
+      later(() => setChips((c) => c.filter((x) => x.id !== id)), life);
+    },
+    [later]
+  );
 
   const show = useCallback(
     (word: string, v: WordVerdict) => {
       const good = v === 'ok';
+      const now = performance.now();
+      // Space sounds out so a burst of words reads as a run, not one smeared noise.
+      const wait = Math.max(0, nextSoundAt.current - now);
+      nextSoundAt.current = now + wait + 170;
+      later(() => {
+        if (good) {
+          const n = Math.min(word.length, 8);
+          playCue({ kind: 'reveal', marks: Array.from({ length: Math.min(n, 5) }, () => 'correct' as const), staggerMs: 30, flipMs: 160 });
+          triggerHaptic(word.length >= 5 ? 'success' : 'light');
+        } else {
+          playCue({ kind: 'invalid' });
+          triggerHaptic('warning');
+        }
+      }, wait);
+
+      push({ text: good ? `${word.toUpperCase()} +${wordPoints(word.length)}` : MESSAGES[v], good });
+
       if (good) {
-        const n = Math.min(word.length, 8);
-        playCue({ kind: 'reveal', marks: Array.from({ length: Math.min(n, 5) }, () => 'correct' as const), staggerMs: 40, flipMs: 200 });
-        triggerHaptic(word.length >= 5 ? 'success' : 'light');
-      } else {
-        playCue({ kind: 'invalid' });
-        triggerHaptic('warning');
-        void playSound;
+        const b = burst.current;
+        b.n = now - b.at < 2500 ? b.n + 1 : 1;
+        b.at = now;
+        if (b.n >= 2) push({ text: `Combo ×${b.n}`, good: true }, 1100);
       }
-      setChip({ id: Date.now(), text: good ? `${word.toUpperCase()} +${wordPoints(word.length)}` : MESSAGES[v], good });
-      if (timer.current) window.clearTimeout(timer.current);
-      timer.current = window.setTimeout(() => setChip(null), 1300);
     },
-    [playCue, playSound, triggerHaptic]
+    [later, playCue, push, triggerHaptic]
   );
 
-  useEffect(() => () => void (timer.current && window.clearTimeout(timer.current)), []);
-  return { chip, show };
+  useEffect(() => {
+    const t = timers.current;
+    return () => t.forEach((x) => window.clearTimeout(x));
+  }, []);
+  return { chip: chips, show };
 }
 
-export function VerdictChip({ chip }: { chip: { id: number; text: string; good: boolean } | null }) {
+export function VerdictChip({ chip }: { chip: Chip[] }) {
   return (
-    <div className="flex h-9 items-center justify-center" aria-live="polite">
-      {chip && (
+    <div className="relative flex h-9 w-full items-center justify-center" aria-live="polite">
+      {chip.map((c, k) => (
         <span
-          key={chip.id}
-          className={cn(
-            'animate-stamp-in rounded-md border-2 border-ink px-3 py-1 font-display text-base font-black',
-            chip.good ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'
-          )}
+          key={c.id}
+          className="absolute transition-[transform,opacity] duration-200"
+          style={{ transform: `translateY(${k * -11}px) scale(${1 - k * 0.1})`, opacity: 1 - k * 0.35, zIndex: 3 - k }}
         >
-          {chip.text}
+          <span
+            className={cn(
+              'block animate-stamp-in whitespace-nowrap rounded-md border-2 border-ink px-3 py-1 font-display text-base font-black',
+              c.text.startsWith('Combo') ? 'bg-sun text-on-sun' : c.good ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'
+            )}
+          >
+            {c.text}
+          </span>
         </span>
-      )}
+      ))}
     </div>
   );
 }

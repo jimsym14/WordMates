@@ -16,11 +16,13 @@ import { revealDuration } from '@/components/game/game-grid';
 import { useFx } from '@/components/fx/fx-provider';
 import { useSound } from '@/components/sound-provider';
 import { useRewards } from '@/components/rewards-provider';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
 
 const WORD_LENGTH = 5;
 const MAX_GUESSES = 6;
 
 export function DailyGame() {
+  useScrollLock();
   const router = useRouter();
   const { user, profile } = useFirebase();
   const { dailyWord, dailyDate, recordWin, recordLoss, savedGuesses, saveProgress } = useDailyStats(profile);

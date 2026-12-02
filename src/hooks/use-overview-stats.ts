@@ -50,6 +50,9 @@ export type OverviewStatsPayload = {
   userWordsSolvedToday: number | null;
   mostWordsToday: LeaderboardStat;
   monthlyLegend: LeaderboardStat;
+  /** Up to three, most wins first. */
+  todayTop: LeaderboardStat[];
+  monthTop: LeaderboardStat[];
 };
 
 const emptyLeaderboard: LeaderboardStat = { playerId: null, displayName: '-', count: 0 };
@@ -185,16 +188,24 @@ export const useOverviewStats = (playerId: string | null) => {
       return { playerId: entries[0][0], count: entries[0][1] } as const;
     };
 
+    const pickTopN = (counts: Record<string, number>, n: number) =>
+      Object.entries(counts)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, n)
+        .map(([playerId, count]) => ({ playerId, count }));
+
     return {
       topToday: pickTop(todayCounts),
       topMonth: pickTop(monthCounts),
+      top3Today: pickTopN(todayCounts, 3),
+      top3Month: pickTopN(monthCounts, 3),
       todayCounts,
       monthCounts,
     };
   }, [completedDocs]);
 
   const leaderIds = useMemo(() => {
-    const ids = [] as string[];
+    const ids = [...leaderboardCounts.top3Today, ...leaderboardCounts.top3Month].map((e) => e.playerId);
     if (leaderboardCounts.topToday?.playerId) {
       ids.push(leaderboardCounts.topToday.playerId);
     }
@@ -209,7 +220,7 @@ export const useOverviewStats = (playerId: string | null) => {
   const stats = useMemo<OverviewStatsPayload>(() => {
     const formatLeader = (entry: { playerId: string; count: number } | null): LeaderboardStat => {
       if (!entry) return emptyLeaderboard;
-      const displayName = playerNames[entry.playerId] ?? entry.playerId;
+      const displayName = playerNames[entry.playerId]?.trim() || 'Player';
       return { playerId: entry.playerId, displayName, count: entry.count };
     };
 
@@ -224,6 +235,8 @@ export const useOverviewStats = (playerId: string | null) => {
       userWordsSolvedToday: todayCount,
       mostWordsToday: formatLeader(leaderboardCounts.topToday ?? null),
       monthlyLegend: formatLeader(leaderboardCounts.topMonth ?? null),
+      todayTop: leaderboardCounts.top3Today.map(formatLeader),
+      monthTop: leaderboardCounts.top3Month.map(formatLeader),
     };
   }, [
   liveActiveLobbies,

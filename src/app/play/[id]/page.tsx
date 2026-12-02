@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Bot, Check, Copy, Handshake, RotateCcw, Swords, User, Users } from 'lucide-react';
+import { Bot, Check, Copy, Handshake, Info, RotateCcw, Swords, User, Users } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -16,6 +16,7 @@ import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
+import { ProfileFrame } from '@/components/profile-frame';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import type { WordVerdict } from '@/components/play/board-kit';
 import { loadPlayDictionary } from '@/lib/play/dictionary';
@@ -25,14 +26,18 @@ import { useRewards } from '@/components/rewards-provider';
 import { ASKS_VARIANTS, BOT_LEVELS, openSolved, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
 import { socialPost } from '@/lib/social-client';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
+import { ACCENT, DemoBubbles, DemoRack, DemoSplice, DemoTrail, ModeInfoPanel } from '@/components/play/mode-kit';
+import { howToSteps, type HowToId } from '@/components/play/how-to';
 
 const BOT_ID = 'bot';
 
 export default function PlayPage() {
   const id = String(useParams<{ id: string }>()?.id ?? '');
   const router = useRouter();
-  const { userId } = useFirebase();
-  const { view, error, act, sendWord, ask, here } = usePlay(id);
+  const { userId, profile } = useFirebase();
+  const { view: rawView, error, act, sendWord, ask, here } = usePlay(id);
+  const view = useMemo(() => (rawView ? withReadableNames(rawView, userId, profile?.username) : rawView), [rawView, userId, profile?.username]);
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
   const leave = useCallback(() => router.push('/'), [router]);
@@ -80,6 +85,17 @@ export default function PlayPage() {
       {view && userId && <Game view={view} me={userId} act={act} sendWord={sendWord} ask={ask} here={here} />}
     </div>
   );
+}
+
+/**
+ * Older games stored a guest's uid as their name. Show my own handle for me,
+ * and "Guest" for anyone whose stored name is just their uid.
+ */
+function withReadableNames(view: PlayView, me: string | null, myName?: string | null): PlayView {
+  const names: Record<string, string> = {};
+  for (const [uid, name] of Object.entries(view.names ?? {})) names[uid] = !name || name === uid ? 'Guest' : name;
+  if (me && myName) names[me] = myName;
+  return { ...view, names };
 }
 
 const STYLE_ICON = { solo: User, bot: Bot, pvp: Swords, coop: Handshake } as const;
@@ -273,37 +289,71 @@ function JoinCard({ view, act }: { view: PlayView; act: ReturnType<typeof usePla
   );
 }
 
+/** Face-off card: two seats with avatar, name and presence, and a stamp between them. */
 function Versus({ view, me, other, here }: { view: PlayView; me: string; other: string | null; here?: boolean }) {
-  const right =
-    view.style === 'bot'
-      ? `Bot, ${BOT_LEVELS.find((b) => b.id === view.bot)?.name.toLowerCase() ?? 'steady'}`
-      : other
-        ? view.names[other]
-        : view.style === 'solo'
-          ? null
-          : 'Waiting for a friend';
+  if (view.style === 'solo') return null;
+  const coop = view.style === 'coop';
+  const botName = `${BOT_LEVELS.find((b) => b.id === view.bot)?.name ?? 'Steady'} bot`;
+  const rightName = view.style === 'bot' ? botName : other ? (view.names[other] ?? 'Player') : null;
   return (
-    <div className="flex items-center justify-center gap-3 font-display text-xl font-extrabold">
-      <span className="min-w-0 truncate">
-        <PlayerName uid={me} name={view.names[me] ?? 'You'} withTitle />
+    <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border-2 border-ink bg-card px-3 py-4 shadow-print-sm">
+      <Seat name={view.names[me] ?? 'You'} uid={me} caption="You" online tone="pink" />
+      <span
+        className={cn(
+          'stamp z-10 -rotate-6 px-2.5 py-1 font-display text-lg font-black',
+          coop ? 'text-kelly' : 'text-pink'
+        )}
+        aria-label={coop ? 'together with' : 'versus'}
+      >
+        {coop ? '&' : 'VS'}
       </span>
-      {right && (
-        <>
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-ink text-sm text-paper">
-            {view.style === 'coop' ? '+' : 'vs'}
-          </span>
-          <span className="flex min-w-0 items-center gap-1.5 text-ink-soft">
-            {other && here !== undefined && (
-              <span
-                className={cn('h-2.5 w-2.5 shrink-0 rounded-full border-[1.5px] border-ink', here ? 'bg-kelly' : 'bg-card')}
-                title={here ? 'In the game now' : 'Not in the game right now'}
-                aria-label={here ? 'In the game now' : 'Not in the game right now'}
-              />
-            )}
-            <span className="min-w-0 truncate">{other ? <PlayerName uid={other} name={right} withTitle /> : right}</span>
-          </span>
-        </>
+      {rightName ? (
+        <Seat
+          name={rightName}
+          uid={view.style === 'bot' ? null : other}
+          caption={view.style === 'bot' ? 'Computer' : here === undefined ? 'Friend' : here ? 'In the game' : 'Away'}
+          online={view.style === 'bot' ? true : here}
+          tone="cobalt"
+          bot={view.style === 'bot'}
+        />
+      ) : (
+        <div className="flex flex-col items-center gap-1.5 text-center text-ink-soft">
+          <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-dashed border-ink/40 font-display text-xl">?</span>
+          <span className="text-sm font-semibold">Waiting for a friend</span>
+        </div>
       )}
+    </div>
+  );
+}
+
+function Seat({
+  name,
+  uid,
+  caption,
+  online,
+  tone,
+  bot,
+}: {
+  name: string;
+  uid: string | null;
+  caption: string;
+  online?: boolean;
+  tone: 'pink' | 'cobalt';
+  bot?: boolean;
+}) {
+  return (
+    <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
+      {bot ? (
+        <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-cobalt text-on-cobalt">
+          <Bot className="h-6 w-6" />
+        </span>
+      ) : (
+        <ProfileFrame name={name} size={48} tone={tone} online={online} />
+      )}
+      <span className="w-full min-w-0 font-display text-lg font-extrabold leading-tight">
+        {uid ? <PlayerName uid={uid} name={name} className="mx-auto block decoration-1" /> : <span className="block truncate">{name}</span>}
+      </span>
+      <span className={cn('text-xs font-medium', online === false ? 'text-ink-soft' : online ? 'text-kelly' : 'text-ink-soft')}>{caption}</span>
     </div>
   );
 }
@@ -312,6 +362,12 @@ function Ready({ view, me, other, act, here }: { view: PlayView; me: string; oth
   const def = WORD_GAME_BY_ID.get(view.game)!;
   const { playSound, playCue } = useSound();
   const [count, setCount] = useState<number | null>(null);
+  const [info, setInfo] = useState(false);
+  useScrollLock(count !== null || info);
+  const accent = def.accent;
+  const howId: HowToId = view.game === 'asks' ? (view.variant === 'open' ? 'asks-open' : 'asks-letters') : view.game;
+  const demo =
+    view.game === 'rack' ? <DemoRack /> : view.game === 'trail' ? <DemoTrail /> : view.game === 'splice' ? <DemoSplice /> : <DemoBubbles q={view.variant === 'open' ? 'Is it alive?' : 'Has an E?'} a={view.variant === 'open' ? 'No' : 'Yes, 1'} />;
   const begin = () => {
     playSound('ready');
     setCount(3);
@@ -340,29 +396,36 @@ function Ready({ view, me, other, act, here }: { view: PlayView; me: string; oth
       {other && (view.style === 'pvp' || view.style === 'coop') && (
         <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
       )}
-      <div className="sheet p-5">
-        <p className="font-display text-lg font-bold">How it works</p>
-        <ul className="mt-2 space-y-1.5">
-          {def.rules.map((r) => (
-            <li key={r} className="flex gap-2">
-              <span className="mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
-              {r}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-3 flex flex-wrap gap-1.5 text-xs text-ink-soft">
-          {[3, 4, 5, 6, 7].map((n) => (
-            <span key={n} className="rounded border border-ink/30 px-1.5 py-0.5">
-              {n} letters: {wordPoints(n)}
-            </span>
-          ))}
+      <div className={cn('relative overflow-hidden rounded-xl border-2 border-ink p-4 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
+        <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
+        <div className="relative flex items-center gap-4">
+          <div className="grid min-h-[5.5rem] w-[7.5rem] shrink-0 place-items-center rounded-lg border-2 border-ink bg-card p-2 text-ink">{demo}</div>
+          <div className="min-w-0">
+            <p className="font-display text-xl font-extrabold leading-tight">{def.blurb}</p>
+            {def.seconds ? <p className="mt-0.5 text-sm font-semibold opacity-90">{def.seconds} seconds on the clock</p> : null}
+            <button
+              type="button"
+              onClick={() => {
+                playSound('pop_tap');
+                setInfo(true);
+              }}
+              className="mt-2 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm"
+            >
+              <Info className="h-3.5 w-3.5" strokeWidth={2.75} /> How to play
+            </button>
+          </div>
         </div>
       </div>
-      <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-14 w-full bg-pink text-lg text-on-pink [--press:4px]">
+      {info && (
+        <div className="fixed inset-0 z-50">
+          <ModeInfoPanel open onClose={() => setInfo(false)} accent={accent} title={def.name} steps={howToSteps(howId)} />
+        </div>
+      )}
+      <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-14 w-full text-lg [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
         Start the clock
       </button>
       {count !== null && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/70" aria-live="assertive">
+        <div className="no-pan fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ink/70" aria-live="assertive">
           <span key={count} className="numeral animate-stamp-in text-[9rem] font-black leading-none text-paper drop-shadow-[6px_6px_0_hsl(var(--pink))]">
             {count === 0 ? 'Go' : count}
           </span>

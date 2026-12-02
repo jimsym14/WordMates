@@ -8,6 +8,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { socialGet } from '@/lib/social-client';
 import { ratingBand } from '@/lib/ranked/elo';
+import { PageBar } from '@/components/page-bar';
 import { cn } from '@/lib/utils';
 
 type Row = {
@@ -72,10 +73,9 @@ export default function LeaderboardPage() {
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-3xl px-4 pb-safe sm:px-6">
-      <div className="flex items-center gap-2 pb-2 pt-[max(env(safe-area-inset-top),0.6rem)]">
-        <button type="button" onClick={() => router.push('/')} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back">
-          <ArrowLeft className="h-5 w-5" />
-        </button>
+      <PageBar
+        title="Standings"
+        extra={
         <button
           type="button"
           onClick={() => void load(kind)}
@@ -84,7 +84,8 @@ export default function LeaderboardPage() {
         >
           <RefreshCw className={cn('h-4 w-4', loading && 'animate-spin')} />
         </button>
-      </div>
+        }
+      />
 
       <header className="text-center">
         <div className="rule-thick" />
@@ -239,7 +240,7 @@ export default function LeaderboardPage() {
 
       {/* You, if outside the table */}
       {board?.me && !meInTable && (
-        <div className="sticky bottom-3 mt-6 flex items-center gap-3 rounded-md border-2 border-ink bg-card px-4 py-3 shadow-print">
+        <div className="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] mt-6 sm:bottom-3 flex items-center gap-3 rounded-md border-2 border-ink bg-card px-4 py-3 shadow-print">
           <span className="numeral text-xl font-black">#{board.me.rank}</span>
           <span className="flex-1 font-semibold">You</span>
           <span className="numeral text-xl font-extrabold">{board.me.value.toLocaleString()}</span>

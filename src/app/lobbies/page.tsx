@@ -11,7 +11,8 @@ import { SettingsModal } from '@/components/settings-modal';
 import { Input } from '@/components/ui/input';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
-import { cn } from '@/lib/utils';
+import { PageBar } from '@/components/page-bar';
+import { cn, NO_AUTOFILL } from '@/lib/utils';
 import { usePlayerNames } from '@/hooks/use-player-names';
 import type { GameDocument } from '@/types/game';
 import { hashToHex } from '@/lib/hash-client';
@@ -264,20 +265,8 @@ export default function LobbyBrowserPage() {
 
   return (
     <div className="min-h-[100dvh] pb-safe">
-      <div className="mx-auto w-full max-w-5xl px-4 pt-safe sm:px-6">
-        <div className="flex items-center gap-2 pb-2 pt-1">
-          <button
-            type="button"
-            onClick={() => {
-              playSound('quick_pop');
-              router.push('/');
-            }}
-            className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]"
-            aria-label="Back"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-        </div>
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6">
+        <PageBar title="Lobbies" />
 
         <header className="text-center">
           <div className="rule-thick" />
@@ -307,13 +296,14 @@ export default function LobbyBrowserPage() {
             <Input
               value={searchTerm}
               onChange={(event) => setSearchTerm(event.target.value)}
-              placeholder="Host name"
+              placeholder="Search hosts"
+              {...NO_AUTOFILL}
               className="h-10 pl-9"
               type="search"
               aria-label="Search by host"
             />
           </div>
-          <div className="-mx-4 flex flex-1 gap-1 overflow-x-auto px-4 scrollbar-none sm:mx-0 sm:justify-end sm:px-0">
+          <div className="-mx-4 flex flex-1 touch-pan-x gap-1 overflow-x-auto overflow-y-hidden px-4 scrollbar-none sm:mx-0 sm:justify-end sm:px-0">
             {chip('All', 'multiplayer' as typeof modeFilter, modeFilter, setModeFilter)}
             {chip('Versus', 'pvp' as typeof modeFilter, modeFilter, setModeFilter)}
             {chip('Co-op', 'co-op' as typeof modeFilter, modeFilter, setModeFilter)}
@@ -423,10 +413,12 @@ export default function LobbyBrowserPage() {
                           <div className="flex gap-2">
                             <Input
                               autoFocus
-                              autoCapitalize="none"
+                              {...NO_AUTOFILL}
+                              name="wm-lobby-code"
+                              enterKeyHint="go"
                               value={passcodeDrafts[lobby.id] ?? ''}
                               onChange={(event) => handlePasscodeChange(lobby.id, event.target.value)}
-                              placeholder="Passcode"
+                              placeholder="Lobby code"
                               disabled={unlockingLobbyId === lobby.id}
                               className="h-11 flex-1"
                             />

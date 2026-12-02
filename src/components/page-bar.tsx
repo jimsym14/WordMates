@@ -1,0 +1,81 @@
+'use client';
+
+import { useEffect, useState, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft } from 'lucide-react';
+
+import { useSound } from '@/components/sound-provider';
+import { cn } from '@/lib/utils';
+
+/**
+ * The top bar of every inner page. It stays pinned while the page scrolls, so
+ * Back is always one tap away, and once the big masthead has scrolled off it
+ * shows the page name so you can still see where you are.
+ * The corner dock (sound, friends, settings) sits over its right end.
+ */
+export function PageBar({
+  title,
+  onBack,
+  backLabel = 'Back to front page',
+  extra,
+  alwaysShowTitle = false,
+  className,
+}: {
+  title: ReactNode;
+  onBack?: () => void;
+  backLabel?: string;
+  /** Small controls after the back button (e.g. refresh). */
+  extra?: ReactNode;
+  /** Show the title from the start (pages without a big masthead). */
+  alwaysShowTitle?: boolean;
+  className?: string;
+}) {
+  const router = useRouter();
+  const { playSound } = useSound();
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 72);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  const showTitle = alwaysShowTitle || scrolled;
+
+  return (
+    <div
+      className={cn(
+        'sticky top-0 z-30 -mx-4 px-4 pb-1.5 pt-[max(env(safe-area-inset-top),0.6rem)] transition-[background-color,box-shadow] duration-200 sm:-mx-6 sm:px-6',
+        scrolled ? 'bg-paper/90 shadow-[0_1px_0_hsl(var(--line)/0.5)] backdrop-blur-md' : 'bg-transparent',
+        className
+      )}
+    >
+      <div className="flex h-9 items-center gap-1">
+        <button
+          type="button"
+          onClick={() => {
+            playSound('quick_pop');
+            if (onBack) onBack();
+            else router.push('/');
+          }}
+          className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/[0.06] active:bg-ink/10"
+          aria-label={backLabel}
+        >
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        {extra}
+        <p
+          className={cn(
+            'masthead min-w-0 flex-1 truncate pl-1 text-[1.6rem] leading-none transition-[opacity,transform] duration-200',
+            showTitle ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'
+          )}
+          aria-hidden={!showTitle}
+        >
+          {title}
+        </p>
+        <span className="dock-space" aria-hidden />
+      </div>
+    </div>
+  );
+}

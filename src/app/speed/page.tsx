@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { User, Zap } from 'lucide-react';
+import { Info, User, Zap } from 'lucide-react';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner } from '@/components/game/game-banner';
@@ -14,6 +14,9 @@ import { getAnswers } from '@/lib/words/answers';
 import { isValidGuess } from '@/lib/words/lexicon';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
 import { cn } from '@/lib/utils';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
+import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
+import { howToSteps } from '@/components/play/how-to';
 
 /**
  * Speed Edition: solve as many five-letter words as you can before the clock runs out.
@@ -45,6 +48,7 @@ const fmt = (ms: number) => {
 };
 
 export default function SpeedPage() {
+  useScrollLock();
   const router = useRouter();
   const fx = useFx();
   const rewards = useRewards();
@@ -52,6 +56,7 @@ export default function SpeedPage() {
 
   const [phase, setPhase] = useState<Phase>('ready');
   const [count, setCount] = useState(3);
+  const [info, setInfo] = useState(false);
   const [word, setWord] = useState('');
   const [wordIndex, setWordIndex] = useState(0);
   const [guesses, setGuesses] = useState<GuessResult[]>([]);
@@ -307,31 +312,54 @@ export default function SpeedPage() {
                   )}
                 </div>
               ) : (
-                <div>
-                  <Zap className="mx-auto h-12 w-12 text-tomato" />
-                  <dl className="mt-4 grid grid-cols-3 gap-4 text-center">
-                    <div>
-                      <dt className="text-xs text-ink-soft">Clock</dt>
-                      <dd className="numeral text-2xl font-bold">2:00</dd>
+                <div className="relative w-full max-w-sm overflow-hidden rounded-xl border-2 border-ink bg-card text-left shadow-print">
+                  <div className="relative overflow-hidden border-b-2 border-ink bg-tomato px-4 pb-4 pt-4 text-on-tomato">
+                    <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
+                    <div className="relative flex items-center gap-3">
+                      <span className="grid h-12 w-12 -rotate-6 place-items-center rounded-lg border-2 border-ink bg-sun text-on-sun shadow-print-sm">
+                        <Zap className="h-6 w-6 fill-current" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="font-display text-2xl font-extrabold leading-none">Beat the clock</p>
+                        <p className="mt-1 text-sm font-semibold opacity-90">Solve fast, earn time, chain streaks</p>
+                      </div>
                     </div>
-                    <div>
-                      <dt className="text-xs text-ink-soft">Per solve</dt>
-                      <dd className="numeral text-2xl font-bold">+5–16s</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-ink-soft">Best</dt>
-                      <dd className="numeral text-2xl font-bold">{best}</dd>
-                    </div>
-                  </dl>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playSound('pop_tap');
+                        setInfo(true);
+                      }}
+                      className="relative mt-3 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm"
+                    >
+                      <Info className="h-3.5 w-3.5" strokeWidth={2.75} /> How to play
+                    </button>
+                  </div>
+                  <div className="px-4 py-4">
+                    <div className="flex justify-center"><DemoGuess size={36} /></div>
+                    <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+                      {[
+                        ['Clock', '2:00', 'bg-sun text-on-sun'],
+                        ['Per solve', '+5–16s', 'bg-kelly text-on-kelly'],
+                        ['Your best', String(best), 'bg-pink text-on-pink'],
+                      ].map(([k, v, tone], i) => (
+                        <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2 shadow-print-sm', tone, i === 1 ? 'rotate-1' : '-rotate-1')}>
+                          <dd className="numeral text-xl font-black leading-none">{v}</dd>
+                          <dt className="mt-1 text-[0.7rem] font-bold opacity-90">{k}</dt>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
                 </div>
               )}
-              <button type="button" onClick={start} className="btn-press h-14 w-full max-w-xs bg-tomato text-lg text-on-tomato [--press:4px]">
+              <button type="button" onClick={start} className="btn-press h-14 w-full max-w-sm bg-tomato text-lg text-on-tomato [--press:4px]">
                 {phase === 'over' ? 'Play again' : 'Start'}
               </button>
             </>
           )}
         </div>
       )}
+      <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={howToSteps('speed')} />
     </div>
   );
 }

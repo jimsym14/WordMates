@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { toBlob } from 'html-to-image';
 import { ArrowRight, Check, Share2, X } from 'lucide-react';
@@ -11,6 +11,7 @@ import { toast } from '@/hooks/use-toast';
 import { useFirebase } from '@/components/firebase-provider';
 import { useDailyStats } from '@/hooks/use-daily-stats';
 import { useSound } from '@/components/sound-provider';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { getDailyEditionNumber } from '@/lib/daily-word';
 import { cn } from '@/lib/utils';
 import { DictionaryDefinition } from './dictionary-definition';
@@ -82,6 +83,9 @@ export function DailyNewspaperModal({
   const [isSharing, setIsSharing] = useState(false);
   const [shared, setShared] = useState(false);
   const paperRef = useRef<HTMLDivElement>(null);
+  const fitRef = useRef<HTMLDivElement>(null);
+  const fitScale = useFitToScreen(fitRef, isOpen);
+  useScrollLock(isOpen);
 
   const today = history?.[dailyDate];
   const result: DailyResultState = resultState ?? (hasPlayedToday ? (isSolved ? 'won' : 'lost') : null);
@@ -219,14 +223,20 @@ export function DailyNewspaperModal({
           // so the spin can overshoot freely. Scrolling switches on only after the paper lands.
           'block h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-transparent p-0 shadow-none',
           'left-0 top-0 data-[state=closed]:animate-none data-[state=open]:animate-none [&>button:last-child]:hidden',
-          'overscroll-contain [scrollbar-width:thin]',
-          landing || leaving ? 'overflow-hidden' : 'overflow-y-auto'
+          'overscroll-none [scrollbar-width:thin]',
+          // Only scrolls when even the shrunk paper can't fit (very short screens).
+          landing || leaving || fitScale.fits ? 'overflow-hidden' : 'overflow-y-auto'
         )}
       >
         <PaperBeams leaving={leaving} />
         <div
-          className="relative flex min-h-full items-center justify-center px-3 py-10"
+          className="relative flex min-h-full items-center justify-center px-3 py-3 sm:py-10"
           onClick={(e) => e.target === e.currentTarget && close()}
+        >
+        <div
+          ref={fitRef}
+          className="w-full max-w-md origin-center"
+          style={fitScale.scale < 1 ? { transform: `scale(${fitScale.scale})`, marginBlock: `${fitScale.margin}px` } : undefined}
         >
         <div
           className={cn('relative w-full max-w-md', leaving ? 'paper-out' : landing && 'paper-in')}
@@ -390,16 +400,53 @@ export function DailyNewspaperModal({
           </div>
         </div>
         </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
 }
 
-/** Cartoon sunburst behind the paper: thick cream and yellow wedges turning slowly. */
+/** Cartoon sunburst behind the paper: two wheels of cream and yellow wedges circling opposite ways. */
 function PaperBeams({ leaving }: { leaving: boolean }) {
   return (
     <div className={cn('paper-beams pointer-events-none fixed inset-0 overflow-hidden', leaving && 'paper-beams-out')} aria-hidden>
       <div className="paper-beams-wheel" />
+      <div className="paper-beams-wheel paper-beams-wheel-back" />
     </div>
   );
+}
+
+/**
+ * Shrinks the paper to fit the screen height on phones instead of making the
+ * reader scroll. Never below 0.7: past that it scrolls instead of getting tiny.
+ */
+function useFitToScreen(ref: React.RefObject<HTMLDivElement | null>, open: boolean) {
+  const [fit, setFit] = useState({ scale: 1, margin: 0, fits: true });
+  useLayoutEffect(() => {
+    if (!open) return;
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const el = ref.current;
+        if (!el) return;
+        const h = el.offsetHeight; // unscaled layout height
+        const avail = (window.visualViewport?.height ?? window.innerHeight) - 24;
+        const raw = h > 0 ? avail / h : 1;
+        const scale = Math.max(0.7, Math.min(1, raw));
+        // Scaling doesn't change layout size, so pull the box in by what it lost.
+        setFit({ scale, margin: scale < 1 ? (-(h * (1 - scale)) / 2) : 0, fits: raw >= 0.7 });
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    if (ref.current) ro.observe(ref.current);
+    window.addEventListener('resize', measure);
+    return () => {
+      cancelAnimationFrame(frame);
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [open, ref]);
+  return fit;
 }

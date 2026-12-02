@@ -1,3 +1,5 @@
+import { getGuestSessionUsername } from '@/lib/guest-session';
+
 export class SocialClientError extends Error {
   status: number;
   code?: string;
@@ -31,6 +33,15 @@ export type SocialAuthTokenProvider = () => Promise<string | null>;
 
 let authTokenProvider: SocialAuthTokenProvider | null = null;
 
+/** This tab's claim on the account; the server turns away writes from any other. */
+let sessionId: string | null = null;
+export const SESSION_HEADER = 'x-wm-session';
+export const SESSION_REPLACED_EVENT = 'wm:session-replaced';
+
+export const setSocialSessionId = (id: string | null) => {
+  sessionId = id;
+};
+
 export const setSocialAuthTokenProvider = (provider: SocialAuthTokenProvider | null) => {
   authTokenProvider = provider;
 };
@@ -40,10 +51,15 @@ const resolveAuthHeaders = async () => {
   try {
     const token = await authTokenProvider();
     if (!token) return null;
-    return new Headers({
+    const headers = new Headers({
       authorization: `Bearer ${token}`,
       'x-firebase-token': token,
     });
+    // Guests have no profile on the server, so tell it the handle they picked.
+    if (sessionId) headers.set(SESSION_HEADER, sessionId);
+    const guestName = getGuestSessionUsername();
+    if (guestName) headers.set('x-guest-name', encodeURIComponent(guestName));
+    return headers;
   } catch (error) {
     console.error('Failed to resolve social auth token', error);
     return null;
@@ -76,6 +92,9 @@ export async function socialRequest<T>(path: string, init?: RequestInit): Promis
   const data = await parseJson(response);
   if (!response.ok) {
     const payload = (data ?? {}) as ApiErrorPayload;
+    if (payload.code === 'session_replaced' && typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(SESSION_REPLACED_EVENT));
+    }
     throw new SocialClientError(
       response.status,
       payload.error ?? response.statusText,

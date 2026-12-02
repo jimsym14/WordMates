@@ -7,6 +7,7 @@ import { LogOut, Moon, Settings, Sun, Users, Volume2, VolumeX } from 'lucide-rea
 
 import { useFriendsModal } from '@/components/friends-modal-provider';
 import { LobbyInviteToast } from '@/components/lobby-invite-toast';
+import { MobileTabBar } from '@/components/mobile-tab-bar';
 import { useSound } from '@/components/sound-provider';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
@@ -50,6 +51,7 @@ export function DockProvider({ children }: { children: ReactNode }) {
     <Ctx.Provider value={value}>
       {children}
       <CornerDock game={game} />
+      <MobileTabBar />
       <LobbyInviteToast />
     </Ctx.Provider>
   );

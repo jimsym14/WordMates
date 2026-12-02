@@ -43,6 +43,11 @@ export interface ThemeDef {
   dark: Inks;
   /** Extra CSS appended after the generated tokens (e.g. patterned tiles). */
   css?: string;
+  /**
+   * Keep full-strength ink rules and borders in dark mode (the bright
+   * newsprint look). Off by default: dark mode draws lines in a softer ink.
+   */
+  boldLines?: boolean;
 }
 
 const NEWSPRINT_LIGHT: Inks = {
@@ -107,6 +112,7 @@ export const THEMES: ThemeDef[] = [
   },
   {
     key: 'mono',
+    boldLines: true,
     name: 'Black & white',
     light: {
       paper: '#FFFFFF',
@@ -206,6 +212,7 @@ html.theme-mono ::selection { background: hsl(var(--ink)); color: hsl(var(--pape
   },
   {
     key: 'broadsheet',
+    boldLines: true,
     name: 'Broadsheet',
     light: {
       paper: '#F7F3EA',
@@ -375,7 +382,7 @@ export interface Derived {
   tokens: Record<string, string>; // hex values keyed by CSS var name (without --)
 }
 
-export function derive(inks: Inks): Derived {
+export function derive(inks: Inks, boldLines = false): Derived {
   const isDark = luminance(inks.paper) < luminance(inks.ink);
   const white = isDark ? '#FFFFFF' : '#FFFFFF';
   const raised = inks.raised ?? (isDark ? mix(inks.paper, inks.ink, 0.05) : mix(inks.paper, white, 0.55));
@@ -394,6 +401,9 @@ export function derive(inks: Inks): Derived {
     'paper-sunk': sunk,
     ink: inks.ink,
     'ink-soft': inkSoft,
+    // Borders and rules. Light mode keeps the ink; dark mode softens it so
+    // cream keylines don't glare, unless the theme asks for bold lines.
+    line: isDark && !boldLines ? mix(inks.ink, inks.paper, 0.58) : inks.ink,
     pink: inks.pink,
     cobalt: inks.cobalt,
     sun: inks.sun,
@@ -426,8 +436,8 @@ export function derive(inks: Inks): Derived {
 
 const TILE_KEYS = new Set(['tile-correct', 'tile-present', 'tile-absent', 'tile-correct-ink', 'tile-present-ink', 'tile-absent-ink']); // emitted last
 
-function block(selector: string, inks: Inks, fallbackShadowDark: boolean) {
-  const { tokens, isDark } = derive(inks);
+function block(selector: string, inks: Inks, fallbackShadowDark: boolean, boldLines = false) {
+  const { tokens, isDark } = derive(inks, boldLines);
   const lines: string[] = [];
   const tiles: string[] = [];
   for (const [k, v] of Object.entries(tokens)) {
@@ -448,7 +458,7 @@ export function themeCss() {
     const light = t.key === 'classic' ? 'html' : `html.theme-${t.key}`;
     const dark = t.key === 'classic' ? 'html.dark' : `html.dark.theme-${t.key}`;
     out.push(block(light, t.light, false));
-    out.push(block(dark, t.dark, true));
+    out.push(block(dark, t.dark, true, t.boldLines));
     if (t.css) out.push(t.css.trim());
   }
   return out.join('\n');

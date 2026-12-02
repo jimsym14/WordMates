@@ -2,11 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Globe, Handshake, Link2, Swords, Trophy, UserPlus } from 'lucide-react';
+import { Globe, Handshake, Link2, Swords, Trophy, User, UserPlus } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
 import { FriendPicker, type PickedFriend } from '@/components/play/friend-picker';
+import { howToSteps } from '@/components/play/how-to';
+import { ACCENT, ClockPicker, LetterCountPicker, ModeHeader, ModeInfoPanel, OptionCard, type Accent } from '@/components/play/mode-kit';
 import { createGame } from '@/lib/actions/game';
 import { rememberLobbyPasscode } from '@/lib/lobby-passcode';
 import { sendGameInviteAction } from '@/lib/actions/notifications';
@@ -15,7 +17,7 @@ import { useToast } from '@/hooks/use-toast';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { isGuestProfile } from '@/types/user';
-import { cn } from '@/lib/utils';
+import { cn, NO_AUTOFILL } from '@/lib/utils';
 import type { GameType } from '@/types/game';
 
 /**
@@ -50,15 +52,15 @@ const firebaseConfig = {
 const makeCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
 const ACCESS: { id: Access; Icon: typeof Globe; title: string; body: string }[] = [
-  { id: 'friend', Icon: UserPlus, title: 'Invite a friend', body: 'Private table. They get a notification and a chat message.' },
-  { id: 'code', Icon: Link2, title: 'Share a link or code', body: 'Private table. Send the link or code anywhere.' },
-  { id: 'public', Icon: Globe, title: 'Public lobby', body: 'Listed in Open lobbies. Anyone can sit down.' },
+  { id: 'friend', Icon: UserPlus, title: 'A friend', body: 'They get a ping' },
+  { id: 'code', Icon: Link2, title: 'Link or code', body: 'Send it anywhere' },
+  { id: 'public', Icon: Globe, title: 'Public', body: 'Anyone can sit' },
 ];
 
 const MODES: { id: Mode; Icon: typeof Swords; title: string; body: string }[] = [
-  { id: 'pvp', Icon: Swords, title: 'Versus', body: 'Take turns; first to the word wins' },
-  { id: 'co-op', Icon: Handshake, title: 'Co-op', body: 'One board, solved together' },
-  { id: 'ranked', Icon: Trophy, title: 'Ranked', body: 'Versus for two; moves ratings' },
+  { id: 'pvp', Icon: Swords, title: 'Versus', body: 'First to solve' },
+  { id: 'co-op', Icon: Handshake, title: 'Co-op', body: 'Solve together' },
+  { id: 'ranked', Icon: Trophy, title: 'Ranked', body: 'Moves ratings' },
 ];
 
 export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, inviteFriendUsername, prefilledPasscode }: SettingsModalProps) {
@@ -78,10 +80,13 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
   const [matchTime, setMatchTime] = useState<'unlimited' | '3' | '5'>('unlimited');
   const [turnTime, setTurnTime] = useState<'unlimited' | '30' | '60'>('unlimited');
   const [busy, setBusy] = useState(false);
+  const [info, setInfo] = useState(false);
+  const accent: Accent = solo ? 'pink' : 'cobalt';
 
   useEffect(() => {
     if (!isOpen) return;
-    playSound('pop_tap');
+    setInfo(false);
+    // No sound here: whatever opened the modal already played its tap.
     const preset = inviteFriendId ? { uid: inviteFriendId, name: inviteFriendUsername ?? 'your friend' } : null;
     setFriend(preset);
     setAccess(preset ? 'friend' : guest ? 'code' : 'friend');
@@ -91,7 +96,7 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
     setRounds(1);
     setMatchTime('unlimited');
     setTurnTime('unlimited');
-  }, [isOpen, inviteFriendId, inviteFriendUsername, prefilledPasscode, guest, playSound]);
+  }, [isOpen, inviteFriendId, inviteFriendUsername, prefilledPasscode, guest]);
 
   const isPrivate = !solo && access !== 'public';
   const ready = Boolean(userId) && (solo || access !== 'friend' || Boolean(friend)) && (!isPrivate || code.trim().length >= 3);
@@ -160,68 +165,65 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="shrink-0 space-y-0 px-5 pb-3 pt-5 text-left">
-          <DialogTitle className="pr-10 font-display text-[2rem] font-extrabold leading-tight">{solo ? 'Solo' : 'Multiplayer'}</DialogTitle>
-          <DialogDescription className="text-[0.95rem] text-ink-soft">{solo ? 'Find the word in six tries' : 'Classic grid with friends'}</DialogDescription>
-        </DialogHeader>
-        <div className={cn('mx-5 h-[3px]', solo ? 'bg-pink' : 'bg-cobalt')} />
+      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+        <ModeHeader
+          accent={accent}
+          icon={solo ? <User className="h-6 w-6" /> : <Swords className="h-6 w-6" />}
+          title={solo ? 'Solo' : 'Multiplayer'}
+          blurb={solo ? 'Find the word in six tries' : 'Same word, around one table'}
+          onInfo={() => {
+            playSound('pop_tap');
+            setInfo(true);
+          }}
+          titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
+          descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
+        />
 
         <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
           {!solo && (
             <section className="space-y-2">
-              <p className={label}>How people join</p>
-              <div className="space-y-2" role="radiogroup" aria-label="How people join">
+              <p className={label}>Who’s playing</p>
+              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="How people join">
                 {ACCESS.map(({ id, Icon, title, body }) => {
                   const on = access === id;
                   const off = guest && id === 'friend';
                   return (
-                    <div key={id}>
-                      <button
-                        type="button"
-                        role="radio"
-                        aria-checked={on}
-                        disabled={off}
-                        onClick={() => {
-                          if (!on) playSound('click_pallo');
-                          setAccess(id);
-                        }}
-                        className={cn(
-                          'flex w-full items-center gap-3 rounded-md border-2 border-ink p-3 text-left transition-[transform,background-color,box-shadow] duration-150 disabled:opacity-40',
-                          on ? 'bg-ink text-paper shadow-[3px_3px_0_hsl(var(--cobalt))]' : 'bg-card hover:-translate-y-px'
-                        )}
-                      >
-                        <span className={cn('grid h-10 w-10 shrink-0 place-items-center rounded-md border-2', on ? 'border-paper/60' : 'border-ink')}>
-                          <Icon className="h-5 w-5" />
-                        </span>
-                        <span className="min-w-0">
-                          <span className="block font-display text-lg font-bold leading-tight">{title}</span>
-                          <span className={cn('block text-[0.84rem] leading-snug', on ? 'opacity-80' : 'text-ink-soft')}>{off ? 'Make an account to add friends' : body}</span>
-                        </span>
-                      </button>
-                      {on && id === 'friend' && (
-                        <div className="mt-2 animate-press-in">
-                          <FriendPicker value={friend} onChange={setFriend} disabled={guest} />
-                        </div>
-                      )}
-                      {on && id === 'code' && (
-                        <label className="mt-2 flex items-center gap-2 animate-press-in">
-                          <span className="text-sm text-ink-soft">Code</span>
-                          <input
-                            value={code}
-                            onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
-                            className="h-11 min-w-0 flex-1 rounded-md border-2 border-ink bg-card px-3 font-display text-xl font-bold tracking-[0.25em]"
-                            aria-label="Lobby code"
-                            autoCapitalize="characters"
-                            autoComplete="off"
-                            spellCheck={false}
-                          />
-                        </label>
-                      )}
-                    </div>
+                    <OptionCard
+                      key={id}
+                      on={on}
+                      disabled={off}
+                      accent={accent}
+                      icon={<Icon className="h-4 w-4" />}
+                      title={title}
+                      body={off ? 'Needs an account' : body}
+                      onClick={() => {
+                        if (on) return;
+                        playSound('click_pallo');
+                        setAccess(id);
+                      }}
+                    />
                   );
                 })}
               </div>
+              {access === 'friend' && (
+                <div className="animate-press-in pt-1">
+                  <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent={accent} />
+                </div>
+              )}
+              {access === 'code' && (
+                <label className="flex items-center gap-2 pt-1 animate-press-in">
+                  <span className="text-sm font-semibold">Table code</span>
+                  <input
+                    value={code}
+                    onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
+                    className="h-12 min-w-0 flex-1 rounded-lg border-2 border-ink bg-card px-3 text-center font-display text-xl font-bold tracking-[0.3em]"
+                    aria-label="Lobby code"
+                    {...NO_AUTOFILL}
+                    autoCapitalize="characters"
+                    name="wm-lobby-code"
+                  />
+                </label>
+              )}
             </section>
           )}
 
@@ -232,81 +234,73 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
                 {MODES.map(({ id, Icon, title, body }) => {
                   const on = mode === id;
                   return (
-                    <button
+                    <OptionCard
                       key={id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
+                      on={on}
+                      accent={accent}
+                      icon={<Icon className="h-4 w-4" />}
+                      title={title}
+                      body={body}
                       onClick={() => {
-                        if (!on) playSound('click_pallo');
+                        if (on) return;
+                        playSound('click_pallo');
                         setMode(id);
                       }}
-                      className={cn(
-                        'flex h-full flex-col items-start rounded-md border-2 border-ink p-2.5 text-left transition-[transform,background-color] duration-150',
-                        on ? 'bg-cobalt text-on-cobalt shadow-print-sm' : 'bg-card hover:-translate-y-px'
-                      )}
-                    >
-                      <Icon className="h-5 w-5" />
-                      <span className="mt-1 block font-display text-base font-bold leading-tight">{title}</span>
-                      <span className={cn('block text-[0.74rem] leading-snug', on ? 'opacity-85' : 'text-ink-soft')}>{body}</span>
-                    </button>
+                    />
                   );
                 })}
               </div>
             </section>
           )}
 
-          <section className="space-y-4">
-            {!solo && <p className={label}>Rules</p>}
-            <div className="space-y-2">
-              <p className="text-sm text-ink-soft">Letters per word</p>
-              <SettingsSegmentedControl
-                aria-label="Letters per word"
-                gameType={gameType}
-                value={wordLength}
-                onChange={setWordLength}
-                options={[4, 5, 6].map((n) => ({ value: n, label: String(n) }))}
-              />
-            </div>
-            {!solo && mode !== 'co-op' && (
-              <div className="space-y-2">
-                <p className="text-sm text-ink-soft">Rounds (best of)</p>
-                <SettingsSegmentedControl aria-label="Rounds" gameType={gameType} value={rounds} onChange={setRounds} options={[1, 3, 5].map((n) => ({ value: n, label: String(n) }))} />
-              </div>
-            )}
-            <div className={cn('grid gap-3', !solo && 'grid-cols-2')}>
-              <div className="space-y-2">
-                <p className="text-sm text-ink-soft">Round clock</p>
-                <SettingsSegmentedControl
-                  aria-label="Round clock"
-                  gameType={gameType}
-                  value={matchTime}
-                  onChange={setMatchTime}
-                  options={[
-                    { value: 'unlimited', label: 'Off' },
-                    { value: '3', label: '3m' },
-                    { value: '5', label: '5m' },
-                  ]}
-                />
-              </div>
-              {!solo && (
-                <div className="space-y-2">
-                  <p className="text-sm text-ink-soft">Per turn</p>
-                  <SettingsSegmentedControl
-                    aria-label="Time per turn"
-                    gameType={gameType}
-                    value={turnTime}
-                    onChange={setTurnTime}
-                    options={[
-                      { value: 'unlimited', label: 'Off' },
-                      { value: '30', label: '30s' },
-                      { value: '60', label: '60s' },
-                    ]}
-                  />
-                </div>
-              )}
-            </div>
+          <section className="space-y-2">
+            <p className={label}>Word length</p>
+            <LetterCountPicker value={wordLength} onChange={setWordLength} accent={accent} />
           </section>
+
+          {!solo && mode !== 'co-op' && (
+            <section className="space-y-2">
+              <p className={label}>Rounds</p>
+              <SettingsSegmentedControl
+                aria-label="Rounds"
+                accent={accent}
+                value={rounds}
+                onChange={setRounds}
+                options={[1, 3, 5].map((n) => ({ value: n, label: n === 1 ? 'One' : `Best of ${n}` }))}
+              />
+            </section>
+          )}
+
+          <section className="space-y-2">
+            <p className={label}>Round clock</p>
+            <ClockPicker
+              label="Round clock"
+              accent={accent}
+              value={matchTime}
+              onChange={setMatchTime}
+              options={[
+                { value: 'unlimited', label: 'Off', fraction: null },
+                { value: '3', label: '3 min', fraction: 0.6 },
+                { value: '5', label: '5 min', fraction: 1 },
+              ]}
+            />
+          </section>
+          {!solo && (
+            <section className="space-y-2">
+              <p className={label}>Time per turn</p>
+              <ClockPicker
+                label="Time per turn"
+                accent={accent}
+                value={turnTime}
+                onChange={setTurnTime}
+                options={[
+                  { value: 'unlimited', label: 'Off', fraction: null },
+                  { value: '30', label: '30s', fraction: 0.5 },
+                  { value: '60', label: '60s', fraction: 1 },
+                ]}
+              />
+            </section>
+          )}
         </div>
 
         <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
@@ -314,11 +308,12 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
             type="button"
             onClick={() => void start()}
             disabled={!ready || busy}
-            className={cn('btn-press h-12 w-full text-base [--press:4px]', solo ? 'bg-pink text-on-pink' : 'bg-cobalt text-on-cobalt')}
+            className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}
           >
             {cta}
           </button>
         </div>
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent={accent} title={solo ? 'Solo' : 'Multiplayer'} steps={howToSteps(solo ? 'solo' : 'multiplayer')} />
       </DialogContent>
     </Dialog>
   );

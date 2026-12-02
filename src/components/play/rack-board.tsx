@@ -12,7 +12,7 @@ import { FoundList, LetterTile, useVerdict, VerdictChip, type BoardProps } from 
 /**
  * Rack: tap (or type) letters from the six on the rack, Enter to score the word.
  * The word row stays neutral while you build: it only turns green once a word counts.
- * Tap a letter in the word (or its tile on the rack) to take it back out.
+ * Tap a letter in the word to take it back out. Tapping a used tile on the rack does nothing.
  */
 export function RackBoard({ board, found, team, disabled, onWord }: BoardProps<RackBoardT>) {
   const { playCue, playSound } = useSound();
@@ -35,13 +35,12 @@ export function RackBoard({ board, found, team, disabled, onWord }: BoardProps<R
   const pick = useCallback(
     (i: number) => {
       if (disabled) return;
-      const at = picked.indexOf(i);
-      if (at >= 0) return unpick(at); // tapping a used tile takes it back
+      if (picked.includes(i)) return; // a used tile stays put; take letters out from the word row
       setScored(null);
       playCue({ kind: 'type', index: picked.length });
       setPicked((p) => [...p, i]);
     },
-    [disabled, picked, playCue, unpick]
+    [disabled, picked, playCue]
   );
 
   const clear = useCallback(() => {
@@ -152,6 +151,7 @@ export function RackBoard({ board, found, team, disabled, onWord }: BoardProps<R
             ch={board.letters[i]}
             state={picked.includes(i) ? 'used' : 'filled'}
             onClick={() => pick(i)}
+            label={picked.includes(i) ? `${board.letters[i].toUpperCase()}, in use` : undefined}
             className="w-[clamp(2.7rem,12.5vw,3.6rem)] text-[clamp(1.5rem,6.5vw,2rem)] transition-transform hover:-translate-y-0.5"
             style={{ '--d': `${k * 40}ms` } as CSSProperties}
           />

@@ -15,6 +15,7 @@ import {
 
 import { useSound, type FxMode } from '@/components/sound-provider';
 import { cn } from '@/lib/utils';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
 
 /**
  * Full-screen SVG moments: match openings, round results, game results, speed combos
@@ -166,6 +167,7 @@ export function FxProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => clearTimers(), []);
 
   const value = useMemo(() => ({ fire, clear }), [fire, clear]);
+  useScrollLock(Boolean(active) && active?.kind !== 'combo');
 
   return (
     <FxContext.Provider value={value}>
@@ -174,7 +176,7 @@ export function FxProvider({ children }: { children: ReactNode }) {
         <div
           key={active.id}
           className={cn(
-            'fixed inset-0 z-[80] select-none',
+            'no-pan fixed inset-0 z-[80] select-none overflow-hidden',
             active.kind === 'combo' ? 'pointer-events-none' : 'cursor-pointer'
           )}
           style={leaving ? { animation: 'fx-out 220ms ease-in both' } : undefined}

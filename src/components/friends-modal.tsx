@@ -14,11 +14,13 @@ import { useChatRoom, type ChatMessage } from '@/hooks/use-chat-room';
 import { lastSeenLabel, useFriendsPresence, type Presence } from '@/hooks/use-friends-presence';
 import { socialGet, socialPost, SocialClientError } from '@/lib/social-client';
 import { NOTIFICATIONS_COLLECTION } from '@/lib/social/constants';
-import { cn } from '@/lib/utils';
+import { cn, NO_AUTOFILL } from '@/lib/utils';
 import type { WordGameId } from '@/lib/play/modes';
 import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
 import { usePlayLauncher } from '@/components/play/play-launcher';
 import { useProfileCard } from '@/components/profile/profile-card';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import type { FriendActivityState, FriendRequestSummary, FriendSummary } from '@/types/social';
 
 /**
@@ -61,6 +63,7 @@ function activityLabel(a: FriendActivityState | null | undefined, p: Presence | 
 }
 
 export function FriendsModal({ open, onOpenChange, onPendingCountChange, refreshPendingRequests, unreadChatIds, onOpenInviteSettings }: FriendsModalProps) {
+  useScrollLock(open);
   const { user, db, profile } = useFirebase();
   const { playSound } = useSound();
   const { toast } = useToast();
@@ -244,7 +247,16 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[min(92dvh,46rem)] w-[calc(100vw-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0">
+      <DialogContent
+        className={cn(
+          'flex h-[min(92dvh,46rem)] w-[calc(100vw-1rem)] max-w-md flex-col gap-0 overflow-hidden p-0',
+          // Phones: a full-screen sheet that tracks the visible area, so the
+          // composer rides on top of the keyboard and nothing jumps or zooms.
+          'max-sm:left-0 max-sm:top-[var(--app-top,0px)] max-sm:h-[var(--app-h,100dvh)] max-sm:max-h-none max-sm:w-full max-sm:max-w-none',
+          'max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none max-sm:border-0 max-sm:shadow-none max-sm:pt-[env(safe-area-inset-top)]',
+          'max-sm:![--tw-enter-translate-x:0] max-sm:![--tw-exit-translate-x:0] max-sm:![--tw-enter-translate-y:1.5rem] max-sm:![--tw-exit-translate-y:1.5rem] max-sm:![--tw-enter-scale:1] max-sm:![--tw-exit-scale:1]'
+        )}
+      >
         <DialogDescription className="sr-only">Friends, requests and messages</DialogDescription>
         {view.kind === 'chat' ? (
           <ChatView
@@ -264,15 +276,15 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
               <DialogTitle className="font-display text-3xl font-extrabold">Friends</DialogTitle>
               <form onSubmit={addFriend} className="mt-4 flex gap-2">
                 <label className="relative flex-1">
-                  <span className="sr-only">Username</span>
+                  <span className="sr-only">Add a friend by name</span>
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-ink-soft">@</span>
                   <input
                     value={addName}
                     onChange={(e) => setAddName(e.target.value)}
-                    placeholder="username"
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    spellCheck={false}
+                    placeholder="Friend’s name"
+                    name="wm-friend-search"
+                    enterKeyHint="send"
+                    {...NO_AUTOFILL}
                     className="h-11 w-full rounded-md border-2 border-ink bg-card pl-7 pr-3 outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
                   />
                 </label>
@@ -502,6 +514,25 @@ function ChatView({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
   const lastCount = useRef(0);
+  const { keyboardOpen } = useVisualViewport();
+
+  // When the keyboard opens (or the visible area changes), keep the newest
+  // message in view if you were already at the bottom.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || !stick.current) return;
+    const id = requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+    return () => cancelAnimationFrame(id);
+  }, [keyboardOpen]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Where "New" goes: the first message from them after what I'd read when the chat opened.
   const [readAtOpen] = useState(() => Date.now());
@@ -550,6 +581,7 @@ function ChatView({
     const t = text.trim();
     if (!t) return;
     setText('');
+    if (inputRef.current) inputRef.current.style.height = 'auto';
     const r = replyTo;
     setReplyTo(null);
     stick.current = true;
@@ -644,7 +676,7 @@ function ChatView({
       </header>
 
       <div className="relative min-h-0 flex-1">
-        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto px-3 py-3" aria-live="polite" onClick={() => setPicker(false)}>
+        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" onClick={() => setPicker(false)}>
           {status === 'loading' && <p className="py-10 text-center text-sm text-ink-soft">Loading…</p>}
           {status === 'error' && <p className="py-10 text-center text-sm text-tomato">{error ?? 'Chat unavailable'}</p>}
           {status === 'ready' && messages.length === 0 && (
@@ -725,7 +757,7 @@ function ChatView({
         </div>
       )}
       <form
-        className={cn('flex shrink-0 items-end gap-2 px-3 py-3 pb-safe', !replyTo && 'border-t-2 border-ink')}
+        className={cn('flex shrink-0 items-end gap-2 px-3 pt-2.5', keyboardOpen ? 'pb-2.5' : 'pb-[max(env(safe-area-inset-bottom),0.75rem)]', !replyTo && 'border-t-2 border-ink')}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
@@ -750,10 +782,23 @@ function ChatView({
           maxLength={1000}
           placeholder={replyTo ? 'Reply' : `Message ${name}`}
           aria-label="Message"
+          enterKeyHint="send"
+          autoComplete="off"
+          onFocus={() => {
+            // Let the keyboard finish opening, then show the latest message.
+            if (stick.current) window.setTimeout(() => toBottom(), 250);
+          }}
           disabled={status !== 'ready'}
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-md border-2 border-ink bg-card px-3 py-2.5 text-[0.95rem] leading-snug outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+          className="max-h-32 min-h-11 flex-1 resize-none rounded-[1.25rem] border-2 border-ink bg-card px-4 py-2.5 text-base leading-snug outline-none focus-visible:border-cobalt"
         />
-        <button type="submit" disabled={!text.trim() || status !== 'ready'} className="btn-press h-11 w-11 bg-cobalt text-on-cobalt [--press:3px] disabled:opacity-40" aria-label="Send">
+        <button
+          type="submit"
+          disabled={!text.trim() || status !== 'ready'}
+          // Keep the keyboard up after sending, like a messages app.
+          onPointerDown={(e) => e.preventDefault()}
+          className="btn-press h-11 w-11 shrink-0 rounded-full bg-cobalt text-on-cobalt [--press:3px] disabled:opacity-40"
+          aria-label="Send"
+        >
           <Send className="h-4 w-4" />
         </button>
       </form>

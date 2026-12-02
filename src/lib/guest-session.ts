@@ -96,6 +96,9 @@ export const updateGuestSessionTheme = (theme: UserThemePreference) => {
   writeGuestSession({ ...current, theme });
 };
 
+/** The handle a guest picked; only kept on this device. */
+export const getGuestSessionUsername = (): string | undefined => readGuestSession()?.username;
+
 export const getGuestSessionTheme = (): UserThemePreference | undefined => readGuestSession()?.theme;
 
 export const updateGuestSessionColorStyle = (colorStyle: UserColorStyle) => {

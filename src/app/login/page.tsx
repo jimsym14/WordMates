@@ -20,6 +20,7 @@ import {
 
 
 import { useFirebase } from '@/components/firebase-provider';
+import { SessionScreen } from '@/components/session-screen';
 import { useSound } from '@/components/sound-provider';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -49,7 +50,7 @@ import {
 } from '@/lib/profiles';
 import { generateGuestHandle } from '@/lib/username-generator';
 import { DEFAULT_PREFERENCES, type AuthProviderType } from '@/types/user';
-import { cn } from '@/lib/utils';
+import { cn, NO_AUTOFILL } from '@/lib/utils';
 import { storeGuestSessionProfile } from '@/lib/guest-session';
 
 type TabKey = 'signin' | 'signup' | 'guest';
@@ -175,7 +176,7 @@ type SignUpValues = z.infer<typeof signUpSchema>;
 export default function LoginPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { auth, db, user, profile, signOut, sessionConflict, retrySessionClaim, isAuthReady, isProfileLoading } = useFirebase();
+  const { auth, db, user, profile, signOut, sessionStatus, sessionConflict, retrySessionClaim, isAuthReady, isProfileLoading } = useFirebase();
   const { playSound } = useSound();
   const { toast } = useToast();
   const [guestName, setGuestName] = useState(generateGuestHandle);
@@ -517,8 +518,10 @@ export default function LoginPage() {
 
   if (sessionConflict) {
     return (
-      <SessionConflictScreen
-        onRetry={() => retrySessionClaim(true)}
+      <SessionScreen
+        mode={sessionStatus === 'replaced' ? 'replaced' : 'conflict'}
+        lock={sessionConflict}
+        onUseHere={() => retrySessionClaim(true)}
         onSignOut={() => signOut()}
       />
     );
@@ -560,11 +563,6 @@ export default function LoginPage() {
           <div className="rule-double mt-3" />
         </header>
 
-        {sessionConflict && (
-          <div className="sheet-flat mt-6 border-sun bg-sun/20 px-4 py-3 text-sm">
-            Your account is open in another tab or device. Close that session or wait for it to sign out, then try again.
-          </div>
-        )}
 
         <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as TabKey)} className="mt-6">
           <TabsList className="grid h-auto w-full grid-cols-3 gap-0 rounded-none border-b-2 border-ink bg-transparent p-0">
@@ -705,9 +703,8 @@ export default function LoginPage() {
                       setGuestName(event.target.value);
                       setGuestError(null);
                     }}
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
+                    {...NO_AUTOFILL}
+                    name="wm-guest-handle"
                     className={cn(field, 'flex-1 font-display text-lg font-semibold')}
                   />
                   <button
@@ -755,7 +752,7 @@ export default function LoginPage() {
                     <FormLabel className="font-semibold">Username</FormLabel>
                     <FormControl>
                       <div className="flex gap-2">
-                        <Input {...f} className={cn(field, 'flex-1')} />
+                        <Input {...f} {...NO_AUTOFILL} name="wm-new-handle" className={cn(field, 'flex-1')} />
                         <Button type="button" variant="secondary" onClick={() => usernameForm.setValue('username', generateGuestHandle())}>
                           {copy.dialog.shuffle}
                         </Button>
@@ -814,24 +811,3 @@ const GoogleIcon = (props: SVGProps<SVGSVGElement>) => (
   </svg>
 );
 
-function SessionConflictScreen({ onRetry, onSignOut }: { onRetry: () => void; onSignOut: () => void }) {
-  return (
-    <div className="grid min-h-[100dvh] place-items-center px-6">
-      <div className="w-full max-w-sm text-center">
-        <span className="stamp text-2xl text-tomato">Hold the press</span>
-        <h2 className="mt-6 font-display text-3xl font-extrabold">You’re signed in somewhere else</h2>
-        <p className="mt-3 leading-relaxed text-ink-soft">
-          WordMates is open on another device or in an old tab. Switching here will disconnect that one.
-        </p>
-        <div className="mt-8 flex flex-col gap-3">
-          <button type="button" className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]" onClick={onRetry}>
-            Switch to this device
-          </button>
-          <button type="button" className="h-11 text-sm font-semibold text-ink-soft underline underline-offset-4" onClick={onSignOut}>
-            Sign out
-          </button>
-        </div>
-      </div>
-    </div>
-  );
-}

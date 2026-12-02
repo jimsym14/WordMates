@@ -13,6 +13,7 @@ import {
   SESSION_LOCK_COLLECTION,
   SESSION_STALE_MS,
 } from '@/lib/session-lock-constants';
+import type { DeviceKind } from '@/lib/device';
 
 export type SessionLockDoc = {
   sessionId: string;
@@ -20,6 +21,9 @@ export type SessionLockDoc = {
   lastSeenAtMillis: number;
   createdAt: Timestamp | null;
   deviceLabel?: string;
+  deviceKind?: DeviceKind;
+  /** Same for every tab of one browser. */
+  deviceId?: string;
   origin?: string;
   expiresAt: number;
 };
@@ -53,7 +57,7 @@ export async function claimSessionLock(
   db: Firestore,
   uid: string,
   sessionId: string,
-  metadata: Pick<SessionLockDoc, 'deviceLabel' | 'origin'>,
+  metadata: Pick<SessionLockDoc, 'deviceLabel' | 'deviceKind' | 'deviceId' | 'origin'>,
   force = false
 ): Promise<SessionClaimResult> {
   const current = now();
@@ -93,14 +97,15 @@ export async function claimSessionLock(
         lastSeenAt: serverTimestamp(),
         lastSeenAtMillis: current,
         expiresAt: lockExpiresAt(),
-        deviceLabel: metadata.deviceLabel ?? existing.deviceLabel,
-        origin: metadata.origin ?? existing.origin,
+        deviceLabel: metadata.deviceLabel ?? existing.deviceLabel ?? null,
+        deviceKind: metadata.deviceKind ?? existing.deviceKind ?? null,
+        deviceId: metadata.deviceId ?? existing.deviceId ?? null,
+        origin: metadata.origin ?? existing.origin ?? null,
       };
       transaction.set(ref, payload, { merge: true });
       const lock: SessionLockDoc = {
         ...existing,
-        ...('deviceLabel' in payload ? { deviceLabel: payload.deviceLabel } : {}),
-        ...('origin' in payload ? { origin: payload.origin } : {}),
+        ...metadata,
         sessionId,
         lastSeenAt: existing.lastSeenAt,
         lastSeenAtMillis: current,

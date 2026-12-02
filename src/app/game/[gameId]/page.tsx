@@ -41,6 +41,7 @@ import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner } from '@/components/game/game-banner';
 import { revealDuration } from '@/components/game/game-grid';
 import { isValidGuess } from '@/lib/words/lexicon';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -103,6 +104,7 @@ const describeNameGroup = (names: string[], pluralLabel: string) => {
 type Optimistic = { index: number; round: number; entry: GuessResult } | null;
 
 export default function GamePage() {
+  useScrollLock();
   const params = useParams<{ gameId?: string }>();
   const router = useRouter();
   const { db, userId, user, profile } = useFirebase();

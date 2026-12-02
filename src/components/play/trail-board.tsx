@@ -10,8 +10,8 @@ import { cn } from '@/lib/utils';
 import { FoundList, useVerdict, VerdictChip, type BoardProps } from './board-kit';
 
 /**
- * Trail: drag through touching letters and let go to score, or tap letters one by
- * one and press Enter. Tap a letter in the word to cut it back to there.
+ * Trail: slide through touching letters and let go to score. There is no tapping:
+ * a touch starts a fresh trail, sliding back onto the previous letter undoes it.
  * Keyboard players can type the word and press Enter: it counts if a path exists.
  */
 export function TrailBoard({ board, found, team, dict, disabled, onWord }: BoardProps<TrailBoardT>) {
@@ -77,24 +77,13 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     setTyped('');
     dragging.current = true;
     moved.current = false;
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    setPath((p) => {
-      const at = p.indexOf(c);
-      if (at === p.length - 1 && p.length) {
-        playCue({ kind: 'erase' });
-        return p.slice(0, -1); // tap the last letter again: take it off
-      }
-      if (at >= 0) {
-        playCue({ kind: 'erase' });
-        return p.slice(0, at + 1); // tap an earlier letter: cut back to it
-      }
-      if (p.length && trailAdjacent(p[p.length - 1], c)) {
-        playCue({ kind: 'type', index: p.length });
-        return [...p, c]; // tap a neighbour: carry on
-      }
-      playCue({ kind: 'type', index: 0 });
-      return [c];
-    });
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer already gone */
+    }
+    playCue({ kind: 'type', index: 0 });
+    setPath([c]);
   };
   const onMove = (e: React.PointerEvent) => {
     if (!dragging.current) return;
@@ -111,8 +100,9 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const onUp = () => {
     if (!dragging.current) return;
     dragging.current = false;
-    // A drag scores when you let go; taps keep building until Enter.
+    // A slide scores when you let go; a lone touch just clears.
     if (moved.current) submitPath();
+    else setPath([]);
   };
   const submit = () => {
     if (typed) {
@@ -128,12 +118,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     setPath([]);
     setTyped('');
   };
-  const cutTo = (k: number) => {
-    playCue({ kind: 'erase' });
-    if (typed) setTyped((t) => t.slice(0, k) + t.slice(k + 1));
-    else setPath((p) => p.slice(0, k));
-  };
-
   // Enter from the keyboard uses the latest submit without re-binding the listener.
   const submitRef = useRef(submit);
   useEffect(() => {
@@ -165,28 +149,18 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   return (
     <div className="flex flex-col items-center gap-3">
       <VerdictChip chip={chip} />
-      {/* The word so far. Tap a letter to cut back to it. */}
+      {/* The word so far */}
       <div
         className={cn(
-          'flex h-11 min-w-[8rem] items-center justify-center gap-0.5 rounded-md border-2 px-2 transition-colors',
+          'flex h-11 min-w-[8rem] items-center justify-center rounded-md border-2 px-3 transition-colors',
           !word ? 'border-transparent' : isNew ? 'border-ink bg-kelly text-on-kelly' : known ? 'border-ink bg-sun text-on-sun' : 'border-ink/40 bg-card'
         )}
         aria-live="polite"
       >
         {word ? (
-          (typed ? typed.split('') : path.map((i) => board.grid[i])).map((ch, k) => (
-            <button
-              key={k}
-              type="button"
-              onClick={() => cutTo(k)}
-              aria-label={`Remove ${ch.toUpperCase()}${typed ? '' : ' and what follows'}`}
-              className="rounded px-0.5 font-display text-2xl font-black uppercase leading-none tracking-wider hover:bg-ink/10"
-            >
-              {ch === 'qu' ? 'Qu' : ch}
-            </button>
-          ))
+          <span className="font-display text-2xl font-black uppercase leading-none tracking-wider">{word.replace(/qu/g, 'Qu')}</span>
         ) : (
-          <span className="text-ink-soft">{disabled ? '' : 'Drag, tap or type'}</span>
+          <span className="text-ink-soft">{disabled ? '' : 'Slide across the letters'}</span>
         )}
       </div>
 
@@ -198,7 +172,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         onPointerUp={onUp}
         onPointerCancel={onUp}
         role="grid"
-        aria-label="Letter grid. Type a word and press Enter, or drag across the letters."
+        aria-label="Letter grid. Slide across touching letters, or type a word and press Enter."
       >
         {board.grid.map((ch, i) => {
           const on = shown.includes(i);
@@ -233,14 +207,16 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         )}
       </div>
 
-      <div className="grid w-full max-w-[24rem] grid-cols-2 gap-2">
-        <button type="button" onClick={clear} disabled={disabled || !word} className="btn-press h-12 bg-card [--press:3px]">
-          <X className="h-5 w-5" /> Clear
-        </button>
-        <button type="button" onClick={submit} disabled={disabled || word.length < 3} className="btn-press h-12 bg-pink font-bold text-on-pink [--press:3px]">
-          <CornerDownLeft className="h-5 w-5" /> Enter
-        </button>
-      </div>
+      {typed && (
+        <div className="grid w-full max-w-[24rem] grid-cols-2 gap-2">
+          <button type="button" onClick={clear} disabled={disabled} className="btn-press h-12 bg-card [--press:3px]">
+            <X className="h-5 w-5" /> Clear
+          </button>
+          <button type="button" onClick={submit} disabled={disabled || word.length < 3} className="btn-press h-12 bg-pink font-bold text-on-pink [--press:3px]">
+            <CornerDownLeft className="h-5 w-5" /> Enter
+          </button>
+        </div>
+      )}
 
       <FoundList words={found} team={team} className="mt-2 max-w-md" />
     </div>

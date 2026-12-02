@@ -38,9 +38,9 @@ import {
   releaseSessionLock,
   type SessionLockDoc,
 } from '@/lib/session-lock';
-import { SESSION_HEARTBEAT_MS } from '@/lib/session-lock-constants';
-import { toast } from '@/hooks/use-toast';
-import { setSocialAuthTokenProvider } from '@/lib/social-client';
+import { SESSION_HEARTBEAT_MS, SESSION_LOCK_COLLECTION } from '@/lib/session-lock-constants';
+import { describeThisDevice, getDeviceId } from '@/lib/device';
+import { SESSION_REPLACED_EVENT, setSocialAuthTokenProvider, setSocialSessionId } from '@/lib/social-client';
 
 const firebaseSingleton = initializeFirebase();
 /** How often a visible tab re-stamps its presence. Readers treat older than ~2.5 beats as offline. */
@@ -83,7 +83,8 @@ const generateSessionId = () => {
   });
 };
 
-type SessionStatus = 'idle' | 'pending' | 'active' | 'blocked';
+/** blocked: another device is playing; replaced: it took over from us; error: couldn't check. */
+export type SessionStatus = 'idle' | 'pending' | 'active' | 'blocked' | 'replaced' | 'error';
 
 interface FirebaseContextType {
   app: FirebaseApp | null;
@@ -117,6 +118,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const presenceOfflineRef = useRef<(() => Promise<void>) | null>(null);
   const sessionIdRef = useRef<string | null>(null);
   const heartbeatRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const lockUnsubRef = useRef<(() => void) | null>(null);
   const activeUidRef = useRef<string | null>(null);
   const [sessionAttempt, setSessionAttempt] = useState(0);
   const sessionDisableToastShownRef = useRef(false);
@@ -219,6 +221,37 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  /** Another device or tab took the account: pause here and say where it went. */
+  const markReplaced = useCallback((lock: SessionLockDoc | null) => {
+    stopHeartbeat();
+    lockUnsubRef.current?.();
+    lockUnsubRef.current = null;
+    // The lock isn't ours any more, so leaving must not release it.
+    sessionIdRef.current = null;
+    setSocialSessionId(null);
+    setSessionConflict(lock);
+    setSessionStatus('replaced');
+  }, [stopHeartbeat]);
+
+  /** Re-stamp the lock; only a lock that moved elsewhere stops this session. */
+  const beat = useCallback(() => {
+    const uid = activeUidRef.current;
+    const sessionId = sessionIdRef.current;
+    if (!db || !uid || !sessionId) return;
+    heartbeatSessionLock(db, uid, sessionId).catch((error: unknown) => {
+      if (sessionIdRef.current !== sessionId) return;
+      const message = error instanceof Error ? error.message : '';
+      if (message === 'Session lock lost') {
+        markReplaced(null);
+      } else if (message === 'Session lock missing') {
+        // Released or expired while we were away: take it back quietly.
+        setNextClaimForced(false);
+        setSessionAttempt((attempt) => attempt + 1);
+      }
+      // Anything else is the network; the next beat tries again.
+    });
+  }, [db, markReplaced]);
+
   useEffect(() => {
     if (!sessionLocksPrefReady) return;
     if (!user || user.isAnonymous || !db || sessionLocksDisabled) {
@@ -232,84 +265,96 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
     const sessionId = generateSessionId();
     sessionIdRef.current = sessionId;
     activeUidRef.current = user.uid;
-    setSessionStatus('pending');
-    setSessionConflict(null);
+    setSessionStatus((prev) => (prev === 'active' ? prev : 'pending'));
 
-    const metadata = typeof window === 'undefined'
-      ? { deviceLabel: 'unknown', origin: undefined }
-      : { deviceLabel: navigator.userAgent.slice(0, 180), origin: window.location.origin };
+    const device = describeThisDevice();
+    const metadata = {
+      deviceLabel: device.label,
+      deviceKind: device.kind,
+      deviceId: getDeviceId(),
+      origin: typeof window === 'undefined' ? 'server' : window.location.origin,
+    };
 
-    claimSessionLock(db, user.uid, sessionId, metadata, nextClaimForced)
-      .then((result) => {
+    const granted = () => {
+      if (cancelled) return;
+      setSessionStatus('active');
+      setSessionConflict(null);
+      setSocialSessionId(sessionId);
+      if (typeof window === 'undefined') return;
+      heartbeatRef.current = setInterval(beat, SESSION_HEARTBEAT_MS);
+      // Hear about a takeover the moment it happens, not on the next beat.
+      lockUnsubRef.current = onSnapshot(
+        doc(db, SESSION_LOCK_COLLECTION, user.uid),
+        { includeMetadataChanges: false },
+        (snap) => {
+          if (cancelled || snap.metadata.fromCache || !snap.exists()) return;
+          const lock = snap.data() as SessionLockDoc;
+          if (lock.sessionId !== sessionId && sessionIdRef.current === sessionId) {
+            markReplaced(lock);
+          }
+        },
+        () => undefined
+      );
+    };
+
+    const claim = (force: boolean): Promise<void> =>
+      claimSessionLock(db, user.uid, sessionId, metadata, force).then((result) => {
         if (cancelled) return;
         if (result.status === 'granted') {
-          setSessionStatus('active');
-          if (typeof window !== 'undefined') {
-            heartbeatRef.current = setInterval(() => {
-              heartbeatSessionLock(db, user.uid, sessionId).catch((error) => {
-                console.error('Session heartbeat failed', error);
-                stopHeartbeat();
-                setSessionStatus('blocked');
-                setSessionConflict(null);
-                setProfile(null);
-                setProfileReady(false);
-                toast({
-                  variant: 'destructive',
-                  title: 'Session lost',
-                  description: 'WordMates is open somewhere else. Close that tab or wait a moment, then try again.',
-                });
-              });
-            }, SESSION_HEARTBEAT_MS);
-          }
-        } else {
-          setSessionStatus('blocked');
-          setSessionConflict(result.lock);
-          setProfile(null);
-          setProfileReady(false);
-          toast({
-            variant: 'destructive',
-            title: 'Account open elsewhere',
-            description: 'Close WordMates on the other device or wait for it to sign out before continuing here.',
-          });
-        }
-      })
-      .catch((error) => {
-        if (cancelled) return;
-        console.error('Failed to claim session lock', error);
-        if (error instanceof FirebaseError && error.code === 'permission-denied') {
-          setSessionLocksDisabled(true);
-          sessionIdRef.current = null;
-          activeUidRef.current = null;
-          setSessionStatus('active');
-          setSessionConflict(null);
-          if (!sessionDisableToastShownRef.current) {
-            toast({
-              title: 'Continuing without live lock',
-              description: "We couldn't check other devices, so we're continuing without restrictions.",
-            });
-            sessionDisableToastShownRef.current = true;
-            if (typeof window !== 'undefined') {
-              window.localStorage.setItem(SESSION_LOCKS_STORAGE_KEY, String(Date.now()));
-            }
-          }
+          granted();
           return;
         }
+        // Another tab of this same browser: just take over, it will show why.
+        if (!force && result.lock.deviceId && result.lock.deviceId === metadata.deviceId) {
+          return claim(true);
+        }
+        sessionIdRef.current = null;
         setSessionStatus('blocked');
-        setSessionConflict(null);
-        setProfile(null);
-        setProfileReady(false);
-        toast({
-          variant: 'destructive',
-          title: 'Unable to connect',
-          description: "We couldn't sync your profile. Please try again shortly.",
-        });
+        setSessionConflict(result.lock);
       });
+
+    claim(nextClaimForced).catch((error: unknown) => {
+      if (cancelled) return;
+      console.error('Failed to claim session lock', error);
+      if (error instanceof FirebaseError && error.code === 'permission-denied') {
+        setSessionLocksDisabled(true);
+        sessionIdRef.current = null;
+        activeUidRef.current = null;
+        setSessionStatus('active');
+        setSessionConflict(null);
+        if (!sessionDisableToastShownRef.current) {
+          sessionDisableToastShownRef.current = true;
+          if (typeof window !== 'undefined') {
+            window.localStorage.setItem(SESSION_LOCKS_STORAGE_KEY, String(Date.now()));
+          }
+        }
+        return;
+      }
+      sessionIdRef.current = null;
+      setSessionStatus('error');
+      setSessionConflict(null);
+    });
 
     return () => {
       cancelled = true;
+      lockUnsubRef.current?.();
+      lockUnsubRef.current = null;
+      setSocialSessionId(null);
       releaseSessionLockIfNeeded();
     };
-  }, [auth, db, nextClaimForced, releaseSessionLockIfNeeded, sessionAttempt, sessionLocksDisabled, sessionLocksPrefReady, stopHeartbeat, user]);
+  }, [auth, beat, db, markReplaced, nextClaimForced, releaseSessionLockIfNeeded, sessionAttempt, sessionLocksDisabled, sessionLocksPrefReady, stopHeartbeat, user]);
+
+  // The server turned a request away because another device holds the account.
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onReplaced = () => beat();
+    window.addEventListener(SESSION_REPLACED_EVENT, onReplaced);
+    window.addEventListener('online', onReplaced);
+    return () => {
+      window.removeEventListener(SESSION_REPLACED_EVENT, onReplaced);
+      window.removeEventListener('online', onReplaced);
+    };
+  }, [beat]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -328,21 +373,13 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   }, [releaseSessionLockIfNeeded]);
 
   useEffect(() => {
-    if (typeof document === 'undefined' || !db) return;
-
+    if (typeof document === 'undefined') return;
     const handleVisibility = () => {
-      if (document.visibilityState !== 'visible') return;
-      const uid = activeUidRef.current;
-      const sessionId = sessionIdRef.current;
-      if (!uid || !sessionId) return;
-      heartbeatSessionLock(db, uid, sessionId).catch(() => undefined);
+      if (document.visibilityState === 'visible') beat();
     };
-
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => {
-      document.removeEventListener('visibilitychange', handleVisibility);
-    };
-  }, [db]);
+    return () => document.removeEventListener('visibilitychange', handleVisibility);
+  }, [beat]);
 
   useEffect(() => {
     if (!user) return;
@@ -547,7 +584,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       userId: user?.uid ?? null,
       profile,
       isAuthReady,
-      isProfileLoading: Boolean(user && !profileReady && sessionStatus !== 'blocked'),
+      isProfileLoading: Boolean(user && !profileReady && sessionStatus !== 'blocked' && sessionStatus !== 'replaced' && sessionStatus !== 'error'),
       signOut: handleSignOut,
       savePreferences: handleSavePreferences,
       sessionStatus,

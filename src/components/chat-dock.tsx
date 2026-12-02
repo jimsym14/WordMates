@@ -33,6 +33,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { socialPost } from "@/lib/social-client";
 import { useLocalStorage } from "@/hooks/use-local-storage";
 import { useTheme } from "next-themes";
+import { useVisualViewport } from "@/hooks/use-visual-viewport";
 
 export type ChatParticipantSummary = {
   id: string;
@@ -140,6 +141,7 @@ export function ChatDock({
   const isDraggingRef = useRef(false);
   const { theme } = useTheme();
   const [isMobile, setIsMobile] = useState(false);
+  const { keyboardOpen } = useVisualViewport();
   const nativeEmojiInputRef = useRef<HTMLInputElement>(null);
   const lastTypingSentRef = useRef<number>(0);
 
@@ -277,7 +279,7 @@ export function ChatDock({
     const el = scrollRef.current;
     if (!el) return;
     el.scrollTop = el.scrollHeight;
-  }, [messages, open]);
+  }, [messages, open, keyboardOpen]);
 
   const syncPresence = useCallback(
     async (action: "enter" | "leave", options?: { refresh?: boolean }) => {
@@ -611,29 +613,14 @@ export function ChatDock({
     e.target.value = ""; // Reset
   };
 
-  return (
-    <div className="pointer-events-none fixed inset-0 z-[70]">
-      <AnimatePresence>
-        {readyToChat && (
-          <motion.div
-            key="chat-dock"
-            className={cn(
-              "pointer-events-auto flex flex-col items-end relative",
-              isMobile && "select-none touch-callout-none"
-            )}
-            initial={{ opacity: 0, scale: 0.8, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.8, y: 20 }}
-            transition={{ type: "spring", stiffness: 300, damping: 25 }}
-            style={{ ...bubbleStyle, WebkitTouchCallout: isMobile ? "none" : "default" }}
-          >
+  const panel = (
             <AnimatePresence mode="wait">
               {open && (
                 <motion.div
                   key="chat-panel"
                   initial={{
                     opacity: 0,
-                    scale: 0.1,
+                    scale: isMobile ? 0.96 : 0.1,
                     x: 0,
                     y: chatPanelPosition === "top" ? 20 : -20,
                   }}
@@ -645,7 +632,7 @@ export function ChatDock({
                   }}
                   exit={{
                     opacity: 0,
-                    scale: 0.1,
+                    scale: isMobile ? 0.96 : 0.1,
                     x: 0,
                     y: chatPanelPosition === "top" ? 20 : -20,
                   }}
@@ -655,16 +642,31 @@ export function ChatDock({
                     damping: 25,
                     opacity: { duration: 0.2 }
                   }}
-                  style={{
-                    position: "absolute",
-                    right: 0,
-                    bottom: chatPanelPosition === "top" ? "calc(100% + 16px)" : undefined,
-                    top: chatPanelPosition === "bottom" ? "calc(100% + 16px)" : undefined,
-                    transformOrigin: chatPanelPosition === "top"
-                      ? "bottom right"
-                      : "top right"
-                  }}
-                  className="sheet flex max-h-[min(80dvh,36rem)] w-[min(26rem,calc(100vw-2rem))] flex-col p-0"
+                  style={
+                    isMobile
+                      ? {
+                          // Phone: a sheet that always sits on top of the keyboard,
+                          // sized to the visible part of the screen (like a messages app).
+                          position: "fixed",
+                          left: 8,
+                          right: 8,
+                          top: "calc(var(--app-top, 0px) + max(env(safe-area-inset-top), 8px) + var(--app-h, 100dvh) * 0.12)",
+                          height: "calc(var(--app-h, 100dvh) * 0.88 - max(env(safe-area-inset-top), 8px) - 8px)",
+                          transformOrigin: "bottom center",
+                          zIndex: 66,
+                        }
+                      : {
+                          position: "absolute",
+                          right: 0,
+                          bottom: chatPanelPosition === "top" ? "calc(100% + 16px)" : undefined,
+                          top: chatPanelPosition === "bottom" ? "calc(100% + 16px)" : undefined,
+                          transformOrigin: chatPanelPosition === "top" ? "bottom right" : "top right",
+                        }
+                  }
+                  className={cn(
+                    "sheet pointer-events-auto flex flex-col p-0",
+                    !isMobile && "max-h-[min(80dvh,36rem)] w-[min(26rem,calc(100vw-2rem))]"
+                  )}
                 >
                   <div className="flex items-center justify-between gap-3 border-b-2 border-ink px-4 py-3">
                     <div className="min-w-0">
@@ -682,7 +684,7 @@ export function ChatDock({
                     </button>
                   </div>
 
-                  <div className="min-h-[8rem] flex-1 overflow-y-auto overscroll-contain px-4 pt-4 scrollbar-none" ref={scrollRef}>
+                  <div className="min-h-[6rem] flex-1 overflow-y-auto overscroll-contain px-4 pt-4 scrollbar-none" ref={scrollRef}>
                     <LayoutGroup>
                       <AnimatePresence initial={false}>
                         {messages.map((entry: ChatMessage, index: number) => {
@@ -805,7 +807,7 @@ export function ChatDock({
                     </LayoutGroup>
                   </div>
 
-                  <div className="space-y-2 border-t-2 border-ink px-3 py-3">
+                  <div className="space-y-2 border-t-2 border-ink px-3 py-3" style={isMobile && !keyboardOpen ? { paddingBottom: "max(env(safe-area-inset-bottom), 0.75rem)" } : undefined}>
                     <AnimatePresence>
                       {replyTarget && (
                         <motion.div
@@ -871,16 +873,19 @@ export function ChatDock({
                                 : "Preparing room…"
                         }
                         disabled={!ready || availability === "guest-blocked" || sending}
-                        className="min-h-[44px] max-h-[120px] flex-1 resize-none rounded-md border-2 border-ink bg-background px-3 py-2.5 text-base text-ink placeholder:text-ink-soft/70 focus-visible:border-cobalt focus-visible:ring-0 scrollbar-none"
+                        className="min-h-[44px] max-h-[120px] flex-1 resize-none rounded-md border-2 border-ink bg-background px-3 py-2.5 text-[16px] text-ink placeholder:text-ink-soft/70 focus-visible:border-cobalt focus-visible:ring-0 scrollbar-none"
                         rows={1}
+                        enterKeyHint="send"
                         style={{ height: 'auto', lineHeight: '1.5' }}
                       />
                       <Button
                         type="button"
                         size="icon"
                         disabled={!ready || availability === "guest-blocked" || sending || !message.trim()}
-                        className="h-11 w-11 shrink-0 bg-pink text-on-pink"
+                        className="h-11 w-11 shrink-0 rounded-full bg-pink text-on-pink"
+                        onPointerDown={(e) => e.preventDefault()}
                         onClick={() => void handleSend()}
+                        aria-label="Send"
                       >
                         <SendHorizonal className="h-5 w-5" />
                       </Button>
@@ -893,6 +898,26 @@ export function ChatDock({
                 </motion.div>
               )}
             </AnimatePresence>
+  );
+
+  return (
+    <div className="pointer-events-none fixed inset-0 z-[70]">
+      {isMobile && readyToChat && panel}
+      <AnimatePresence>
+        {readyToChat && (
+          <motion.div
+            key="chat-dock"
+            className={cn(
+              "pointer-events-auto flex flex-col items-end relative",
+              isMobile && "select-none touch-callout-none"
+            )}
+            initial={{ opacity: 0, scale: 0.8, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.8, y: 20 }}
+            transition={{ type: "spring", stiffness: 300, damping: 25 }}
+            style={{ ...bubbleStyle, WebkitTouchCallout: isMobile ? "none" : "default" }}
+          >
+            {!isMobile && panel}
             <motion.button
               type="button"
               aria-label="Toggle game chat"

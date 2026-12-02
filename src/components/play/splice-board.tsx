@@ -11,14 +11,15 @@ import { FoundList, useVerdict, VerdictChip, type BoardProps } from './board-kit
 /**
  * Splice: drag blocks around the tray. Any across or down run of three or more
  * letters that makes a word scores the moment it forms.
- * Without a pointer: Tab to a block, arrow keys move it one cell.
- * Tap a block, then tap an empty cell, to move it there.
+ * Holding a block lifts it off the tray; it follows the finger and drops into
+ * the nearest free spot (or springs back). Without a pointer: Tab to a block,
+ * arrow keys slide it.
  */
 export function SpliceBoard({ board, found, team, dict, disabled, onWord }: BoardProps<SpliceBoardT>) {
   const { playCue, playSound } = useSound();
   const { chip, show } = useVerdict();
   const [pieces, setPieces] = useState<SplicePiece[]>(board.pieces);
-  const [selected, setSelected] = useState<number | null>(null);
+  const [lift, setLift] = useState<{ id: number; ox: number; oy: number } | null>(null);
   const [ghost, setGhost] = useState<{ id: number; x: number; y: number; ok: boolean } | null>(null);
   const trayRef = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
@@ -68,14 +69,20 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
   const onPieceDown = (e: React.PointerEvent, p: SplicePiece) => {
     if (disabled) return;
     e.stopPropagation();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    try {
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    } catch {
+      /* pointer already gone */
+    }
     const c = cellFromPoint(e.clientX, e.clientY);
     drag.current = { id: p.id, dx: c.x - p.x, dy: c.y - p.y, sx: e.clientX, sy: e.clientY, moved: false };
+    setLift({ id: p.id, ox: 0, oy: 0 });
     playCue({ kind: 'cursor' });
   };
   const onPieceMove = (e: React.PointerEvent) => {
     const d = drag.current;
     if (!d) return;
+    setLift({ id: d.id, ox: e.clientX - d.sx, oy: e.clientY - d.sy });
     if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
     d.moved = true;
     const c = cellFromPoint(e.clientX, e.clientY);
@@ -84,24 +91,13 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
     const p = pieces.find((q) => q.id === d.id)!;
     setGhost({ id: d.id, x, y, ok: fits(p, x, y) });
   };
-  const onPieceUp = (p: SplicePiece) => {
+  const onPieceUp = () => {
     const d = drag.current;
     drag.current = null;
+    setLift(null);
     if (!d) return;
-    if (!d.moved) {
-      setSelected((s) => (s === p.id ? null : p.id));
-      setGhost(null);
-      return;
-    }
-    if (ghost?.ok) move(d.id, ghost.x, ghost.y);
+    if (d.moved && ghost?.ok) move(d.id, ghost.x, ghost.y);
     setGhost(null);
-    setSelected(null);
-  };
-
-  const onTrayClick = (e: React.MouseEvent) => {
-    if (selected === null || disabled) return;
-    const c = cellFromPoint(e.clientX, e.clientY);
-    if (move(selected, Math.floor(c.x), Math.floor(c.y))) setSelected(null);
   };
 
   const onPieceKey = (e: React.KeyboardEvent, p: SplicePiece) => {
@@ -121,7 +117,6 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
       <VerdictChip chip={chip} />
       <div
         ref={trayRef}
-        onClick={onTrayClick}
         className="board-paper relative w-[min(92vw,26rem)] touch-none select-none rounded-xl border-2 border-ink bg-paper-sunk shadow-print"
         style={{ aspectRatio: `${board.cols} / ${board.rows}` }}
         role="application"
@@ -152,31 +147,35 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
           const w = p.letters.length === 2 && p.dir === 'h' ? 2 : 1;
           const h = p.letters.length === 2 && p.dir === 'v' ? 2 : 1;
           const cells = pieceCells(p);
-          const dragging = ghost?.id === p.id;
+          const held = lift?.id === p.id ? lift : null;
           return (
             <button
               key={p.id}
               type="button"
               onPointerDown={(e) => onPieceDown(e, p)}
               onPointerMove={onPieceMove}
-              onPointerUp={() => onPieceUp(p)}
-              onClick={(e) => e.stopPropagation()}
+              onPointerUp={onPieceUp}
+              onPointerCancel={onPieceUp}
               onKeyDown={(e) => onPieceKey(e, p)}
               aria-label={`Block ${p.letters.toUpperCase()}${p.letters.length === 2 ? (p.dir === 'h' ? ', across' : ', down') : ''}, column ${p.x + 1}, row ${p.y + 1}`}
-              aria-pressed={selected === p.id}
               className={cn(
-                'absolute flex p-[2px] transition-[left,top] duration-150 ease-out focus-visible:z-10',
+                'absolute flex touch-none p-[2px] focus-visible:z-10',
                 h === 2 ? 'flex-col' : 'flex-row',
-                dragging && 'opacity-40',
-                selected === p.id && 'z-10'
+                held ? 'z-20 cursor-grabbing' : 'cursor-grab transition-[left,top,transform] duration-150 ease-out'
               )}
-              style={{ left: pct(p.x, board.cols), top: pct(p.y, board.rows), width: pct(w, board.cols), height: pct(h, board.rows) }}
+              style={{
+                left: pct(p.x, board.cols),
+                top: pct(p.y, board.rows),
+                width: pct(w, board.cols),
+                height: pct(h, board.rows),
+                transform: held ? `translate(${held.ox}px, ${held.oy - 6}px) scale(1.1) rotate(-2deg)` : undefined,
+              }}
             >
               <span
                 className={cn(
-                  'flex h-full w-full overflow-hidden rounded-md border-2 border-ink shadow-[2px_2px_0_var(--shadow-ink)]',
+                  'flex h-full w-full overflow-hidden rounded-md border-2 border-ink transition-shadow duration-150',
                   h === 2 ? 'flex-col' : 'flex-row',
-                  selected === p.id && 'ring-2 ring-pink ring-offset-1'
+                  held ? 'shadow-[6px_10px_0_var(--shadow-ink)]' : 'shadow-[2px_2px_0_var(--shadow-ink)]'
                 )}
               >
                 {cells.map(([cx, cy, ch], k) => (
@@ -196,7 +195,7 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
           );
         })}
       </div>
-      <p className="text-xs text-ink-soft">Drag blocks, or tap one then tap a cell. Green rows are words.</p>
+      <p className="text-xs text-ink-soft">Hold a block and slide it. Green rows are words.</p>
       <FoundList words={found} team={team} className="mt-2 max-w-md" />
     </div>
   );

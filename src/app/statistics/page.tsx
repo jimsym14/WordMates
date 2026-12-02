@@ -10,6 +10,7 @@ import { useDailyStats } from '@/hooks/use-daily-stats';
 import { useGameHistory, type GameHistoryEntry } from '@/hooks/use-game-history';
 import { usePlayerNames } from '@/hooks/use-player-names';
 import { ratingBand } from '@/lib/ranked/elo';
+import { PageBar } from '@/components/page-bar';
 import { cn } from '@/lib/utils';
 
 type Mode = 'solo' | 'coop' | 'pvp';
@@ -99,11 +100,7 @@ export default function StatisticsPage() {
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
-      <div className="flex items-center gap-2 pb-2 pt-[max(env(safe-area-inset-top),0.6rem)]">
-        <button type="button" onClick={() => router.push('/')} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back">
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-      </div>
+      <PageBar title="Statistics" />
 
       <header className="text-center">
         <div className="rule-thick" />

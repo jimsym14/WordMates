@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
 import { useFirebase } from '@/components/firebase-provider';
-import { Button } from '@/components/ui/button';
+import { SessionScreen } from '@/components/session-screen';
 
 const SYNC_TIMEOUT_SECONDS = 30;
 
@@ -25,12 +25,12 @@ function Spinner({ countdownSeconds }: { countdownSeconds?: number }) {
 }
 
 export function AuthGate({ children }: { children: ReactNode }) {
-  const { user, profile, isAuthReady, isProfileLoading, sessionStatus, retrySessionClaim } = useFirebase();
+  const { user, profile, isAuthReady, isProfileLoading, sessionStatus, sessionConflict, retrySessionClaim, signOut } = useFirebase();
   const pathname = usePathname();
   const router = useRouter();
   const onLoginRoute =
     pathname?.startsWith('/login') || (process.env.NODE_ENV !== 'production' && pathname?.startsWith('/dev/'));
-  const sessionBlocked = sessionStatus === 'blocked';
+  const sessionBlocked = sessionStatus === 'blocked' || sessionStatus === 'replaced' || sessionStatus === 'error';
 
   const shouldRedirectToLogin = Boolean(isAuthReady && !user && !onLoginRoute);
   const waitingForProfile = Boolean(user && !onLoginRoute && isProfileLoading);
@@ -96,7 +96,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [isAuthReady, onLoginRoute, pathname, router, shouldRedirectToLogin]);
 
   if (sessionBlocked && !onLoginRoute) {
-    return <SessionConflictScreen onRetry={retrySessionClaim} />;
+    return (
+      <SessionScreen
+        mode={sessionStatus === 'replaced' ? 'replaced' : sessionStatus === 'error' ? 'error' : 'conflict'}
+        lock={sessionConflict}
+        onUseHere={() => retrySessionClaim(sessionStatus !== 'error')}
+        onSignOut={() => void signOut()}
+      />
+    );
   }
 
   if (onLoginRoute) {
@@ -111,21 +118,4 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }
 
   return <>{children}</>;
-}
-
-function SessionConflictScreen({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="grid min-h-[100dvh] place-items-center px-6">
-      <div className="w-full max-w-sm text-center">
-        <span className="stamp text-2xl text-tomato">Hold the press</span>
-        <h2 className="mt-6 font-display text-3xl font-extrabold">You’re signed in somewhere else</h2>
-        <p className="mt-3 leading-relaxed text-ink-soft">
-          Close WordMates there, or wait a few seconds for it to disconnect, then try again.
-        </p>
-        <Button className="mt-8 w-full" onClick={onRetry}>
-          Try again
-        </Button>
-      </div>
-    </div>
-  );
 }

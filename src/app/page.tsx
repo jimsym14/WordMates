@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { WordsTitle } from '@/components/words-title';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Compass, HelpCircle, Puzzle, Route, Shuffle, Store, Swords, Trophy, User, Zap } from 'lucide-react';
+import { ArrowRight, Compass, HelpCircle, Puzzle, Route, Shuffle, Store, Swords, Trophy, User, Zap , type LucideIcon } from 'lucide-react';
 import { WORD_GAMES, type WordGameId } from '@/lib/play/modes';
 import { usePlayLauncher } from '@/components/play/play-launcher';
 import { useRewards } from '@/components/rewards-provider';
@@ -20,6 +20,7 @@ import { DailyNewspaperModal } from '@/components/daily/daily-newspaper-modal';
 import { useDailyStats } from '@/hooks/use-daily-stats';
 import { getDailyEditionNumber } from '@/lib/daily-word';
 import { isGuestProfile } from '@/types/user';
+import { LeaderPodium, RecordCard } from '@/components/home/podium';
 import { cn } from '@/lib/utils';
 import type { GameType } from '@/types/game';
 
@@ -232,46 +233,44 @@ export default function FrontPage() {
               ))}
             </ul>
 
-            <ul className="mt-6 grid divide-y divide-ink/15 border-y border-ink/20 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
-              <SectionRow
-                icon={<Compass className="h-5 w-5" />}
+            {/* Phones get these in the bottom tab bar instead. */}
+            <ul className="mt-7 hidden grid-cols-3 gap-4 sm:grid">
+              <QuickLink
+                icon={Compass}
                 title="Open lobbies"
-                body={readers ? `${readers.toLocaleString()} online` : 'Join a public game'}
-                onClick={() => {
-                  playSound('pop_tap');
-                  router.push('/lobbies');
-                }}
+                body={readers ? `${readers.toLocaleString()} online now` : 'Jump into a public game'}
+                live={Boolean(readers)}
+                href="/lobbies"
                 accent="kelly"
+                tilt={-1}
               />
-              <SectionRow
-                icon={<Trophy className="h-5 w-5" />}
+              <QuickLink
+                icon={Trophy}
                 title="Standings"
-                body={rewards.state?.rating ? `Rating ${rewards.state.rating.elo}` : 'Ratings and levels'}
-                onClick={() => {
-                  playSound('pop_tap');
-                  router.push('/leaderboard');
-                }}
+                body={rewards.state?.rating ? `Your rating ${rewards.state.rating.elo}` : 'Ratings and levels'}
+                href="/leaderboard"
                 accent="sun"
+                tilt={0.8}
               />
-              <SectionRow
-                icon={<Store className="h-5 w-5" />}
+              <QuickLink
+                icon={Store}
                 title="Market"
-                body={rewards.state ? `${rewards.state.coins} coins` : 'Themes, frames, tiles'}
-                onClick={() => {
-                  playSound('pop_tap');
-                  router.push('/market');
-                }}
+                body={rewards.state ? `${rewards.state.coins} coins to spend` : 'Themes, frames, tiles'}
+                href="/market"
                 accent="pink"
+                tilt={-0.6}
               />
             </ul>
           </section>
 
           {/* Record and today's leaders */}
           <aside className="min-w-0 space-y-6 lg:col-start-2 lg:row-start-2">
-            <section className="sheet-flat p-4 sm:p-5">
-              <div className="flex items-baseline justify-between">
-                <p className="kicker">Record</p>
-                {!guest && user && (
+            <RecordCard
+              streak={streak}
+              best={maxStreak}
+              solved={solvedTotal}
+              action={
+                !guest && user ? (
                   <button
                     type="button"
                     onClick={() => {
@@ -280,32 +279,12 @@ export default function FrontPage() {
                     }}
                     className="text-sm font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-pink"
                   >
-                    Statistics
+                    All stats
                   </button>
-                )}
-              </div>
-              <dl className="mt-3 grid grid-cols-3 divide-x divide-ink/20 text-center">
-                <Stat label="Streak" value={streak} />
-                <Stat label="Best" value={maxStreak} />
-                <Stat label="Solved" value={solvedTotal} />
-              </dl>
-            </section>
-
-            <section>
-              <div className="rule-thick" />
-              <h3 className="py-2 font-display text-xl font-bold italic">Today</h3>
-              <div className="rule" />
-              <dl className="divide-y divide-ink/15">
-                <Leader label="Most words" name={stats?.mostWordsToday?.displayName} count={stats?.mostWordsToday?.count} />
-                <Leader label="Top this month" name={stats?.monthlyLegend?.displayName} count={stats?.monthlyLegend?.count} />
-                <div className="flex items-baseline justify-between gap-3 py-3">
-                  <dt className="text-sm text-ink-soft">Words solved</dt>
-                  <dd className="numeral text-2xl font-bold">
-                    {stats?.wordsSolvedToday != null ? stats.wordsSolvedToday.toLocaleString() : '—'}
-                  </dd>
-                </div>
-              </dl>
-            </section>
+                ) : null
+              }
+            />
+            <LeaderPodium today={stats?.todayTop ?? []} month={stats?.monthTop ?? []} solvedToday={stats?.wordsSolvedToday ?? null} />
           </aside>
         </main>
       </div>
@@ -399,62 +378,55 @@ function ModeCard({
   );
 }
 
-function SectionRow({
-  icon,
+/** Desktop shortcut card: a coloured print block with a big watermark icon. */
+function QuickLink({
+  icon: Icon,
   title,
   body,
-  onClick,
+  href,
   accent,
+  tilt,
+  live,
 }: {
-  icon: React.ReactNode;
+  icon: LucideIcon;
   title: string;
   body: string;
-  onClick: () => void;
+  href: string;
   accent: keyof typeof ACCENTS;
+  tilt: number;
+  live?: boolean;
 }) {
+  const router = useRouter();
+  const { playSound } = useSound();
   return (
     <li>
       <button
         type="button"
-        onClick={onClick}
-        className="group flex h-full w-full items-center gap-3 px-1 py-3.5 text-left transition-colors active:bg-ink/[0.04] sm:px-4"
+        onClick={() => {
+          playSound('pop_tap');
+          router.push(href);
+        }}
+        className={cn(
+          'group relative flex h-full min-h-[8.5rem] w-full flex-col justify-end overflow-hidden rounded-lg border-2 border-ink p-4 text-left shadow-print transition-[transform,box-shadow] duration-150',
+          'hover:-translate-y-1 hover:rotate-[var(--tilt)] hover:shadow-[6px_8px_0_var(--shadow-ink)] active:translate-y-0.5 active:shadow-none',
+          ACCENTS[accent]
+        )}
+        style={{ '--tilt': `${tilt}deg` } as CSSProperties}
       >
-        <span
-          className={cn(
-            'grid h-10 w-10 shrink-0 place-items-center rounded-md border-2 border-ink shadow-print-sm transition-transform duration-150 group-hover:-rotate-3 group-active:translate-x-[2px] group-active:translate-y-[2px] group-active:shadow-none',
-            ACCENTS[accent]
-          )}
-        >
-          {icon}
+        <Icon className="pointer-events-none absolute -right-4 -top-4 h-28 w-28 opacity-20 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110" strokeWidth={1.5} />
+        <span className="halftone pointer-events-none absolute -bottom-8 -left-8 h-24 w-24 rounded-full opacity-25" aria-hidden />
+        <span className="relative flex items-center gap-2">
+          <span className="grid h-9 w-9 place-items-center rounded-md border-2 border-current bg-paper/15">
+            <Icon className="h-5 w-5" strokeWidth={2.25} />
+          </span>
+          <ArrowRight className="ml-auto h-5 w-5 transition-transform duration-150 group-hover:translate-x-1" />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className="block whitespace-nowrap font-display text-[1.15rem] font-bold leading-tight">{title}</span>
-          <span className="block text-[0.92rem] leading-snug text-ink-soft">{body}</span>
+        <span className="relative mt-3 block font-display text-[1.35rem] font-extrabold leading-tight">{title}</span>
+        <span className="relative mt-0.5 flex items-center gap-1.5 text-sm font-semibold opacity-90">
+          {live && <span className="live-dot" aria-hidden />}
+          {body}
         </span>
-        <ArrowRight className="h-4 w-4 shrink-0 transition-transform duration-150 group-hover:translate-x-1 sm:hidden" />
       </button>
     </li>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="px-1">
-      <dd className="numeral text-[2.4rem] font-extrabold leading-none">{value}</dd>
-      <dt className="mt-1 text-[0.8rem] text-ink-soft">{label}</dt>
-    </div>
-  );
-}
-
-function Leader({ label, name, count }: { label: string; name?: string | null; count?: number | null }) {
-  const has = name && name !== '-' && (count ?? 0) > 0;
-  return (
-    <div className="flex items-baseline justify-between gap-3 py-3">
-      <dt className="min-w-0">
-        <span className="block text-sm text-ink-soft">{label}</span>
-        <span className="block truncate font-display text-lg font-bold">{has ? name : '—'}</span>
-      </dt>
-      {has && <dd className="numeral shrink-0 text-2xl font-bold">{count}</dd>}
-    </div>
   );
 }

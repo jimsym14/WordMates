@@ -12,7 +12,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
-import { cn } from '@/lib/utils';
+import { PageBar } from '@/components/page-bar';
+import { cn, NO_AUTOFILL } from '@/lib/utils';
 import { usePlayerNames } from '@/hooks/use-player-names';
 import type { GameDocument } from '@/types/game';
 import { hashToHex } from '@/lib/hash-client';
@@ -668,8 +669,10 @@ export default function LobbyPage() {
             <Input
               value={passcodeInput}
               onChange={(event) => setPasscodeInput(event.target.value)}
-              placeholder="Passcode"
-              autoCapitalize="none"
+              placeholder="Lobby code"
+              name="wm-lobby-code"
+              enterKeyHint="go"
+              {...NO_AUTOFILL}
               autoFocus
               disabled={isVerifyingPasscode}
               className="h-12"
@@ -687,19 +690,8 @@ export default function LobbyPage() {
         </div>
       )}
 
-      <div className="mx-auto w-full max-w-3xl px-4 pt-safe">
-        <header className="flex items-center gap-2 py-2">
-          <button
-            type="button"
-            onClick={handleReturnHome}
-            className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]"
-            aria-label="Leave the lobby"
-          >
-            <ArrowLeft className="h-5 w-5" />
-          </button>
-          <p className="masthead flex-1 text-center text-[2.1rem]">The Lobby</p>
-          <span className="dock-space" aria-hidden />
-        </header>
+      <div className="mx-auto w-full max-w-3xl px-4">
+        <PageBar title="The Lobby" onBack={handleReturnHome} backLabel="Leave the lobby" alwaysShowTitle className="bg-paper/90 backdrop-blur-md" />
         <div className="rule-double" />
 
         <section className="mt-6">

@@ -31,6 +31,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { isUsernameAvailable, sanitizeUsername, upsertProfile } from '@/lib/profiles';
 import { DEFAULT_PREFERENCES, isGuestProfile } from '@/types/user';
+import { PageBar } from '@/components/page-bar';
 import { cn } from '@/lib/utils';
 
 const passwordField = z
@@ -195,11 +196,7 @@ export default function SettingsPage() {
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
-      <div className="flex items-center gap-2 pb-2 pt-[max(env(safe-area-inset-top),0.6rem)]">
-        <button type="button" onClick={() => router.push('/')} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back">
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-      </div>
+      <PageBar title="Settings" />
       <div className="rule-thick" />
       <h1 className="masthead py-2 text-center text-[clamp(2.6rem,11vw,4.6rem)]">Settings</h1>
       <div className="rule-double" />

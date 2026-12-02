@@ -104,6 +104,16 @@ export default {
         md: 'calc(var(--radius) - 2px)',
         sm: 'calc(var(--radius) - 4px)',
       },
+      // Borders and dividers drawn in "ink" use the line token, which dark mode
+      // softens per theme (see `line` in src/lib/themes.ts).
+      borderColor: ({ theme }: { theme: (path: string) => Record<string, unknown> }) => ({
+        ...theme('colors'),
+        ink: { DEFAULT: 'hsl(var(--line) / <alpha-value>)', soft: 'hsl(var(--ink-soft) / <alpha-value>)' },
+      }),
+      divideColor: ({ theme }: { theme: (path: string) => Record<string, unknown> }) => ({
+        ...theme('colors'),
+        ink: { DEFAULT: 'hsl(var(--line) / <alpha-value>)', soft: 'hsl(var(--ink-soft) / <alpha-value>)' },
+      }),
       boxShadow: {
         print: '4px 4px 0 var(--shadow-ink)',
         'print-sm': '2px 2px 0 var(--shadow-ink)',

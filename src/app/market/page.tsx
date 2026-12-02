@@ -14,6 +14,7 @@ import { CATALOG, CATALOG_BY_ID, levelProgress, type CatalogItem, type Slot } fr
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { SocialClientError } from '@/lib/social-client';
+import { PageBar } from '@/components/page-bar';
 import { cn } from '@/lib/utils';
 
 /**
@@ -75,19 +76,13 @@ export default function MarketPage() {
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
-      <div className="flex items-center gap-2 pb-2 pt-[max(env(safe-area-inset-top),0.6rem)]">
-        <button type="button" onClick={() => router.push('/')} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back">
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <span className="flex-1" />
-        <span className="dock-space" aria-hidden />
-      </div>
+      <PageBar title="Market" />
       <div className="rule-thick" />
       <h1 className="masthead py-2 text-center text-[clamp(2.6rem,11vw,4.6rem)]">Market</h1>
       <div className="rule-double" />
 
       {/* Mirror: you, wearing what's equipped or being tried */}
-      <section className="sticky top-0 z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
+      <section className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
         <Banner banner={wearing('banner')} className="h-9 border-b-2 border-ink" />
         <div className="px-4 pb-3">
         <div className="-mt-5 flex items-end gap-4">
@@ -135,7 +130,7 @@ export default function MarketPage() {
       {!available && <p className="mt-4 rounded-md border-2 border-dashed border-ink/40 p-3 text-sm text-ink-soft">Make an account to keep what you unlock. You can still try everything.</p>}
 
       {/* Shelves */}
-      <div role="tablist" aria-label="Kind" className="mt-6 flex gap-1 overflow-x-auto border-b-2 border-ink scrollbar-none">
+      <div role="tablist" aria-label="Kind" className="-mx-4 mt-6 flex touch-pan-x gap-1 overflow-x-auto overflow-y-hidden overscroll-x-contain border-b-2 border-ink px-4 scrollbar-none sm:mx-0 sm:px-0">
         {SLOTS.map((s) => (
           <button
             key={s.id}
@@ -149,11 +144,11 @@ export default function MarketPage() {
             className={cn('relative h-11 shrink-0 px-2.5 font-display text-base font-bold sm:px-3 sm:text-lg', slot === s.id ? 'text-ink' : 'text-ink-soft hover:text-ink')}
           >
             {s.label}
-            <span className={cn('absolute inset-x-2 -bottom-0.5 h-[4px] origin-left rounded-full bg-pink transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.5,.5,1)]', slot === s.id ? 'scale-x-100' : 'scale-x-0')} />
+            <span className={cn('absolute inset-x-2 bottom-0 h-[4px] origin-left rounded-full bg-pink transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.5,.5,1)]', slot === s.id ? 'scale-x-100' : 'scale-x-0')} />
           </button>
         ))}
       </div>
-      <div className={cn('mt-3 flex flex-wrap gap-1.5', slot === 'achievements' && 'hidden')} role="radiogroup" aria-label="Show">
+      <div className={cn('-mx-4 mt-3 flex touch-pan-x flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-4 scrollbar-none sm:mx-0 sm:px-0', slot === 'achievements' && 'hidden')} role="radiogroup" aria-label="Show">
         {FILTERS.map((f) => (
           <button
             key={f.id}
@@ -161,7 +156,7 @@ export default function MarketPage() {
             role="radio"
             aria-checked={filter === f.id}
             onClick={() => setFilter(f.id)}
-            className={cn('h-8 rounded-full border-2 px-3 text-sm font-semibold', filter === f.id ? 'border-ink bg-ink text-paper' : 'border-ink/30 hover:border-ink')}
+            className={cn('h-8 shrink-0 whitespace-nowrap rounded-full border-2 px-3 text-sm font-semibold', filter === f.id ? 'border-ink bg-ink text-paper' : 'border-ink/30 hover:border-ink')}
           >
             {f.label}
           </button>

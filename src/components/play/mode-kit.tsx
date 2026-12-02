@@ -1,0 +1,467 @@
+'use client';
+
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Check, Info, Infinity as InfinityIcon, X } from 'lucide-react';
+
+import { useSound } from '@/components/sound-provider';
+import { cn } from '@/lib/utils';
+
+/**
+ * Shared pieces for the game setup popups. Each mode has its own colour, used
+ * for its header, its selected options and its start button, and an (i)
+ * button that opens a short visual explainer built from real game pieces.
+ */
+
+export type Accent = 'pink' | 'cobalt' | 'sun' | 'kelly' | 'tomato';
+
+export const ACCENT: Record<Accent, { bg: string; on: string; ring: string; soft: string; text: string }> = {
+  pink: { bg: 'bg-pink', on: 'text-on-pink', ring: 'hsl(var(--pink))', soft: 'bg-pink/15', text: 'text-pink' },
+  cobalt: { bg: 'bg-cobalt', on: 'text-on-cobalt', ring: 'hsl(var(--cobalt))', soft: 'bg-cobalt/15', text: 'text-cobalt' },
+  sun: { bg: 'bg-sun', on: 'text-on-sun', ring: 'hsl(var(--sun))', soft: 'bg-sun/20', text: 'text-[hsl(var(--sun-text))]' },
+  kelly: { bg: 'bg-kelly', on: 'text-on-kelly', ring: 'hsl(var(--kelly))', soft: 'bg-kelly/15', text: 'text-kelly' },
+  tomato: { bg: 'bg-tomato', on: 'text-on-tomato', ring: 'hsl(var(--tomato))', soft: 'bg-tomato/15', text: 'text-tomato' },
+};
+
+/* ── Header ─────────────────────────────────────────────────────────────── */
+
+export function ModeHeader({
+  accent,
+  icon,
+  title,
+  blurb,
+  onInfo,
+  titleSlot,
+  descSlot,
+}: {
+  accent: Accent;
+  icon: ReactNode;
+  title: string;
+  blurb: string;
+  onInfo: () => void;
+  /** Render the title/description through the dialog's own components (for a11y). */
+  titleSlot: (children: ReactNode, className: string) => ReactNode;
+  descSlot: (children: ReactNode, className: string) => ReactNode;
+}) {
+  const a = ACCENT[accent];
+  return (
+    <div className={cn('relative shrink-0 overflow-hidden border-b-2 border-ink px-5 pb-4 pt-5', a.bg, a.on)}>
+      <span className="halftone pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-30" aria-hidden />
+      <div className="relative flex items-center gap-3 pr-10">
+        <span className="grid h-12 w-12 shrink-0 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-paper text-ink shadow-print-sm">{icon}</span>
+        <div className="min-w-0 flex-1">
+          {titleSlot(title, 'font-display text-[1.9rem] font-extrabold leading-none')}
+          {descSlot(blurb, 'mt-1 text-[0.95rem] font-semibold opacity-90')}
+          <button
+            type="button"
+            onClick={onInfo}
+            className="mt-2.5 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm transition-transform active:translate-x-px active:translate-y-px active:shadow-none"
+            aria-label={`How ${title} works`}
+          >
+            <Info className="h-3.5 w-3.5" strokeWidth={2.75} /> How to play
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── Info panel ─────────────────────────────────────────────────────────── */
+
+export interface HowStep {
+  visual: ReactNode;
+  text: string;
+}
+
+/** Slides up inside the popup: three short steps, each with a live picture. */
+export function ModeInfoPanel({ open, onClose, accent, title, steps }: { open: boolean; onClose: () => void; accent: Accent; title: string; steps: HowStep[] }) {
+  const { playSound } = useSound();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, onClose]);
+  if (!open) return null;
+  const a = ACCENT[accent];
+  return (
+    <div className="absolute inset-0 z-30 flex flex-col justify-end bg-ink/40 backdrop-blur-[2px] animate-in fade-in-0" onClick={onClose}>
+      <div
+        role="dialog"
+        aria-label={`How ${title} works`}
+        className="max-h-[88%] overflow-y-auto rounded-t-xl border-t-2 border-ink bg-paper px-5 pb-5 pt-4 shadow-[0_-4px_0_var(--shadow-ink)] animate-in slide-in-from-bottom-8 duration-300"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between">
+          <p className="font-display text-xl font-extrabold">
+            How <span className={cn('rounded px-1.5', a.bg, a.on)}>{title}</span> works
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              playSound('quick_pop');
+              onClose();
+            }}
+            className="grid h-9 w-9 place-items-center rounded-md border-[1.5px] border-ink bg-card"
+            aria-label="Close"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <ol className="mt-4 space-y-3">
+          {steps.map((s, i) => (
+            <li key={i} className="flex items-center gap-3 animate-press-in" style={{ '--d': `${i * 90}ms` } as CSSProperties}>
+              <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-sm font-black', a.bg, a.on)}>{i + 1}</span>
+              <div className="flex min-h-[4.25rem] flex-1 items-center gap-3 rounded-lg border-2 border-ink bg-card p-2.5">
+                <div className="grid w-[6.6rem] shrink-0 place-items-center">{s.visual}</div>
+                <p className="text-[0.92rem] font-semibold leading-snug">{s.text}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+/* ── Mini game pieces for the explainers ───────────────────────────────── */
+
+export function MiniTile({ ch, state, size = 22, className, style }: { ch?: string; state?: 'correct' | 'present' | 'absent' | 'filled'; size?: number; className?: string; style?: CSSProperties }) {
+  return (
+    <span
+      className={cn('tile shrink-0 !rounded-[4px] !border-[1.5px] !shadow-none', className)}
+      style={{ width: size, height: size, fontSize: size * 0.55, ...style }}
+      data-filled={ch ? 'true' : undefined}
+      data-state={state && state !== 'filled' ? state : undefined}
+    >
+      {ch}
+    </span>
+  );
+}
+
+/** Cycles through frames on a timer, for tiny looping demos. */
+const prefersReduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function useLoop(frames: number, ms = 700) {
+  // Reduced motion: hold on the last (finished) frame.
+  const [i, setI] = useState(() => (prefersReduced() ? frames - 1 : 0));
+  useEffect(() => {
+    if (prefersReduced()) return;
+    const id = window.setInterval(() => setI((x) => (x + 1) % frames), ms);
+    return () => window.clearInterval(id);
+  }, [frames, ms]);
+  return i;
+}
+
+export function TileRow({ word, marks, size }: { word: string; marks?: ('correct' | 'present' | 'absent' | undefined)[]; size?: number }) {
+  return (
+    <span className="flex gap-[3px]">
+      {word.split('').map((c, i) => (
+        <MiniTile key={i} ch={c === ' ' ? undefined : c} state={marks?.[i] ?? (c === ' ' ? undefined : 'filled')} size={size} />
+      ))}
+    </span>
+  );
+}
+
+/** A word being typed into a row, then marked. */
+export function DemoGuess({ size }: { size?: number } = {}) {
+  const f = useLoop(8, 520);
+  const word = 'CRANE';
+  const typed = word.slice(0, Math.min(5, f + 1));
+  const marked = f >= 5;
+  return <TileRow size={size} word={typed.padEnd(5, ' ')} marks={marked ? ['absent', 'correct', 'present', 'absent', 'correct'] : undefined} />;
+}
+
+export function DemoMarks() {
+  return (
+    <span className="flex flex-col items-center gap-1 text-[0.62rem] font-bold">
+      <span className="flex gap-2">
+        <span className="flex flex-col items-center gap-0.5"><MiniTile ch="R" state="correct" /> right</span>
+        <span className="flex flex-col items-center gap-0.5"><MiniTile ch="A" state="present" /> moved</span>
+        <span className="flex flex-col items-center gap-0.5"><MiniTile ch="C" state="absent" /> out</span>
+      </span>
+    </span>
+  );
+}
+
+export function DemoClock({ label = '+5s' }: { label?: string }) {
+  const f = useLoop(10, 300);
+  const pct = 100 - f * 9;
+  return (
+    <span className="flex w-full flex-col items-center gap-1">
+      <span className="relative h-2.5 w-full overflow-hidden rounded-full border-[1.5px] border-ink bg-card">
+        <span className={cn('absolute inset-y-0 left-0 transition-[width] duration-300', pct < 30 ? 'bg-tomato' : 'bg-sun')} style={{ width: `${pct}%` }} />
+      </span>
+      <span className={cn('rounded bg-kelly px-1.5 text-[0.7rem] font-black text-on-kelly transition-opacity', f % 5 === 4 ? 'opacity-100' : 'opacity-0')}>{label}</span>
+    </span>
+  );
+}
+
+export function DemoRack() {
+  const f = useLoop(6, 600);
+  const letters = ['T', 'S', 'A', 'R', 'E', 'N'];
+  const word = ['S', 'T', 'A', 'R'].slice(0, Math.min(4, f));
+  const done = f >= 5;
+  return (
+    <span className="flex flex-col items-center gap-1">
+      <span className="flex h-[20px] gap-[3px]">
+        {(done ? ['S', 'T', 'A', 'R'] : word).map((c, i) => (
+          <MiniTile key={i} ch={c} state={done ? 'correct' : 'filled'} size={18} />
+        ))}
+      </span>
+      <span className="flex gap-[3px] rounded border-[1.5px] border-ink bg-paper-sunk p-[3px]">
+        {letters.map((c, i) => (
+          <MiniTile key={i} ch={c} size={16} className={cn((done ? ['S', 'T', 'A', 'R'] : word).includes(c) && 'opacity-30')} />
+        ))}
+      </span>
+    </span>
+  );
+}
+
+export function DemoPoints() {
+  return (
+    <span className="flex flex-col items-center gap-1">
+      {[
+        ['CAT', '+100'],
+        ['STAR', '+400'],
+        ['STARE', '+800'],
+      ].map(([w, p], i) => (
+        <span key={w} className="flex items-center gap-1.5" style={{ opacity: 0.55 + i * 0.22 }}>
+          <span className="rounded border-[1.5px] border-ink bg-card px-1 text-[0.6rem] font-black uppercase tracking-wide">{w}</span>
+          <span className="text-[0.62rem] font-black text-kelly">{p}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+const TRAIL_GRID = ['C', 'A', 'T', 'S', 'O', 'R', 'E', 'P', 'L', 'I', 'N', 'D', 'M', 'U', 'G', 'H'];
+/** Sliding C-A-R-E across a 4×4 grid. */
+export function DemoTrail() {
+  const path = [0, 1, 5, 6];
+  const f = useLoop(6, 520);
+  const shown = path.slice(0, Math.min(path.length, f + 1));
+  const done = f >= 4;
+  const c = (i: number) => [((i % 4) + 0.5) * 25, (Math.floor(i / 4) + 0.5) * 25];
+  return (
+    <span className="relative grid grid-cols-4 gap-[2px] rounded border-[1.5px] border-ink bg-paper-sunk p-[2px]" style={{ width: 76 }}>
+      {TRAIL_GRID.map((ch, i) => (
+        <MiniTile key={i} ch={ch} size={16} state={shown.includes(i) ? (done ? 'correct' : 'present') : 'filled'} />
+      ))}
+      {shown.length > 1 && (
+        <svg className="pointer-events-none absolute inset-[2px]" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden>
+          <polyline points={shown.map((i) => c(i).join(',')).join(' ')} fill="none" stroke="hsl(var(--ink) / 0.6)" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+    </span>
+  );
+}
+
+export function DemoSplice() {
+  const f = useLoop(4, 800);
+  const joined = f >= 2;
+  return (
+    <span className="relative block h-[44px] w-[96px] rounded border-[1.5px] border-ink bg-paper-sunk">
+      <span className="absolute left-[4px] top-[12px] flex">
+        <MiniTile ch="P" size={18} state={joined ? 'correct' : 'filled'} />
+        <MiniTile ch="L" size={18} state={joined ? 'correct' : 'filled'} />
+      </span>
+      <span
+        className="absolute top-[12px] flex transition-[left,transform] duration-500 ease-out"
+        style={{ left: joined ? 40 : 58, transform: f === 1 ? 'translateY(-6px) scale(1.1) rotate(-3deg)' : undefined }}
+      >
+        <MiniTile ch="A" size={18} state={joined ? 'correct' : 'filled'} />
+        <MiniTile ch="Y" size={18} state={joined ? 'correct' : 'filled'} />
+      </span>
+    </span>
+  );
+}
+
+export function DemoBubbles({ q, a }: { q: string; a: string }) {
+  const f = useLoop(3, 900);
+  return (
+    <span className="flex w-full flex-col gap-1 text-[0.66rem] font-bold">
+      <span className="self-start rounded-lg rounded-bl-sm border-[1.5px] border-ink bg-card px-1.5 py-0.5">{q}</span>
+      <span className={cn('self-end rounded-lg rounded-br-sm border-[1.5px] border-ink bg-cobalt px-1.5 py-0.5 text-on-cobalt transition-opacity', f > 0 ? 'opacity-100' : 'opacity-0')}>{a}</span>
+    </span>
+  );
+}
+
+export function DemoCounter({ from = 21 }: { from?: number }) {
+  const f = useLoop(4, 700);
+  return (
+    <span className="flex items-baseline gap-1">
+      <span key={f} className="numeral animate-stamp-in text-3xl font-black">{from - f}</span>
+      <span className="text-[0.65rem] font-bold text-ink-soft">left</span>
+    </span>
+  );
+}
+
+export function DemoPlayers({ a = 'You', b = 'Friend' }: { a?: string; b?: string }) {
+  const f = useLoop(4, 700);
+  return (
+    <span className="flex flex-col gap-1 text-[0.62rem] font-bold">
+      {[a, b].map((n, k) => (
+        <span key={n} className="flex items-center gap-1">
+          <span className={cn('w-9 truncate', (f + k) % 2 === 0 && 'text-pink')}>{n}</span>
+          <TileRow word={k ? 'SL   ' : 'SLAT '} size={13} marks={k ? ['correct', 'absent'] : ['correct', 'absent', 'present', 'absent']} />
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function DemoTrophy({ children }: { children: ReactNode }) {
+  return <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-sun text-on-sun animate-bump">{children}</span>;
+}
+
+/* ── Pickers ───────────────────────────────────────────────────────────── */
+
+/** Word length as three rows of blank tiles: you can see how long the word is. */
+export function LetterCountPicker({ value, onChange, accent }: { value: number; onChange: (n: number) => void; accent: Accent }) {
+  const { playSound, triggerHaptic } = useSound();
+  const a = ACCENT[accent];
+  return (
+    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Letters per word">
+      {[4, 5, 6].map((n) => {
+        const on = value === n;
+        return (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={`${n} letters`}
+            onClick={() => {
+              if (on) return;
+              playSound('click_pallo');
+              triggerHaptic('light');
+              onChange(n);
+            }}
+            className={cn(
+              'relative flex flex-col items-center gap-1.5 rounded-lg border-2 border-ink px-1 pb-2 pt-2.5 transition-[transform,box-shadow,background-color] duration-150',
+              on ? cn(a.bg, a.on, 'shadow-print-sm -translate-y-0.5') : 'bg-card hover:-translate-y-px'
+            )}
+          >
+            <span className="flex gap-[2px]">
+              {Array.from({ length: n }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn('h-3.5 w-3 rounded-[2px] border-[1.5px] transition-transform', on ? 'border-current bg-paper/25' : 'border-ink/50')}
+                  style={on ? ({ animation: `tile-boing 360ms ease-out ${i * 40}ms both` } as CSSProperties) : undefined}
+                />
+              ))}
+            </span>
+            <span className="numeral text-xl font-black leading-none">{n}</span>
+            <span className={cn('text-[0.7rem] font-bold', on ? 'opacity-90' : 'text-ink-soft')}>letters</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A clock face per option: a pie that fills to show how much time you get. */
+export function ClockPicker<T extends string>({
+  value,
+  onChange,
+  options,
+  accent,
+  label,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  options: { value: T; label: string; fraction: number | null }[];
+  accent: Accent;
+  label: string;
+}) {
+  const { playSound, triggerHaptic } = useSound();
+  const a = ACCENT[accent];
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label={label}>
+      {options.map((o) => {
+        const on = value === o.value;
+        const deg = (o.fraction ?? 0) * 360;
+        return (
+          <button
+            key={o.value}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => {
+              if (on) return;
+              playSound('click_pallo');
+              triggerHaptic('light');
+              onChange(o.value);
+            }}
+            className={cn(
+              'flex items-center justify-center gap-2 rounded-lg border-2 border-ink px-2 py-2 transition-[transform,box-shadow,background-color] duration-150',
+              on ? cn(a.bg, a.on, 'shadow-print-sm -translate-y-0.5') : 'bg-card hover:-translate-y-px'
+            )}
+          >
+            <span className="relative grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-current">
+              {o.fraction == null ? (
+                <InfinityIcon className="h-4 w-4" strokeWidth={2.75} />
+              ) : (
+                <span
+                  className="absolute inset-[2px] rounded-full transition-[background] duration-300"
+                  style={{ background: `conic-gradient(currentColor 0deg ${deg}deg, transparent ${deg}deg 360deg)`, opacity: 0.85 }}
+                />
+              )}
+            </span>
+            <span className="font-display text-base font-black leading-none">{o.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Bold option cards (how to play, mode), selected one filled in the mode colour. */
+export function OptionCard({
+  on,
+  onClick,
+  icon,
+  title,
+  body,
+  accent,
+  disabled,
+  visual,
+}: {
+  on: boolean;
+  onClick: () => void;
+  icon: ReactNode;
+  title: string;
+  body?: string;
+  accent: Accent;
+  disabled?: boolean;
+  visual?: ReactNode;
+}) {
+  const a = ACCENT[accent];
+  return (
+          <button
+      type="button"
+      role="radio"
+      aria-checked={on}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'relative flex h-full w-full flex-col items-start rounded-lg border-2 border-ink p-3 text-left transition-[transform,box-shadow,background-color] duration-150 disabled:opacity-40',
+        on ? cn(a.bg, a.on, 'shadow-print-sm -translate-y-0.5') : 'bg-card hover:-translate-y-px'
+      )}
+    >
+      <span className="flex w-full items-center justify-between">
+        <span className={cn('grid h-8 w-8 place-items-center rounded-md border-2', on ? 'border-current bg-paper/20' : 'border-ink')}>{icon}</span>
+        {on && <Check className="h-4 w-4 animate-stamp-in" strokeWidth={3} />}
+      </span>
+      {visual && <span className="mt-2 block w-full">{visual}</span>}
+      <span className="mt-2 block font-display text-[1.05rem] font-bold leading-tight">{title}</span>
+      {body && <span className={cn('mt-0.5 block text-[0.8rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{body}</span>}
+    </button>
+  );
+}
+

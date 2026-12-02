@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Handshake, Link2, MessageCircleQuestion, CaseSensitive, Swords, User, UserPlus } from 'lucide-react';
+import { Bot, Handshake, HelpCircle, Link2, MessageCircleQuestion, CaseSensitive, Puzzle, Route, Shuffle, Swords, User, UserPlus } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
@@ -15,6 +15,10 @@ import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
 import { FriendPicker, type PickedFriend } from './friend-picker';
+import { howToSteps } from './how-to';
+import { ACCENT, MiniTile, ModeHeader, ModeInfoPanel, OptionCard } from './mode-kit';
+
+const GAME_ICON: Record<WordGameId, typeof User> = { rack: Shuffle, trail: Route, splice: Puzzle, asks: HelpCircle };
 
 const STYLES: { id: PlayStyle; Icon: typeof User; body: string }[] = [
   { id: 'solo', Icon: User, body: 'Beat your best' },
@@ -51,17 +55,19 @@ export function WordGameModal({
   const [variant, setVariant] = useState<AsksVariant>('letters');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState(false);
 
   useEffect(() => {
     if (!game) return;
-    playSound('pop_tap');
+    // No sound here: whatever opened the modal already played its tap.
     setStyle(initialStyle ?? (invitee ? 'pvp' : 'solo'));
     setFriend(invitee ?? null);
     setHow(guest ? 'link' : 'friend');
     setWord('');
     setVariant('letters');
     setErr(null);
-  }, [game, invitee, initialStyle, guest, playSound]);
+    setInfo(false);
+  }, [game, invitee, initialStyle, guest]);
 
   // "Anything" needs a person to answer, so it's always against a friend.
   const open = game === 'asks' && variant === 'open';
@@ -70,7 +76,8 @@ export function WordGameModal({
   const needsWord = game === 'asks' && effStyle === 'pvp';
   const wordOk = open ? word.trim().length >= 2 : word.length === 5;
   const ready = Boolean(userId) && (!social || how === 'link' || friend) && (!needsWord || wordOk);
-  const rules = game === 'asks' ? ASKS_VARIANTS.find((v) => v.id === variant)?.rules : def?.rules;
+  const accent = def?.accent ?? 'pink';
+  const GameIcon = game ? GAME_ICON[game] : User;
 
   const start = async () => {
     if (!game || !ready) return;
@@ -128,12 +135,21 @@ export function WordGameModal({
 
   return (
     <Dialog open={Boolean(game)} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0">
-        <DialogHeader className="shrink-0 space-y-0 px-5 pb-3 pt-5 text-left">
-          <DialogTitle className="pr-10 font-display text-[2rem] font-extrabold leading-tight">{def?.name}</DialogTitle>
-          <DialogDescription className="text-[0.95rem] text-ink-soft">{def?.blurb}</DialogDescription>
-        </DialogHeader>
-        <div className="mx-5 h-[3px]" style={{ background: def ? `hsl(var(--${def.accent}))` : undefined }} />
+      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+        {def && (
+          <ModeHeader
+            accent={accent}
+            icon={<GameIcon className="h-6 w-6" />}
+            title={def.name}
+            blurb={def.blurb}
+            onInfo={() => {
+              playSound('pop_tap');
+              setInfo(true);
+            }}
+            titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
+            descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
+          />
+        )}
 
         <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
           {game === 'asks' && (
@@ -144,25 +160,34 @@ export function WordGameModal({
                   const on = variant === v.id;
                   const Icon = v.id === 'open' ? MessageCircleQuestion : CaseSensitive;
                   return (
-                    <button
+                    <OptionCard
                       key={v.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={on}
+                      on={on}
+                      accent={accent}
+                      icon={<Icon className="h-4 w-4" />}
+                      title={v.name}
+                      body={v.id === 'open' ? 'Ask anything in your own words' : 'Ask about its letters'}
+                      visual={
+                        v.id === 'open' ? (
+                          <span className="flex h-7 items-center gap-1">
+                            <span className="rounded-lg rounded-bl-sm border-[1.5px] border-current bg-paper/20 px-1.5 text-[0.68rem] font-bold">Is it alive?</span>
+                            <span className="text-lg">🗼</span>
+                          </span>
+                        ) : (
+                          <span className="flex h-7 items-center gap-[3px]">
+                            {'?????'.split('').map((c, i) => (
+                              <MiniTile key={i} ch={c} size={20} />
+                            ))}
+                          </span>
+                        )
+                      }
                       onClick={() => {
-                        if (!on) playSound('click_pallo');
+                        if (on) return;
+                        playSound('click_pallo');
                         setVariant(v.id);
                         setWord('');
                       }}
-                      className={cn(
-                        'flex h-full flex-col items-start rounded-md border-2 border-ink p-3 text-left transition-[transform,box-shadow,background-color] duration-150',
-                        on ? 'bg-ink text-paper shadow-[3px_3px_0_hsl(var(--pink))]' : 'bg-card hover:-translate-y-px',
-                      )}
-                    >
-                      <Icon className="h-5 w-5" />
-                      <span className="mt-1.5 block font-display text-lg font-bold leading-tight">{v.name}</span>
-                      <span className={cn('block text-[0.82rem] leading-snug', on ? 'opacity-80' : 'text-ink-soft')}>{v.blurb}</span>
-                    </button>
+                    />
                   );
                 })}
               </div>
@@ -172,30 +197,28 @@ export function WordGameModal({
           {open ? (
             <p className="rounded-md bg-paper-sunk px-3 py-2 text-sm">Played with a friend: you each answer the other’s questions.</p>
           ) : (
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How to play">
-              {STYLES.map(({ id, Icon, body }) => {
-                const on = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    role="radio"
-                    aria-checked={on}
-                    onClick={() => {
-                      if (!on) playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-full flex-col items-start rounded-md border-2 border-ink p-3 text-left transition-[transform,box-shadow,background-color] duration-150',
-                      on ? 'bg-ink text-paper shadow-[3px_3px_0_hsl(var(--pink))]' : 'bg-card hover:-translate-y-px',
-                    )}
-                  >
-                    <Icon className="h-5 w-5" />
-                    <span className="mt-1.5 block font-display text-lg font-bold leading-tight">{STYLE_LABEL[id]}</span>
-                    <span className={cn('block text-[0.82rem] leading-snug', on ? 'opacity-80' : 'text-ink-soft')}>{body}</span>
-                  </button>
-                );
-              })}
+            <div className="space-y-2">
+              <p className="text-[0.95rem] font-semibold">Play</p>
+              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How to play">
+                {STYLES.map(({ id, Icon, body }) => {
+                  const on = style === id;
+                  return (
+                    <OptionCard
+                      key={id}
+                      on={on}
+                      accent={accent}
+                      icon={<Icon className="h-4 w-4" />}
+                      title={STYLE_LABEL[id]}
+                      body={body}
+                      onClick={() => {
+                        if (on) return;
+                        playSound('click_pallo');
+                        setStyle(id);
+                      }}
+                    />
+                  );
+                })}
+              </div>
             </div>
           )}
 
@@ -204,6 +227,7 @@ export function WordGameModal({
               <p className="text-[0.95rem] font-semibold">Bot strength</p>
               <SettingsSegmentedControl
                 aria-label="Bot strength"
+                accent={accent}
                 value={bot}
                 onChange={setBot}
                 options={BOT_LEVELS.map((b) => ({
@@ -218,6 +242,7 @@ export function WordGameModal({
             <div className="space-y-3 animate-press-in">
               <SettingsSegmentedControl
                 aria-label="Invite how"
+                accent={accent}
                 value={how}
                 onChange={setHow}
                 options={[
@@ -240,7 +265,7 @@ export function WordGameModal({
                 ]}
               />
               {how === 'friend' ? (
-                <FriendPicker value={friend} onChange={setFriend} disabled={guest} />
+                <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent={accent} />
               ) : (
                 <p className="text-sm text-ink-soft">You get a link to send. The first person to open it takes the seat.</p>
               )}
@@ -283,17 +308,6 @@ export function WordGameModal({
             </div>
           )}
 
-          <details className="group rounded-md border-[1.5px] border-ink/25 px-3 py-2">
-            <summary className="cursor-pointer select-none font-semibold">How it works</summary>
-            <ul className="mt-2 space-y-1 text-[0.92rem]">
-              {rules?.map((r) => (
-                <li key={r} className="flex gap-2">
-                  <span className="mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
-                  {r}
-                </li>
-              ))}
-            </ul>
-          </details>
           {err && <p className="text-sm text-tomato">{err}</p>}
         </div>
 
@@ -302,11 +316,20 @@ export function WordGameModal({
             type="button"
             onClick={() => void start()}
             disabled={!ready || busy}
-            className="btn-press h-12 w-full bg-pink text-base text-on-pink [--press:4px]"
+            className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}
           >
             {cta}
           </button>
         </div>
+        {def && (
+          <ModeInfoPanel
+            open={info}
+            onClose={() => setInfo(false)}
+            accent={accent}
+            title={def.name}
+            steps={howToSteps(game === 'asks' ? (variant === 'open' ? 'asks-open' : 'asks-letters') : (game as 'rack' | 'trail' | 'splice'))}
+          />
+        )}
       </DialogContent>
     </Dialog>
   );
