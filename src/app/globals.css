@@ -662,6 +662,17 @@ html.keys-neon .key[data-state] { background: var(--key-bg); color: var(--key-fg
 html.keys-teamo .key { border-radius: 0.9rem; background: hsl(var(--paper-raised)); color: hsl(var(--ink)); border-color: hsl(var(--pink)); box-shadow: 0 3px 0 hsl(var(--pink)); }
 html.keys-teamo .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
 
+/* A ruled-out letter looks the same in every skin: sunk, hollow, faded and struck through.
+   The doubled class outranks the skins above, so none of them can dress it back up. */
+html .key.key[data-state='absent'] {
+  background: linear-gradient(to top right, transparent calc(50% - 1.25px), hsl(var(--ink) / 0.42) calc(50% - 0.5px) calc(50% + 0.5px), transparent calc(50% + 1.25px));
+  color: hsl(var(--ink) / 0.34);
+  border: 1.5px dashed hsl(var(--ink) / 0.3);
+  box-shadow: none;
+  transform: translateY(2px);
+}
+html .key.key[data-state='absent']:active:not(:disabled) { transform: translateY(3.5px); }
+
 /* Theme tokens (html.theme-*, light and dark) are generated from src/lib/themes.ts
    and rendered into <head> by the root layout. Audit them with `npm run themes:check`. */
 

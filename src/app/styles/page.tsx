@@ -10,7 +10,7 @@ import { useSound } from '@/components/sound-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { ItemPreview, requirement } from '@/components/market/item-preview';
 import { useToast } from '@/hooks/use-toast';
-import { CATALOG, CATALOG_BY_ID, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
 import { KeyboardMirror } from '@/components/cosmetics/keyboard-mirror';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
@@ -129,7 +129,6 @@ function Styles() {
               <NameInk ink={wearing('ink')}>{profile?.username ?? 'You'}</NameInk>
             </p>
             <TitleLine title={wearing('title')} />
-            {trying && <p className="text-xs font-semibold text-pink-text">Trying {trying.name}</p>}
             {lp && (
               <div className="mt-1 flex items-center gap-2 text-sm">
                 <span className="shrink-0 font-semibold">Level {lp.level}</span>
@@ -271,14 +270,15 @@ function Achievements() {
 }
 
 function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; onTry: (i: CatalogItem | null) => void }) {
-  const { state, available, equip, buy, preview } = useRewards();
+  const { state, equipped, available, equip, buy, preview } = useRewards();
   const { playSound, triggerHaptic } = useSound();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [held, setHeld] = useState(false);
   const owned = isFree(item) || Boolean(state?.owned.includes(item.id));
-  const worn = state?.equipped[item.slot] === item.key;
+  // Before an account (or the server) says otherwise, the defaults are what's on.
+  const worn = (equipped ?? DEFAULT_EQUIPPED)[item.slot] === item.key;
   const affordable = (state?.coins ?? 0) >= (item.price ?? Infinity);
   const holdTimer = useRef<number | null>(null);
 
@@ -356,35 +356,38 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
         </p>
 
         <div className="mt-auto grid gap-1.5 pt-3">
-          <button
-            type="button"
-            onPointerDown={(e) => {
-              e.preventDefault();
-              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-              holdTimer.current = window.setTimeout(startTry, 120);
-            }}
-            onPointerUp={stopTry}
-            onPointerCancel={stopTry}
-            onContextMenu={(e) => e.preventDefault()}
-            onKeyDown={(e) => {
-              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+          {/* Nothing to try on what you already have on. */}
+          {!worn && (
+            <button
+              type="button"
+              onPointerDown={(e) => {
                 e.preventDefault();
-                startTry();
-              }
-            }}
-            onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
-            onBlur={stopTry}
-            aria-label={`Hold to try ${item.name}`}
-            className={cn(
-              'relative h-10 touch-none select-none overflow-hidden rounded-md border-2 border-ink text-sm font-bold transition-colors [-webkit-touch-callout:none]',
-              held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
-            )}
-          >
-            <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />
-            <span className="relative inline-flex items-center gap-1.5">
-              <Eye className="h-4 w-4" /> {held ? 'Trying' : 'Hold to try'}
-            </span>
-          </button>
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                holdTimer.current = window.setTimeout(startTry, 120);
+              }}
+              onPointerUp={stopTry}
+              onPointerCancel={stopTry}
+              onContextMenu={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                  e.preventDefault();
+                  startTry();
+                }
+              }}
+              onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
+              onBlur={stopTry}
+              aria-label={`Hold to try ${item.name}`}
+              className={cn(
+                'relative h-10 touch-none select-none overflow-hidden rounded-md border-2 border-ink text-sm font-bold transition-colors [-webkit-touch-callout:none]',
+                held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
+              )}
+            >
+              <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />
+              <span className="relative inline-flex items-center gap-1.5">
+                <Eye className="h-4 w-4" /> {held ? 'Trying' : 'Hold to try'}
+              </span>
+            </button>
+          )}
           {action ? (
             <button
               type="button"

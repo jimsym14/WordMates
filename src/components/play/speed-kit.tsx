@@ -18,7 +18,7 @@ import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { SpeedLetters } from '@/lib/play/speed';
 
 import { howToSteps } from './how-to';
-import { DemoGuess, ModeHeader, ModeInfoPanel, OptionCard, type HowStep } from './mode-kit';
+import { DemoGuess, ModeHeader, ModeInfoPanel, type HowStep } from './mode-kit';
 import { FriendPicker, type PickedFriend } from './friend-picker';
 
 /** Shared bits of the Speed intro: the front-page setup popup and the page's own intro. */
@@ -134,22 +134,24 @@ export function SpeedStats({
     triggerHaptic('light');
     onChange({ min: next.min });
   };
-  const tile = 'rounded-lg border-2 border-ink px-1 py-2.5 shadow-print-sm';
+  const tile = 'rounded-lg border-2 border-ink px-1 py-1.5 shadow-print-sm';
   return (
     <dl className={cn('grid grid-cols-2 gap-2.5 text-center', className)}>
       {/* The clock, wound with two round stopwatch buttons. */}
-      <div className="col-span-2 flex items-center justify-between gap-3 rounded-2xl border-2 border-ink bg-sun px-3 py-3 text-on-sun shadow-print-sm">
+      <div className="col-span-2 flex items-center justify-between gap-3 rounded-full border-2 border-ink bg-sun px-1.5 py-1 text-on-sun shadow-print-sm">
         {onChange && <Wind dir={-1} onClick={() => step(-1)} disabled={i <= 0} />}
-        <div className="flex min-w-0 flex-1 flex-col items-center">
-          <dd key={settings.min} className="numeral animate-bump text-[2.6rem] font-black leading-none" aria-live="polite">
+        <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5 py-1">
+          <dd key={settings.min} className="numeral animate-bump text-2xl font-black leading-none" aria-live="polite">
             {settings.min}:00
           </dd>
-          <dt className="mt-1 text-sm font-bold">{speedClockLabel(settings.min)}</dt>
-          <span className="mt-1.5 flex gap-1" aria-hidden>
-            {SPEED_CLOCKS.map((c, k) => (
-              <span key={c.min} className={cn('h-1.5 w-5 rounded-full transition-colors', k <= i ? 'bg-current' : 'bg-current opacity-25')} />
-            ))}
-          </span>
+          <div className="flex flex-col gap-1">
+            <dt className="text-xs font-bold leading-none">{speedClockLabel(settings.min)}</dt>
+            <span className="flex gap-0.5" aria-hidden>
+              {SPEED_CLOCKS.map((c, k) => (
+                <span key={c.min} className={cn('h-1 w-3 rounded-full transition-colors', k <= i ? 'bg-current' : 'bg-current opacity-25')} />
+              ))}
+            </span>
+          </div>
         </div>
         {onChange && <Wind dir={1} onClick={() => step(1)} disabled={i >= SPEED_CLOCKS.length - 1} />}
       </div>
@@ -158,7 +160,7 @@ export function SpeedStats({
         ...(hideBest ? [['Words for both', 'Same', 'bg-pink text-on-pink rotate-1']] : [['Your best', String(best), 'bg-pink text-on-pink rotate-1']]),
       ].map(([k, v, tone]) => (
         <div key={k} className={cn(tile, 'flex flex-col justify-center', tone)}>
-          <dd className="numeral text-xl font-black leading-none">{v}</dd>
+          <dd className="numeral text-lg font-black leading-none">{v}</dd>
           <dt className="mt-1 text-[0.7rem] font-bold opacity-90">{k}</dt>
         </div>
       ))}
@@ -166,7 +168,7 @@ export function SpeedStats({
   );
 }
 
-/** A chunky domed push button: ink cap, hard shadow it sinks into when pressed. */
+/** A small round push button: ink cap, hard shadow it sinks into when pressed. */
 function Wind({ dir, onClick, disabled }: { dir: -1 | 1; onClick: () => void; disabled: boolean }) {
   const Icon = dir < 0 ? Minus : Plus;
   return (
@@ -175,9 +177,9 @@ function Wind({ dir, onClick, disabled }: { dir: -1 | 1; onClick: () => void; di
       onClick={onClick}
       disabled={disabled}
       aria-label={dir < 0 ? 'Less time' : 'More time'}
-      className="group grid h-14 w-14 shrink-0 place-items-center rounded-full bg-[hsl(232_45%_11%)] text-sun shadow-[0_5px_0_hsl(232_45%_11%/0.35),inset_0_0_0_3px_hsl(232_45%_11%),inset_0_0_0_5px_hsl(var(--sun)/0.55)] transition-[transform,box-shadow,opacity] duration-100 hover:-translate-y-0.5 hover:shadow-[0_7px_0_hsl(232_45%_11%/0.35),inset_0_0_0_3px_hsl(232_45%_11%),inset_0_0_0_5px_hsl(var(--sun))] active:translate-y-[5px] active:shadow-[0_0_0_hsl(232_45%_11%/0.35),inset_0_0_0_3px_hsl(232_45%_11%),inset_0_0_0_5px_hsl(var(--sun))] disabled:pointer-events-none disabled:opacity-30 disabled:shadow-none"
+      className="group grid h-9 w-9 shrink-0 place-items-center rounded-full bg-[hsl(232_45%_11%)] text-sun shadow-[0_3px_0_hsl(232_45%_11%/0.35)] transition-[transform,box-shadow,opacity] duration-100 hover:-translate-y-px active:translate-y-[3px] active:shadow-none disabled:pointer-events-none disabled:opacity-30 disabled:shadow-none"
     >
-      <Icon className="h-6 w-6 transition-transform group-active:scale-75" strokeWidth={3.5} />
+      <Icon className="h-4 w-4 transition-transform group-active:scale-75" strokeWidth={3.5} />
     </button>
   );
 }
@@ -336,40 +338,43 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
           accent="tomato"
           icon={<Zap className="h-6 w-6 fill-current" />}
           title="Speed"
-          blurb={pickQuip(versus ? 'versus' : 'speed', seed)}
+          blurb={pickQuip(versus ? 'style-pvp' : 'style-solo', seed)}
           onInfo={() => {
             playSound('pop_tap');
             setInfo(true);
           }}
           titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
-          descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
+          descSlot={(c, cls) => (
+            <DialogDescription key={style} className={cn(cls, 'animate-press-in text-current')}>
+              {c}
+            </DialogDescription>
+          )}
         />
         <PrintScroll contentClassName="space-y-5 px-5 py-5">
-          <div className="space-y-2">
-            <p className="text-[0.95rem] font-semibold">Play</p>
-            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How to play">
-              {(
-                [
-                  { id: 'solo', Icon: User, title: 'Solo', body: pickQuip('style-solo', seed) },
-                  { id: 'pvp', Icon: Swords, title: 'Vs friend', body: 'Same words, one clock each' },
-                ] as const
-              ).map(({ id, Icon, title, body }) => (
-                <OptionCard
-                  key={id}
-                  on={style === id}
-                  accent="tomato"
-                  icon={<Icon className="h-4 w-4" />}
-                  title={title}
-                  body={body}
-                  onClick={() => {
-                    if (style === id) return;
-                    playSound('click_pallo');
-                    setStyle(id);
-                  }}
-                />
-              ))}
-            </div>
-          </div>
+          <SettingsSegmentedControl
+            aria-label="How to play"
+            accent="tomato"
+            value={style}
+            onChange={setStyle}
+            options={[
+              {
+                value: 'solo',
+                label: (
+                  <>
+                    <User className="h-4 w-4" /> Solo
+                  </>
+                ),
+              },
+              {
+                value: 'pvp',
+                label: (
+                  <>
+                    <Swords className="h-4 w-4" /> Vs friend
+                  </>
+                ),
+              },
+            ]}
+          />
 
           {!versus && (
             <div className="flex justify-center">
