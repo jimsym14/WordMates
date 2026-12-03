@@ -81,13 +81,13 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
 
   if (missing)
     return (
-      <div className="w-[18.5rem] rounded-xl border-2 border-dashed border-ink/40 p-3 text-sm text-ink-soft">
+      <div className="w-64 max-w-full rounded-xl border-2 border-dashed border-ink/40 p-3 text-sm text-ink-soft">
         <p className="font-semibold">This game is gone</p>
       </div>
     );
   if (!view)
     return (
-      <div className="w-[18.5rem] overflow-hidden rounded-xl border-2 border-ink bg-card" aria-busy>
+      <div className="w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card" aria-busy>
         <div className="h-[4.25rem] animate-pulse bg-ink/10" />
         <div className="space-y-2 p-3">
           <div className="h-3 w-2/3 animate-pulse rounded bg-ink/10" />
@@ -127,11 +127,11 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
   const used = duel?.asker ? (view.qa[duel.asker] ?? []).length : 0;
 
   return (
-    <div className={cn('w-[18.5rem] overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm', mine && 'rotate-[0.6deg]', !mine && '-rotate-[0.6deg]')}>
+    <div className="w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
       {/* Band: the game's colour and a sliver of its board */}
-      <div className={cn('relative flex min-h-[4.5rem] items-center gap-3 overflow-hidden border-b-2 border-ink px-3 py-2.5', meta.band)}>
+      <div className={cn('relative flex min-h-[3.4rem] items-center gap-2 overflow-hidden border-b-2 border-ink px-3 py-2', meta.band)}>
         <span className="min-w-0 flex-1">
-          <span className="flex items-center gap-1.5 font-display text-lg font-black leading-tight">
+          <span className="flex items-center gap-1.5 font-display text-base font-black leading-tight">
             <meta.Icon className="h-4 w-4 shrink-0" />
             <span>{meta.name}</span>
           </span>
@@ -145,26 +145,26 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
             )}
           </span>
         </span>
-        <ModeArt mode={mode} className="shrink-0 origin-right -rotate-3 scale-[0.85]" />
+        <ModeArt mode={mode} className="shrink-0 origin-right -rotate-3 scale-[0.7]" />
       </div>
 
       {/* Who won, said plainly */}
       {done && view.style !== 'coop' && r?.winner && (
         <div
           className={cn(
-            'flex items-center justify-center gap-2 border-b-2 border-ink px-3 py-2 font-display text-lg font-black',
+            'flex items-center justify-center gap-1.5 border-b-2 border-ink px-3 py-1.5 font-display text-base font-black',
             r.winner === 'draw' ? 'bg-paper-sunk' : r.winner === userId ? 'bg-kelly text-on-kelly' : 'bg-tomato text-on-tomato'
           )}
         >
           {r.winner === 'draw' ? 'A draw' : (
             <>
-              <Crown className="h-5 w-5 fill-sun text-ink" /> {r.winner === userId ? 'You won' : `${nameOf(r.winner)} won`}
+              <Crown className="h-4 w-4 fill-sun text-ink" /> {r.winner === userId ? 'You won' : `${nameOf(r.winner)} won`}
             </>
           )}
         </div>
       )}
 
-      <div className="p-3.5">
+      <div className="p-3">
         {/* Who's in, with scores once it's over */}
         {b ? (
           <div className="flex items-center gap-2">
@@ -186,12 +186,12 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
             <Lock className="h-3 w-3 shrink-0" /> It was <span className="truncate font-display text-sm font-black">{view.theirSecret[duel.asker]}</span>
           </p>
         )}
-        <p className="mt-2 text-sm font-semibold leading-snug" aria-live="polite">
+        <p className="mt-1.5 text-[0.82rem] font-semibold leading-snug text-ink-soft" aria-live="polite">
           {status}
         </p>
 
         {action && (
-          <button type="button" onClick={() => onOpen(`/play/${id}`)} className={cn('btn-press mt-2 h-9 w-full text-sm [--press:3px]', hot ? meta.band : 'bg-paper')}>
+          <button type="button" onClick={() => onOpen(`/play/${id}`)} className={cn('btn-press mt-2 h-8 w-full text-sm [--press:3px]', hot ? meta.band : 'bg-paper')}>
             {action}
           </button>
         )}
@@ -206,12 +206,12 @@ function Side({ uid, name, score, crown, lost, online, right }: { uid: string; n
   return (
     <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 rounded-lg p-1', right && 'flex-row-reverse text-right', crown && 'bg-sun/30', lost && 'opacity-55')} data-uid={uid}>
       <span className="relative shrink-0">
-        <ProfileFrame name={name} size={28} online={online} />
+        <ProfileFrame name={name} size={24} online={online} />
         {crown && <Crown className="absolute -top-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 fill-sun text-ink" aria-label="Winner" />}
       </span>
       <span className="min-w-0">
         <span className="block truncate text-xs font-bold leading-tight">{name}</span>
-        {score !== undefined && <span className={cn('numeral block font-black leading-none', crown ? 'text-2xl' : 'text-lg')}>{score}</span>}
+        {score !== undefined && <span className={cn('numeral block font-black leading-none', crown ? 'text-xl' : 'text-base')}>{score}</span>}
       </span>
     </span>
   );
@@ -229,7 +229,7 @@ function RecordFoot({ record }: { record: { session: Line | null; day: Line | nu
   return (
     <dl className="grid border-t-2 border-dashed border-ink/25 bg-paper-sunk/60" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
       {cells.map(([k, v]) => (
-        <div key={k} className="px-2 py-1.5 text-center">
+        <div key={k} className="px-2 py-1 text-center">
           <dd className="numeral text-sm font-black leading-none">{v}</dd>
           <dt className="mt-0.5 text-[0.6rem] font-bold text-ink-soft">{k}</dt>
         </div>

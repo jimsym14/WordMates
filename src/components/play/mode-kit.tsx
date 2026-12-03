@@ -557,6 +557,7 @@ export function OptionCard({
   accent,
   disabled,
   visual,
+  rowOnPhone,
 }: {
   on: boolean;
   onClick: () => void;
@@ -566,8 +567,34 @@ export function OptionCard({
   accent: Accent;
   disabled?: boolean;
   visual?: ReactNode;
+  /** Phones: lay out as one row (icon, then title and line), for lists of three or more. */
+  rowOnPhone?: boolean;
 }) {
   const a = ACCENT[accent];
+  if (rowOnPhone)
+    return (
+      <button
+        type="button"
+        role="radio"
+        aria-checked={on}
+        disabled={disabled}
+        onClick={onClick}
+        className={cn(
+          'relative flex h-full w-full min-w-0 items-center gap-3 rounded-lg border-2 border-ink p-2.5 text-left transition-[transform,box-shadow,background-color] duration-150 disabled:opacity-40 sm:flex-col sm:items-start sm:gap-0 sm:p-3',
+          on ? cn(a.bg, a.on, 'shadow-print-sm -translate-y-0.5') : 'bg-card hover:-translate-y-px'
+        )}
+      >
+        <span className="flex shrink-0 items-center justify-between sm:w-full">
+          <span className={cn('grid h-8 w-8 place-items-center rounded-md border-2', on ? 'border-current bg-paper/20' : 'border-ink')}>{icon}</span>
+          {on && <Check className="hidden h-4 w-4 animate-stamp-in sm:block" strokeWidth={3} />}
+        </span>
+        <span className="min-w-0 flex-1 sm:mt-2 sm:w-full">
+          <span className="block truncate font-display text-[1.05rem] font-bold leading-tight sm:whitespace-normal">{title}</span>
+          {body && <span className={cn('mt-0.5 block truncate text-[0.8rem] leading-snug sm:whitespace-normal', on ? 'opacity-90' : 'text-ink-soft')}>{body}</span>}
+        </span>
+        {on && <Check className="h-4 w-4 shrink-0 animate-stamp-in sm:hidden" strokeWidth={3} />}
+      </button>
+    );
   return (
           <button
       type="button"

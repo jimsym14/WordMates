@@ -128,7 +128,8 @@ function ChatScreen() {
   };
 
   return (
-    <div className="fixed inset-x-0 z-30 flex justify-center bg-paper sm:px-4 sm:py-4" style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
+    // An open conversation on a phone sits above the tab bar (z-40), so its composer is always reachable.
+    <div className={cn('fixed inset-x-0 flex justify-center overflow-hidden bg-paper sm:z-30 sm:px-4 sm:py-4', active ? 'z-[60]' : 'z-30')} style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
       <div className="flex h-full min-h-0 w-full max-w-5xl overflow-hidden bg-paper sm:rounded-xl sm:border-2 sm:border-ink sm:shadow-print">
         {/* Conversation list */}
         <section className={cn('flex min-h-0 w-full flex-col sm:w-[21rem] sm:shrink-0 sm:border-r-2 sm:border-ink', active && 'max-sm:hidden')} aria-label="Conversations">
@@ -218,7 +219,7 @@ function ChatScreen() {
         </section>
 
         {/* Conversation */}
-        <section className={cn('min-h-0 min-w-0 flex-1', active ? 'max-sm:fixed max-sm:inset-x-0 max-sm:z-50 max-sm:bg-paper' : 'max-sm:hidden')} style={active ? { top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' } : undefined} aria-label="Conversation">
+        <section className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', active ? 'max-sm:fixed max-sm:inset-x-0 max-sm:z-50 max-sm:bg-paper' : 'max-sm:hidden')} style={active ? { top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' } : undefined} aria-label="Conversation">
           {active ? (
             <Conversation key={active.friendshipId} friend={active} presence={presence[active.userId]} onBack={close} />
           ) : (

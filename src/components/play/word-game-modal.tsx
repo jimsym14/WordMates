@@ -185,7 +185,7 @@ export function WordGameModal({
           ) : (
             <div className="space-y-2">
               <p className="text-[0.95rem] font-semibold">Play</p>
-              <div className={cn('grid gap-2', styles.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="How to play">
+              <div className={cn('grid gap-2', styles.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="How to play">
                 {styles.map(({ id, Icon }) => {
                   const on = effStyle === id;
                   return (
@@ -196,6 +196,7 @@ export function WordGameModal({
                       icon={<Icon className="h-4 w-4" />}
                       title={STYLE_LABEL[id]}
                       body={pickQuip(`style-${id}`, seed)}
+                      rowOnPhone={styles.length === 3}
                       onClick={() => {
                         if (on) return;
                         playSound('click_pallo');
@@ -313,7 +314,7 @@ const LETTER_FRAMES = ['?????', 'S????', 'S?O??', 'S?O?E', 'SMOKE'];
 
 function VariantCard({ id, on, blurb, onClick }: { id: AsksVariant; on: boolean; blurb: string; onClick: () => void }) {
   const f = useLoop(on ? 7 : 1, 650);
-  const base = 'flex flex-col gap-2 border-2 border-ink p-3 text-left';
+  const base = 'flex min-w-0 flex-col gap-2 overflow-hidden border-2 border-ink p-3 text-left';
   if (id === 'letters') {
     const word = LETTER_FRAMES[Math.min(f, LETTER_FRAMES.length - 1)];
     return (
@@ -324,10 +325,10 @@ function VariantCard({ id, on, blurb, onClick }: { id: AsksVariant; on: boolean;
           ))}
         </span>
         <span>
-          <span className="flex items-center gap-1.5 font-display text-[1.3rem] font-black uppercase leading-none tracking-[0.06em]">
-            <CaseSensitive className="h-5 w-5 shrink-0" aria-hidden /> Letters
+          <span className="flex items-center gap-1.5 font-display text-[1.15rem] font-black uppercase leading-none tracking-[0.04em] sm:text-[1.3rem]">
+            <CaseSensitive className="hidden h-5 w-5 shrink-0 min-[400px]:block" aria-hidden /> Letters
           </span>
-          <span className={cn('mt-1 block text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
+          <span className={cn('mt-1 block truncate text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
         </span>
       </button>
     );
@@ -336,16 +337,16 @@ function VariantCard({ id, on, blurb, onClick }: { id: AsksVariant; on: boolean;
   return (
     <button type="button" role="radio" aria-checked={on} onClick={onClick} className={cn('v-chat', base)}>
       <span className="flex h-7 items-center gap-1.5 text-[0.68rem] font-bold" aria-hidden>
-        <span className="whitespace-nowrap rounded-full rounded-bl-sm border-[1.5px] border-current px-2 py-0.5">Is it alive?</span>
+        <span className="whitespace-nowrap rounded-full rounded-bl-sm border-[1.5px] border-current px-2 py-0.5">Alive?</span>
         <span key={answer} className="animate-stamp-in -rotate-3 whitespace-nowrap rounded-md border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display font-black text-on-sun">
           {answer}
         </span>
       </span>
       <span>
-        <span className="flex items-center gap-1.5 font-display text-[1.35rem] font-black italic leading-none">
-          <Dices className="h-5 w-5 shrink-0" aria-hidden /> Anything
+        <span className="flex items-center gap-1.5 font-display text-[1.2rem] font-black italic leading-none sm:text-[1.35rem]">
+          <Dices className="hidden h-5 w-5 shrink-0 min-[400px]:block" aria-hidden /> Anything
         </span>
-        <span className={cn('mt-1 block text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
+        <span className={cn('mt-1 block truncate text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
       </span>
     </button>
   );

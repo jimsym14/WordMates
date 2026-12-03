@@ -222,11 +222,18 @@ export function ChatThread({
       <header
         className={cn(
           'relative flex shrink-0 items-center gap-2 border-b-2 border-ink px-2 transition-[padding] duration-150',
-          keyboardOpen ? 'py-1' : dressed ? 'py-4' : 'py-2.5'
+          keyboardOpen ? 'py-1' : dressed ? 'py-3' : 'py-2.5'
         )}
       >
         {/* Their banner, as a layer so menus can still hang out of the header */}
-        {dressed && <span aria-hidden className={cn('banner pointer-events-none absolute inset-0', `banner-${looks!.banner && looks!.banner !== 'none' ? looks!.banner : 'plain'}`)} />}
+        {/* .banner sets position: relative, so pin the layer with inline styles */}
+        {dressed && (
+          <span
+            aria-hidden
+            className={cn('banner pointer-events-none', `banner-${looks!.banner && looks!.banner !== 'none' ? looks!.banner : 'plain'}`)}
+            style={{ position: 'absolute', inset: 0 }}
+          />
+        )}
         {onBack && (
           <button type="button" onClick={onBack} className={cn('relative grid h-10 w-10 shrink-0 place-items-center rounded-md', dressed ? 'border-2 border-ink bg-paper/95 shadow-print-sm' : 'hover:bg-ink/[0.06]')} aria-label={backLabel}>
             <ArrowLeft className="h-5 w-5" />
@@ -247,8 +254,8 @@ export function ChatThread({
 
       <div className="relative isolate min-h-0 flex-1">
         {/* Their board as the backdrop, softened so messages stay easy to read */}
-        {board && <span aria-hidden className={cn('pointer-events-none absolute inset-0 -z-10 opacity-60', `paper-swatch-${board}`)} />}
-        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite">
+        {board && <span aria-hidden className={cn('pointer-events-none opacity-70', `paper-swatch-${board}`)} style={{ position: 'absolute', inset: 0, zIndex: -1 }} />}
+        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3" aria-live="polite">
           {status === 'loading' && <p className="py-10 text-center text-sm text-ink-soft">Loading…</p>}
           {status === 'error' && <p className="py-10 text-center text-sm text-tomato">{error ?? 'Chat unavailable'}</p>}
           {status === 'ready' && messages.length === 0 && (emptyState ?? <p className="py-10 text-center text-sm text-ink-soft">No messages yet. Say hi.</p>)}
@@ -442,7 +449,7 @@ function Bubble({
   let body: ReactNode;
   if (play)
     body = (
-      <div className="my-2">
+      <div className="my-1.5 max-w-full">
         <PlayChatCard id={play[1]} mine={mine} onOpen={go} />
       </div>
     );
@@ -450,22 +457,22 @@ function Bubble({
     const href = `/lobby/${lobby[2]}${lobby[4] ? `?passcode=${lobby[4]}` : ''}`;
     const cm = MODE_META.classic;
     body = (
-      <div className={cn('my-2 w-[18.5rem] overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm', mine ? 'rotate-[0.6deg]' : '-rotate-[0.6deg]')}>
-        <div className={cn('flex min-h-[4.5rem] items-center gap-3 border-b-2 border-ink px-3 py-2.5', cm.band)}>
+      <div className="my-1.5 w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
+        <div className={cn('flex min-h-[3.4rem] items-center gap-2 border-b-2 border-ink px-3 py-2', cm.band)}>
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 font-display text-lg font-black leading-tight">
+            <span className="flex items-center gap-1.5 font-display text-base font-black leading-tight">
               <cm.Icon className="h-4 w-4 shrink-0" /> Classic
             </span>
             <span className="text-[0.72rem] font-bold opacity-90">{lobby[4] ? 'Private table' : 'Open table'}</span>
           </span>
-          <ModeArt mode="classic" className="shrink-0 origin-right -rotate-3 scale-[0.8]" />
+          <ModeArt mode="classic" className="shrink-0 origin-right -rotate-3 scale-[0.7]" />
         </div>
-        <div className="p-3.5">
+        <div className="p-3">
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
             {mine ? 'You set up a table' : 'You’re invited to a table'}
             {lobby[4] && <span className="numeral rounded-md border-2 border-dashed border-ink px-1.5 font-mono text-xs font-black tracking-widest">{lobby[4]}</span>}
           </p>
-          <button type="button" onClick={() => go(href)} className={cn('btn-press mt-3 h-10 w-full text-sm [--press:3px]', mine ? 'bg-paper' : cm.band)}>
+          <button type="button" onClick={() => go(href)} className={cn('btn-press mt-2.5 h-9 w-full text-sm [--press:3px]', mine ? 'bg-paper' : cm.band)}>
             {mine ? 'Open the lobby' : 'Join'}
           </button>
         </div>

@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { toBlob } from 'html-to-image';
-import { ArrowRight, Check, Share2, X } from 'lucide-react';
+import { ArrowRight, Check, ChevronDown, Share2, X } from 'lucide-react';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
@@ -85,6 +86,9 @@ export function DailyNewspaperModal({
   const paperRef = useRef<HTMLDivElement>(null);
   const fitRef = useRef<HTMLDivElement>(null);
   const fitScale = useFitToScreen(fitRef, isOpen);
+  // Size to the screen Safari actually shows, toolbars and all.
+  useVisualViewport();
+  const [defOpen, setDefOpen] = useState(false);
   useScrollLock(isOpen);
 
   const today = history?.[dailyDate];
@@ -221,8 +225,8 @@ export function DailyNewspaperModal({
         className={cn(
           // Full-screen layer: no centring transform (keeps text on whole pixels) and no clipping box,
           // so the spin can overshoot freely. Scrolling switches on only after the paper lands.
-          'block h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-transparent p-0 shadow-none',
-          'left-0 top-0 data-[state=closed]:animate-none data-[state=open]:animate-none [&>button:last-child]:hidden',
+          'block h-[var(--app-h,100dvh)] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-transparent p-0 shadow-none',
+          'left-0 top-[var(--app-top,0px)] data-[state=closed]:animate-none data-[state=open]:animate-none [&>button:last-child]:hidden',
           'overscroll-none',
           // Only scrolls when even the shrunk paper can't fit (very short screens).
           landing || leaving || fitScale.fits ? 'overflow-hidden' : 'overflow-y-auto'
@@ -230,7 +234,7 @@ export function DailyNewspaperModal({
       >
         <PaperBeams leaving={leaving} />
         <div
-          className="relative flex min-h-full items-center justify-center px-3 py-3 sm:py-10"
+          className="relative flex min-h-full items-center justify-center px-3 pb-[max(env(safe-area-inset-bottom),0.75rem)] pt-[max(env(safe-area-inset-top),0.75rem)] sm:py-10"
           onClick={(e) => e.target === e.currentTarget && close()}
         >
         <div
@@ -337,8 +341,19 @@ export function DailyNewspaperModal({
                   <p className="mt-2 text-center font-display text-sm italic text-ink-soft">{nextMilestone.at - streak} to go</p>
                 )}
 
-                <div className="mt-5 border-t border-ink/25 pt-4">
-                  <DictionaryDefinition word={dailyWord} isWinState={won} />
+                {/* Phones: the definition folds away so the share ticket stays on screen */}
+                <div className="mt-5 border-t border-ink/25 pt-3 sm:pt-4">
+                  <button
+                    type="button"
+                    onClick={() => setDefOpen((o) => !o)}
+                    aria-expanded={defOpen}
+                    className="flex w-full items-center justify-between font-display text-sm font-bold italic sm:hidden"
+                  >
+                    What “{dailyWord}” means <ChevronDown className={cn('h-4 w-4 transition-transform', defOpen && 'rotate-180')} />
+                  </button>
+                  <div className={cn(defOpen ? 'mt-2 block' : 'hidden', 'sm:mt-0 sm:block')}>
+                    <DictionaryDefinition word={dailyWord} isWinState={won} />
+                  </div>
                 </div>
                 <p className="mt-4 text-center text-[0.7rem] text-ink-soft">WordMates, @{profile?.username || user?.displayName || 'reader'}</p>
               </>
@@ -418,7 +433,7 @@ function PaperBeams({ leaving }: { leaving: boolean }) {
 
 /**
  * Shrinks the paper to fit the screen height on phones instead of making the
- * reader scroll. Never below 0.7: past that it scrolls instead of getting tiny.
+ * reader scroll. Never below 0.6: past that it scrolls instead of getting tiny.
  */
 function useFitToScreen(ref: React.RefObject<HTMLDivElement | null>, open: boolean) {
   const [fit, setFit] = useState({ scale: 1, margin: 0, fits: true });
@@ -437,9 +452,9 @@ function useFitToScreen(ref: React.RefObject<HTMLDivElement | null>, open: boole
         const pad = cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 24;
         const avail = (window.visualViewport?.height ?? window.innerHeight) - pad - 4;
         const raw = h > 0 ? avail / h : 1;
-        const scale = Math.max(0.7, Math.min(1, raw));
+        const scale = Math.max(0.6, Math.min(1, raw));
         // Scaling doesn't change layout size, so pull the box in by what it lost.
-        setFit({ scale, margin: scale < 1 ? (-(h * (1 - scale)) / 2) : 0, fits: raw >= 0.7 });
+        setFit({ scale, margin: scale < 1 ? (-(h * (1 - scale)) / 2) : 0, fits: raw >= 0.6 });
       });
     };
     measure();
