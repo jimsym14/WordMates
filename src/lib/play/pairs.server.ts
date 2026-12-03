@@ -50,8 +50,14 @@ export async function recordPair(input: {
     const cur = ((await tx.get(ref)).data() as PairDoc | undefined) ?? { players: [a, b].sort(), updatedAt: '' };
     if (kind === 'pvp') {
       const r: VersusRecord = cur.versus?.[mode] ?? { wins: {}, draws: 0, day: { date, wins: {}, draws: 0 } };
-      if (r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
+      r.wins = r.wins ?? {};
+      r.draws = r.draws ?? 0;
+      if (!r.day || r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
+      r.day.wins = r.day.wins ?? {};
+      r.day.draws = r.day.draws ?? 0;
       if (!r.session || now - r.session.last > SESSION_GAP_MS) r.session = { start: now, last: now, wins: {}, draws: 0 };
+      r.session.wins = r.session.wins ?? {};
+      r.session.draws = r.session.draws ?? 0;
       r.session.last = now;
       if (input.winner === 'draw' || !input.winner) {
         r.draws += 1;
@@ -66,7 +72,7 @@ export async function recordPair(input: {
     } else {
       const s = input.teamScore ?? 0;
       const r: CoopRecord = cur.coop?.[mode] ?? { games: 0, best: 0, day: { date, games: 0, best: 0 } };
-      if (r.day.date !== date) r.day = { date, games: 0, best: 0 };
+      if (!r.day || r.day.date !== date) r.day = { date, games: 0, best: 0 };
       if (!r.session || now - r.session.last > SESSION_GAP_MS) r.session = { start: now, last: now, games: 0, best: 0 };
       r.session.last = now;
       r.session.games += 1;
@@ -87,11 +93,23 @@ function freshen(doc: PairDoc): PairDoc {
   const date = today();
   const cold = (s?: { last: number }) => !s || Date.now() - s.last > SESSION_GAP_MS;
   for (const r of Object.values(doc.versus ?? {})) {
-    if (r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
+    if (!r) continue;
+    r.wins = r.wins ?? {};
+    r.draws = r.draws ?? 0;
+    if (!r.day || r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
+    else {
+      r.day.wins = r.day.wins ?? {};
+      r.day.draws = r.day.draws ?? 0;
+    }
     if (cold(r.session)) delete r.session;
+    else if (r.session) {
+      r.session.wins = r.session.wins ?? {};
+      r.session.draws = r.session.draws ?? 0;
+    }
   }
   for (const r of Object.values(doc.coop ?? {})) {
-    if (r.day.date !== date) r.day = { date, games: 0, best: 0 };
+    if (!r) continue;
+    if (!r.day || r.day.date !== date) r.day = { date, games: 0, best: 0 };
     if (cold(r.session)) delete r.session;
   }
   return doc;

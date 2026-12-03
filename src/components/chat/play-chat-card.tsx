@@ -96,10 +96,11 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
       </div>
     );
 
-  const amPlayer = Boolean(userId && view.players.includes(userId));
-  const inGame = view.players.filter((p) => here[p]);
-  const nameOf = (p: string) => (p === userId ? 'You' : (view.names[p] ?? 'Player'));
-  const [a, b] = view.players;
+  const players = Array.isArray(view.players) ? view.players : [];
+  const amPlayer = Boolean(userId && players.includes(userId));
+  const inGame = players.filter((p) => here[p]);
+  const nameOf = (p: string) => (p === userId ? 'You' : (view.names?.[p] ?? 'Player'));
+  const [a, b] = players;
   const r = view.result;
   const done = view.status === 'done';
   const live = view.status === 'live';
@@ -109,22 +110,22 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
   if (done) {
     action = 'See how it went';
     if (duel?.asker) {
-      const log = view.qa[duel.asker] ?? [];
+      const log = view.qa?.[duel.asker] ?? [];
       status = openSolved(log) ? `${nameOf(duel.asker)} cracked it in ${log.length}` : `The secret held${duel.quitter ? '' : ` for ${ASK_BUDGET}`}`;
-    } else if (view.style === 'coop') status = `Team score ${r?.scores[a] ?? 0}`;
-    else if (r && view.style === 'pvp') status = `Final score ${r.scores[a] ?? 0} to ${r.scores[b] ?? 0}`;
+    } else if (view.style === 'coop') status = `Team score ${r?.scores?.[a] ?? 0}`;
+    else if (r && view.style === 'pvp') status = `Final score ${r.scores?.[a] ?? 0} to ${r.scores?.[b] ?? 0}`;
   } else if (view.status === 'open') {
     status = mine ? 'Waiting for them to sit down' : 'A seat is saved for you';
     action = amPlayer ? 'Open' : 'Join';
   } else {
     if (duel) {
-      const log = duel.asker ? (view.qa[duel.asker] ?? []) : [];
-      status = duel.phase === 'decide' ? 'Tossing for who asks' : duel.phase === 'pick' ? `${nameOf(duel.chooser!)} ${duel.chooser === userId ? 'are' : 'is'} hiding a secret` : `Question ${log.length} of ${ASK_BUDGET}`;
+      const log = duel.asker ? (view.qa?.[duel.asker] ?? []) : [];
+      status = duel.phase === 'decide' ? 'Tossing for who asks' : duel.phase === 'pick' ? `${nameOf(duel.chooser ?? '')} ${duel.chooser === userId ? 'are' : 'is'} hiding a secret` : `Question ${log.length} of ${ASK_BUDGET}`;
     } else status = inGame.length ? `${inGame.map(nameOf).join(' and ')} playing now` : 'In progress';
-    action = amPlayer ? (userId && view.finishedAt[userId] ? 'Open' : 'Play') : 'Watch';
+    action = amPlayer ? (userId && view.finishedAt?.[userId] ? 'Open' : 'Play') : 'Watch';
   }
   const hot = action === 'Join' || action === 'Play';
-  const used = duel?.asker ? (view.qa[duel.asker] ?? []).length : 0;
+  const used = duel?.asker ? (view.qa?.[duel.asker] ?? []).length : 0;
 
   return (
     <div className="w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
@@ -168,9 +169,9 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
         {/* Who's in, with scores once it's over */}
         {b ? (
           <div className="flex items-center gap-2">
-            <Side uid={a} name={nameOf(a)} score={done && !duel && view.style !== 'coop' ? r?.scores[a] : undefined} crown={done && r?.winner === a} lost={done && Boolean(r?.winner) && r?.winner !== 'draw' && r?.winner !== a && view.style !== 'coop'} online={Boolean(here[a])} />
+            <Side uid={a} name={nameOf(a)} score={done && !duel && view.style !== 'coop' ? r?.scores?.[a] : undefined} crown={done && r?.winner === a} lost={done && Boolean(r?.winner) && r?.winner !== 'draw' && r?.winner !== a && view.style !== 'coop'} online={Boolean(here[a])} />
             <span className="shrink-0 font-display text-sm font-black italic text-ink-soft">{view.style === 'coop' ? '&' : 'vs'}</span>
-            <Side uid={b} name={nameOf(b)} score={done && !duel && view.style !== 'coop' ? r?.scores[b] : undefined} crown={done && r?.winner === b} lost={done && Boolean(r?.winner) && r?.winner !== 'draw' && r?.winner !== b && view.style !== 'coop'} online={Boolean(here[b])} right />
+            <Side uid={b} name={nameOf(b)} score={done && !duel && view.style !== 'coop' ? r?.scores?.[b] : undefined} crown={done && r?.winner === b} lost={done && Boolean(r?.winner) && r?.winner !== 'draw' && r?.winner !== b && view.style !== 'coop'} online={Boolean(here[b])} right />
           </div>
         ) : null}
 

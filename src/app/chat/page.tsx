@@ -219,7 +219,13 @@ function ChatScreen() {
         </section>
 
         {/* Conversation */}
-        <section className={cn('min-h-0 min-w-0 flex-1 overflow-hidden', active ? 'max-sm:fixed max-sm:inset-x-0 max-sm:z-50 max-sm:bg-paper' : 'max-sm:hidden')} style={active ? { top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' } : undefined} aria-label="Conversation">
+        <section
+          className={cn(
+            'min-h-0 min-w-0 flex-1 overflow-hidden sm:h-full',
+            active ? 'max-sm:fixed max-sm:inset-x-0 max-sm:top-[var(--app-top,0px)] max-sm:z-50 max-sm:h-[var(--app-h,100dvh)] max-sm:bg-paper' : 'max-sm:hidden'
+          )}
+          aria-label="Conversation"
+        >
           {active ? (
             <Conversation key={active.friendshipId} friend={active} presence={presence[active.userId]} onBack={close} />
           ) : (

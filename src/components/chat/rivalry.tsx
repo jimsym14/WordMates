@@ -20,18 +20,19 @@ type PairCtx = { pair: PairDoc | null | undefined; other: string; refresh: () =>
 const Ctx = createContext<PairCtx | null>(null);
 
 export function PairProvider({ other, children }: { other: string | null | undefined; children: ReactNode }) {
-  const [pair, setPair] = useState<PairDoc | null | undefined>(undefined);
+  const [held, setHeld] = useState<{ other: string; pair: PairDoc | null } | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!other) return;
     let on = true;
     socialGet<{ pair: PairDoc | null }>(`/api/pairs?with=${encodeURIComponent(other)}`)
-      .then((r) => on && setPair(r.pair))
-      .catch(() => on && setPair(null));
+      .then((r) => on && setHeld({ other, pair: r.pair ?? null }))
+      .catch(() => on && setHeld({ other, pair: null }));
     return () => {
       on = false;
     };
   }, [other, tick]);
+  const pair = other && held?.other === other ? held.pair : undefined;
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const value = useMemo(() => (other ? { pair, other, refresh } : null), [pair, other, refresh]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
@@ -49,21 +50,26 @@ export type Line = { mode: ModeKey; kind: 'pvp'; me: number; them: number; draws
 
 /** Every game you two have a record in, for one span. */
 export function pairLines(pair: PairDoc | null | undefined, me: string, other: string, span: Span): Line[] {
-  if (!pair) return [];
+  if (!pair || typeof pair !== 'object') return [];
   const out: Line[] = [];
   for (const mode of MODE_ORDER) {
     const v = pair.versus?.[mode];
-    if (v) {
+    if (v && typeof v === 'object') {
       const w = span === 'all' ? { wins: v.wins, draws: v.draws } : span === 'day' ? v.day : v.session;
-      if (w) {
-        const line = { mode, kind: 'pvp' as const, me: w.wins[me] ?? 0, them: w.wins[other] ?? 0, draws: w.draws ?? 0 };
+      if (w && typeof w === 'object') {
+        const wins = w.wins && typeof w.wins === 'object' ? w.wins : {};
+        const line = { mode, kind: 'pvp' as const, me: Number(wins[me]) || 0, them: Number(wins[other]) || 0, draws: Number(w.draws) || 0 };
         if (span === 'all' || line.me + line.them + line.draws > 0) out.push(line);
       }
     }
     const c = pair.coop?.[mode];
-    if (c) {
+    if (c && typeof c === 'object') {
       const w = span === 'all' ? { games: c.games, best: c.best } : span === 'day' ? c.day : c.session;
-      if (w && (span === 'all' || w.games > 0)) out.push({ mode, kind: 'coop', games: w.games, best: w.best });
+      if (w && typeof w === 'object') {
+        const games = Number(w.games) || 0;
+        const best = Number(w.best) || 0;
+        if (span === 'all' || games > 0) out.push({ mode, kind: 'coop', games, best });
+      }
     }
   }
   return out;
@@ -123,7 +129,7 @@ export function RivalryStrip({ otherName, hidden }: { otherName: string; hidden?
           <span className={cn(head.them > head.me && 'text-tomato-text')}>{head.them}</span>
         </span>
         <span className="min-w-0 flex-1 truncate">{lead}</span>
-        {live && <span className="hidden shrink-0 text-ink-soft min-[380px]:inline">All time {all.me}–{all.them}</span>}
+        {live && <span className="hidden shrink-0 text-ink-soft sm:inline">All time {all.me}–{all.them}</span>}
         <ChevronDown className={cn('h-4 w-4 shrink-0 transition-transform', open && 'rotate-180')} />
       </button>
       {open && (

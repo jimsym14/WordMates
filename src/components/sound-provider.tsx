@@ -106,7 +106,10 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
     const savedMuted = localStorage.getItem('wordmates-muted');
     const savedHaptics = localStorage.getItem('wordmates-haptics');
 
-    if (savedVolume !== null) setVolumeState(parseFloat(savedVolume));
+    if (savedVolume !== null) {
+      const parsed = parseFloat(savedVolume);
+      if (Number.isFinite(parsed)) setVolumeState(Math.min(1, Math.max(0, parsed)));
+    }
     if (savedMuted !== null) setIsMutedState(savedMuted === 'true');
     if (savedHaptics !== null) setHapticsEnabledState(savedHaptics === 'true');
   }, []);
@@ -266,28 +269,33 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
       }, 3000);
     }
 
-    // Low-latency path: decoded Web Audio buffers (overlapping, no seek lag).
-    const ctx = ensureAudioContext();
-    const buffer = buffersRef.current[soundId];
-    if (ctx && buffer) {
-      if (ctx.state === 'suspended') void ctx.resume();
-      const source = ctx.createBufferSource();
-      const gain = ctx.createGain();
-      gain.gain.value = volumeRef.current;
-      source.buffer = buffer;
-      source.connect(gain).connect(ctx.destination);
-      source.start();
-      return;
-    }
+    try {
+      const safeVol = Number.isFinite(volumeRef.current) ? Math.min(1, Math.max(0, volumeRef.current)) : 0.5;
+      // Low-latency path: decoded Web Audio buffers (overlapping, no seek lag).
+      const ctx = ensureAudioContext();
+      const buffer = buffersRef.current[soundId];
+      if (ctx && buffer) {
+        if (ctx.state === 'suspended') void ctx.resume();
+        const source = ctx.createBufferSource();
+        const gain = ctx.createGain();
+        gain.gain.value = safeVol;
+        source.buffer = buffer;
+        source.connect(gain).connect(ctx.destination);
+        source.start();
+        return;
+      }
 
-    // Fallback while buffers decode: HTMLAudio.
-    if (!audioRefs.current[soundId]) {
-      audioRefs.current[soundId] = new Audio(SOUND_URLS[soundId]);
+      // Fallback while buffers decode: HTMLAudio.
+      if (!audioRefs.current[soundId]) {
+        audioRefs.current[soundId] = new Audio(SOUND_URLS[soundId]);
+      }
+      const audio = audioRefs.current[soundId];
+      audio.volume = safeVol;
+      audio.currentTime = 0;
+      audio.play().catch(() => {});
+    } catch {
+      /* audio is decoration: never let it break the UI */
     }
-    const audio = audioRefs.current[soundId];
-    audio.volume = volumeRef.current;
-    audio.currentTime = 0;
-    audio.play().catch(() => {});
   }, [triggerHaptic, ensureAudioContext]);
 
   const synthRef = useRef<Synth | null>(null);

@@ -190,7 +190,7 @@ export default function SettingsPage() {
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <section className="sheet relative overflow-hidden p-5 text-center">
             <div className="mx-auto w-fit animate-[tile-boing_700ms_cubic-bezier(.3,1.5,.5,1)_200ms_both]">
-              <AvatarEditor name={profile?.username} frame={st?.equipped.frame} src={profile?.photoURL} size={104} disabled={!profile || isGuestProfile(profile)} />
+              <AvatarEditor name={profile?.username} frame={st?.equipped?.frame} src={profile?.photoURL} size={104} disabled={!profile || isGuestProfile(profile)} />
             </div>
             <p className="mt-3 truncate font-display text-2xl font-extrabold">{profile?.username ?? '—'}</p>
             <div className="mt-3 flex items-center justify-between text-sm">

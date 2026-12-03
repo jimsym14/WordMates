@@ -98,23 +98,43 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
   const { playSound } = useSound();
   const { openFriendsModal } = useFriendsModal();
   const launcher = usePlayLauncher();
-  const [p, setP] = useState<PublicProfile | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  const [requested, setRequested] = useState(false);
+  const [loaded, setLoaded] = useState<{ uid: string; data: PublicProfile | null; err: string | null } | null>(null);
+  const [requestedUid, setRequestedUid] = useState<string | null>(null);
+
+  const close = useCallback(() => {
+    setLoaded(null);
+    setRequestedUid(null);
+    onClose();
+  }, [onClose]);
 
   useEffect(() => {
     if (!target) return;
+    let cancelled = false;
+    const uid = target.uid;
     playSound('pop_tap');
-    socialGet<PublicProfile>(`/api/profiles/${encodeURIComponent(target.uid)}`)
-      .then(setP)
-      .catch((e) => setErr(e instanceof Error ? e.message : 'Couldn’t load this profile'));
+    socialGet<PublicProfile>(`/api/profiles/${encodeURIComponent(uid)}`)
+      .then((next) => {
+        if (!cancelled) setLoaded({ uid, data: next, err: null });
+      })
+      .catch((e) => {
+        if (!cancelled) setLoaded({ uid, data: null, err: e instanceof Error ? e.message : 'Couldn’t load this profile' });
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [target, playSound]);
 
+  const otherUid = target?.uid ?? null;
+  const p = otherUid && loaded?.uid === otherUid ? loaded.data : null;
+  const err = otherUid && loaded?.uid === otherUid ? loaded.err : null;
+  const requested = Boolean(otherUid && requestedUid === otherUid);
   const name = p?.username ?? target?.name ?? 'Player';
+  const achievements = Array.isArray(p?.achievements) ? p.achievements : [];
   const addFriend = async () => {
+    if (!otherUid) return;
     try {
-      await socialPost('/api/friends/request', { userId: target!.uid });
-      setRequested(true);
+      await socialPost('/api/friends/request', { userId: otherUid });
+      setRequestedUid(otherUid);
       toast({ title: `Request sent to ${name}` });
     } catch (e) {
       toast({ variant: 'destructive', title: e instanceof Error ? e.message : 'Couldn’t send the request' });
@@ -126,10 +146,7 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
       open={Boolean(target)}
       onOpenChange={(o) => {
         if (o) return;
-        setP(null);
-        setErr(null);
-        setRequested(false);
-        onClose();
+        close();
       }}
     >
       <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm gap-0 overflow-hidden p-0">
@@ -144,19 +161,19 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
             </DialogTitle>
             <TitleLine title={p?.title} className="text-sm" />
             <DialogDescription className="text-sm text-ink-soft">
-              {p ? `Level ${p.level}${p.rating ? `, rated ${p.rating.elo} (${ratingBand(p.rating.elo)})` : ''}` : err ?? 'Loading…'}
+              {p ? `Level ${p.level ?? 1}${typeof p.rating?.elo === 'number' ? `, rated ${p.rating.elo} (${ratingBand(p.rating.elo)})` : ''}` : err ?? 'Loading…'}
             </DialogDescription>
           </DialogHeader>
 
-          {p?.rating && (
+          {typeof p?.rating?.elo === 'number' && (
             <p className="mt-1 text-xs text-ink-soft">
-              {p.rating.wins} ranked wins in {p.rating.games} games
+              {p.rating.wins ?? 0} ranked wins in {p.rating.games ?? 0} games
             </p>
           )}
 
-          {p && p.achievements.length > 0 && (
+          {p && achievements.length > 0 && (
             <ul className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Achievements">
-              {p.achievements.map((id) => {
+              {achievements.map((id) => {
                 const a = ACHIEVEMENT_BY_ID.get(id);
                 if (!a) return null;
                 return (
@@ -171,12 +188,12 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
             </ul>
           )}
 
-          {p?.pair && !p.isMe && userId && (
+          {p?.pair && !p.isMe && userId && otherUid && (
             <div className="mt-4 w-full rounded-xl border-2 border-ink bg-card p-3 text-left shadow-print-sm">
               <p className="mb-2 flex items-center gap-1.5 font-display text-base font-extrabold">
                 <Swords className="h-4 w-4" /> You and {name}
               </p>
-              <RivalryBoard pair={p.pair} me={userId} other={target!.uid} otherName={name} initial="all" />
+              <RivalryBoard pair={p.pair} me={userId} other={otherUid} otherName={name} initial="all" />
             </div>
           )}
 
@@ -185,8 +202,9 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
-                  launcher.openClassic('multiplayer', { invitee: { uid: p.uid, name } });
+                  const uid = p.uid;
+                  close();
+                  launcher.openClassic('multiplayer', { invitee: { uid, name } });
                 }}
                 className="btn-press h-11 bg-pink text-on-pink [--press:3px]"
                 disabled={p.guest}
@@ -197,7 +215,7 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
                 <button
                   type="button"
                   onClick={() => {
-                    onClose();
+                    close();
                     openFriendsModal();
                   }}
                   className="btn-press h-11 bg-card [--press:3px]"
@@ -216,8 +234,9 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
                       key={g.id}
                       type="button"
                       onClick={() => {
-                        onClose();
-                        launcher.openWordGame(g.id, { invitee: { uid: p.uid, name }, style: 'pvp' });
+                        const uid = p.uid;
+                        close();
+                        launcher.openWordGame(g.id, { invitee: { uid, name }, style: 'pvp' });
                       }}
                       className="rounded-md border-[1.5px] border-ink/40 px-2.5 py-1 text-sm font-semibold hover:border-ink hover:bg-ink/[0.04]"
                     >
@@ -232,7 +251,7 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
             <button
               type="button"
               onClick={() => {
-                onClose();
+                close();
                 router.push('/settings');
               }}
               className="btn-press mt-5 h-11 w-full bg-card [--press:3px]"

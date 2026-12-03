@@ -206,7 +206,8 @@ export function ChatThread({
     el.animate([{ backgroundColor: 'hsl(var(--sun) / 0.45)' }, { backgroundColor: 'transparent' }], { duration: 1200 });
   };
 
-  const theirRead = partnerId ? (readReceipts?.[partnerId]?.getTime() ?? 0) : 0;
+  const theirReadAt = partnerId ? readReceipts?.[partnerId] : undefined;
+  const theirRead = theirReadAt instanceof Date ? theirReadAt.getTime() : 0;
   const lastMine = [...messages].reverse().find((m) => m.senderId === userId && !m.pending);
   const seen = Boolean(partnerId && lastMine?.sentAt && new Date(lastMine.sentAt).getTime() <= theirRead);
   const typingIds = (typingUsers ?? []).map((u: { userId?: string } | string) => (typeof u === 'string' ? u : u.userId)).filter((u): u is string => Boolean(u) && u !== userId);
@@ -218,7 +219,7 @@ export function ChatThread({
 
   return (
     <PairProvider other={partnerId}>
-    <div className={cn('flex h-full min-h-0 flex-col bg-paper', className)}>
+    <div className={cn('flex h-full min-h-0 flex-1 flex-col bg-paper', className)}>
       <header
         className={cn(
           'relative flex shrink-0 items-center gap-2 border-b-2 border-ink px-2 transition-[padding] duration-150',
@@ -420,8 +421,9 @@ function Bubble({
   onJoinLink?: (href: string) => void;
 }) {
   const press = useRef<number | null>(null);
-  const lobby = m.text?.match(LOBBY_LINK);
-  const play = m.text?.match(PLAY_LINK);
+  const textStr = typeof m.text === 'string' ? m.text : '';
+  const lobby = textStr.match(LOBBY_LINK);
+  const play = textStr.match(PLAY_LINK);
   const time = m.sentAt ? new Date(m.sentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
   const reactions = Object.entries(m.reactions ?? {}) as [string, string][];
   const counts = reactions.reduce<Record<string, { n: number; mine: boolean }>>((acc, [uid, e]) => {

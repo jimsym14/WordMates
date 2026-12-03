@@ -152,10 +152,11 @@ export function ChatDock({ context, availability, participantCount, participants
   if (!readyToChat) return null;
 
   const phoneStyle: CSSProperties = { top: "var(--app-top, 0px)", height: "var(--app-h, 100dvh)" };
-  const deskStyle: CSSProperties =
-    pos.offsetY > (typeof window !== "undefined" ? window.innerHeight / 2 : 400)
-      ? { right: EDGE_PADDING, bottom: `calc(100dvh - ${pos.offsetY}px + 12px)` }
-      : { right: EDGE_PADDING, top: pos.offsetY + BUBBLE_SIZE + 12 };
+  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
+  const aboveBubble = pos.offsetY > vh / 2;
+  const deskStyle: CSSProperties = aboveBubble
+    ? { right: EDGE_PADDING, bottom: `calc(100dvh - ${pos.offsetY}px + 12px)`, maxHeight: Math.max(240, pos.offsetY - EDGE_PADDING - 12) }
+    : { right: EDGE_PADDING, top: pos.offsetY + BUBBLE_SIZE + 12, maxHeight: Math.max(240, vh - (pos.offsetY + BUBBLE_SIZE + 12) - EDGE_PADDING) };
 
   return (
     <>

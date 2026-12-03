@@ -56,13 +56,23 @@ export const useGameHistory = (db: Firestore | null, userId: string | null) => {
                         result = data.winnerId === userId ? 'win' : 'loss';
                     }
 
+                    const rawCompleted = data.completedAt as unknown;
+                    const completedAt =
+                        typeof rawCompleted === 'string'
+                            ? rawCompleted
+                            : rawCompleted && typeof (rawCompleted as { toDate?: () => Date }).toDate === 'function'
+                                ? (rawCompleted as { toDate: () => Date }).toDate().toISOString()
+                                : typeof rawCompleted === 'number'
+                                    ? new Date(rawCompleted).toISOString()
+                                    : new Date().toISOString();
+
                     return {
                         id: doc.id,
                         gameType: data.gameType ?? 'solo',
                         multiplayerMode: data.multiplayerMode,
                         status: data.status ?? 'completed',
-                        completedAt: data.completedAt ?? new Date().toISOString(),
-                        players: data.players ?? [],
+                        completedAt,
+                        players: Array.isArray(data.players) ? data.players : [],
                         winnerId: data.winnerId,
                         playerAliases: data.playerAliases,
                         guesses: data.guesses,

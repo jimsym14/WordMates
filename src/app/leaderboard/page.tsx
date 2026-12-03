@@ -75,7 +75,7 @@ export default function LeaderboardPage() {
   const board = boards[kind];
   const rows = useMemo(() => board?.rows ?? [], [board]);
   const top = rows[0]?.value ?? 1;
-  const floor = kind === 'elo' ? Math.min(...rows.map((r) => r.value), 1000) - 50 : 0;
+  const floor = kind === 'elo' ? Math.min(...rows.map((r) => r.value ?? 0), 1000) - 50 : 0;
   const meInTable = rows.some((r) => r.uid === userId);
   const podium = useMemo(() => [rows[1], rows[0], rows[2]], [rows]);
 
@@ -170,7 +170,7 @@ export default function LeaderboardPage() {
                   </span>
                 </div>
                 <p className={cn('mt-3 w-full truncate font-display font-bold', place === 0 ? 'text-lg' : 'text-base')}>{r.name}</p>
-                <p className="numeral text-xl font-extrabold">{r.value.toLocaleString()}</p>
+                <p className="numeral text-xl font-extrabold">{(r.value ?? 0).toLocaleString()}</p>
                 {kind === 'elo' && <p className="text-xs text-ink-soft">{ratingBand(r.value)}</p>}
                 {kind === 'xp' && r.level != null && <p className="text-xs text-ink-soft">Level {r.level}</p>}
                 <div className={cn('halftone mt-2 grid w-full place-items-center rounded-t-md border-2 border-b-0 border-ink', p.ink, p.h)}>
@@ -227,7 +227,7 @@ export default function LeaderboardPage() {
                             style={{ width: `${pct}%`, animationDelay: `${600 + i * 35}ms` }}
                           />
                         </span>
-                        <span className="numeral w-16 text-right text-lg font-extrabold">{r.value.toLocaleString()}</span>
+                        <span className="numeral w-16 text-right text-lg font-extrabold">{(r.value ?? 0).toLocaleString()}</span>
                       </div>
                     </td>
                   </tr>
@@ -243,7 +243,7 @@ export default function LeaderboardPage() {
         <div className="sticky bottom-[calc(4.6rem+env(safe-area-inset-bottom))] mt-6 sm:bottom-3 flex items-center gap-3 rounded-md border-2 border-ink bg-card px-4 py-3 shadow-print">
           <span className="numeral text-xl font-black">#{board.me.rank}</span>
           <span className="flex-1 font-semibold">You</span>
-          <span className="numeral text-xl font-extrabold">{board.me.value.toLocaleString()}</span>
+          <span className="numeral text-xl font-extrabold">{(board.me.value ?? 0).toLocaleString()}</span>
         </div>
       )}
       <div className="h-10" />

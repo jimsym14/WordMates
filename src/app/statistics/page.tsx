@@ -28,10 +28,14 @@ const MODE_LABEL: Record<Mode, string> = { solo: 'Solo', coop: 'Co-op', pvp: 'Ve
 const MODE_INK: Record<Mode, string> = { solo: 'bg-pink', coop: 'bg-kelly', pvp: 'bg-cobalt' };
 const RESULT_STATE = { win: 'correct', loss: 'absent', draw: 'present' } as const;
 
-const shortDate = (iso: string) =>
-  new Date(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
-const shortTime = (iso: string) =>
-  new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+const shortDate = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+};
+const shortTime = (iso: string) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+};
 
 export default function StatisticsPage() {
   const router = useRouter();
@@ -43,7 +47,7 @@ export default function StatisticsPage() {
 
   const ids = useMemo(() => {
     const s = new Set<string>();
-    games.forEach((g) => g.players.forEach((p) => s.add(p)));
+    games.forEach((g) => (Array.isArray(g.players) ? g.players : []).forEach((p) => s.add(p)));
     return Array.from(s);
   }, [games]);
   const { getPlayerName } = usePlayerNames({ db, playerIds: ids });
@@ -164,7 +168,7 @@ export default function StatisticsPage() {
                   <span
                     key={g.id}
                     className="tile text-sm"
-                    data-state={RESULT_STATE[g.result ?? 'draw']}
+                    data-state={RESULT_STATE[g.result ?? 'draw'] ?? 'present'}
                     data-reveal="true"
                     style={{ '--d': `${400 + i * 45}ms` } as CSSProperties}
                     title={`${MODE_LABEL[MODE_OF(g)]}, ${g.result}, ${shortDate(g.completedAt)}`}
@@ -220,8 +224,8 @@ export default function StatisticsPage() {
               <p className="mt-1 text-xs text-ink-soft">Daily best</p>
             </div>
             <button type="button" onClick={() => router.push('/leaderboard')} className="group">
-              <p className="numeral text-3xl font-extrabold leading-none group-hover:text-pink">{rating ? rating.elo : '—'}</p>
-              <p className="mt-1 text-xs text-ink-soft">{rating ? ratingBand(rating.elo) : 'Unrated'}</p>
+              <p className="numeral text-3xl font-extrabold leading-none group-hover:text-pink">{typeof rating?.elo === 'number' ? rating.elo : '—'}</p>
+              <p className="mt-1 text-xs text-ink-soft">{typeof rating?.elo === 'number' ? ratingBand(rating.elo) : 'Unrated'}</p>
             </button>
           </section>
         </aside>
@@ -252,7 +256,7 @@ export default function StatisticsPage() {
               <tbody>
                 {games.slice(0, shown).map((g) => {
                   const mode = MODE_OF(g);
-                  const others = g.players.filter((p) => p !== userId);
+                  const others = (Array.isArray(g.players) ? g.players : []).filter((p) => p !== userId);
                   return (
                     <tr key={g.id} className="border-b border-ink/15">
                       <td className="py-2.5 pr-3 align-top">

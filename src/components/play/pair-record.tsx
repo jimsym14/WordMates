@@ -34,7 +34,7 @@ export function PairRecord({ other, otherName, mode, kind, pair: given }: { othe
         <div className="mt-2 grid grid-cols-3 divide-x divide-ink/20 text-center">
           <Cell label="Games" value={r?.games ?? 0} />
           <Cell label="Best" value={r?.best ?? 0} />
-          <Cell label="Today" value={r?.day.games ?? 0} />
+          <Cell label="Today" value={r?.day?.games ?? 0} />
         </div>
       </div>
     );
@@ -46,7 +46,7 @@ export function PairRecord({ other, otherName, mode, kind, pair: given }: { othe
     draws: draws ?? 0,
   });
   const all = line(r?.wins, r?.draws);
-  const day = line(r?.day.wins, r?.day.draws);
+  const day = line(r?.day?.wins, r?.day?.draws);
   return (
     <div className="sheet-flat p-4">
       <p className="kicker">{modeName(mode)}: you and {otherName}</p>

@@ -17,7 +17,7 @@ export function usePlayerNames({ db, playerIds }: UsePlayerNamesOptions) {
 
   useEffect(() => {
     if (!db || !normalizedIds.length) return;
-    const missing = normalizedIds.filter((id) => !names[id]);
+    const missing = normalizedIds.filter((id) => !(id in names));
     if (!missing.length) return;
 
     let cancelled = false;
