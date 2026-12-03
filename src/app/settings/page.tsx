@@ -303,20 +303,20 @@ export default function SettingsPage() {
         </div>
       </Section>
 
-      {/* The locker lives in the Market now */}
+      {/* The locker lives in Styles now */}
       <div id="s-locker" className="scroll-mt-6">
         <Section title="Look">
           <button
             type="button"
-            onClick={() => router.push('/market')}
+            onClick={() => router.push('/styles')}
             className="sheet group flex w-full items-center gap-4 p-4 text-left transition-transform hover:-translate-y-0.5"
           >
             <span className="grid h-12 w-12 shrink-0 place-items-center rounded-md border-2 border-ink bg-pink text-on-pink shadow-print-sm">
               <Store className="h-5 w-5" />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block font-display text-xl font-bold">Market</span>
-              <span className="block text-sm text-ink-soft">Themes, frames, tiles and keyboards. Hold to try any of them.</span>
+              <span className="block font-display text-xl font-bold">Styles</span>
+              <span className="block text-sm text-ink-soft">Play dress-up. Hold to try.</span>
             </span>
             <ArrowRight className="h-5 w-5 transition-transform group-hover:translate-x-1" />
           </button>

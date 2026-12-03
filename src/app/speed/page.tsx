@@ -17,24 +17,25 @@ import { cn } from '@/lib/utils';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
 import { howToSteps } from '@/components/play/how-to';
-import { HowToList, SpeedStats, saveSpeedBest, useSpeedBest } from '@/components/play/speed-kit';
+import { HowToList, SpeedLettersPicker, SpeedStats, readSpeedBest, saveSpeedBest, speedLettersLabel, useSpeedBest, useSpeedSettings, type SpeedLetters } from '@/components/play/speed-kit';
 
 /**
- * Speed Edition: solve as many five-letter words as you can before the clock runs out.
+ * Speed Edition: solve as many words as you can before the clock runs out.
+ * The clock (1–4 minutes) sets the difficulty; words are 4, 5 or 6 letters, or a mix.
  * Every solve adds time; solves in a row build a streak that raises the pitch,
  * the glow and the size of every effect.
  */
 
-const LENGTH = 5;
 const TRIES = 6;
-const START_MS = 120_000;
 
 type Phase = 'ready' | 'countdown' | 'running' | 'over';
 
 const bonusMs = (tries: number) => Math.max(5, 16 - (tries - 1) * 2) * 1000;
 
-function pickWord(used: Set<string>) {
-  const pool = getAnswers(LENGTH);
+const lengthFor = (letters: SpeedLetters) => (letters === 'mix' ? 4 + Math.floor(Math.random() * 3) : letters);
+
+function pickWord(used: Set<string>, length: number) {
+  const pool = getAnswers(length);
   for (let i = 0; i < 40; i++) {
     const w = pool[Math.floor(Math.random() * pool.length)];
     if (!used.has(w)) return w;
@@ -53,6 +54,7 @@ export default function SpeedPage() {
   const fx = useFx();
   const rewards = useRewards();
   const { playCue, playSound } = useSound();
+  const [settings, setSettings] = useSpeedSettings();
 
   const [phase, setPhase] = useState<Phase>('ready');
   const [count, setCount] = useState(3);
@@ -64,23 +66,31 @@ export default function SpeedPage() {
   const [bestStreak, setBestStreak] = useState(0);
   const [solved, setSolved] = useState<{ word: string; tries: number }[]>([]);
   const [missed, setMissed] = useState<string[]>([]);
-  const [left, setLeft] = useState(START_MS);
+  const [left, setLeft] = useState(0);
   const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
   const [locked, setLocked] = useState(false);
+  // Settings are fixed for a run once it starts.
+  const [run, setRun] = useState(settings);
+  const active = phase === 'ready' ? settings : run;
+  const START_MS = active.min * 60_000;
+  const [wordLen, setWordLen] = useState(5);
 
   const deadline = useRef(0);
+  const runRef = useRef(settings);
   const pausedAt = useRef<number | null>(null);
   const used = useRef(new Set<string>());
   const runId = useRef('');
   const lastWarn = useRef(0);
 
-  const best = useSpeedBest();
+  const best = useSpeedBest(active);
   // Personal best before this run, so the results can say "New best".
   const [prevBest, setPrevBest] = useState(0);
 
   const nextWord = useCallback(() => {
-    const w = pickWord(used.current);
+    const len = lengthFor(runRef.current.letters);
+    const w = pickWord(used.current, len);
     used.current.add(w);
+    setWordLen(len);
     setWord(w);
     setGuesses([]);
     setWordIndex((i) => i + 1);
@@ -89,17 +99,19 @@ export default function SpeedPage() {
 
   const start = useCallback(() => {
     playSound('ready');
+    runRef.current = settings;
+    setRun(settings);
     used.current = new Set();
     runId.current = (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`).replace(/[^a-z0-9-]/gi, '');
     setSolved([]);
     setMissed([]);
     setStreak(0);
     setBestStreak(0);
-    setLeft(START_MS);
-    setPrevBest(Number(localStorage.getItem('wm-speed-best') ?? 0) || 0);
+    setLeft(settings.min * 60_000);
+    setPrevBest(readSpeedBest(settings));
     setCount(3);
     setPhase('countdown');
-  }, [playSound]);
+  }, [playSound, settings]);
 
   // Started from the front page's Speed popup: skip the intro and count in.
   useEffect(() => {
@@ -114,7 +126,7 @@ export default function SpeedPage() {
     if (phase !== 'countdown') return;
     playCue({ kind: 'countdown', step: count });
     if (count <= 0) {
-      deadline.current = performance.now() + START_MS;
+      deadline.current = performance.now() + runRef.current.min * 60_000;
       nextWord();
       setPhase('running');
       return;
@@ -154,7 +166,7 @@ export default function SpeedPage() {
   useEffect(() => {
     if (phase !== 'over') return;
     const n = solved.length;
-    if (n > best) saveSpeedBest(n);
+    if (n > best) saveSpeedBest(runRef.current, n);
     void (async () => {
       await fx.fire({
         kind: 'game',
@@ -163,7 +175,7 @@ export default function SpeedPage() {
         title: `${n} ${n === 1 ? 'word' : 'words'}`,
         detail: n > best && best > 0 ? 'New best' : bestStreak > 1 ? `Best streak ${bestStreak}` : undefined,
       });
-      if (n > 0) await rewards.claim({ source: 'speed', id: runId.current, solved: n, best: bestStreak });
+      if (n > 0) await rewards.claim({ source: 'speed', id: runId.current, solved: n, best: bestStreak, minutes: runRef.current.min });
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
@@ -171,7 +183,7 @@ export default function SpeedPage() {
   const onSubmit = useCallback(
     async (guess: string): Promise<SubmitResult> => {
       if (phase !== 'running' || locked) return { ok: false, message: 'Hold on' };
-      if (!(await isValidGuess(guess, LENGTH))) return { ok: false, message: 'Not in our dictionary' };
+      if (!(await isValidGuess(guess, word.length))) return { ok: false, message: 'Not in our dictionary' };
       const evaluations = scoreGuess(guess, word);
       const entry: GuessResult = { word: guess, evaluations, playerId: 'me', submittedAt: new Date().toISOString() };
       const next = [...guesses, entry];
@@ -179,7 +191,7 @@ export default function SpeedPage() {
       const won = guess === word;
       if (won || next.length >= TRIES) {
         setLocked(true);
-        const wait = revealDuration(LENGTH) + (won ? 420 : 200);
+        const wait = revealDuration(word.length) + (won ? 420 : 200);
         if (won) {
           const s = streak + 1;
           const add = bonusMs(next.length);
@@ -245,7 +257,7 @@ export default function SpeedPage() {
       <GameBanner
         title="Speed"
         onBack={() => router.push('/')}
-        mode={{ icon: User, label: 'Solo', detail: `${LENGTH} letters, ${TRIES} tries each` }}
+        mode={{ icon: User, label: 'Solo', detail: speedLettersLabel(active.letters) }}
       >
         {live && (
           <>
@@ -286,7 +298,7 @@ export default function SpeedPage() {
 
       {phase === 'running' && word ? (
         <PlayArea
-          wordLength={LENGTH}
+          wordLength={wordLen}
           maxAttempts={TRIES}
           guesses={guesses}
           canType={!locked}
@@ -342,7 +354,7 @@ export default function SpeedPage() {
                       </span>
                       <div className="min-w-0 flex-1">
                         <p className="font-display text-2xl font-extrabold leading-none lg:text-[2rem]">Beat the clock</p>
-                        <p className="mt-1 text-sm font-semibold opacity-90 lg:text-base">Solve fast, earn time, chain streaks</p>
+                        <p className="mt-1 text-sm font-semibold opacity-90 lg:text-base">Sweating is allowed.</p>
                       </div>
                     </div>
                     <button
@@ -360,7 +372,8 @@ export default function SpeedPage() {
                     <div className="flex justify-center">
                       <DemoGuess size={40} />
                     </div>
-                    <SpeedStats best={best} className="mt-5" />
+                    <SpeedStats best={best} settings={settings} onChange={phase === 'ready' ? setSettings : undefined} className="mt-5" />
+                    {phase === 'ready' && <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} className="mt-4" />}
                   </div>
                 </div>
               )}
@@ -397,7 +410,7 @@ export default function SpeedPage() {
                         {solved.map((w) => (
                           <li key={w.word} className="flex items-center gap-1.5 rounded border-2 border-ink bg-kelly px-2 py-0.5 font-display text-sm font-bold uppercase text-on-kelly">
                             {w.word}
-                            <span className="font-body text-[0.7rem] font-semibold normal-case opacity-80">{w.tries}/6</span>
+                            <span className="font-body text-[0.7rem] font-semibold normal-case opacity-80">{w.tries}/{TRIES}</span>
                           </li>
                         ))}
                       </ul>

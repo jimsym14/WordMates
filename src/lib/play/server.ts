@@ -4,6 +4,7 @@
  * the dictionary, timed games stop accepting words when the clock runs out, and the
  * Twenty-One secret never leaves the server until the game is over.
  */
+import { randomInt } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 
 import { adminDb } from '@/lib/firebase-admin';
@@ -30,8 +31,12 @@ import {
 import {
   ASK_BUDGET,
   cleanText,
+  DUEL_WINS,
   GUESS_ANSWERS,
-  OPEN_ANSWERS,
+  newDuel,
+  QUESTION_ANSWER_IDS,
+  type DuelMethod,
+  type DuelState,
   openScore,
   openSolved,
   WORD_GAME_BY_ID,
@@ -77,13 +82,22 @@ export interface PlayDoc {
   /** Twenty-One "open" round: free questions, answered by the other player. */
   variant?: AsksVariant;
   qa?: Record<string, OpenQ[]>;
+  /** Anything, duel version: who asks is settled at the table, then one side asks. */
+  duel?: DuelState | null;
   result?: {
     scores: Record<string, number>;
     winner: string | 'draw' | null;
     bot?: { score: number; words?: string[]; log?: AskAnswer[] };
   } | null;
   rematchId?: string | null;
+  /** Anything duel: which round of the sitting this is (1 for the first). */
+  round?: number;
+  /** Anything duel, after the round: each player's answer to "swap roles?". */
+  next?: { votes: Record<string, NextVote>; outcome?: 'swap' | 'keep' | 'dice' } | null;
 }
+
+/** After a round the table suggests swapping. Both swap: they swap. Both keep: same asker. Split: dice. */
+export type NextVote = 'swap' | 'keep';
 
 const nameOf = (u: RequestUser) => u.username || u.displayName || 'Player';
 const secondsOf = (game: WordGameId) => WORD_GAME_BY_ID.get(game)?.seconds ?? null;
@@ -120,7 +134,8 @@ export async function createPlay(
   const { game } = input;
   const open = game === 'asks' && input.variant === 'open';
   // An open round needs a person on the other side to answer.
-  const style: PlayStyle = open ? 'pvp' : input.style;
+  // Twenty-One has no co-op: one secret, one asker. Treat an old co-op request as versus.
+  const style: PlayStyle = open || (game === 'asks' && input.style === 'coop') ? 'pvp' : input.style;
   const seed = input.seed ?? newSeed();
   const now = new Date().toISOString();
   const doc: PlayDoc = {
@@ -146,7 +161,8 @@ export async function createPlay(
     doc.variant = 'open';
     doc.qa = {};
     doc.secrets = {};
-    doc.pendingSecret = openSecret(input.wordForThem);
+    doc.pendingSecret = null;
+    doc.duel = newDuel();
   } else if (game === 'asks') {
     doc.log = {};
     if (style === 'pvp') {
@@ -195,7 +211,9 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       [`names.${user.uid}`]: nameOf(user),
       status: 'live',
     };
-    if (d.variant === 'open') {
+    if (d.variant === 'open' && d.duel) {
+      // Nothing to write yet: the table decides who picks the secret.
+    } else if (d.variant === 'open') {
       patch[`secrets.${user.uid}`] = d.pendingSecret;
       patch[`secrets.${d.createdBy}`] = openSecret(wordForThem);
       patch.pendingSecret = null;
@@ -293,6 +311,10 @@ export async function askOpen(user: RequestUser, id: string, rawText: unknown, g
     if (!d) throw new ApiError(404, 'This game no longer exists');
     mustPlay(d, user.uid);
     if (d.variant !== 'open') throw new ApiError(400, 'Wrong game');
+    if (d.duel) {
+      if (d.duel.phase !== 'play') throw new ApiError(409, 'The secret isn’t picked yet', { code: 'waiting_word' });
+      if (d.duel.asker !== user.uid) throw new ApiError(403, 'You’re answering this round', { code: 'not_asker' });
+    }
     if (!d.secrets?.[user.uid]) throw new ApiError(409, 'Waiting for your friend to join', { code: 'waiting_word' });
     if (d.finishedAt[user.uid]) throw new ApiError(409, 'You’re done', { code: 'finished' });
     const log = d.qa?.[user.uid] ?? [];
@@ -313,19 +335,22 @@ export async function answerOpen(user: RequestUser, id: string, index: number, r
     if (!d) throw new ApiError(404, 'This game no longer exists');
     mustPlay(d, user.uid);
     if (d.variant !== 'open') throw new ApiError(400, 'Wrong game');
-    const asker = d.players.find((p) => p !== user.uid);
+    const asker = d.duel ? d.duel.asker : d.players.find((p) => p !== user.uid);
     if (!asker) throw new ApiError(409, 'Nobody to answer yet');
+    if (asker === user.uid) throw new ApiError(403, 'You’re asking this round', { code: 'not_chooser' });
     const log = [...(d.qa?.[asker] ?? [])];
     const entry = log[index];
     if (!entry) throw new ApiError(404, 'No such question');
     if (entry.a) return; // already answered; a double tap is harmless
-    const allowed = (entry.guess ? GUESS_ANSWERS : OPEN_ANSWERS).map((a) => a.id);
+    const allowed = entry.guess ? GUESS_ANSWERS.map((a) => a.id) : QUESTION_ANSWER_IDS;
     if (!allowed.includes(raw as OpenAnswer)) throw new ApiError(400, 'Pick an answer');
     const note = cleanText(rawNote, NOTE_MAX);
-    log[index] = { ...entry, a: raw as OpenAnswer, ...(note && !entry.guess ? { note } : {}) };
+    log[index] = { ...entry, a: raw as OpenAnswer, ...(note ? { note } : {}) };
     const patch: Patch = { [`qa.${asker}`]: log };
     done = openSolved(log) || (log.length >= ASK_BUDGET && log.every((l) => l.a));
     if (done && !d.finishedAt[asker]) patch[`finishedAt.${asker}`] = Date.now();
+    // Duel: one round between the two of them, so the answerer is done too.
+    if (done && d.duel && !d.finishedAt[user.uid]) patch[`finishedAt.${user.uid}`] = Date.now();
     tx.update(ref, patch);
   });
   if (done) await maybeFinalize(id);
@@ -334,8 +359,162 @@ export async function answerOpen(user: RequestUser, id: string, index: number, r
 export async function finishPlay(user: RequestUser, id: string) {
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
-  if (!d.finishedAt[user.uid]) await ref.update({ [`finishedAt.${user.uid}`]: Date.now() });
+  if (d.duel && d.players.length === 2) {
+    // Either side walking away ends the round for both.
+    const patch: Patch = {};
+    for (const p of d.players) if (!d.finishedAt[p]) patch[`finishedAt.${p}`] = Date.now();
+    patch['duel.quitter'] = user.uid;
+    await ref.update(patch);
+  } else if (!d.finishedAt[user.uid]) await ref.update({ [`finishedAt.${user.uid}`]: Date.now() });
   await maybeFinalize(id);
+}
+
+/* ── Anything duel: deciding who asks ─────────────────────────────────── */
+
+async function duelTx(user: RequestUser, id: string, fn: (d: PlayDoc, duel: DuelState) => Patch | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    mustPlay(d, user.uid);
+    if (!d.duel) throw new ApiError(400, 'Wrong game');
+    if (d.players.length < 2) throw new ApiError(409, 'Waiting for your friend to join', { code: 'waiting_player' });
+    const patch = fn(d, d.duel);
+    if (patch) tx.update(ref, patch);
+  });
+}
+
+const settle = (d: PlayDoc, chooser: string, by: DuelMethod): Patch => {
+  const asker = d.players.find((p) => p !== chooser)!;
+  return { 'duel.phase': 'pick', 'duel.chooser': chooser, 'duel.asker': asker, 'duel.decidedBy': by };
+};
+
+/** Throw two dice. When both have thrown, the higher total takes the round; a tie is thrown again. */
+export async function duelRoll(user: RequestUser, id: string) {
+  await duelTx(user, id, (d, duel) => {
+    if (duel.phase !== 'decide') throw new ApiError(409, 'Already decided', { code: 'decided' });
+    const rolls = [...duel.rolls];
+    const last = rolls[rolls.length - 1];
+    const open = last && Object.keys(last).length < 2 ? { ...last } : {};
+    if (open[user.uid]) throw new ApiError(409, 'Wait for their throw', { code: 'wait_roll' });
+    open[user.uid] = [randomInt(1, 7), randomInt(1, 7)];
+    if (last && Object.keys(last).length < 2) rolls[rolls.length - 1] = open;
+    else rolls.push(open);
+    const patch: Patch = { 'duel.rolls': rolls };
+    if (Object.keys(open).length === 2) {
+      const [a, b] = d.players;
+      const sa = open[a][0] + open[a][1];
+      const sb = open[b][0] + open[b][1];
+      if (sa !== sb) {
+        const w = sa > sb ? a : b;
+        const wins = { ...duel.wins, [w]: (duel.wins[w] ?? 0) + 1 };
+        patch['duel.wins'] = wins;
+        if (wins[w] >= DUEL_WINS) Object.assign(patch, settle(d, w, 'dice'));
+      }
+    }
+    return patch;
+  });
+}
+
+/** Vote for how to decide: dice, or agree on who asks. */
+export async function duelMethod(user: RequestUser, id: string, raw: unknown) {
+  const m: DuelMethod = raw === 'agree' ? 'agree' : 'dice';
+  await duelTx(user, id, (_d, duel) => {
+    if (duel.phase !== 'decide') return null;
+    const patch: Patch = { [`duel.method.${user.uid}`]: m };
+    if (m === 'dice') patch['duel.agree'] = { round: duel.agree.round, picks: {}, last: duel.agree.last ?? null };
+    return patch;
+  });
+}
+
+/** Agree: name who should ask. When both names match, that's settled; otherwise both name again. */
+export async function duelAgree(user: RequestUser, id: string, raw: unknown) {
+  await duelTx(user, id, (d, duel) => {
+    if (duel.phase !== 'decide') return null;
+    const both = d.players.every((p) => duel.method[p] === 'agree');
+    if (!both) throw new ApiError(409, 'You both need to pick agree', { code: 'not_agreed' });
+    const who = String(raw ?? '');
+    if (!d.players.includes(who)) throw new ApiError(400, 'Pick one of you');
+    const picks = { ...duel.agree.picks, [user.uid]: who };
+    if (Object.keys(picks).length < 2) return { 'duel.agree.picks': picks };
+    const [a, b] = d.players;
+    if (picks[a] === picks[b]) {
+      const asker = picks[a];
+      return { 'duel.agree.picks': picks, ...settle(d, d.players.find((p) => p !== asker)!, 'agree') };
+    }
+    return { 'duel.agree': { round: duel.agree.round + 1, picks: {}, last: picks } };
+  });
+}
+
+/** The chooser writes the secret, and the asking starts. */
+export async function duelSecret(user: RequestUser, id: string, raw: unknown) {
+  const secret = openSecret(raw);
+  await duelTx(user, id, (_d, duel) => {
+    if (duel.phase !== 'pick') throw new ApiError(409, 'Not the time to pick', { code: 'not_pick' });
+    if (duel.chooser !== user.uid) throw new ApiError(403, 'They’re picking this one', { code: 'not_chooser' });
+    return { [`secrets.${duel.asker}`]: secret, 'duel.phase': 'play', [`startedAt.${duel.asker}`]: Date.now() };
+  });
+}
+
+/**
+ * After a round: vote on the table's suggestion to swap roles. Once both have voted
+ * the next round opens with both already seated, and this one points at it.
+ *   both swap: the answerer asks next
+ *   both keep: the same asker goes again
+ *   split:     back to the dice
+ */
+export async function duelNext(user: RequestUser, id: string, raw: unknown) {
+  const vote: NextVote = raw === 'keep' ? 'keep' : 'swap';
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const nextRef = adminDb.collection(PLAYS).doc();
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    mustPlay(d, user.uid);
+    if (!d.duel || d.status !== 'done') throw new ApiError(409, 'The round isn’t over', { code: 'not_done' });
+    if (d.rematchId) return;
+    const votes = { ...(d.next?.votes ?? {}), [user.uid]: vote };
+    if (d.players.length < 2 || Object.keys(votes).length < 2) {
+      tx.update(ref, { next: { votes } });
+      return;
+    }
+    const [a, b] = d.players;
+    const { asker: was, chooser: other } = d.duel;
+    const duel = newDuel();
+    let outcome: 'swap' | 'keep' | 'dice' = 'dice';
+    if (votes[a] === votes[b] && was && other) {
+      outcome = votes[a];
+      const asker = outcome === 'swap' ? other : was;
+      Object.assign(duel, { phase: 'pick', asker, chooser: asker === was ? other : was, decidedBy: 'agree', carried: outcome });
+    }
+    const doc: PlayDoc = {
+      game: d.game,
+      style: 'pvp',
+      seed: newSeed(),
+      bot: null,
+      createdBy: d.createdBy,
+      players: [...d.players],
+      names: { ...d.names },
+      invitee: null,
+      status: 'live',
+      day: today(),
+      createdAt: new Date().toISOString(),
+      startedAt: {},
+      finishedAt: {},
+      words: {},
+      result: null,
+      rematchId: null,
+      variant: 'open',
+      qa: {},
+      secrets: {},
+      pendingSecret: null,
+      duel,
+      round: (d.round ?? 1) + 1,
+      next: null,
+    };
+    tx.set(nextRef, doc);
+    tx.update(ref, { next: { votes, outcome }, rematchId: nextRef.id });
+  });
 }
 
 /** Close out anyone whose clock ran out without saying so (closed tab, lost signal). */
@@ -363,7 +542,18 @@ async function maybeFinalize(id: string) {
   let winner: string | 'draw' | null = null;
   let bot: NonNullable<PlayDoc['result']>['bot'];
 
-  if (d.variant === 'open') {
+  if (d.duel?.asker && d.duel.chooser) {
+    const log = d.qa?.[d.duel.asker] ?? [];
+    const solved = openSolved(log);
+    const quit = d.duel.quitter;
+    scores[d.duel.asker] = openScore(log);
+    scores[d.duel.chooser] = solved ? 0 : log.length;
+    winner = quit ? humans.find((p) => p !== quit) ?? null : solved ? d.duel.asker : d.duel.chooser;
+  } else if (d.duel) {
+    // Left before anyone asked: nobody wins.
+    for (const p of humans) scores[p] = 0;
+    winner = 'draw';
+  } else if (d.variant === 'open') {
     for (const p of humans) scores[p] = openScore(d.qa?.[p] ?? []);
   } else if (d.game === 'asks') {
     if (d.style === 'coop') {
@@ -386,7 +576,7 @@ async function maybeFinalize(id: string) {
     }
   }
 
-  if (d.style === 'pvp') {
+  if (d.style === 'pvp' && !d.duel) {
     const [a, b] = humans;
     winner = scores[a] === scores[b] ? 'draw' : scores[a] > scores[b] ? a : b;
   } else if (d.style === 'bot' && bot) {
@@ -404,7 +594,8 @@ async function maybeFinalize(id: string) {
     await recordPair({
       a: humans[0],
       b: humans[1],
-      mode: d.game,
+      // Anything keeps its own score, apart from the letters game.
+      mode: d.duel ? 'anything' : d.game,
       kind: d.style === 'coop' ? 'coop' : 'pvp',
       winner: d.style === 'pvp' ? winner : null,
       teamScore: d.style === 'coop' ? scores[humans[0]] : undefined,
@@ -445,7 +636,15 @@ export async function readPlay(uid: string, id: string) {
     /** Open round: every question both ways (each side answers the other's). */
     qa: open ? (d.qa ?? {}) : {},
     /** Open round: what I wrote for the other player to find, so I can answer. */
-    iWrote: open ? ((other ? d.secrets?.[other] : null) ?? (d.createdBy === uid ? d.pendingSecret : null) ?? null) : null,
+    iWrote: open
+      ? d.duel
+        ? d.duel.chooser === uid && d.duel.asker
+          ? (d.secrets?.[d.duel.asker] ?? null)
+          : null
+        : ((other ? d.secrets?.[other] : null) ?? (d.createdBy === uid ? d.pendingSecret : null) ?? null)
+      : null,
+    /** Anything duel: the table state (dice, votes, who asks). No secrets in it. */
+    duel: d.duel ?? null,
     style: d.style,
     seed: d.seed,
     bot: d.bot,
@@ -460,13 +659,15 @@ export async function readPlay(uid: string, id: string) {
     words,
     counts,
     log,
-    needsWordFromMe: d.game === 'asks' && d.style === 'pvp' && d.status === 'open' && !d.players.includes(uid),
+    needsWordFromMe: d.game === 'asks' && d.style === 'pvp' && !d.duel && d.status === 'open' && !d.players.includes(uid),
     // In an open round, the asker's own secret stays hidden until the end like any other.
-    waitingForWord: d.game === 'asks' && d.style === 'pvp' && d.players.includes(uid) && !d.secrets?.[uid],
+    waitingForWord: d.game === 'asks' && d.style === 'pvp' && !d.duel && d.players.includes(uid) && !d.secrets?.[uid],
     secret: done ? (d.style === 'coop' ? d.secrets?.[TEAM] : d.secrets?.[uid]) ?? null : null,
     theirSecret: done && d.style === 'pvp' ? Object.fromEntries(Object.entries(d.secrets ?? {})) : null,
     result: d.result ?? null,
     rematchId: d.rematchId ?? null,
+    round: d.round ?? 1,
+    next: d.next ?? null,
   };
 }
 

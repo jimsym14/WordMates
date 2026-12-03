@@ -551,7 +551,7 @@ export default function LoginPage() {
   const blurbs: Record<TabKey, string> = {
     signin: '',
     signup: '',
-    guest: 'Progress is saved on this device only.',
+    guest: 'Stays on this device.',
   };
 
   return (

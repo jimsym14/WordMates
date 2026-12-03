@@ -1,21 +1,35 @@
 'use client';
 
 import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react';
-import { ArrowLeft, Eye } from 'lucide-react';
+import { ArrowLeft, Bot, Eye, Handshake, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { InlineDock } from '@/components/dock/corner-dock';
+import { ProfileFrame } from '@/components/profile-frame';
+import { Banner } from '@/components/cosmetics/looks';
+import { useLooks } from '@/components/cosmetics/use-looks';
 
 /**
- * One banner for every game screen: back button + masthead title, then a strip
- * with the mode stamp (which also carries details like word length), the round
- * and the clock, then who is seated and whether each of them has the page open.
+ * One header for every game screen, and the only place that says who is
+ * playing and how:
+ *   1. back, game title, dock
+ *   2. one quiet line: mode (solo only), letters, round, watchers … clock
+ *   3. two players: a face-off strip (banners, full names, swords between);
+ *      more than two: a row of chips
+ * Screens below it must not repeat any of this.
  */
 
 export interface BannerPlayer {
   id: string;
-  /** Rendered name (a PlayerName link, "You", a bot name). */
+  /** Rendered name (a PlayerName link, a bot name). Use the full name, not "You". */
   name: ReactNode;
+  /** Plain name, for the avatar initials. */
+  label?: string;
+  /** Real account id: loads their frame and banner. */
+  uid?: string | null;
+  bot?: boolean;
+  /** An empty seat (invite not taken yet). */
+  pending?: boolean;
   /** True = has the game open now, false = seated but away, undefined = unknown (no dot). */
   here?: boolean;
   /** Their turn right now. */
@@ -33,6 +47,7 @@ export function GameBanner({
   clock,
   clockUrgent,
   players,
+  together = false,
   watching = 0,
   extra,
   children,
@@ -40,25 +55,38 @@ export function GameBanner({
 }: {
   title: ReactNode;
   onBack: () => void;
-  /** e.g. { icon: Swords, label: 'Versus', detail: '6 letters' } */
+  /** e.g. { icon: Crown, label: 'Solo', detail: '5 letters' }. The label is dropped when the face-off strip already says it. */
   mode?: { icon?: ComponentType<{ className?: string }>; label: string; detail?: string | null };
   round?: { current: number; total: number } | null;
   /** Round/match clock, already formatted. */
   clock?: string | null;
   clockUrgent?: boolean;
   players?: BannerPlayer[];
+  /** Co-op: a handshake between the two seats instead of swords. */
+  together?: boolean;
   /** People watching who are not seated. */
   watching?: number;
-  /** Right side of the strip, after round and clock (e.g. a results link). */
+  /** Right side of the meta line, after the clock (e.g. a copy-link button). */
   extra?: ReactNode;
   /** Rows under the banner (progress bars, warnings). */
   children?: ReactNode;
   className?: string;
 }) {
-  const ModeIcon = mode?.icon;
   const titleRef = useFitText<HTMLHeadingElement>(title);
-  const showStrip = Boolean(mode || round || clock || extra);
-  const showPlayers = Boolean(players && players.length > 0);
+  const seats = players ?? [];
+  const duel = seats.length === 2;
+  const ModeIcon = mode?.icon;
+  const showLabel = Boolean(mode && !duel);
+  const bits: ReactNode[] = [];
+  if (mode?.detail) bits.push(mode.detail);
+  if (round && round.total > 1) bits.push(`Round ${round.current} of ${round.total}`);
+  if (watching > 0)
+    bits.push(
+      <span className="inline-flex items-center gap-1" title="Watching">
+        <Eye className="h-3.5 w-3.5" /> {watching}
+      </span>
+    );
+  const showMeta = showLabel || bits.length > 0 || Boolean(clock || extra);
 
   return (
     <header
@@ -87,70 +115,147 @@ export function GameBanner({
       <div className="h-2" />
       <div className="rule-double" />
 
-      {showStrip && (
-        <div className="flex min-h-[2.6rem] items-center gap-2 pb-1.5 pl-1 pt-3">
-          {mode && (
-            <span className="stamp min-w-0 shrink truncate text-[0.8rem] text-pink">
-              {ModeIcon && <ModeIcon className="h-3.5 w-3.5 shrink-0" />}
-              <span className="truncate">
-                {mode.label}
-                {mode.detail && <span className="font-body font-semibold text-ink-soft"> · {mode.detail}</span>}
+      {showMeta && (
+        <div className="flex min-h-[2rem] items-center gap-2 pl-1 pt-1.5 text-[0.85rem] text-ink-soft">
+          <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+            {showLabel && (
+              <span className="inline-flex shrink-0 items-center gap-1 font-display font-bold text-pink">
+                {ModeIcon && <ModeIcon className="h-3.5 w-3.5" />}
+                {mode!.label}
               </span>
+            )}
+            {bits.map((b, i) => (
+              <span key={i} className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
+                {(i > 0 || showLabel) && <span aria-hidden className="text-ink/30">·</span>}
+                <span className="truncate font-semibold">{b}</span>
+              </span>
+            ))}
+          </p>
+          {clock && (
+            <span
+              className={cn(
+                'numeral shrink-0 rounded px-1.5 py-0.5 text-sm tabular-nums',
+                clockUrgent ? 'bg-tomato text-on-tomato animate-bump' : 'bg-ink text-paper'
+              )}
+            >
+              {clock}
             </span>
           )}
-          <div className="ml-auto flex shrink-0 items-center gap-2 text-sm">
-            {round && round.total > 1 && (
-              <span className="font-display italic text-ink-soft">
-                Round <span className="numeral not-italic text-ink">{round.current}</span> of {round.total}
-              </span>
-            )}
-            {clock && (
-              <span
-                className={cn(
-                  'numeral rounded px-1.5 py-0.5 text-sm tabular-nums',
-                  clockUrgent ? 'bg-tomato text-on-tomato animate-bump' : 'bg-ink text-paper'
-                )}
-              >
-                {clock}
-              </span>
-            )}
-            {extra}
-          </div>
+          {extra}
         </div>
       )}
 
-      {showPlayers && (
-        <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-2 pt-1">
-          {players!.map((p) => (
-            <span
-              key={p.id}
-              className={cn(
-                'inline-flex shrink-0 items-center gap-1.5 rounded-md border-[1.5px] px-2 py-1 text-sm font-semibold transition-colors',
-                p.active ? 'on-accent border-ink bg-sun text-on-sun shadow-print-sm' : 'border-ink/25 text-ink-soft'
-              )}
-            >
-              {p.here !== undefined && (
-                <span
-                  className={cn('h-2 w-2 shrink-0 rounded-full', p.here ? 'bg-kelly' : 'border-[1.5px] border-current bg-transparent opacity-60')}
-                  title={p.here ? 'Has the game open' : 'Away'}
-                  aria-label={p.here ? 'online' : 'away'}
-                />
-              )}
-              <span className="max-w-[7.5rem] truncate">{p.name}</span>
-              {p.score !== undefined && <span className="numeral text-base leading-none">{p.score}</span>}
-              {p.clock && <span className="numeral text-xs opacity-80">{p.clock}</span>}
-            </span>
-          ))}
-          {watching > 0 && (
-            <span className="inline-flex shrink-0 items-center gap-1 pl-1 text-sm text-ink-soft" title="Watching">
-              <Eye className="h-3.5 w-3.5" /> {watching} watching
-            </span>
-          )}
-        </div>
+      {duel ? (
+        <FaceOff a={seats[0]} b={seats[1]} together={together} />
+      ) : (
+        seats.length > 0 && (
+          <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-2 pt-1">
+            {seats.map((p) => (
+              <span
+                key={p.id}
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1.5 rounded-md border-[1.5px] px-2 py-1 text-sm font-semibold transition-colors',
+                  p.active ? 'on-accent border-ink bg-sun text-on-sun shadow-print-sm' : 'border-ink/25 text-ink-soft'
+                )}
+              >
+                {p.here !== undefined && (
+                  <span
+                    className={cn('h-2 w-2 shrink-0 rounded-full', p.here ? 'bg-kelly' : 'border-[1.5px] border-current bg-transparent opacity-60')}
+                    title={p.here ? 'Has the game open' : 'Away'}
+                    aria-label={p.here ? 'online' : 'away'}
+                  />
+                )}
+                <span className="max-w-[7.5rem] truncate">{p.name}</span>
+                {p.score !== undefined && <span className="numeral text-base leading-none">{p.score}</span>}
+                {p.clock && <span className="numeral text-xs opacity-80">{p.clock}</span>}
+              </span>
+            ))}
+          </div>
+        )
       )}
+      {!duel && seats.length === 0 && showMeta && <div className="h-1.5" />}
 
       {children}
     </header>
+  );
+}
+
+/** Two seats on their own banners, an emblem stamped across the seam. */
+function FaceOff({ a, b, together }: { a: BannerPlayer; b: BannerPlayer; together: boolean }) {
+  const Emblem = together ? Handshake : Swords;
+  return (
+    <div className="relative grid grid-cols-2 gap-2 pb-2.5 pt-1.5" aria-label={together ? 'Teammates' : 'Versus'}>
+      <Seat p={a} side="left" />
+      <Seat p={b} side="right" />
+      <span className="pointer-events-none absolute left-1/2 top-1/2 z-10 -translate-x-1/2 -translate-y-[calc(50%-0.2rem)]" aria-hidden>
+        <span
+          className={cn(
+            'grid h-10 w-10 place-items-center rounded-full border-2 border-ink shadow-print-sm animate-stamp-in',
+            together ? 'bg-kelly text-on-kelly' : 'bg-pink text-on-pink'
+          )}
+        >
+          <Emblem className="h-5 w-5" strokeWidth={2.5} />
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
+  const looks = useLooks(p.bot || p.pending ? null : p.uid);
+  const right = side === 'right';
+  const sub = p.clock ?? (!p.pending && p.here === false ? 'Away' : null);
+  return (
+    <div
+      className={cn(
+        'relative min-w-0 overflow-hidden rounded-lg border-2 bg-card transition-transform duration-200',
+        p.pending ? 'border-dashed border-ink/40' : 'border-ink shadow-print-sm',
+        p.active && '-translate-y-0.5 ring-2 ring-pink ring-offset-2 ring-offset-paper'
+      )}
+    >
+      {!p.pending && (
+        <span aria-hidden className="absolute inset-0">
+          <Banner banner={looks?.banner} className="h-full w-full" />
+        </span>
+      )}
+      {/* Fade the banner out under the name so any banner stays readable. */}
+      <span
+        aria-hidden
+        className={cn('absolute inset-0', right ? 'bg-gradient-to-l' : 'bg-gradient-to-r', 'from-card from-40% via-card/80 via-60% to-transparent')}
+      />
+      <div className={cn('relative flex h-[3.35rem] items-center gap-2 px-2', right ? 'flex-row-reverse pl-6 text-right' : 'pr-6')}>
+        {p.bot ? (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-ink bg-cobalt text-on-cobalt">
+            <Bot className="h-5 w-5" />
+          </span>
+        ) : p.pending ? (
+          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-dashed border-ink/40 font-display text-lg text-ink-soft">?</span>
+        ) : (
+          <ProfileFrame name={p.label} frame={looks?.frame} size={36} tone={right ? 'cobalt' : 'pink'} online={p.here} />
+        )}
+        <div className={cn('flex min-w-0 flex-1 flex-col', right ? 'items-end' : 'items-start')}>
+          <span
+            className={cn(
+              'line-clamp-2 max-w-full leading-[1.1] [overflow-wrap:anywhere]',
+              p.pending ? 'text-sm font-semibold text-ink-soft' : 'font-display text-[0.95rem] font-extrabold'
+            )}
+          >
+            {p.name}
+          </span>
+          {(sub || p.score !== undefined) && (
+            <span className={cn('mt-0.5 flex items-center gap-1.5 text-[0.7rem] font-semibold leading-none text-ink-soft', right && 'flex-row-reverse')}>
+              {p.score !== undefined && (
+                <span className="numeral grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded bg-ink px-1 text-[0.8rem] font-black text-paper" aria-label={`Score ${p.score}`}>
+                  {p.score}
+                </span>
+              )}
+              {sub && <span className="numeral">{sub}</span>}
+            </span>
+          )}
+        </div>
+      </div>
+      {p.active && <span className="sr-only">Their turn</span>}
+    </div>
   );
 }
 

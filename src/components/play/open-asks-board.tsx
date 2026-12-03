@@ -5,19 +5,10 @@ import { Eye, HelpCircle, Send, Target } from 'lucide-react';
 
 import { PlayerName } from '@/components/profile/player-name';
 import { useSound } from '@/components/sound-provider';
-import { ASK_BUDGET, GUESS_ANSWERS, OPEN_ANSWER_LABEL, OPEN_ANSWERS, openSolved, type OpenAnswer, type OpenQ } from '@/lib/play/modes';
+import { ASK_BUDGET, GUESS_ANSWERS, OPEN_ANSWER_LABEL, OPEN_ANSWER_TONE, OPEN_ANSWERS, openSolved, type OpenAnswer, type OpenQ } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
 
-const TONE: Record<OpenAnswer, 'yes' | 'no' | 'mid'> = {
-  yes: 'yes',
-  got: 'yes',
-  no: 'no',
-  miss: 'no',
-  sometimes: 'mid',
-  partly: 'mid',
-  depends: 'mid',
-  unsure: 'mid',
-};
+const TONE = OPEN_ANSWER_TONE;
 
 const toneClass = (t: 'yes' | 'no' | 'mid') =>
   t === 'yes' ? 'bg-kelly text-on-kelly' : t === 'no' ? 'bg-tomato text-on-tomato' : 'bg-sun text-on-sun';

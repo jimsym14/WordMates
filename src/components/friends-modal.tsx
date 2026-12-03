@@ -10,13 +10,14 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useToast } from '@/hooks/use-toast';
-import { useChatRoom, type ChatMessage } from '@/hooks/use-chat-room';
+import { useChatRoom } from '@/hooks/use-chat-room';
+import { ChatThread } from '@/components/chat/chat-thread';
 import { lastSeenLabel, useFriendsPresence, type Presence } from '@/hooks/use-friends-presence';
 import { socialGet, socialPost, SocialClientError } from '@/lib/social-client';
 import { NOTIFICATIONS_COLLECTION } from '@/lib/social/constants';
+import { PrintScroll } from '@/components/print-scroll';
 import { cn, NO_AUTOFILL } from '@/lib/utils';
 import type { WordGameId } from '@/lib/play/modes';
-import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
 import { usePlayLauncher } from '@/components/play/play-launcher';
 import { useProfileCard } from '@/components/profile/profile-card';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
@@ -317,7 +318,7 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
               </div>
             </header>
 
-            <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
+            <PrintScroll key={view.kind} contentClassName="px-2 pb-4">
               {loadError && !friends && <p className="px-3 py-8 text-center text-tomato">Couldn’t load friends. Check your connection.</p>}
 
               {view.kind === 'list' &&
@@ -369,7 +370,7 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
                   </Group>
                 </>
               )}
-            </div>
+            </PrintScroll>
           </>
         )}
       </DialogContent>
@@ -461,26 +462,59 @@ function FriendRow({
 
 /* ───────────────────────────── Chat ───────────────────────────── */
 
-const LOBBY_LINK = /(https?:\/\/[^\s]+)?\/lobby\/([A-Za-z0-9_-]+)(\?passcode=([A-Za-z0-9]+))?/;
-
-function dayLabel(d: Date) {
-  const today = new Date();
-  const y = new Date();
-  y.setDate(today.getDate() - 1);
-  if (d.toDateString() === today.toDateString()) return 'Today';
-  if (d.toDateString() === y.toDateString()) return 'Yesterday';
-  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-}
-
-const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
-
 const GAME_CHOICES: { id: 'classic' | WordGameId; name: string; body: string; Icon: typeof Swords }[] = [
-  { id: 'classic', name: 'Classic', body: 'The grid, head to head or co-op', Icon: Swords },
-  { id: 'rack', name: 'Rack', body: 'Words from six letters', Icon: Shuffle },
-  { id: 'trail', name: 'Trail', body: 'Trace words on a 4×4 grid', Icon: Route },
-  { id: 'splice', name: 'Splice', body: 'Join letter blocks into words', Icon: Puzzle },
-  { id: 'asks', name: 'Twenty-One', body: 'Letters, or ask anything', Icon: HelpCircle },
+  { id: 'classic', name: 'Classic', body: 'The OG', Icon: Swords },
+  { id: 'rack', name: 'Rack', body: 'Six letters, go', Icon: Shuffle },
+  { id: 'trail', name: 'Trail', body: 'Draw some words', Icon: Route },
+  { id: 'splice', name: 'Splice', body: 'Word surgery', Icon: Puzzle },
+  { id: 'asks', name: 'Twenty-One', body: 'Be very nosy', Icon: HelpCircle },
 ];
+
+/** The Play button and its game menu, shared by every one-to-one chat header. */
+export function PlayWithMenu({ name, onPickGame }: { name: string; onPickGame: (game: 'classic' | WordGameId) => void }) {
+  const { playSound } = useSound();
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => {
+          playSound('pop_tap');
+          setOpen((p) => !p);
+        }}
+        aria-expanded={open}
+        className="btn-press h-9 shrink-0 bg-pink px-3 text-sm text-on-pink [--press:3px]"
+      >
+        <Gamepad2 className="h-4 w-4" /> Play
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-10" onClick={() => setOpen(false)} aria-hidden />
+          <div className="absolute right-0 top-[calc(100%+10px)] z-20 w-64 animate-press-in rounded-lg border-2 border-ink bg-paper p-1.5 shadow-print" role="menu" aria-label={`Play with ${name}`}>
+            {GAME_CHOICES.map(({ id, name: g, body, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setOpen(false);
+                  onPickGame(id);
+                }}
+                className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-ink/[0.06]"
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block font-semibold leading-tight">{g}</span>
+                  <span className="block truncate text-xs text-ink-soft">{body}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+    </>
+  );
+}
 
 function ChatView({
   friend,
@@ -496,472 +530,37 @@ function ChatView({
   onPickGame: (game: 'classic' | WordGameId) => void;
   onJoinLink: (href: string) => void;
 }) {
-  const { userId } = useFirebase();
-  const { playSound } = useSound();
-  const { toast } = useToast();
   const { open: openProfile } = useProfileCard();
   const context = useMemo(
     () => ({ scope: 'friend' as const, friendshipId: friend.friendshipId, friendUserId: friend.userId, friendDisplayName: nameOf(friend) }),
     [friend]
   );
-  const { status, messages, sendMessage, sendReaction, typingUsers, sendTyping, markMessagesRead, readReceipts, membership, error } = useChatRoom({ context });
-  const [text, setText] = useState('');
-  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
-  const [menuFor, setMenuFor] = useState<string | null>(null);
-  const [below, setBelow] = useState(0); // new messages while scrolled up
-  const [picker, setPicker] = useState(false);
-  const listRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLTextAreaElement>(null);
-  const stick = useRef(true);
-  const lastCount = useRef(0);
-  const { keyboardOpen } = useVisualViewport();
-
-  // When the keyboard opens (or the visible area changes), keep the newest
-  // message in view if you were already at the bottom.
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el || !stick.current) return;
-    const id = requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
-    return () => cancelAnimationFrame(id);
-  }, [keyboardOpen]);
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
-
-  // Where "New" goes: the first message from them after what I'd read when the chat opened.
-  const [readAtOpen] = useState(() => Date.now());
-  const lastReadAt = useMemo(() => {
-    const raw = (membership as { lastReadAt?: unknown } | null | undefined)?.lastReadAt;
-    const t = raw instanceof Date ? raw.getTime() : typeof raw === 'string' ? Date.parse(raw) : (raw as { toMillis?: () => number } | undefined)?.toMillis?.();
-    return typeof t === 'number' && !Number.isNaN(t) ? t : readAtOpen;
-    // Only the value at open matters; later reads shouldn't move the divider.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Boolean(membership)]);
-  const firstNew = messages.findIndex((m) => m.senderId !== userId && m.sentAt && new Date(m.sentAt).getTime() > lastReadAt);
-
-  const toBottom = (smooth = false) => {
-    const el = listRef.current;
-    if (!el) return;
-    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
-    stick.current = true;
-    setBelow(0);
-  };
-
-  const onScroll = () => {
-    const el = listRef.current;
-    if (!el) return;
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    if (stick.current) setBelow(0);
-    setMenuFor(null);
-  };
-  useLayoutEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-    const added = messages.length - lastCount.current;
-    if (stick.current || lastCount.current === 0) el.scrollTop = el.scrollHeight;
-    else if (added > 0) setBelow((b) => b + added);
-    if (added > 0 && lastCount.current > 0) {
-      const last = messages[messages.length - 1];
-      if (last && last.senderId !== userId) playSound('quick_pop');
-    }
-    lastCount.current = messages.length;
-  }, [messages, playSound, userId]);
-
-  useEffect(() => {
-    if (status === 'ready' && messages.length && document.visibilityState === 'visible') void markMessagesRead();
-  }, [markMessagesRead, messages.length, status]);
-
-  const send = async () => {
-    const t = text.trim();
-    if (!t) return;
-    setText('');
-    if (inputRef.current) inputRef.current.style.height = 'auto';
-    const r = replyTo;
-    setReplyTo(null);
-    stick.current = true;
-    sendTyping?.(false);
-    playSound('tap');
-    await sendMessage(t, { replyTo: r });
-  };
-
-  const react = (m: ChatMessage, emoji: string) => {
-    setMenuFor(null);
-    if (!m.id) return;
-    playSound('pop_tap');
-    void sendReaction(m.id, emoji);
-  };
-  const reply = (m: ChatMessage) => {
-    setMenuFor(null);
-    setReplyTo(m);
-    inputRef.current?.focus();
-  };
-  const copy = async (m: ChatMessage) => {
-    setMenuFor(null);
-    try {
-      await navigator.clipboard.writeText(m.text ?? '');
-      toast({ title: 'Copied' });
-    } catch {
-      /* clipboard blocked */
-    }
-  };
-  const jumpTo = (id?: string) => {
-    if (!id) return;
-    const el = listRef.current?.querySelector(`[data-mid="${id}"]`) as HTMLElement | null;
-    if (!el) return;
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    el.animate([{ backgroundColor: 'hsl(var(--sun) / 0.45)' }, { backgroundColor: 'transparent' }], { duration: 1200 });
-  };
-
-  const theirRead = readReceipts?.[friend.userId]?.getTime() ?? 0;
-  const lastMine = [...messages].reverse().find((m) => m.senderId === userId && !m.pending);
-  const seen = Boolean(lastMine?.sentAt && new Date(lastMine.sentAt).getTime() <= theirRead);
-  const typing = (typingUsers ?? []).some((u: { userId?: string } | string) => (typeof u === 'string' ? u : u.userId) === friend.userId);
+  const room = useChatRoom({ context });
   const online = Boolean(presence?.online);
   const name = nameOf(friend);
-
   return (
-    <>
-      <header className="relative flex shrink-0 items-center gap-2 border-b-2 border-ink px-3 py-3">
-        <button type="button" onClick={onBack} className="grid h-9 w-9 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Back to friends">
-          <ArrowLeft className="h-5 w-5" />
-        </button>
-        <button type="button" onClick={() => openProfile(friend.userId, name)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-0.5 text-left hover:bg-ink/[0.04]" aria-label={`View ${name}’s profile`}>
+    <ChatThread
+      room={room}
+      onBack={onBack}
+      backLabel="Back to friends"
+      title={name}
+      titleAs={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
+      subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{activityLabel(friend.activity, presence)}</span>}
+      avatar={
+        <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
           <ProfileFrame name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
-          <span className="min-w-0">
-            <DialogTitle className="truncate text-base font-bold">{name}</DialogTitle>
-            <span className={cn('block text-xs', typing ? 'text-pink' : online ? 'text-kelly' : 'text-ink-soft')}>
-              {typing ? 'typing…' : activityLabel(friend.activity, presence)}
-            </span>
-          </span>
         </button>
-        <button
-          type="button"
-          onClick={() => {
-            playSound('pop_tap');
-            setPicker((p) => !p);
-          }}
-          aria-expanded={picker}
-          className="btn-press h-9 shrink-0 bg-pink px-3 text-sm text-on-pink [--press:3px]"
-        >
-          <Gamepad2 className="h-4 w-4" /> Play
-        </button>
-        {picker && (
-          <div className="absolute right-3 top-[calc(100%+6px)] z-20 w-64 animate-press-in rounded-lg border-2 border-ink bg-paper p-1.5 shadow-print" role="menu" aria-label={`Play with ${name}`}>
-            {GAME_CHOICES.map(({ id, name: g, body, Icon }) => (
-              <button
-                key={id}
-                type="button"
-                role="menuitem"
-                onClick={() => {
-                  setPicker(false);
-                  onPickGame(id);
-                }}
-                className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left hover:bg-ink/[0.06]"
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span className="min-w-0">
-                  <span className="block font-semibold leading-tight">{g}</span>
-                  <span className="block truncate text-xs text-ink-soft">{body}</span>
-                </span>
-              </button>
-            ))}
-          </div>
-        )}
-      </header>
-
-      <div className="relative min-h-0 flex-1">
-        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite" onClick={() => setPicker(false)}>
-          {status === 'loading' && <p className="py-10 text-center text-sm text-ink-soft">Loading…</p>}
-          {status === 'error' && <p className="py-10 text-center text-sm text-tomato">{error ?? 'Chat unavailable'}</p>}
-          {status === 'ready' && messages.length === 0 && (
-            <div className="py-10 text-center">
-              <p className="text-sm text-ink-soft">No messages yet.</p>
-              <button type="button" onClick={() => setPicker(true)} className="mt-3 text-sm font-semibold underline underline-offset-4">
-                Start a game with {name}
-              </button>
-            </div>
-          )}
-          {messages.map((m, i) => {
-            const mine = m.senderId === userId;
-            const at = m.sentAt ? new Date(m.sentAt) : null;
-            const day = at ? dayLabel(at) : '';
-            const prev = messages[i - 1];
-            const next = messages[i + 1];
-            const prevDay = prev?.sentAt ? dayLabel(new Date(prev.sentAt)) : '';
-            const showDay = Boolean(day) && day !== prevDay;
-            const grouped = Boolean(prev && prev.senderId === m.senderId && !showDay && i !== firstNew);
-            const lastInRun = !next || next.senderId !== m.senderId;
-            return (
-              <div key={m.clientMessageId ?? m.id ?? i} data-mid={m.id}>
-                {showDay && <p className="my-3 text-center text-[0.7rem] font-semibold text-ink-soft">{day}</p>}
-                {i === firstNew && (
-                  <p className="my-3 flex items-center gap-2 text-[0.7rem] font-bold text-pink" role="separator">
-                    <span className="h-px flex-1 bg-pink" /> New <span className="h-px flex-1 bg-pink" />
-                  </p>
-                )}
-                <Bubble
-                  m={m}
-                  mine={mine}
-                  grouped={grouped}
-                  lastInRun={lastInRun}
-                  me={userId}
-                  friendName={name}
-                  menuOpen={menuFor === (m.id ?? m.clientMessageId)}
-                  onMenu={(open) => setMenuFor(open ? m.id ?? m.clientMessageId ?? null : null)}
-                  onReact={(e) => react(m, e)}
-                  onReply={() => reply(m)}
-                  onCopy={() => void copy(m)}
-                  onJumpTo={jumpTo}
-                  onJoinLink={onJoinLink}
-                />
-              </div>
-            );
-          })}
-          {lastMine && seen && <p className="mt-1 text-right text-[0.7rem] text-ink-soft">Seen</p>}
-          {typing && (
-            <div className="mt-2 inline-flex gap-1 rounded-lg border-2 border-ink/20 bg-card px-3 py-2" aria-label="Typing">
-              {[0, 1, 2].map((d) => (
-                <span key={d} className="h-1.5 w-1.5 rounded-full bg-ink-soft animate-bump" style={{ animationDelay: `${d * 120}ms`, animationIterationCount: 'infinite' }} />
-              ))}
-            </div>
-          )}
-        </div>
-        {below > 0 && (
-          <button
-            type="button"
-            onClick={() => toBottom(true)}
-            className="absolute bottom-3 left-1/2 -translate-x-1/2 animate-press-in rounded-full border-2 border-ink bg-ink px-3 py-1.5 text-xs font-bold text-paper shadow-print-sm"
-          >
-            <ArrowDown className="mr-1 inline h-3.5 w-3.5" />
-            {below} new
-          </button>
-        )}
-      </div>
-
-      {replyTo && (
-        <div className="flex shrink-0 items-center gap-2 border-t-2 border-ink bg-paper-sunk px-3 py-2 text-sm">
-          <Reply className="h-4 w-4 shrink-0 text-ink-soft" />
-          <span className="min-w-0 flex-1 truncate">
-            <span className="font-semibold">{replyTo.senderId === userId ? 'You' : name}: </span>
-            <span className="text-ink-soft">{replyTo.text}</span>
-          </span>
-          <button type="button" onClick={() => setReplyTo(null)} className="grid h-7 w-7 place-items-center rounded hover:bg-ink/10" aria-label="Cancel reply">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-      <form
-        className={cn('flex shrink-0 items-end gap-2 px-3 pt-2.5', keyboardOpen ? 'pb-2.5' : 'pb-[max(env(safe-area-inset-bottom),0.75rem)]', !replyTo && 'border-t-2 border-ink')}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void send();
-        }}
-      >
-        <textarea
-          ref={inputRef}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            sendTyping?.(e.target.value.length > 0);
-            e.target.style.height = 'auto';
-            e.target.style.height = `${Math.min(e.target.scrollHeight, 128)}px`;
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            } else if (e.key === 'Escape' && replyTo) setReplyTo(null);
-          }}
-          rows={1}
-          maxLength={1000}
-          placeholder={replyTo ? 'Reply' : `Message ${name}`}
-          aria-label="Message"
-          enterKeyHint="send"
-          autoComplete="off"
-          onFocus={() => {
-            // Let the keyboard finish opening, then show the latest message.
-            if (stick.current) window.setTimeout(() => toBottom(), 250);
-          }}
-          disabled={status !== 'ready'}
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-[1.25rem] border-2 border-ink bg-card px-4 py-2.5 text-base leading-snug outline-none focus-visible:border-cobalt"
-        />
-        <button
-          type="submit"
-          disabled={!text.trim() || status !== 'ready'}
-          // Keep the keyboard up after sending, like a messages app.
-          onPointerDown={(e) => e.preventDefault()}
-          className="btn-press h-11 w-11 shrink-0 rounded-full bg-cobalt text-on-cobalt [--press:3px] disabled:opacity-40"
-          aria-label="Send"
-        >
-          <Send className="h-4 w-4" />
-        </button>
-      </form>
-    </>
-  );
-}
-
-/**
- * One message. Long-press, right-click, or the ⋯ button opens its actions:
- * a quick reaction, reply, or copy. Lobby and word-game links become live cards.
- */
-function Bubble({
-  m,
-  mine,
-  grouped,
-  lastInRun,
-  me,
-  friendName,
-  menuOpen,
-  onMenu,
-  onReact,
-  onReply,
-  onCopy,
-  onJumpTo,
-  onJoinLink,
-}: {
-  m: ChatMessage;
-  mine: boolean;
-  grouped: boolean;
-  lastInRun: boolean;
-  me: string | null;
-  friendName: string;
-  menuOpen: boolean;
-  onMenu: (open: boolean) => void;
-  onReact: (emoji: string) => void;
-  onReply: () => void;
-  onCopy: () => void;
-  onJumpTo: (id?: string) => void;
-  onJoinLink: (href: string) => void;
-}) {
-  const press = useRef<number | null>(null);
-  const lobby = m.text?.match(LOBBY_LINK);
-  const play = m.text?.match(PLAY_LINK);
-  const time = m.sentAt ? new Date(m.sentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
-  const reactions = Object.entries(m.reactions ?? {}) as [string, string][];
-  const counts = reactions.reduce<Record<string, { n: number; mine: boolean }>>((acc, [uid, e]) => {
-    acc[e] = { n: (acc[e]?.n ?? 0) + 1, mine: (acc[e]?.mine ?? false) || uid === me };
-    return acc;
-  }, {});
-  const pressProps = {
-    onPointerDown: (e: React.PointerEvent) => {
-      if (e.pointerType === 'mouse') return;
-      press.current = window.setTimeout(() => {
-        navigator.vibrate?.(8);
-        onMenu(true);
-      }, 450);
-    },
-    onPointerUp: () => press.current && window.clearTimeout(press.current),
-    onPointerLeave: () => press.current && window.clearTimeout(press.current),
-    onContextMenu: (e: React.MouseEvent) => {
-      e.preventDefault();
-      onMenu(true);
-    },
-  };
-
-  let body: React.ReactNode;
-  if (play) body = <PlayChatCard id={play[1]} mine={mine} onOpen={onJoinLink} />;
-  else if (lobby) {
-    const href = `/lobby/${lobby[2]}${lobby[4] ? `?passcode=${lobby[4]}` : ''}`;
-    body = (
-      <div className={cn('w-60 rounded-lg border-2 border-ink p-3', mine ? 'bg-cobalt/10' : 'bg-card')}>
-        <p className="flex items-center gap-2 font-semibold">
-          <Swords className="h-4 w-4 text-pink" /> Classic game
-        </p>
-        {lobby[4] && <p className="mt-0.5 text-xs text-ink-soft">Code {lobby[4]}</p>}
-        <button type="button" onClick={() => onJoinLink(href)} className={cn('btn-press mt-2 h-9 w-full text-sm [--press:3px]', mine ? 'bg-paper' : 'bg-pink text-on-pink')}>
-          {mine ? 'Open lobby' : 'Join'}
-        </button>
-      </div>
-    );
-  } else
-    body = (
-      <div
-        className={cn(
-          'whitespace-pre-wrap break-words rounded-lg px-3 py-2 text-[0.95rem] leading-snug',
-          mine ? 'bg-cobalt text-on-cobalt' : 'border-2 border-ink bg-card',
-          m.pending && 'opacity-60',
-          m.failed && 'border-2 border-tomato'
-        )}
-      >
-        {m.replyTo && (
-          <button
-            type="button"
-            onClick={() => onJumpTo(m.replyTo?.id)}
-            className={cn('mb-1.5 block w-full truncate rounded border-l-[3px] px-2 py-1 text-left text-xs', mine ? 'border-on-cobalt/60 bg-black/10' : 'border-ink/50 bg-ink/[0.05]')}
-          >
-            <span className="font-bold">{m.replyTo.senderId === me ? 'You' : friendName}</span> {m.replyTo.text}
-          </button>
-        )}
-        {m.text}
-        {m.failed && <span className="mt-1 block text-xs text-tomato">Not sent</span>}
-      </div>
-    );
-
-  return (
-    <div className={cn('group relative flex flex-col', mine ? 'items-end' : 'items-start', grouped ? 'mt-0.5' : 'mt-3')}>
-      <div className={cn('flex max-w-[82%] items-center gap-1', mine && 'flex-row-reverse')}>
-        <div {...pressProps} className="min-w-0 select-text" title={time}>
-          {body}
-        </div>
-        {m.id && !m.pending && (
-          <button
-            type="button"
-            onClick={() => onMenu(!menuOpen)}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-soft opacity-0 transition-opacity hover:bg-ink/10 focus-visible:opacity-100 group-hover:opacity-100"
-            aria-label="Message actions"
-            aria-expanded={menuOpen}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
-        )}
-      </div>
-
-      {reactions.length > 0 && (
-        <div className={cn('-mt-1.5 flex gap-1', mine ? 'mr-2' : 'ml-2')}>
-          {Object.entries(counts).map(([e, c]) => (
-            <button
-              key={e}
-              type="button"
-              onClick={() => onReact(e)}
-              className={cn('relative z-[1] rounded-full border-[1.5px] px-1.5 text-xs leading-5', c.mine ? 'border-ink bg-sun text-on-sun' : 'border-ink/40 bg-card')}
-              aria-label={`${e} ${c.n}${c.mine ? ', yours. Tap to remove' : ''}`}
-            >
-              {e}
-              {c.n > 1 && <span className="ml-0.5 font-bold">{c.n}</span>}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {lastInRun && time && <span className="mt-0.5 px-1 text-[0.65rem] text-ink-soft">{time}</span>}
-
-      {menuOpen && (
-        <div
-          className={cn('z-10 mt-1 flex animate-press-in items-center gap-0.5 rounded-full border-2 border-ink bg-paper p-1 shadow-print-sm', mine ? 'self-end' : 'self-start')}
-          role="menu"
-        >
-          {QUICK_REACTIONS.map((e) => (
-            <button key={e} type="button" role="menuitem" onClick={() => onReact(e)} className="grid h-8 w-8 place-items-center rounded-full text-lg transition-transform hover:scale-125" aria-label={`React ${e}`}>
-              {e}
-            </button>
-          ))}
-          <span className="mx-0.5 h-6 w-px bg-ink/20" />
-          <button type="button" role="menuitem" onClick={onReply} className="grid h-8 w-8 place-items-center rounded-full hover:bg-ink/10" aria-label="Reply">
-            <Reply className="h-4 w-4" />
-          </button>
-          {!play && !lobby && (
-            <button type="button" role="menuitem" onClick={onCopy} className="grid h-8 w-8 place-items-center rounded-full hover:bg-ink/10" aria-label="Copy">
-              <Copy className="h-4 w-4" />
-            </button>
-          )}
-        </div>
-      )}
-    </div>
+      }
+      // The dialog's close button sits top right: keep Play clear of it.
+      actions={
+        <span className="mr-11 flex shrink-0">
+          <PlayWithMenu name={name} onPickGame={onPickGame} />
+        </span>
+      }
+      partnerId={friend.userId}
+      names={{ [friend.userId]: name }}
+      placeholder={`Message ${name}`}
+      onJoinLink={onJoinLink}
+    />
   );
 }

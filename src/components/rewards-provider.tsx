@@ -34,7 +34,7 @@ function applyEquipped(equipped: Record<Slot, string>) {
   });
 }
 
-type ClaimInput = { source: 'game' | 'daily' | 'speed' | 'play'; id: string; solved?: number; best?: number };
+type ClaimInput = { source: 'game' | 'daily' | 'speed' | 'play'; id: string; solved?: number; best?: number; minutes?: number };
 
 interface RewardsContextValue {
   state: RewardsState | null;

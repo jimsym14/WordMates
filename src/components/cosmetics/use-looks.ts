@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { socialGet } from '@/lib/social-client';
 
-export type PlayerLooks = { frame: string; ink: string; title: string; banner: string };
+export type PlayerLooks = { frame: string; ink: string; title: string; banner: string; paper?: string };
 
 /**
  * Shared, batched lookup of how players look. Every name on screen asks here;

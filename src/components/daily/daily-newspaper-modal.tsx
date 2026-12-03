@@ -223,7 +223,7 @@ export function DailyNewspaperModal({
           // so the spin can overshoot freely. Scrolling switches on only after the paper lands.
           'block h-[100dvh] max-h-none w-screen max-w-none translate-x-0 translate-y-0 rounded-none border-0 bg-transparent p-0 shadow-none',
           'left-0 top-0 data-[state=closed]:animate-none data-[state=open]:animate-none [&>button:last-child]:hidden',
-          'overscroll-none [scrollbar-width:thin]',
+          'overscroll-none',
           // Only scrolls when even the shrunk paper can't fit (very short screens).
           landing || leaving || fitScale.fits ? 'overflow-hidden' : 'overflow-y-auto'
         )}
@@ -431,7 +431,11 @@ function useFitToScreen(ref: React.RefObject<HTMLDivElement | null>, open: boole
         const el = ref.current;
         if (!el) return;
         const h = el.offsetHeight; // unscaled layout height
-        const avail = (window.visualViewport?.height ?? window.innerHeight) - 24;
+        // Room left after the wrapper's own padding (py-3 on phones, py-10 on wider screens).
+        const parent = el.parentElement;
+        const cs = parent ? getComputedStyle(parent) : null;
+        const pad = cs ? parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom) : 24;
+        const avail = (window.visualViewport?.height ?? window.innerHeight) - pad - 4;
         const raw = h > 0 ? avail / h : 1;
         const scale = Math.max(0.7, Math.min(1, raw));
         // Scaling doesn't change layout size, so pull the box in by what it lost.

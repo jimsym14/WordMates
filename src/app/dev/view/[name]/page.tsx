@@ -5,7 +5,7 @@ import { notFound, useParams } from 'next/navigation';
 import Statistics from '@/app/statistics/page';
 import Lobbies from '@/app/lobbies/page';
 import Home from '@/app/page';
-import Market from '@/app/market/page';
+import Market from '@/app/styles/page';
 
 export default function DevView() {
   const name = useParams<{ name: string }>()?.name;

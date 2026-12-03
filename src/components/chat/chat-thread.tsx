@@ -1,0 +1,557 @@
+'use client';
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { ArrowDown, ArrowLeft, Copy, MoreHorizontal, Reply, Send, Swords, X } from 'lucide-react';
+
+import { useFirebase } from '@/components/firebase-provider';
+import { useSound } from '@/components/sound-provider';
+import { useToast } from '@/hooks/use-toast';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
+import type { ChatMessage, useChatRoom } from '@/hooks/use-chat-room';
+import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
+import { PairProvider, RivalryStrip } from '@/components/chat/rivalry';
+import { useLooks } from '@/components/cosmetics/use-looks';
+import { NameInk, TitleLine } from '@/components/cosmetics/looks';
+import { ModeArt, MODE_META } from '@/components/play/mode-meta';
+import { cn } from '@/lib/utils';
+
+/**
+ * One conversation, used everywhere people talk: the Chat page, the friends
+ * window and the in-game bubble. Built for phones first:
+ *  - the host sizes it to the *visible* viewport, so the composer sits right on
+ *    the keyboard; while the keyboard is up the header shrinks to one line
+ *  - the newest message stays in view as the keyboard opens and closes
+ *  - Send never steals focus, so the keyboard stays up between messages
+ *  - fields are 16px so iOS never zooms
+ */
+
+export type ChatRoom = ReturnType<typeof useChatRoom>;
+
+const LOBBY_LINK = /(https?:\/\/[^\s]+)?\/lobby\/([A-Za-z0-9_-]+)(\?passcode=([A-Za-z0-9]+))?/;
+const QUICK_REACTIONS = ['❤️', '😂', '👍', '😮', '😢', '🔥'];
+
+function dayLabel(d: Date) {
+  const today = new Date();
+  const y = new Date();
+  y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Today';
+  if (d.toDateString() === y.toDateString()) return 'Yesterday';
+  return d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+export function ChatThread({
+  room,
+  title,
+  subtitle,
+  avatar,
+  onBack,
+  backLabel = 'Back',
+  actions,
+  overlay,
+  names,
+  partnerId,
+  placeholder,
+  emptyState,
+  onJoinLink,
+  disabled,
+  disabledNote,
+  titleAs,
+  className,
+}: {
+  room: ChatRoom;
+  title: ReactNode;
+  /** Status under the name: online, typing, last seen. Hidden while the keyboard is up. */
+  subtitle?: ReactNode;
+  avatar?: ReactNode;
+  onBack?: () => void;
+  backLabel?: string;
+  /** Buttons at the right of the header (Play, close). */
+  actions?: ReactNode;
+  /** Something that hangs from the header (a menu). */
+  overlay?: ReactNode;
+  /** Sender id → display name, for replies and group rooms. */
+  names?: Record<string, string>;
+  /** In a one-to-one chat: whose read receipt and typing to show. */
+  partnerId?: string;
+  placeholder?: string;
+  emptyState?: ReactNode;
+  onJoinLink?: (href: string) => void;
+  disabled?: boolean;
+  disabledNote?: string;
+  /** Wrap the title (e.g. a DialogTitle for screen readers). */
+  titleAs?: (children: ReactNode, className: string) => ReactNode;
+  className?: string;
+}) {
+  const { userId } = useFirebase();
+  const { playSound } = useSound();
+  const { toast } = useToast();
+  const { keyboardOpen } = useVisualViewport();
+  const { status, messages, sendMessage, sendReaction, typingUsers, sendTyping, markMessagesRead, readReceipts, membership, error } = room;
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [below, setBelow] = useState(0);
+  const listRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const stick = useRef(true);
+  const lastCount = useRef(0);
+  const nameOf = (id: string | null | undefined) => (id === userId ? 'You' : (id && names?.[id]) || 'Player');
+
+  // Keep the newest message in view whenever the visible area changes size
+  // (keyboard opening, reply bar appearing, rotation) if you were at the bottom.
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || !stick.current) return;
+    const id = requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+    return () => cancelAnimationFrame(id);
+  }, [keyboardOpen]);
+
+  const [readAtOpen] = useState(() => Date.now());
+  const lastReadAt = useMemo(() => {
+    const raw = (membership as { lastReadAt?: unknown } | null | undefined)?.lastReadAt;
+    const t = raw instanceof Date ? raw.getTime() : typeof raw === 'string' ? Date.parse(raw) : (raw as { toMillis?: () => number } | undefined)?.toMillis?.();
+    return typeof t === 'number' && !Number.isNaN(t) ? t : readAtOpen;
+    // Only the value at open matters; later reads shouldn't move the divider.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(membership)]);
+  const firstNew = messages.findIndex((m) => m.senderId !== userId && m.sentAt && new Date(m.sentAt).getTime() > lastReadAt);
+
+  const toBottom = (smooth = false) => {
+    const el = listRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    stick.current = true;
+    setBelow(0);
+  };
+  const onScroll = () => {
+    const el = listRef.current;
+    if (!el) return;
+    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+    if (stick.current) setBelow(0);
+    setMenuFor(null);
+  };
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (!el) return;
+    const added = messages.length - lastCount.current;
+    if (stick.current || lastCount.current === 0) el.scrollTop = el.scrollHeight;
+    else if (added > 0) setBelow((b) => b + added);
+    if (added > 0 && lastCount.current > 0) {
+      const last = messages[messages.length - 1];
+      if (last && last.senderId !== userId) playSound('quick_pop');
+    }
+    lastCount.current = messages.length;
+  }, [messages, playSound, userId]);
+
+  useEffect(() => {
+    if (status === 'ready' && messages.length && document.visibilityState === 'visible') void markMessagesRead();
+  }, [markMessagesRead, messages.length, status]);
+
+  const resize = (el: HTMLTextAreaElement) => {
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, keyboardOpen ? 96 : 128)}px`;
+  };
+
+  const send = async () => {
+    const t = text.trim();
+    if (!t || disabled) return;
+    setText('');
+    if (inputRef.current) inputRef.current.style.height = 'auto';
+    const r = replyTo;
+    setReplyTo(null);
+    stick.current = true;
+    sendTyping?.(false);
+    playSound('tap');
+    try {
+      await sendMessage(t, { replyTo: r });
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'Message not sent', description: e instanceof Error ? e.message : 'Try again.' });
+    }
+  };
+
+  const react = (m: ChatMessage, emoji: string) => {
+    setMenuFor(null);
+    if (!m.id) return;
+    playSound('pop_tap');
+    void sendReaction(m.id, emoji);
+  };
+  const reply = (m: ChatMessage) => {
+    setMenuFor(null);
+    setReplyTo(m);
+    inputRef.current?.focus();
+  };
+  const copy = async (m: ChatMessage) => {
+    setMenuFor(null);
+    try {
+      await navigator.clipboard.writeText(m.text ?? '');
+      toast({ title: 'Copied' });
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+  const jumpTo = (id?: string) => {
+    if (!id) return;
+    const el = listRef.current?.querySelector(`[data-mid="${id}"]`) as HTMLElement | null;
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    el.animate([{ backgroundColor: 'hsl(var(--sun) / 0.45)' }, { backgroundColor: 'transparent' }], { duration: 1200 });
+  };
+
+  const theirRead = partnerId ? (readReceipts?.[partnerId]?.getTime() ?? 0) : 0;
+  const lastMine = [...messages].reverse().find((m) => m.senderId === userId && !m.pending);
+  const seen = Boolean(partnerId && lastMine?.sentAt && new Date(lastMine.sentAt).getTime() <= theirRead);
+  const typingIds = (typingUsers ?? []).map((u: { userId?: string } | string) => (typeof u === 'string' ? u : u.userId)).filter((u): u is string => Boolean(u) && u !== userId);
+  // One-to-one: dress the header in their banner, name colour and title.
+  const looks = useLooks(partnerId ?? null);
+  const dressed = Boolean(looks);
+  const titleCls = cn('block truncate leading-tight', dressed ? 'font-display font-extrabold' : 'font-bold', keyboardOpen ? 'text-[0.95rem]' : dressed ? 'text-lg' : 'text-base');
+  const board = looks?.paper && looks.paper !== 'plain' ? looks.paper : null;
+
+  return (
+    <PairProvider other={partnerId}>
+    <div className={cn('flex h-full min-h-0 flex-col bg-paper', className)}>
+      <header
+        className={cn(
+          'relative flex shrink-0 items-center gap-2 border-b-2 border-ink px-2 transition-[padding] duration-150',
+          keyboardOpen ? 'py-1' : dressed ? 'py-4' : 'py-2.5'
+        )}
+      >
+        {/* Their banner, as a layer so menus can still hang out of the header */}
+        {dressed && <span aria-hidden className={cn('banner pointer-events-none absolute inset-0', `banner-${looks!.banner && looks!.banner !== 'none' ? looks!.banner : 'plain'}`)} />}
+        {onBack && (
+          <button type="button" onClick={onBack} className={cn('relative grid h-10 w-10 shrink-0 place-items-center rounded-md', dressed ? 'border-2 border-ink bg-paper/95 shadow-print-sm' : 'hover:bg-ink/[0.06]')} aria-label={backLabel}>
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+        )}
+        <div className={cn('relative flex min-w-0 flex-1 items-center gap-2.5', !onBack && 'pl-2')}>
+          {avatar && <span className={cn('relative shrink-0 rounded-full transition-transform duration-150', dressed && 'bg-paper p-0.5 ring-2 ring-ink',  keyboardOpen && 'max-sm:origin-left max-sm:scale-[0.8]')}>{avatar}</span>}
+          <span className={cn('min-w-0', dressed && 'relative max-w-full rounded-lg border-2 border-ink bg-paper/95 px-2.5 py-1 shadow-print-sm')}>
+            {titleAs ? titleAs(<NameInk ink={looks?.ink}>{title}</NameInk>, titleCls) : <span className={titleCls}><NameInk ink={looks?.ink}>{title}</NameInk></span>}
+            {looks?.title && !keyboardOpen && <TitleLine title={looks.title} className="truncate" />}
+            {subtitle && <span className={cn('block truncate text-xs', keyboardOpen && 'max-sm:hidden')}>{typingIds.length ? <span className="text-pink">{typingIds.length > 1 ? 'several typing…' : names && !partnerId ? `${nameOf(typingIds[0])} is typing…` : 'typing…'}</span> : subtitle}</span>}
+          </span>
+        </div>
+        {actions && <span className="relative flex shrink-0 items-center gap-1">{actions}</span>}
+        {overlay}
+      </header>
+      {partnerId && <RivalryStrip otherName={names?.[partnerId] ?? 'Them'} hidden={keyboardOpen} />}
+
+      <div className="relative isolate min-h-0 flex-1">
+        {/* Their board as the backdrop, softened so messages stay easy to read */}
+        {board && <span aria-hidden className={cn('pointer-events-none absolute inset-0 -z-10 opacity-60', `paper-swatch-${board}`)} />}
+        <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overscroll-contain px-3 py-3" aria-live="polite">
+          {status === 'loading' && <p className="py-10 text-center text-sm text-ink-soft">Loading…</p>}
+          {status === 'error' && <p className="py-10 text-center text-sm text-tomato">{error ?? 'Chat unavailable'}</p>}
+          {status === 'ready' && messages.length === 0 && (emptyState ?? <p className="py-10 text-center text-sm text-ink-soft">No messages yet. Say hi.</p>)}
+          {messages.map((m, i) => {
+            const mine = m.senderId === userId;
+            const at = m.sentAt ? new Date(m.sentAt) : null;
+            const day = at ? dayLabel(at) : '';
+            const prev = messages[i - 1];
+            const next = messages[i + 1];
+            const prevDay = prev?.sentAt ? dayLabel(new Date(prev.sentAt)) : '';
+            const showDay = Boolean(day) && day !== prevDay;
+            const grouped = Boolean(prev && prev.senderId === m.senderId && !showDay && i !== firstNew);
+            const lastInRun = !next || next.senderId !== m.senderId;
+            return (
+              <div key={m.clientMessageId ?? m.id ?? i} data-mid={m.id}>
+                {showDay && <p className="my-3 text-center text-[0.7rem] font-semibold text-ink-soft">{day}</p>}
+                {i === firstNew && (
+                  <p className="my-3 flex items-center gap-2 text-[0.7rem] font-bold text-pink" role="separator">
+                    <span className="h-px flex-1 bg-pink" /> New <span className="h-px flex-1 bg-pink" />
+                  </p>
+                )}
+                {!mine && !grouped && names && !partnerId && <p className="mb-0.5 ml-1 mt-3 text-[0.7rem] font-bold text-ink-soft">{nameOf(m.senderId)}</p>}
+                <Bubble
+                  m={m}
+                  mine={mine}
+                  grouped={grouped || Boolean(names && !partnerId && !mine && !grouped)}
+                  lastInRun={lastInRun}
+                  me={userId}
+                  nameOf={nameOf}
+                  menuOpen={menuFor === (m.id ?? m.clientMessageId)}
+                  onMenu={(open) => setMenuFor(open ? (m.id ?? m.clientMessageId ?? null) : null)}
+                  onReact={(e) => react(m, e)}
+                  onReply={() => reply(m)}
+                  onCopy={() => void copy(m)}
+                  onJumpTo={jumpTo}
+                  onJoinLink={onJoinLink}
+                />
+              </div>
+            );
+          })}
+          {lastMine && seen && <p className="mt-1 text-right text-[0.7rem] text-ink-soft">Seen</p>}
+          {typingIds.length > 0 && (
+            <div className="mt-2 inline-flex gap-1 rounded-full border-2 border-ink/20 bg-card px-3 py-2" aria-label="Typing">
+              {[0, 1, 2].map((d) => (
+                <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-soft" style={{ animationDelay: `${d * 120}ms` }} />
+              ))}
+            </div>
+          )}
+        </div>
+        {below > 0 && (
+          <button
+            type="button"
+            onClick={() => toBottom(true)}
+            className="absolute bottom-3 left-1/2 -translate-x-1/2 animate-press-in rounded-full border-2 border-ink bg-ink px-3 py-1.5 text-xs font-bold text-paper shadow-print-sm"
+          >
+            <ArrowDown className="mr-1 inline h-3.5 w-3.5" />
+            {below} new
+          </button>
+        )}
+      </div>
+
+      {replyTo && (
+        <div className="flex shrink-0 items-center gap-2 border-t-2 border-ink bg-paper-sunk px-3 py-1.5 text-sm">
+          <Reply className="h-4 w-4 shrink-0 text-ink-soft" />
+          <span className="min-w-0 flex-1 truncate">
+            <span className="font-semibold">{nameOf(replyTo.senderId)}: </span>
+            <span className="text-ink-soft">{replyTo.text}</span>
+          </span>
+          <button type="button" onClick={() => setReplyTo(null)} onPointerDown={(e) => e.preventDefault()} className="grid h-8 w-8 place-items-center rounded hover:bg-ink/10" aria-label="Cancel reply">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+      <form
+        className={cn(
+          'flex shrink-0 items-end gap-2 px-2.5 pt-2',
+          keyboardOpen ? 'pb-2' : 'pb-[max(env(safe-area-inset-bottom),0.6rem)]',
+          !replyTo && 'border-t-2 border-ink'
+        )}
+        onSubmit={(e) => {
+          e.preventDefault();
+          void send();
+        }}
+      >
+        <textarea
+          ref={inputRef}
+          value={text}
+          onChange={(e) => {
+            setText(e.target.value);
+            sendTyping?.(e.target.value.length > 0);
+            resize(e.target);
+          }}
+          onKeyDown={(e) => {
+            // Enter sends on keyboards with a real Enter; phones use the Send key.
+            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
+              e.preventDefault();
+              void send();
+            } else if (e.key === 'Escape' && replyTo) setReplyTo(null);
+          }}
+          onFocus={() => {
+            // Once the keyboard has finished opening, show the latest message.
+            if (stick.current) window.setTimeout(() => toBottom(), 280);
+          }}
+          rows={1}
+          maxLength={1000}
+          placeholder={disabled ? (disabledNote ?? 'Chat is closed') : replyTo ? 'Reply' : (placeholder ?? 'Message')}
+          aria-label="Message"
+          enterKeyHint="send"
+          autoComplete="off"
+          autoCorrect="on"
+          spellCheck
+          disabled={status !== 'ready' || disabled}
+          className="min-h-11 flex-1 resize-none rounded-[1.4rem] border-2 border-ink bg-card px-4 py-2.5 text-base leading-snug outline-none focus-visible:border-cobalt disabled:opacity-60"
+        />
+        <button
+          type="submit"
+          disabled={!text.trim() || status !== 'ready' || disabled}
+          // Keep the keyboard up after sending, like a messages app.
+          onPointerDown={(e) => e.preventDefault()}
+          className="btn-press h-11 w-11 shrink-0 rounded-full bg-cobalt text-on-cobalt [--press:3px] disabled:opacity-40"
+          aria-label="Send"
+        >
+          <Send className="h-4 w-4" />
+        </button>
+      </form>
+    </div>
+    </PairProvider>
+  );
+}
+
+/**
+ * One message. Long-press, right-click, or the ⋯ button opens its actions:
+ * a quick reaction, reply, or copy. Lobby and word-game links become live cards.
+ */
+function Bubble({
+  m,
+  mine,
+  grouped,
+  lastInRun,
+  me,
+  nameOf,
+  menuOpen,
+  onMenu,
+  onReact,
+  onReply,
+  onCopy,
+  onJumpTo,
+  onJoinLink,
+}: {
+  m: ChatMessage;
+  mine: boolean;
+  grouped: boolean;
+  lastInRun: boolean;
+  me: string | null;
+  nameOf: (id: string | null | undefined) => string;
+  menuOpen: boolean;
+  onMenu: (open: boolean) => void;
+  onReact: (emoji: string) => void;
+  onReply: () => void;
+  onCopy: () => void;
+  onJumpTo: (id?: string) => void;
+  onJoinLink?: (href: string) => void;
+}) {
+  const press = useRef<number | null>(null);
+  const lobby = m.text?.match(LOBBY_LINK);
+  const play = m.text?.match(PLAY_LINK);
+  const time = m.sentAt ? new Date(m.sentAt).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }) : '';
+  const reactions = Object.entries(m.reactions ?? {}) as [string, string][];
+  const counts = reactions.reduce<Record<string, { n: number; mine: boolean }>>((acc, [uid, e]) => {
+    acc[e] = { n: (acc[e]?.n ?? 0) + 1, mine: (acc[e]?.mine ?? false) || uid === me };
+    return acc;
+  }, {});
+  const pressProps = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      press.current = window.setTimeout(() => {
+        navigator.vibrate?.(8);
+        onMenu(true);
+      }, 450);
+    },
+    onPointerUp: () => press.current && window.clearTimeout(press.current),
+    onPointerLeave: () => press.current && window.clearTimeout(press.current),
+    onPointerMove: () => press.current && window.clearTimeout(press.current),
+    onContextMenu: (e: React.MouseEvent) => {
+      e.preventDefault();
+      onMenu(true);
+    },
+  };
+  const go = (href: string) => (onJoinLink ? onJoinLink(href) : (window.location.href = href));
+
+  let body: ReactNode;
+  if (play)
+    body = (
+      <div className="my-2">
+        <PlayChatCard id={play[1]} mine={mine} onOpen={go} />
+      </div>
+    );
+  else if (lobby) {
+    const href = `/lobby/${lobby[2]}${lobby[4] ? `?passcode=${lobby[4]}` : ''}`;
+    const cm = MODE_META.classic;
+    body = (
+      <div className={cn('my-2 w-[18.5rem] overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm', mine ? 'rotate-[0.6deg]' : '-rotate-[0.6deg]')}>
+        <div className={cn('flex min-h-[4.5rem] items-center gap-3 border-b-2 border-ink px-3 py-2.5', cm.band)}>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1.5 font-display text-lg font-black leading-tight">
+              <cm.Icon className="h-4 w-4 shrink-0" /> Classic
+            </span>
+            <span className="text-[0.72rem] font-bold opacity-90">{lobby[4] ? 'Private table' : 'Open table'}</span>
+          </span>
+          <ModeArt mode="classic" className="shrink-0 origin-right -rotate-3 scale-[0.8]" />
+        </div>
+        <div className="p-3.5">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+            {mine ? 'You set up a table' : 'You’re invited to a table'}
+            {lobby[4] && <span className="numeral rounded-md border-2 border-dashed border-ink px-1.5 font-mono text-xs font-black tracking-widest">{lobby[4]}</span>}
+          </p>
+          <button type="button" onClick={() => go(href)} className={cn('btn-press mt-3 h-10 w-full text-sm [--press:3px]', mine ? 'bg-paper' : cm.band)}>
+            {mine ? 'Open the lobby' : 'Join'}
+          </button>
+        </div>
+      </div>
+    );
+  } else
+    body = (
+      <div
+        className={cn(
+          'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.97rem] leading-snug',
+          mine ? 'bg-cobalt text-on-cobalt' : 'border-2 border-ink bg-card',
+          mine ? (lastInRun ? 'rounded-br-md' : '') : lastInRun ? 'rounded-bl-md' : '',
+          m.pending && 'opacity-60',
+          m.failed && 'border-2 border-tomato'
+        )}
+      >
+        {m.replyTo && (
+          <button
+            type="button"
+            onClick={() => onJumpTo(m.replyTo?.id)}
+            className={cn('mb-1.5 block w-full truncate rounded border-l-[3px] px-2 py-1 text-left text-xs', mine ? 'border-on-cobalt/60 bg-black/10' : 'border-ink/50 bg-ink/[0.05]')}
+          >
+            <span className="font-bold">{nameOf(m.replyTo.senderId)}</span> {m.replyTo.text}
+          </button>
+        )}
+        {m.text}
+        {m.failed && <span className="mt-1 block text-xs text-tomato">Not sent</span>}
+      </div>
+    );
+
+  return (
+    <div className={cn('group relative flex flex-col', mine ? 'items-end' : 'items-start', grouped ? 'mt-0.5' : 'mt-3')}>
+      <div className={cn('flex max-w-[84%] items-center gap-1', mine && 'flex-row-reverse')}>
+        <div {...pressProps} className="min-w-0 select-text [-webkit-touch-callout:none]" title={time}>
+          {body}
+        </div>
+        {m.id && !m.pending && (
+          <button
+            type="button"
+            onClick={() => onMenu(!menuOpen)}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-soft opacity-0 transition-opacity hover:bg-ink/10 focus-visible:opacity-100 group-hover:opacity-100"
+            aria-label="Message actions"
+            aria-expanded={menuOpen}
+          >
+            <MoreHorizontal className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+
+      {reactions.length > 0 && (
+        <div className={cn('-mt-1.5 flex gap-1', mine ? 'mr-2' : 'ml-2')}>
+          {Object.entries(counts).map(([e, c]) => (
+            <button
+              key={e}
+              type="button"
+              onClick={() => onReact(e)}
+              className={cn('relative z-[1] rounded-full border-[1.5px] px-1.5 text-xs leading-5', c.mine ? 'border-ink bg-sun text-on-sun' : 'border-ink/40 bg-card')}
+              aria-label={`${e} ${c.n}${c.mine ? ', yours. Tap to remove' : ''}`}
+            >
+              {e}
+              {c.n > 1 && <span className="ml-0.5 font-bold">{c.n}</span>}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {lastInRun && time && <span className="mt-0.5 px-1 text-[0.65rem] text-ink-soft">{time}</span>}
+
+      {menuOpen && (
+        <div className={cn('z-10 mt-1 flex animate-press-in items-center gap-0.5 rounded-full border-2 border-ink bg-paper p-1 shadow-print-sm', mine ? 'self-end' : 'self-start')} role="menu">
+          {QUICK_REACTIONS.map((e) => (
+            <button key={e} type="button" role="menuitem" onClick={() => onReact(e)} className="grid h-9 w-9 place-items-center rounded-full text-lg transition-transform hover:scale-125" aria-label={`React ${e}`}>
+              {e}
+            </button>
+          ))}
+          <span className="mx-0.5 h-6 w-px bg-ink/20" />
+          <button type="button" role="menuitem" onClick={onReply} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Reply">
+            <Reply className="h-4 w-4" />
+          </button>
+          {!play && !lobby && (
+            <button type="button" role="menuitem" onClick={onCopy} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Copy">
+              <Copy className="h-4 w-4" />
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}

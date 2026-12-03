@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { requireRequestUser } from '@/lib/social/auth';
 import { ApiError, handleApiError } from '@/lib/social/errors';
-import { answerOpen, askOpen, askQuestion, finishPlay, joinPlay, readPlay, rematch, startPlay, submitWord } from '@/lib/play/server';
+import { answerOpen, askOpen, askQuestion, duelAgree, duelMethod, duelNext, duelRoll, duelSecret, finishPlay, joinPlay, readPlay, rematch, startPlay, submitWord } from '@/lib/play/server';
 import { parseAsk } from '@/lib/play/engine';
 
 export const dynamic = 'force-dynamic';
@@ -45,6 +45,21 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         break;
       case 'answer':
         await answerOpen(user, id, Number(body.index), body.answer, body.note);
+        break;
+      case 'roll':
+        await duelRoll(user, id);
+        break;
+      case 'method':
+        await duelMethod(user, id, body.method);
+        break;
+      case 'agree':
+        await duelAgree(user, id, body.asker);
+        break;
+      case 'secret':
+        await duelSecret(user, id, body.secret);
+        break;
+      case 'next':
+        await duelNext(user, id, body.vote);
         break;
       case 'finish':
         await finishPlay(user, id);

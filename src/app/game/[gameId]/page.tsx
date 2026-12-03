@@ -25,8 +25,10 @@ import type { GameDocument } from '@/types/game';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
 import { cn } from '@/lib/utils';
 import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
+import { PrintScroll } from '@/components/print-scroll';
 import { ChatDock } from '@/components/chat-dock';
 import { useGameDock } from '@/components/dock/corner-dock';
+import { useActiveGameMarker } from '@/lib/active-game';
 import { PlayerName } from '@/components/profile/player-name';
 import { isGuestProfile } from '@/types/user';
 import type { ChatAvailability, ChatContextDescriptor } from '@/types/social';
@@ -159,6 +161,10 @@ export default function GamePage() {
   const isMultiRound = Boolean(isPvp && roundsSetting > 1 && game?.matchState);
   const currentRound = game?.matchState?.currentRound ?? 1;
   const canInteract = Boolean(isPlayer && game?.status === 'in_progress' && isMyTurn);
+  useActiveGameMarker(
+    isPlayer && game ? { kind: 'game', id: gameId, label: game.gameType === 'solo' ? 'your solo game' : game.ranked ? 'a ranked match' : isCoopMode ? 'a co-op game' : 'a versus match' } : null,
+    game?.status === 'completed'
+  );
 
   const spectatorIds = useMemo(() => {
     if (!game) return [];
@@ -1025,11 +1031,21 @@ export default function GamePage() {
               </button>
             ) : null
           }
+          together={isCoopMode}
           players={
             isMultiplayer
-              ? players.map((pid) => ({
+              ? (userId && players.includes(userId) ? [userId, ...players.filter((p) => p !== userId)] : players).map((pid) => ({
                   id: pid,
-                  name: pid === userId ? 'You' : <PlayerName uid={pid} name={formatPlayerLabel(pid)} className="decoration-1" />,
+                  uid: pid,
+                  label: formatPlayerLabel(pid),
+                  name:
+                    players.length === 2 ? (
+                      <PlayerName uid={pid} name={formatPlayerLabel(pid)} className="!whitespace-normal text-left decoration-1" />
+                    ) : pid === userId ? (
+                      'You'
+                    ) : (
+                      <PlayerName uid={pid} name={formatPlayerLabel(pid)} className="decoration-1" />
+                    ),
                   here: pid === userId ? true : presenceLoading ? undefined : onlineIds.has(pid),
                   active: activeTurnPlayerId === pid && game.status === 'in_progress',
                   score: isMultiRound ? scores[pid] ?? 0 : undefined,
@@ -1069,7 +1085,8 @@ export default function GamePage() {
       {/* Result sheet */}
       {showResult && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/35 sm:items-center" role="dialog" aria-modal="true" aria-labelledby="result-headline">
-          <div className="relative max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-xl border-[1.5px] border-ink bg-card px-5 pb-safe pt-5 shadow-print sm:rounded-xl animate-press-in">
+          <div className="relative flex max-h-[92dvh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border-[1.5px] border-ink bg-card shadow-print sm:rounded-xl animate-press-in">
+          <PrintScroll contentClassName="px-5 pb-safe pt-5">
             <div className="flex items-center justify-between">
               <span className="kicker">{resultKicker}</span>
               {isMultiRound && game.matchState && (
@@ -1142,6 +1159,7 @@ export default function GamePage() {
             {game.gameType !== 'solo' && (game.activePlayers?.length ?? 0) < players.length && (game.nextRoundVotes?.includes(userId ?? '') || game.rematchVotes?.includes(userId ?? '')) && (
               <p className="-mt-2 pb-4 text-center text-sm text-tomato">Your opponent may have left the table.</p>
             )}
+          </PrintScroll>
           </div>
         </div>
       )}
@@ -1211,7 +1229,7 @@ export default function GamePage() {
             </h3>
             <p className="mt-2 text-ink-soft">
               {game.matchState.roundBonus.beneficiaryId === userId
-                ? 'For winning the last round.'
+                ? 'For winning the last round. Keep it or swap it.'
                 : 'You go first.'}
             </p>
             {game.matchState.roundBonus.beneficiaryId === userId && (

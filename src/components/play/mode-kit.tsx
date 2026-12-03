@@ -4,6 +4,7 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Check, Info, Infinity as InfinityIcon, X } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
+import { PrintScroll } from '@/components/print-scroll';
 import { cn } from '@/lib/utils';
 
 /**
@@ -32,25 +33,49 @@ export function ModeHeader({
   onInfo,
   titleSlot,
   descSlot,
+  fight = false,
 }: {
   accent: Accent;
   icon: ReactNode;
   title: string;
   blurb: string;
   onInfo: () => void;
+  /** Ranked: the header turns into a fight card. */
+  fight?: boolean;
   /** Render the title/description through the dialog's own components (for a11y). */
   titleSlot: (children: ReactNode, className: string) => ReactNode;
   descSlot: (children: ReactNode, className: string) => ReactNode;
 }) {
   const a = ACCENT[accent];
   return (
-    <div className={cn('relative shrink-0 overflow-hidden border-b-2 border-ink px-5 pb-4 pt-5', a.bg, a.on)}>
-      <span className="halftone pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-30" aria-hidden />
+    <div className={cn('relative shrink-0 overflow-hidden border-b-2 border-ink px-5 pb-4 pt-5', fight ? 'ranked-fight fight-hit' : cn(a.bg, a.on))}>
+      {fight ? (
+        <svg className="fight-pulse" viewBox="0 0 400 22" preserveAspectRatio="none" aria-hidden>
+          <path
+            d="M0 15 H150 L160 15 L166 4 L174 21 L181 9 L186 15 H400"
+            pathLength={1}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        </svg>
+      ) : (
+        <span className="halftone pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-30" aria-hidden />
+      )}
       <div className="relative flex items-center gap-3 pr-10">
-        <span className="grid h-12 w-12 shrink-0 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-paper text-ink shadow-print-sm">{icon}</span>
+        <span
+          className={cn(
+            'grid h-12 w-12 shrink-0 -rotate-3 place-items-center rounded-lg border-2 shadow-print-sm transition-colors',
+            fight ? 'border-[hsl(45_45%_97%)] bg-tomato text-[hsl(0_0%_100%)]' : 'border-ink bg-paper text-ink'
+          )}
+        >
+          {icon}
+        </span>
         <div className="min-w-0 flex-1">
-          {titleSlot(title, 'font-display text-[1.9rem] font-extrabold leading-none')}
-          {descSlot(blurb, 'mt-1 text-[0.95rem] font-semibold opacity-90')}
+          {titleSlot(title, cn('text-[1.9rem] leading-none', fight ? 'fight-type w-fit' : 'font-display font-extrabold'))}
+          {descSlot(blurb, 'mt-1 truncate text-[0.95rem] font-semibold opacity-90')}
           <button
             type="button"
             onClick={onInfo}
@@ -118,12 +143,13 @@ export function ModeInfoPanel({
         role="dialog"
         aria-label={`How ${title} works`}
         className={cn(
-          'max-h-[88%] overflow-y-auto border-ink bg-paper px-5 pb-5 pt-4 animate-in duration-300',
+          'flex max-h-full flex-col overflow-hidden border-ink bg-paper animate-in duration-200',
           'max-sm:rounded-t-xl max-sm:border-t-2 max-sm:shadow-[0_-4px_0_var(--shadow-ink)] max-sm:slide-in-from-bottom-8',
           'sm:w-full sm:max-w-md sm:rounded-xl sm:border-2 sm:shadow-print sm:zoom-in-95 sm:fade-in-0'
         )}
         onClick={(e) => e.stopPropagation()}
       >
+        <PrintScroll contentClassName="px-4 pb-5 pt-4 sm:px-5">
         <div className="flex items-center justify-between">
           <p className="font-display text-xl font-extrabold">
             How <span className={cn('rounded px-1.5', a.bg, a.on)}>{title}</span> works
@@ -142,15 +168,17 @@ export function ModeInfoPanel({
         </div>
         <ol className="mt-4 space-y-3">
           {steps.map((s, i) => (
-            <li key={i} className="flex items-center gap-3 animate-press-in" style={{ '--d': `${i * 90}ms` } as CSSProperties}>
-              <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-ink font-display text-sm font-black', a.bg, a.on)}>{i + 1}</span>
-              <div className="flex min-h-[4.25rem] flex-1 items-center gap-3 rounded-lg border-2 border-ink bg-card p-2.5">
-                <div className="grid w-[7.5rem] shrink-0 place-items-center overflow-hidden py-1">{s.visual}</div>
-                <p className="min-w-0 flex-1 text-[0.92rem] font-semibold leading-snug">{s.text}</p>
+            <li key={i} className="relative animate-press-in" style={{ '--d': `${i * 60}ms` } as CSSProperties}>
+              {/* Number sits on the card's corner, so the text gets the full width on phones. */}
+              <span className={cn('absolute -left-1.5 -top-1.5 z-10 grid h-6 w-6 place-items-center rounded-full border-2 border-ink font-display text-xs font-black', a.bg, a.on)}>{i + 1}</span>
+              <div className="flex min-h-[4rem] items-center gap-3 rounded-lg border-2 border-ink bg-card py-2 pl-3 pr-3">
+                <div className="grid w-24 shrink-0 place-items-center overflow-hidden py-1 sm:w-[7.5rem]">{s.visual}</div>
+                <p className="min-w-0 flex-1 text-[0.9rem] font-semibold leading-snug">{s.text}</p>
               </div>
             </li>
           ))}
         </ol>
+        </PrintScroll>
       </div>
     </div>
   );
@@ -458,6 +486,64 @@ export function ClockPicker<T extends string>({
         );
       })}
     </div>
+  );
+}
+
+/** Rounds as "best of": each option shows the wins it takes, filled pips, and the rest hollow. */
+export function BestOfPicker({ value, onChange, accent, options = [1, 3, 5] }: { value: number; onChange: (n: number) => void; accent: Accent; options?: number[] }) {
+  const { playSound, triggerHaptic } = useSound();
+  const a = ACCENT[accent];
+  return (
+    <div className="grid gap-2" style={{ gridTemplateColumns: `repeat(${options.length}, minmax(0, 1fr))` }} role="radiogroup" aria-label="Rounds">
+      {options.map((n) => {
+        const on = value === n;
+        const toWin = Math.ceil(n / 2);
+        return (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            aria-label={n === 1 ? 'One round' : `Best of ${n}`}
+            onClick={() => {
+              if (on) return;
+              playSound('click_pallo');
+              triggerHaptic('light');
+              onChange(n);
+            }}
+            className={cn(
+              'flex flex-col items-center gap-1.5 rounded-lg border-2 border-ink px-1 pb-2 pt-2.5 transition-[transform,box-shadow,background-color] duration-150',
+              on ? cn(a.bg, a.on, 'shadow-print-sm -translate-y-0.5') : 'bg-card hover:-translate-y-px'
+            )}
+          >
+            <span className="flex h-3.5 items-center gap-[3px]">
+              {Array.from({ length: n }, (_, i) => (
+                <span
+                  key={i}
+                  className={cn('h-3 w-3 rounded-full border-[1.5px]', on ? 'border-current' : 'border-ink/50', i < toWin && (on ? 'bg-current' : 'bg-ink/40'))}
+                  style={on ? ({ animation: `tile-boing 360ms ease-out ${i * 50}ms both` } as CSSProperties) : undefined}
+                />
+              ))}
+            </span>
+            <span className="numeral text-xl font-black leading-none">{n}</span>
+            <span className={cn('text-[0.7rem] font-bold', on ? 'opacity-90' : 'text-ink-soft')}>{n === 1 ? 'one round' : `first to ${toWin}`}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** A picker heading: a small icon and a plain name, so every section reads the same in every mode. */
+export function PickerLabel({ icon, children, hint }: { icon: ReactNode; children: ReactNode; hint?: ReactNode }) {
+  return (
+    <p className="flex items-center gap-1.5 text-[0.95rem] font-semibold">
+      <span className="grid h-5 w-5 place-items-center text-ink-soft" aria-hidden>
+        {icon}
+      </span>
+      {children}
+      {hint && <span className="ml-auto text-xs font-medium text-ink-soft">{hint}</span>}
+    </p>
   );
 }
 

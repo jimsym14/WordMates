@@ -14,9 +14,10 @@ import { TrailBoard } from '@/components/play/trail-board';
 import { SpliceBoard } from '@/components/play/splice-board';
 import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
+import { AnythingRoom } from '@/components/play/duel/anything-room';
+import { useActiveGameMarker } from '@/lib/active-game';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
-import { ProfileFrame } from '@/components/profile-frame';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import type { WordVerdict } from '@/components/play/board-kit';
 import { loadPlayDictionary } from '@/lib/play/dictionary';
@@ -36,7 +37,7 @@ export default function PlayPage() {
   const id = String(useParams<{ id: string }>()?.id ?? '');
   const router = useRouter();
   const { userId, profile } = useFirebase();
-  const { view: rawView, error, act, sendWord, ask, here } = usePlay(id);
+  const { view: rawView, error, act, sendWord, ask, here, shaking, setShaking } = usePlay(id);
   const view = useMemo(() => (rawView ? withReadableNames(rawView, userId, profile?.username) : rawView), [rawView, userId, profile?.username]);
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
@@ -54,6 +55,13 @@ export default function PlayPage() {
     [view, def, leave],
   );
   useGameDock(dock);
+  const seated = Boolean(view && userId && view.players.includes(userId) && view.style !== 'solo' && view.style !== 'bot');
+  useActiveGameMarker(seated && view && def ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : def.name } : null, view?.status === 'done');
+
+  // Anything, duel version: the whole screen is the chat.
+  if (view?.duel && userId && (view.players.includes(userId) || view.status === 'open')) {
+    return <AnythingRoom view={view} me={userId} act={act} here={here} shaking={shaking} setShaking={setShaking} onLeave={leave} />;
+  }
 
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
@@ -61,16 +69,9 @@ export default function PlayPage() {
         className="px-0"
         title={def?.name ?? ' '}
         onBack={leave}
-        mode={
-          view
-            ? {
-                icon: STYLE_ICON[view.style],
-                label: STYLE_LABEL[view.style],
-                detail: def?.seconds ? (def.seconds % 60 === 0 ? `${def.seconds / 60} min` : `${def.seconds}s`) : null,
-              }
-            : undefined
-        }
+        mode={view ? { icon: STYLE_ICON[view.style], label: STYLE_LABEL[view.style], detail: modeDetail(view, def?.seconds) } : undefined}
         players={view && userId ? bannerPlayers(view, userId, here) : undefined}
+        together={view?.style === 'coop'}
       />
 
       {error && !view && (
@@ -100,16 +101,33 @@ function withReadableNames(view: PlayView, me: string | null, myName?: string | 
 
 const STYLE_ICON = { solo: User, bot: Bot, pvp: Swords, coop: Handshake } as const;
 
-/** Who is seated, and whether each has the game open. Solo games show nobody. */
+/** Who is seated: me first, then the other seat (a friend, the bot, or an empty seat). Solo games show nobody. */
 function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>): BannerPlayer[] | undefined {
   if (view.style === 'solo') return undefined;
-  const seated: BannerPlayer[] = view.players.map((p) => ({
-    id: p,
-    name: p === me ? 'You' : <PlayerName uid={p} name={view.names[p] ?? 'Player'} className="decoration-1" />,
-    here: p === me ? true : Boolean(here[p]),
-  }));
-  if (view.style === 'bot') seated.push({ id: BOT_ID, name: `${BOT_LEVELS.find((b) => b.id === view.bot)?.name ?? 'Steady'} bot`, here: true });
-  return seated;
+  const seat = (p: string): BannerPlayer => {
+    const name = view.names[p] ?? 'Player';
+    return {
+      id: p,
+      uid: p,
+      label: name,
+      name: <PlayerName uid={p} name={name} className="!whitespace-normal text-left decoration-1" />,
+      here: p === me ? true : Boolean(here[p]),
+      // Word games in progress: how many each has found, right on their seat.
+      clock: view.game !== 'asks' && view.status !== 'done' && view.startedAt[p] ? `${view.counts[p] ?? 0} words` : null,
+    };
+  };
+  const seated = view.players.includes(me) ? [me, ...view.players.filter((p) => p !== me)] : view.players;
+  const out = seated.map(seat);
+  if (view.style === 'bot') out.push({ id: BOT_ID, name: `${BOT_LEVELS.find((b) => b.id === view.bot)?.name ?? 'Steady'} bot`, bot: true, here: true });
+  else if (out.length === 1) out.push({ id: 'open-seat', name: 'Waiting for a friend', pending: true });
+  return out;
+}
+
+/** Mode details for the header line: only what the title and seats don't already say. */
+function modeDetail(view: PlayView, seconds?: number | null) {
+  if (seconds) return seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds}s`;
+  if (view.game === 'asks') return view.variant === 'open' ? 'Anything goes' : '5 letters';
+  return null;
 }
 
 /** The rules for this round: Twenty-One's depend on which kind it is. */
@@ -289,75 +307,6 @@ function JoinCard({ view, act }: { view: PlayView; act: ReturnType<typeof usePla
   );
 }
 
-/** Face-off card: two seats with avatar, name and presence, and a stamp between them. */
-function Versus({ view, me, other, here }: { view: PlayView; me: string; other: string | null; here?: boolean }) {
-  if (view.style === 'solo') return null;
-  const coop = view.style === 'coop';
-  const botName = `${BOT_LEVELS.find((b) => b.id === view.bot)?.name ?? 'Steady'} bot`;
-  const rightName = view.style === 'bot' ? botName : other ? (view.names[other] ?? 'Player') : null;
-  return (
-    <div className="relative grid grid-cols-[1fr_auto_1fr] items-center gap-2 rounded-lg border-2 border-ink bg-card px-3 py-4 shadow-print-sm">
-      <Seat name={view.names[me] ?? 'You'} uid={me} caption="You" online tone="pink" />
-      <span
-        className={cn(
-          'stamp z-10 -rotate-6 px-2.5 py-1 font-display text-lg font-black',
-          coop ? 'text-kelly' : 'text-pink'
-        )}
-        aria-label={coop ? 'together with' : 'versus'}
-      >
-        {coop ? '&' : 'VS'}
-      </span>
-      {rightName ? (
-        <Seat
-          name={rightName}
-          uid={view.style === 'bot' ? null : other}
-          caption={view.style === 'bot' ? 'Computer' : here === undefined ? 'Friend' : here ? 'In the game' : 'Away'}
-          online={view.style === 'bot' ? true : here}
-          tone="cobalt"
-          bot={view.style === 'bot'}
-        />
-      ) : (
-        <div className="flex flex-col items-center gap-1.5 text-center text-ink-soft">
-          <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-dashed border-ink/40 font-display text-xl">?</span>
-          <span className="text-sm font-semibold">Waiting for a friend</span>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function Seat({
-  name,
-  uid,
-  caption,
-  online,
-  tone,
-  bot,
-}: {
-  name: string;
-  uid: string | null;
-  caption: string;
-  online?: boolean;
-  tone: 'pink' | 'cobalt';
-  bot?: boolean;
-}) {
-  return (
-    <div className="flex min-w-0 flex-col items-center gap-1.5 text-center">
-      {bot ? (
-        <span className="grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-cobalt text-on-cobalt">
-          <Bot className="h-6 w-6" />
-        </span>
-      ) : (
-        <ProfileFrame name={name} size={48} tone={tone} online={online} />
-      )}
-      <span className="w-full min-w-0 font-display text-lg font-extrabold leading-tight">
-        {uid ? <PlayerName uid={uid} name={name} className="mx-auto block decoration-1" /> : <span className="block truncate">{name}</span>}
-      </span>
-      <span className={cn('text-xs font-medium', online === false ? 'text-ink-soft' : online ? 'text-kelly' : 'text-ink-soft')}>{caption}</span>
-    </div>
-  );
-}
-
 function Ready({ view, me, other, act, here }: { view: PlayView; me: string; other: string | null; act: ReturnType<typeof usePlay>['act']; here?: boolean }) {
   const def = WORD_GAME_BY_ID.get(view.game)!;
   const { playSound, playCue } = useSound();
@@ -385,7 +334,6 @@ function Ready({ view, me, other, act, here }: { view: PlayView; me: string; oth
 
   return (
     <section className="mx-auto mt-6 w-full max-w-md space-y-5">
-      <Versus view={view} me={me} other={other} here={here} />
       {view.status === 'open' && view.style !== 'solo' && (
         <InvitePanel
           view={view}
@@ -537,9 +485,6 @@ function Playing({
     const key = view.style === 'coop' ? 'team' : me;
     return (
       <div className="mt-4">
-        <div className="mb-4">
-          <Versus view={view} me={me} other={view.players.find((p) => p !== me) ?? null} here={otherHere} />
-        </div>
         <AsksBoard
           log={view.log[key] ?? []}
           names={view.names}
@@ -579,24 +524,13 @@ function Playing({
           <span className="text-[0.7rem] text-ink-soft">{view.style === 'coop' ? 'team' : 'points'}</span>
         </span>
       </div>
-      {(botRun || (social && view.players.length > 1)) && (
+      {botRun && (
         <div className="mt-2 flex items-center justify-between rounded-md border-[1.5px] border-ink/25 px-3 py-1.5 text-sm">
           <span className="flex items-center gap-1.5 font-semibold">
-            {botRun ? <Bot className="h-4 w-4" /> : <Users className="h-4 w-4" />}
-            {!botRun && otherHere !== undefined && (
-              <span
-                className={cn('h-2 w-2 rounded-full border border-ink', otherHere ? 'bg-kelly' : 'bg-card')}
-                aria-label={otherHere ? 'In the game now' : 'Not in the game right now'}
-              />
-            )}
-            {botRun ? 'Bot' : (view.names[view.players.find((p) => p !== me) ?? ''] ?? 'Friend')}
+            <Bot className="h-4 w-4" /> So far
           </span>
           <span className="numeral font-bold">
-            {botRun
-              ? `${scoreOf(botSoFar.map((b) => b.word)).toLocaleString()} · ${botSoFar.length} words`
-              : view.style === 'coop'
-                ? `${team.length} words`
-                : `${view.counts[view.players.find((p) => p !== me) ?? ''] ?? 0} words`}
+            {scoreOf(botSoFar.map((b) => b.word)).toLocaleString()} · {botSoFar.length} words
           </span>
         </div>
       )}
@@ -643,9 +577,6 @@ function OpenPlaying({
   };
   return (
     <div className="mt-4 pb-10">
-      <div className="mb-4">
-        <Versus view={view} me={me} other={other} here={other ? here[other] : undefined} />
-      </div>
       {view.status === 'open' && (
         <InvitePanel view={view} title="Send this to your friend" body="They write something for you to find, then you both start asking." />
       )}

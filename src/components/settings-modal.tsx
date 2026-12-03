@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Globe, Handshake, Link2, Swords, Trophy, User, UserPlus } from 'lucide-react';
+import { CaseSensitive, Globe, Handshake, Hourglass, Lock, Swords, Timer, Trophy, User, UserPlus } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
 import { FriendPicker, type PickedFriend } from '@/components/play/friend-picker';
 import { howToSteps } from '@/components/play/how-to';
-import { ACCENT, ClockPicker, LetterCountPicker, ModeHeader, ModeInfoPanel, OptionCard, type Accent } from '@/components/play/mode-kit';
+import { ACCENT, BestOfPicker, ClockPicker, LetterCountPicker, ModeHeader, ModeInfoPanel, OptionCard, PickerLabel, type Accent } from '@/components/play/mode-kit';
+import { Arena, type ArenaMode } from '@/components/play/arena';
+import { PrintScroll } from '@/components/print-scroll';
+import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import { createGame } from '@/lib/actions/game';
 import { rememberLobbyPasscode } from '@/lib/lobby-passcode';
 import { sendGameInviteAction } from '@/lib/actions/notifications';
@@ -17,14 +19,15 @@ import { useToast } from '@/hooks/use-toast';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { isGuestProfile } from '@/types/user';
-import { cn, NO_AUTOFILL } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 import type { GameType } from '@/types/game';
 
 /**
  * Setup for the classic guessing grid.
  *  Solo: letters and clock.
- *  Multiplayer: first how people get in (invite a friend, share a link or code,
- *  or a public lobby), then the mode, then the rules.
+ *  Multiplayer: Versus or Co-op (Versus can be ranked), a public or private
+ *  lobby with an optional friend invite, then the rules. A private lobby's
+ *  code and link are handed out from the lobby itself.
  */
 
 interface SettingsModalProps {
@@ -36,8 +39,7 @@ interface SettingsModalProps {
   prefilledPasscode?: string;
 }
 
-type Access = 'friend' | 'code' | 'public';
-type Mode = 'pvp' | 'co-op' | 'ranked';
+type Visibility = 'public' | 'private';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -51,18 +53,6 @@ const firebaseConfig = {
 /** Short, unambiguous lobby code (no 0/O, 1/I). */
 const makeCode = () => Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
 
-const ACCESS: { id: Access; Icon: typeof Globe; title: string; body: string }[] = [
-  { id: 'friend', Icon: UserPlus, title: 'A friend', body: 'They get a ping' },
-  { id: 'code', Icon: Link2, title: 'Link or code', body: 'Send it anywhere' },
-  { id: 'public', Icon: Globe, title: 'Public', body: 'Anyone can sit' },
-];
-
-const MODES: { id: Mode; Icon: typeof Swords; title: string; body: string }[] = [
-  { id: 'pvp', Icon: Swords, title: 'Versus', body: 'First to solve' },
-  { id: 'co-op', Icon: Handshake, title: 'Co-op', body: 'Solve together' },
-  { id: 'ranked', Icon: Trophy, title: 'Ranked', body: 'Moves ratings' },
-];
-
 export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, inviteFriendUsername, prefilledPasscode }: SettingsModalProps) {
   const router = useRouter();
   const { toast } = useToast();
@@ -71,17 +61,22 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
   const guest = isGuestProfile(profile);
   const solo = gameType === 'solo';
 
-  const [access, setAccess] = useState<Access>('friend');
+  // Until tapped, an invite makes the lobby private and no invite leaves it public.
+  const [picked, setPicked] = useState<Visibility | null>(null);
   const [friend, setFriend] = useState<PickedFriend | null>(null);
   const [code, setCode] = useState('');
-  const [mode, setMode] = useState<Mode>('pvp');
+  const [mode, setMode] = useState<ArenaMode>('pvp');
+  const [ranked, setRanked] = useState(false);
   const [wordLength, setWordLength] = useState(5);
   const [rounds, setRounds] = useState(1);
   const [matchTime, setMatchTime] = useState<'unlimited' | '3' | '5'>('unlimited');
   const [turnTime, setTurnTime] = useState<'unlimited' | '30' | '60'>('unlimited');
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState(false);
-  const accent: Accent = solo ? 'pink' : 'cobalt';
+  const visibility: Visibility = picked ?? (friend ? 'private' : 'public');
+  const accent: Accent = solo ? 'pink' : ranked ? 'tomato' : mode === 'co-op' ? 'kelly' : 'cobalt';
+  const seed = useQuipSeed(isOpen);
+  const quip = pickQuip(solo ? 'solo' : ranked ? 'ranked' : mode === 'co-op' ? 'coop' : 'versus', seed);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -89,35 +84,35 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
     // No sound here: whatever opened the modal already played its tap.
     const preset = inviteFriendId ? { uid: inviteFriendId, name: inviteFriendUsername ?? 'your friend' } : null;
     setFriend(preset);
-    setAccess(preset ? 'friend' : guest ? 'code' : 'friend');
+    setPicked(prefilledPasscode ? 'private' : null);
     setCode(prefilledPasscode || makeCode());
     setMode('pvp');
+    setRanked(false);
     setWordLength(5);
     setRounds(1);
     setMatchTime('unlimited');
     setTurnTime('unlimited');
   }, [isOpen, inviteFriendId, inviteFriendUsername, prefilledPasscode, guest]);
 
-  const isPrivate = !solo && access !== 'public';
-  const ready = Boolean(userId) && (solo || access !== 'friend' || Boolean(friend)) && (!isPrivate || code.trim().length >= 3);
+  const isPrivate = !solo && visibility === 'private';
+  const ready = Boolean(userId);
 
   const start = async () => {
     if (!userId || !ready) return;
     playSound('ready');
     setBusy(true);
     try {
-      const passcode = isPrivate ? code.trim() : '';
-      const multiplayerMode = mode === 'co-op' ? 'co-op' : 'pvp';
+      const passcode = isPrivate ? code : '';
       const settings = {
         wordLength,
         matchTime,
         turnTime: solo ? 'unlimited' : turnTime,
-        roundsSetting: !solo && multiplayerMode === 'pvp' ? rounds : 1,
+        roundsSetting: !solo && mode === 'pvp' ? rounds : 1,
         visibility: isPrivate ? 'private' : 'public',
         passcode,
         gameType,
-        multiplayerMode: solo ? null : multiplayerMode,
-        ranked: !solo && mode === 'ranked',
+        multiplayerMode: solo ? null : mode,
+        ranked: !solo && ranked,
         creatorId: userId,
         creatorDisplayName: profile?.username ?? user?.displayName ?? 'Player',
       };
@@ -127,8 +122,8 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
       if (!gameId) throw new Error('Failed');
       if (passcode) rememberLobbyPasscode(gameId, passcode);
 
-      if (!solo && access === 'friend' && friend) {
-        const url = `${window.location.origin}/lobby/${gameId}?passcode=${encodeURIComponent(passcode)}`;
+      if (!solo && friend) {
+        const url = `${window.location.origin}/lobby/${gameId}${passcode ? `?passcode=${encodeURIComponent(passcode)}` : ''}`;
         try {
           await sendGameInviteAction(friend.uid, gameId, passcode, token);
           const chat = await socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: friend.uid });
@@ -153,163 +148,162 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
       ? 'Setting the type…'
       : solo
         ? 'Start'
-        : access === 'friend'
-          ? friend
-            ? `Invite ${friend.name}`
-            : 'Pick a friend'
-          : access === 'code'
-            ? 'Open private table'
-            : 'Open public lobby';
+        : friend
+          ? `Invite ${friend.name}`
+          : 'Open lobby';
 
-  const label = 'text-[0.95rem] font-semibold';
+  const night = !solo && ranked;
+  const showInfo = () => {
+    playSound('pop_tap');
+    setInfo(true);
+  };
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
         <ModeHeader
+          key={night ? 'fight' : 'plain'}
           accent={accent}
-          icon={solo ? <User className="h-6 w-6" /> : <Swords className="h-6 w-6" />}
-          title={solo ? 'Solo' : 'Multiplayer'}
-          blurb={solo ? 'Find the word in six tries' : 'Same word, around one table'}
-          onInfo={() => {
-            playSound('pop_tap');
-            setInfo(true);
-          }}
+          fight={night}
+          icon={solo ? <User className="h-6 w-6" /> : mode === 'co-op' ? <Handshake className="h-6 w-6" /> : <Swords className="h-6 w-6" />}
+          title={solo ? 'Solo' : night ? 'Ranked' : mode === 'co-op' ? 'Co-op' : 'Versus'}
+          blurb={quip}
+          onInfo={showInfo}
           titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
-          descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
+          descSlot={(c, cls) => (
+            <DialogDescription key={quip} className={cn(cls, 'animate-press-in text-current')}>
+              {c}
+            </DialogDescription>
+          )}
         />
 
-        <div className="flex-1 space-y-6 overflow-y-auto px-5 py-5">
-          {!solo && (
-            <section className="space-y-2">
-              <p className={label}>Who’s playing</p>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="How people join">
-                {ACCESS.map(({ id, Icon, title, body }) => {
-                  const on = access === id;
-                  const off = guest && id === 'friend';
-                  return (
-                    <OptionCard
-                      key={id}
-                      on={on}
-                      disabled={off}
-                      accent={accent}
-                      icon={<Icon className="h-4 w-4" />}
-                      title={title}
-                      body={off ? 'Needs an account' : body}
-                      onClick={() => {
-                        if (on) return;
-                        playSound('click_pallo');
-                        setAccess(id);
-                      }}
-                    />
-                  );
-                })}
-              </div>
-              {access === 'friend' && (
-                <div className="animate-press-in pt-1">
-                  <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent={accent} />
-                </div>
-              )}
-              {access === 'code' && (
-                <label className="flex items-center gap-2 pt-1 animate-press-in">
-                  <span className="text-sm font-semibold">Table code</span>
-                  <input
-                    value={code}
-                    onChange={(e) => setCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 12))}
-                    className="h-12 min-w-0 flex-1 rounded-lg border-2 border-ink bg-card px-3 text-center font-display text-xl font-bold tracking-[0.3em]"
-                    aria-label="Lobby code"
-                    {...NO_AUTOFILL}
-                    autoCapitalize="characters"
-                    name="wm-lobby-code"
+        <PrintScroll key={gameType} contentClassName="space-y-5 px-5 py-5">
+          {solo ? (
+            <>
+              <section className="space-y-2">
+                <PickerLabel icon={<CaseSensitive className="h-4 w-4" />}>Word length</PickerLabel>
+                <LetterCountPicker value={wordLength} onChange={setWordLength} accent={accent} />
+              </section>
+              <section className="space-y-2">
+                <PickerLabel icon={<Timer className="h-4 w-4" />}>Round clock</PickerLabel>
+                <ClockPicker
+                  label="Round clock"
+                  accent={accent}
+                  value={matchTime}
+                  onChange={setMatchTime}
+                  options={[
+                    { value: 'unlimited', label: 'Off', fraction: null },
+                    { value: '3', label: '3 min', fraction: 0.6 },
+                    { value: '5', label: '5 min', fraction: 1 },
+                  ]}
+                />
+              </section>
+            </>
+          ) : (
+            <>
+              <Arena
+                mode={mode}
+                ranked={ranked}
+                onChange={(m, r) => {
+                  setMode(m);
+                  setRanked(r);
+                }}
+              />
+
+              <section className="space-y-2">
+                <PickerLabel icon={<Globe className="h-4 w-4" />}>Who can sit down</PickerLabel>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Lobby">
+                  <OptionCard
+                    on={visibility === 'public'}
+                    accent={accent}
+                    icon={<Globe className="h-4 w-4" />}
+                    title="Public"
+                    body="Listed in open lobbies"
+                    onClick={() => {
+                      if (visibility === 'public') return;
+                      playSound('click_pallo');
+                      setPicked('public');
+                    }}
                   />
-                </label>
+                  <OptionCard
+                    on={visibility === 'private'}
+                    accent={accent}
+                    icon={<Lock className="h-4 w-4" />}
+                    title="Private"
+                    body="Code or invite only"
+                    onClick={() => {
+                      if (visibility === 'private') return;
+                      playSound('click_pallo');
+                      setPicked('private');
+                    }}
+                  />
+                </div>
+              </section>
+
+              {!guest && (
+                <section className="space-y-2">
+                  <PickerLabel icon={<UserPlus className="h-4 w-4" />}>Invite a friend</PickerLabel>
+                  <FriendPicker value={friend} onChange={setFriend} accent={accent} />
+                </section>
               )}
-            </section>
-          )}
 
-          {!solo && (
-            <section className="space-y-2">
-              <p className={label}>Mode</p>
-              <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Mode">
-                {MODES.map(({ id, Icon, title, body }) => {
-                  const on = mode === id;
-                  return (
-                    <OptionCard
-                      key={id}
-                      on={on}
-                      accent={accent}
-                      icon={<Icon className="h-4 w-4" />}
-                      title={title}
-                      body={body}
-                      onClick={() => {
-                        if (on) return;
-                        playSound('click_pallo');
-                        setMode(id);
-                      }}
-                    />
-                  );
-                })}
-              </div>
-            </section>
-          )}
+              <section className="space-y-2">
+                <PickerLabel icon={<CaseSensitive className="h-4 w-4" />}>Word length</PickerLabel>
+                <LetterCountPicker value={wordLength} onChange={setWordLength} accent={accent} />
+              </section>
 
-          <section className="space-y-2">
-            <p className={label}>Word length</p>
-            <LetterCountPicker value={wordLength} onChange={setWordLength} accent={accent} />
-          </section>
+              {mode === 'pvp' && (
+                <section className="space-y-2">
+                  <PickerLabel icon={<Trophy className="h-4 w-4" />}>Rounds</PickerLabel>
+                  <BestOfPicker value={rounds} onChange={setRounds} accent={accent} />
+                </section>
+              )}
 
-          {!solo && mode !== 'co-op' && (
-            <section className="space-y-2">
-              <p className={label}>Rounds</p>
-              <SettingsSegmentedControl
-                aria-label="Rounds"
-                accent={accent}
-                value={rounds}
-                onChange={setRounds}
-                options={[1, 3, 5].map((n) => ({ value: n, label: n === 1 ? 'One' : `Best of ${n}` }))}
-              />
-            </section>
-          )}
+              <section className="space-y-2">
+                <PickerLabel icon={<Timer className="h-4 w-4" />} hint="whole round">
+                  Round clock
+                </PickerLabel>
+                <ClockPicker
+                  label="Round clock"
+                  accent={accent}
+                  value={matchTime}
+                  onChange={setMatchTime}
+                  options={[
+                    { value: 'unlimited', label: 'Off', fraction: null },
+                    { value: '3', label: '3 min', fraction: 0.6 },
+                    { value: '5', label: '5 min', fraction: 1 },
+                  ]}
+                />
+              </section>
 
-          <section className="space-y-2">
-            <p className={label}>Round clock</p>
-            <ClockPicker
-              label="Round clock"
-              accent={accent}
-              value={matchTime}
-              onChange={setMatchTime}
-              options={[
-                { value: 'unlimited', label: 'Off', fraction: null },
-                { value: '3', label: '3 min', fraction: 0.6 },
-                { value: '5', label: '5 min', fraction: 1 },
-              ]}
-            />
-          </section>
-          {!solo && (
-            <section className="space-y-2">
-              <p className={label}>Time per turn</p>
-              <ClockPicker
-                label="Time per turn"
-                accent={accent}
-                value={turnTime}
-                onChange={setTurnTime}
-                options={[
-                  { value: 'unlimited', label: 'Off', fraction: null },
-                  { value: '30', label: '30s', fraction: 0.5 },
-                  { value: '60', label: '60s', fraction: 1 },
-                ]}
-              />
-            </section>
+              <section className="space-y-2">
+                <PickerLabel icon={<Hourglass className="h-4 w-4" />} hint="each guess">
+                  Turn clock
+                </PickerLabel>
+                <ClockPicker
+                  label="Time per turn"
+                  accent={accent}
+                  value={turnTime}
+                  onChange={setTurnTime}
+                  options={[
+                    { value: 'unlimited', label: 'Off', fraction: null },
+                    { value: '30', label: '30s', fraction: 0.5 },
+                    { value: '60', label: '60s', fraction: 1 },
+                  ]}
+                />
+              </section>
+            </>
           )}
-        </div>
+        </PrintScroll>
 
         <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
           <button
             type="button"
             onClick={() => void start()}
             disabled={!ready || busy}
-            className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}
+            className={cn('btn-press h-12 w-full text-base [--press:4px]', night ? 'fight-cta' : cn(ACCENT[accent].bg, ACCENT[accent].on))}
           >
+            {night && <Swords className="h-4 w-4" aria-hidden />}
             {cta}
           </button>
         </div>

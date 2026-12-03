@@ -22,8 +22,9 @@ export type GuessOp =
 export interface GuessState {
   letters: string[];
   locked: boolean[];
-  /** Index of a letter given as a round bonus (pre-filled, locked). */
+  /** Index of a letter given as a round bonus: pre-filled, but the player may keep or change it. */
   hintIndex: number | null;
+  hintLetter: string | null;
   /** Explicitly selected square, or null for "next free square". */
   cursor: number | null;
 }
@@ -32,12 +33,13 @@ export function createGuessState(length: number, hint?: { index: number; letter:
   const letters = Array.from({ length }, () => '');
   const locked = Array.from({ length }, () => false);
   let hintIndex: number | null = null;
+  let hintLetter: string | null = null;
   if (hint && hint.index >= 0 && hint.index < length && /^[a-z]$/i.test(hint.letter)) {
-    letters[hint.index] = hint.letter.toLowerCase();
-    locked[hint.index] = true;
+    hintLetter = hint.letter.toLowerCase();
+    letters[hint.index] = hintLetter;
     hintIndex = hint.index;
   }
-  return { letters, locked, hintIndex, cursor: null };
+  return { letters, locked, hintIndex, hintLetter, cursor: null };
 }
 
 const isLetter = (value: string) => /^[a-z]$/.test(value);
@@ -168,7 +170,7 @@ export function guessReducer(state: GuessState, op: GuessOp): GuessState {
     }
     case 'toggle-lock': {
       const i = op.index;
-      if (i < 0 || i >= state.letters.length || i === state.hintIndex || !state.letters[i]) return state;
+      if (i < 0 || i >= state.letters.length || !state.letters[i]) return state;
       const locked = state.locked.slice();
       locked[i] = !locked[i];
       return { ...state, locked, cursor: state.cursor === i ? null : state.cursor };

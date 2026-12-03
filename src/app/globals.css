@@ -898,3 +898,147 @@ html.wm-noscroll body {
   .flame, .flame-inner, .ember, .home-bar, .record-today, .idle-nudge, .idle-drift, .idle-lean { animation: none; }
 }
 
+
+/* Invalid-guess slip: drops in, holds, lifts away. Quick, so it never blocks the next try. */
+@keyframes slip-pop {
+  0%   { transform: translateY(-6px) scale(0.92); opacity: 0; }
+  12%  { transform: translateY(0) scale(1); opacity: 1; }
+  82%  { transform: translateY(0) scale(1); opacity: 1; }
+  100% { transform: translateY(-4px); opacity: 0; }
+}
+.slip-pop { animation: slip-pop 1100ms cubic-bezier(.2,.8,.2,1) both; }
+
+/* ── Scrollbars ─────────────────────────────────────────────────────────
+   Native bars wear the same ink slug as PrintScroll. Chrome ignores the
+   webkit rules once scrollbar-color is set, so that one is Firefox only. */
+@supports selector(::-webkit-scrollbar) {
+  ::-webkit-scrollbar { width: 12px; height: 12px; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: hsl(var(--ink) / 0.6) padding-box; border: 3px solid transparent; border-radius: 999px; min-height: 32px; }
+  ::-webkit-scrollbar-thumb:hover, ::-webkit-scrollbar-thumb:active { background-color: hsl(var(--pink)); }
+}
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: hsl(var(--ink) / 0.55) transparent; }
+}
+.print-rail { position: absolute; top: 6px; bottom: 6px; right: 3px; z-index: 15; width: 8px; background-image: radial-gradient(circle, hsl(var(--ink) / 0.28) 1px, transparent 1.4px); background-size: 8px 6px; pointer-events: none; }
+.print-rail[hidden] { display: none; }
+.print-thumb { position: absolute; inset: 0 0 auto 0; border-radius: 999px; background: hsl(var(--pink)); border: 1.5px solid hsl(var(--ink)); box-shadow: 1px 1px 0 var(--shadow-ink); pointer-events: auto; touch-action: none; cursor: grab; }
+/* A finger-sized grab area around the slim thumb. */
+.print-thumb::before { content: ''; position: absolute; inset: -4px -4px -4px -10px; }
+.print-thumb:hover, .print-thumb[data-drag] { background: hsl(var(--sun)); cursor: grabbing; }
+
+/* ── Multiplayer arena. Fixed inks: these three look the same in every theme's light and dark. */
+.arena { position: relative; isolation: isolate; overflow: hidden; border: 2px solid hsl(var(--line)); transition: transform 200ms cubic-bezier(.3,1.6,.5,1), filter 200ms, box-shadow 200ms; }
+.arena[aria-checked='false'] { filter: saturate(0.2) brightness(0.8); }
+.arena[aria-checked='false']:hover { filter: saturate(0.65) brightness(0.95); }
+.arena[aria-checked='true'] { transform: translateY(-3px); box-shadow: 5px 5px 0 var(--shadow-ink); }
+/* Versus: two inks torn apart on a slant, hard corners. */
+.arena-versus { border-radius: 0.25rem; background: linear-gradient(112deg, hsl(var(--pink)) 0 47.5%, hsl(45 45% 97%) 47.5% 49%, hsl(230 45% 12%) 49% 51%, hsl(var(--cobalt)) 51%); }
+/* Co-op: one soft green field, two circles holding on to each other. */
+.arena-coop { border-radius: 1.5rem; background: radial-gradient(hsl(0 0% 100% / 0.22) 1.2px, transparent 1.6px) 0 0 / 9px 9px, hsl(var(--kelly)); }
+.arena-word { font-family: var(--font-display), Georgia, serif; font-weight: 900; color: hsl(45 45% 97%); text-shadow: 3px 3px 0 hsl(230 45% 12%); line-height: 1; }
+.arena[aria-checked='true'] .arena-clash-l { animation: clash-l 520ms cubic-bezier(.3,1.7,.5,1) both; }
+.arena[aria-checked='true'] .arena-clash-r { animation: clash-r 520ms cubic-bezier(.3,1.7,.5,1) both; }
+@keyframes clash-l { from { transform: translate(-14px, 0) rotate(-24deg); } to { transform: rotate(-9deg); } }
+@keyframes clash-r { from { transform: translate(14px, 0) rotate(24deg); } to { transform: rotate(9deg); } }
+
+/* ── Ranked: a fight card. Ink-black stock, a cobalt corner and a vermilion
+   corner pressing in, a misregistered title and a heartbeat along the bottom.
+   Fixed inks so it reads the same in every theme. */
+.ranked-fight { position: relative; isolation: isolate; overflow: hidden; background: hsl(230 38% 8%); color: hsl(45 45% 97%); }
+.ranked-fight::before {
+  content: ''; position: absolute; inset: 0; z-index: -2;
+  background:
+    linear-gradient(104deg, hsl(var(--cobalt) / 0.7) 0 16%, transparent 16.5% 83.5%, hsl(var(--tomato) / 0.75) 84%),
+    repeating-linear-gradient(-62deg, hsl(0 0% 100% / 0.045) 0 2px, transparent 2px 10px);
+}
+/* The seam between the corners: a thin hot line that never quite settles. */
+.ranked-fight::after {
+  content: ''; position: absolute; z-index: -1; top: -20%; bottom: -20%; right: 16%; width: 3px;
+  background: hsl(var(--tomato)); transform: skewX(-14deg);
+  box-shadow: 0 0 10px 1px hsl(var(--tomato) / 0.7);
+  animation: fight-seam 1.7s ease-in-out infinite;
+}
+@keyframes fight-seam { 0%, 100% { opacity: 0.55; transform: skewX(-14deg) translateX(0); } 48% { opacity: 1; transform: skewX(-14deg) translateX(-2px); } 52% { opacity: 0.8; transform: skewX(-14deg) translateX(1px); } }
+.fight-type { font-family: var(--font-display), Georgia, serif; font-weight: 900; font-style: italic; letter-spacing: -0.02em; color: hsl(45 45% 97%); text-shadow: -2px 0 0 hsl(var(--cobalt)), 2px 1px 0 hsl(var(--tomato)); }
+/* Heartbeat: an ECG trace runs along the card's bottom edge. */
+.fight-pulse { position: absolute; left: 0; right: 0; bottom: 0; height: 22px; pointer-events: none; color: hsl(var(--tomato)); }
+.fight-pulse path { stroke-dasharray: 0.22 1; stroke-dashoffset: 1.22; animation: fight-ecg 1.7s linear infinite; }
+@keyframes fight-ecg { to { stroke-dashoffset: 0; } }
+/* The first frame after Ranked switches on: one hard hit. */
+.fight-hit { animation: fight-hit 420ms cubic-bezier(.3,1.6,.4,1) both; }
+@keyframes fight-hit { 0% { transform: translateX(0) scale(1); } 15% { transform: translateX(-5px) scale(1.02); } 30% { transform: translateX(4px); } 45% { transform: translateX(-2px); } 100% { transform: none; } }
+/* Start button: vermilion with hazard hatching that keeps creeping. */
+.fight-cta { background-color: hsl(var(--tomato)); color: hsl(0 0% 100%); background-image: repeating-linear-gradient(-45deg, transparent 0 9px, hsl(230 38% 8% / 0.16) 9px 18px); background-size: 25.46px 25.46px; animation: fight-hatch 0.9s linear infinite; }
+@keyframes fight-hatch { to { background-position: 25.46px 0; } }
+.fight-stamp { background: hsl(230 38% 8%); color: hsl(45 45% 97%); border-color: hsl(var(--tomato)) !important; box-shadow: 2px 2px 0 hsl(var(--tomato)); }
+
+/* Ranked switch: two blocks wait at the far ends of the bar; on, they slam into the middle. */
+.fight-switch { position: relative; isolation: isolate; overflow: hidden; background: hsl(230 38% 8%); color: hsl(45 45% 97% / 0.7); transition: color 200ms; }
+.fight-switch[aria-checked='true'] { color: hsl(45 45% 97%); }
+.fight-glove { position: absolute; top: -10%; bottom: -10%; width: 34%; z-index: -1; transition: transform 380ms cubic-bezier(.5,1.8,.4,.9), opacity 200ms; }
+.fight-glove-l { right: 50%; background: hsl(var(--cobalt)); transform: translateX(-120%) skewX(-14deg); opacity: 0.35; }
+.fight-glove-r { left: 50%; background: hsl(var(--tomato)); transform: translateX(120%) skewX(-14deg); opacity: 0.35; }
+.fight-switch[aria-checked='true'] .fight-glove { opacity: 1; }
+.fight-switch[aria-checked='true'] .fight-glove-l { transform: translateX(46%) skewX(-14deg); }
+.fight-switch[aria-checked='true'] .fight-glove-r { transform: translateX(-46%) skewX(-14deg); }
+.fight-spark { position: absolute; left: 52%; top: 50%; width: 0.6rem; height: 0.6rem; margin: -0.3rem; z-index: -1; border-radius: 999px; background: hsl(45 100% 85%); opacity: 0; }
+.fight-switch[aria-checked='true'] .fight-spark { animation: fight-spark 520ms 180ms ease-out both; }
+@keyframes fight-spark { 0% { opacity: 1; transform: scale(0.4); box-shadow: 0 0 0 0 hsl(45 100% 85% / 0.9); } 100% { opacity: 0; transform: scale(2.4); box-shadow: 0 0 0 18px hsl(45 100% 85% / 0); } }
+.arena-ranked[aria-checked='true'] { border-color: hsl(var(--tomato)); box-shadow: 0 0 0 2px hsl(230 38% 8%), 0 0 0 4px hsl(var(--tomato)), 5px 7px 0 4px var(--shadow-ink); }
+@media (prefers-reduced-motion: reduce) {
+  .ranked-fight::after, .fight-pulse path, .fight-cta, .fight-hit, .fight-switch[aria-checked='true'] .fight-spark { animation: none; }
+  .fight-glove { transition: none; }
+}
+
+/* ── Twenty-One: the two kinds of round look nothing alike.
+   Letters is a hard-edged tile rack; Anything is a speech bubble with a tail. */
+.v-letters { position: relative; isolation: isolate; border-radius: 0.3rem; background: hsl(var(--paper-sunk)); background-image: linear-gradient(hsl(var(--ink) / 0.07) 1px, transparent 1px), linear-gradient(90deg, hsl(var(--ink) / 0.07) 1px, transparent 1px); background-size: 12px 12px; transition: transform 200ms cubic-bezier(.3,1.6,.5,1), box-shadow 200ms, filter 200ms; }
+.v-letters[aria-checked='true'] { background-color: hsl(var(--sun)); color: hsl(var(--on-sun)); transform: translateY(-3px) rotate(-0.6deg); box-shadow: 5px 5px 0 var(--shadow-ink); }
+.v-chat { position: relative; isolation: isolate; border-radius: 1.1rem 1.1rem 1.1rem 0.3rem; background: hsl(var(--card)); transition: transform 200ms cubic-bezier(.3,1.6,.5,1), box-shadow 200ms, filter 200ms; }
+.v-chat[aria-checked='true'] { background: hsl(var(--cobalt)); color: hsl(var(--on-cobalt)); transform: translateY(-3px) rotate(0.6deg); box-shadow: 5px 5px 0 var(--shadow-ink); }
+.v-letters[aria-checked='false'], .v-chat[aria-checked='false'] { filter: saturate(0.4); }
+.v-letters[aria-checked='false']:hover, .v-chat[aria-checked='false']:hover { filter: none; transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) { .v-letters, .v-chat { transition: none; } }
+
+/* ── Dice (Anything duel). A real cube: six faces in 3D, pips in a 3×3 grid.
+   --die is the player's colour, --pip its ink. */
+.die-stage { perspective: 600px; }
+.die { --s: 58px; position: relative; width: var(--s); height: var(--s); transform-style: preserve-3d; transition: transform 1150ms cubic-bezier(.15,.85,.25,1.04); }
+.die-face { position: absolute; inset: 0; display: grid; grid-template: repeat(3, 1fr) / repeat(3, 1fr); padding: 13%; border-radius: 22%; border: 2px solid hsl(var(--ink)); background: var(--die); box-shadow: inset 0 0 0 2px hsl(0 0% 100% / 0.22), inset -3px -5px 0 hsl(0 0% 0% / 0.14); backface-visibility: hidden; }
+.die-face[data-f='1'] { transform: translateZ(calc(var(--s) / 2)); }
+.die-face[data-f='6'] { transform: rotateY(180deg) translateZ(calc(var(--s) / 2)); }
+.die-face[data-f='2'] { transform: rotateY(90deg) translateZ(calc(var(--s) / 2)); }
+.die-face[data-f='5'] { transform: rotateY(-90deg) translateZ(calc(var(--s) / 2)); }
+.die-face[data-f='3'] { transform: rotateX(90deg) translateZ(calc(var(--s) / 2)); }
+.die-face[data-f='4'] { transform: rotateX(-90deg) translateZ(calc(var(--s) / 2)); }
+.die-pip { width: 72%; aspect-ratio: 1; place-self: center; border-radius: 999px; background: var(--pip); box-shadow: inset 1px 1.5px 0 hsl(0 0% 0% / 0.25); }
+/* Held: the dice rattle in your hand. */
+.die-hand { will-change: transform; }
+.die-hand[data-shake='true'] { animation: die-rattle 120ms linear infinite; }
+.die-hand[data-shake='true'] .die { animation: die-wobble 420ms linear infinite; transition: none; }
+@keyframes die-rattle { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(-3px, 2px) rotate(-6deg); } 50% { transform: translate(2px, -3px) rotate(4deg); } 75% { transform: translate(3px, 1px) rotate(-3deg); } 100% { transform: translate(0, 0) rotate(0); } }
+@keyframes die-wobble { from { transform: rotateX(0) rotateY(0) rotateZ(0); } to { transform: rotateX(360deg) rotateY(720deg) rotateZ(180deg); } }
+/* Let go: a short toss up and a bounce on the table. */
+.die-hand[data-toss='true'] { animation: die-toss 1150ms cubic-bezier(.3,.7,.4,1) both; }
+@keyframes die-toss { 0% { transform: translateY(0) scale(1); } 22% { transform: translateY(-46px) scale(1.12); } 55% { transform: translateY(0) scale(1); } 68% { transform: translateY(-10px); } 80% { transform: translateY(0); } 90% { transform: translateY(-3px); } 100% { transform: none; } }
+.die-shadow { width: calc(var(--s, 58px) * 0.9); height: 8px; margin: 6px auto 0; border-radius: 50%; background: hsl(var(--ink) / 0.18); filter: blur(2px); }
+@media (prefers-reduced-motion: reduce) {
+  .die { transition-duration: 1ms; }
+  .die-hand[data-shake='true'], .die-hand[data-shake='true'] .die, .die-hand[data-toss='true'] { animation: none; }
+}
+
+/* While a phone keyboard is up, the tab bar and the page's bottom padding step aside: the chat gets every pixel. */
+html.wm-keyboard .tabbar { display: none; }
+@media (max-width: 639px) { html.wm-keyboard.wm-tabbar body { padding-bottom: 0; } }
+
+/* ── Anything room: whose move, empty seats, clashing votes ── */
+.seat-turn { animation: seat-turn 1.5s ease-in-out infinite; }
+@keyframes seat-turn { 0% { box-shadow: 0 0 0 0 var(--ring); } 70%, 100% { box-shadow: 0 0 0 9px transparent; } }
+.seat-empty { animation: seat-empty 2.2s ease-in-out infinite; }
+@keyframes seat-empty { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.05) rotate(4deg); } }
+.vote-l { animation: vote-l 520ms cubic-bezier(.3,1.6,.5,1) both; }
+.vote-r { animation: vote-r 520ms cubic-bezier(.3,1.6,.5,1) both; }
+@keyframes vote-l { 0% { transform: translateX(-40px) rotate(-12deg); opacity: 0; } 60% { transform: translateX(6px) rotate(3deg); opacity: 1; } 100% { transform: rotate(-3deg); } }
+@keyframes vote-r { 0% { transform: translateX(40px) rotate(12deg); opacity: 0; } 60% { transform: translateX(-6px) rotate(-3deg); opacity: 1; } 100% { transform: rotate(3deg); } }
+@media (prefers-reduced-motion: reduce) { .seat-turn, .seat-empty, .vote-l, .vote-r { animation: none; } }

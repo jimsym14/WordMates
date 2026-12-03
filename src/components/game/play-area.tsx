@@ -193,7 +193,7 @@ function PlayAreaComponent({
 
   useEffect(() => {
     if (!slip) return;
-    const t = window.setTimeout(() => setSlip(null), 1700);
+    const t = window.setTimeout(() => setSlip(null), 1100);
     return () => window.clearTimeout(t);
   }, [slip]);
 
@@ -327,33 +327,6 @@ function PlayAreaComponent({
       </form>
 
       <div className="relative flex min-h-0 flex-1 flex-col px-3 pt-2">
-        {slip && (
-          <div
-            key={slip.id}
-            role="status"
-            aria-live="assertive"
-            className="pointer-events-none absolute left-1/2 top-1 z-20 -translate-x-1/2 animate-stamp-in"
-          >
-            <span className="relative inline-block">
-              <span className="stamp bg-paper-raised text-tomato shadow-print-sm" style={{ transform: 'rotate(-4deg)' }}>
-                {slip.text}
-              </span>
-              <svg className="pointer-events-none absolute -bottom-3 left-0 h-4 w-full overflow-visible" viewBox="0 0 100 10" preserveAspectRatio="none" aria-hidden>
-                <path
-                  d="M2 6 Q 12 1, 22 6 T 42 6 T 62 6 T 82 6 T 98 5"
-                  fill="none"
-                  stroke="hsl(var(--tomato))"
-                  strokeWidth="2.2"
-                  strokeLinecap="round"
-                  pathLength={1}
-                  strokeDasharray="1"
-                  vectorEffect="non-scaling-stroke"
-                  style={{ animation: 'fx-scribble 1500ms cubic-bezier(.5,0,.3,1) 120ms both' }}
-                />
-              </svg>
-            </span>
-          </div>
-        )}
         <GameGrid
           wordLength={wordLength}
           maxAttempts={maxAttempts}
@@ -369,7 +342,20 @@ function PlayAreaComponent({
       </div>
 
       {/* Status strip: latest word always visible + turn status */}
-      <div className="flex items-center gap-3 px-4 pb-2 pt-3">
+      <div className="relative flex items-center gap-3 px-4 pb-2 pt-3">
+        {slip && (
+          <div
+            key={slip.id}
+            role="status"
+            aria-live="assertive"
+            className="slip-pop pointer-events-none absolute inset-0 z-20 flex items-center justify-center bg-paper"
+          >
+            <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-ink px-3 py-1 text-sm font-bold text-paper shadow-print-sm">
+              <span className="h-1.5 w-1.5 rounded-full bg-tomato" aria-hidden />
+              {slip.text}
+            </span>
+          </div>
+        )}
         <div className="flex min-w-0 flex-1 items-center gap-2">
           {latest ? (
             <>

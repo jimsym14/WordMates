@@ -13,6 +13,7 @@ export interface ActiveRow {
   letters: string[];
   locked: boolean[];
   hintIndex: number | null;
+  hintLetter?: string | null;
   cursor: number | null;
 }
 
@@ -138,7 +139,8 @@ function GameGridComponent({
 
                 if (isActiveRow && active) {
                   const letter = active.letters[col] ?? '';
-                  const hinted = active.hintIndex === col;
+                  // The bonus letter keeps its look only while it is still the letter given.
+                  const hinted = active.hintIndex === col && letter === active.hintLetter && !active.locked[col];
                   return (
                     <div
                       key={col}

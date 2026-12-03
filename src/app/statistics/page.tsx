@@ -11,7 +11,15 @@ import { useGameHistory, type GameHistoryEntry } from '@/hooks/use-game-history'
 import { usePlayerNames } from '@/hooks/use-player-names';
 import { ratingBand } from '@/lib/ranked/elo';
 import { PageBar } from '@/components/page-bar';
+import { SectionSwitch } from '@/components/section-switch';
+import { BarChart3 as RanksStatsIcon, Trophy as RanksIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+
+const RANKS_PAGES = [
+  { href: '/leaderboard', label: 'Standings', Icon: RanksIcon },
+  { href: '/statistics', label: 'My stats', Icon: RanksStatsIcon },
+];
 
 type Mode = 'solo' | 'coop' | 'pvp';
 const MODE_OF = (g: GameHistoryEntry): Mode =>
@@ -106,6 +114,7 @@ export default function StatisticsPage() {
         <div className="rule-thick" />
         <h1 className="masthead py-2 text-[clamp(2.6rem,11vw,4.6rem)]">Statistics</h1>
         <div className="rule-double" />
+        <SectionSwitch className="mt-3" pages={RANKS_PAGES} />
         <p className="py-2 text-sm text-ink-soft">{profile?.username ? `@${profile.username}, last ${Math.min(s.played, 100)} games` : ' '}</p>
       </header>
 

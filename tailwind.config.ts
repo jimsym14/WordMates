@@ -15,6 +15,8 @@ export default {
       screens: {
         // Desktop windows that aren't very tall (laptops): the home page tightens up to fit.
         short: { raw: '(min-width: 1024px) and (max-height: 840px)' },
+        // A raw screen above switches off Tailwind's generated max-* variants, so spell this one out.
+        'max-sm': { raw: '(max-width: 639px)' },
       },
       fontFamily: {
         body,

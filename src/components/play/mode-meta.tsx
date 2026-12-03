@@ -1,0 +1,89 @@
+'use client';
+
+import type { CSSProperties } from 'react';
+import { Grid3x3, HelpCircle, MessageCircleQuestion, Puzzle, Route, Shuffle, type LucideIcon } from 'lucide-react';
+
+import { cn } from '@/lib/utils';
+
+/**
+ * Every game's face, in one place: its colour, its icon and a tiny piece of
+ * its board. Chat cards, head-to-head boards and the front page all draw from here,
+ * so a game looks the same wherever it turns up.
+ *
+ * Keys: 'classic', the word games ('rack', 'trail', 'splice', 'asks'),
+ * and 'anything' (Twenty-One played as a chat).
+ */
+export type ModeKey = 'classic' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything';
+
+export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: string; tint: string; dot: string }> = {
+  classic: { name: 'Classic', Icon: Grid3x3, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
+  rack: { name: 'Rack', Icon: Shuffle, band: 'bg-sun text-on-sun', tint: 'bg-sun/15', dot: 'hsl(var(--sun))' },
+  trail: { name: 'Trail', Icon: Route, band: 'bg-kelly text-on-kelly', tint: 'bg-kelly/10', dot: 'hsl(var(--kelly))' },
+  splice: { name: 'Splice', Icon: Puzzle, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
+  asks: { name: 'Twenty-One', Icon: HelpCircle, band: 'bg-pink text-on-pink', tint: 'bg-pink/10', dot: 'hsl(var(--pink))' },
+  anything: { name: 'Anything', Icon: MessageCircleQuestion, band: 'bg-ink text-paper', tint: 'bg-ink/[0.05]', dot: 'hsl(var(--ink))' },
+};
+export const MODE_ORDER: ModeKey[] = ['classic', 'rack', 'trail', 'splice', 'asks', 'anything'];
+export const modeMeta = (k: string) => MODE_META[(k in MODE_META ? k : 'classic') as ModeKey];
+
+/** A thumbnail of each game's board, drawn small. Decorative. */
+export function ModeArt({ mode, className }: { mode: ModeKey; className?: string }) {
+  const wrap = cn('pointer-events-none select-none', className);
+  if (mode === 'classic')
+    return (
+      <span className={cn(wrap, 'flex gap-[3px]')} aria-hidden>
+        {(['correct', 'absent', 'present', 'correct', 'absent'] as const).map((s, i) => (
+          <span key={i} className="tile h-6 w-6 rounded-[4px] border-[1.5px] text-[0.7rem]" data-state={s}>
+            {'WORDS'[i]}
+          </span>
+        ))}
+      </span>
+    );
+  if (mode === 'rack')
+    return (
+      <span className={cn(wrap, 'flex items-end')} aria-hidden>
+        {'PLANET'.split('').map((c, i) => (
+          <span
+            key={i}
+            className="-ml-1 grid h-7 w-6 place-items-center rounded-[4px] border-[1.5px] border-ink bg-paper font-display text-sm font-black text-ink shadow-[1px_1px_0_hsl(var(--ink))] first:ml-0"
+            style={{ transform: `rotate(${(i - 2.5) * 5}deg) translateY(${Math.abs(i - 2.5) * 2}px)` } as CSSProperties}
+          >
+            {c}
+          </span>
+        ))}
+      </span>
+    );
+  if (mode === 'trail')
+    return (
+      <svg viewBox="0 0 60 44" className={cn(wrap, 'h-11 w-14')} aria-hidden>
+        <polyline points="8,8 30,8 30,22 52,36 52,22" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeLinejoin="round" />
+        {[8, 30, 52].flatMap((x) => [8, 22, 36].map((y) => <circle key={`${x}${y}`} cx={x} cy={y} r="5" fill="hsl(var(--paper))" stroke="hsl(var(--ink))" strokeWidth="1.5" />))}
+      </svg>
+    );
+  if (mode === 'splice')
+    return (
+      <span className={cn(wrap, 'grid grid-cols-3 gap-[3px]')} aria-hidden>
+        {['S', 'P', '', '', 'L', 'I', '', 'C', 'E'].map((c, i) => (
+          <span key={i} className={cn('grid h-5 w-5 place-items-center rounded-[3px] font-display text-[0.65rem] font-black', c ? 'border-[1.5px] border-ink bg-paper text-ink' : '')}>
+            {c}
+          </span>
+        ))}
+      </span>
+    );
+  if (mode === 'asks')
+    return (
+      <span className={cn(wrap, 'flex gap-[3px]')} aria-hidden>
+        {'?????'.split('').map((c, i) => (
+          <span key={i} className="grid h-6 w-5 place-items-center rounded-[4px] border-[1.5px] border-ink bg-paper font-display text-sm font-black text-ink" style={{ transform: `rotate(${i % 2 ? 4 : -4}deg)` }}>
+            {c}
+          </span>
+        ))}
+      </span>
+    );
+  return (
+    <span className={cn(wrap, 'flex flex-col items-end gap-1')} aria-hidden>
+      <span className="rounded-xl rounded-br-sm border-[1.5px] border-paper bg-cobalt px-2 py-0.5 text-[0.62rem] font-bold text-on-cobalt">Is it alive?</span>
+      <span className="-rotate-3 self-start rounded-md border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display text-[0.62rem] font-black text-on-sun">Sometimes</span>
+    </span>
+  );
+}

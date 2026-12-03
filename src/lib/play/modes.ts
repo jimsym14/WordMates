@@ -26,7 +26,7 @@ export const WORD_GAMES: WordGameDef[] = [
   {
     id: 'rack',
     name: 'Rack',
-    blurb: 'Words from six letters',
+    blurb: 'Six letters, go',
     rules: ['Use the six letters to make words of 3 to 6 letters.', 'Longer words score far more.', 'You have 60 seconds.'],
     accent: 'sun',
     seconds: 60,
@@ -34,7 +34,7 @@ export const WORD_GAMES: WordGameDef[] = [
   {
     id: 'trail',
     name: 'Trail',
-    blurb: 'Trace words on a 4×4 grid',
+    blurb: 'Draw some words',
     rules: ['Drag through touching letters, diagonals included.', 'A letter can’t be used twice in one word.', 'You have 80 seconds.'],
     accent: 'kelly',
     seconds: 80,
@@ -42,7 +42,7 @@ export const WORD_GAMES: WordGameDef[] = [
   {
     id: 'splice',
     name: 'Splice',
-    blurb: 'Join letter blocks into words',
+    blurb: 'Word surgery',
     rules: [
       'Move blocks so they spell words across or down.',
       'Two-letter blocks keep their direction.',
@@ -54,7 +54,7 @@ export const WORD_GAMES: WordGameDef[] = [
   {
     id: 'asks',
     name: 'Twenty-One',
-    blurb: 'Find it in 21 questions',
+    blurb: 'Be very nosy',
     rules: [
       'Letters: find a five-letter word by asking about its letters.',
       'Anything: a friend picks a person, place or thing, and answers your questions.',
@@ -116,22 +116,85 @@ export const ASKS_VARIANTS: { id: AsksVariant; name: string; blurb: string; rule
   },
 ];
 
-/** How someone can answer an open question. Guesses only take the last two. */
-export type OpenAnswer = 'yes' | 'no' | 'sometimes' | 'partly' | 'depends' | 'unsure' | 'got' | 'miss';
+/** How someone can answer an open question. Guesses only take 'got' and 'miss'. */
+export type OpenAnswer =
+  | 'yes'
+  | 'no'
+  | 'sometimes'
+  | 'partly'
+  | 'depends'
+  | 'unsure'
+  | 'maybe'
+  | 'notreally'
+  | 'mostly'
+  | 'fifty'
+  | 'prettymuch'
+  | 'rarely'
+  | 'usually'
+  | 'kindof'
+  | 'irrelevant'
+  | 'got'
+  | 'miss';
 
-export const OPEN_ANSWERS: { id: OpenAnswer; label: string; tone: 'yes' | 'no' | 'mid' }[] = [
+type Tone = 'yes' | 'no' | 'mid';
+
+/** The three big buttons. */
+export const OPEN_ANSWERS: { id: OpenAnswer; label: string; tone: Tone }[] = [
   { id: 'yes', label: 'Yes', tone: 'yes' },
   { id: 'no', label: 'No', tone: 'no' },
   { id: 'sometimes', label: 'Sometimes', tone: 'mid' },
-  { id: 'partly', label: 'Partly', tone: 'mid' },
-  { id: 'depends', label: 'It depends', tone: 'mid' },
-  { id: 'unsure', label: 'Not sure', tone: 'mid' },
+];
+/** Behind the arrow on Sometimes: the shades in between, leaning yes to leaning no. */
+export const NUANCED_ANSWERS: { id: OpenAnswer; label: string; tone: Tone; lean: number }[] = [
+  { id: 'prettymuch', label: 'Pretty much', tone: 'mid', lean: 0.85 },
+  { id: 'mostly', label: 'Mostly', tone: 'mid', lean: 0.75 },
+  { id: 'usually', label: 'Usually', tone: 'mid', lean: 0.7 },
+  { id: 'kindof', label: 'Kind of', tone: 'mid', lean: 0.6 },
+  { id: 'partly', label: 'Partially', tone: 'mid', lean: 0.55 },
+  { id: 'fifty', label: '50/50', tone: 'mid', lean: 0.5 },
+  { id: 'maybe', label: 'Maybe', tone: 'mid', lean: 0.5 },
+  { id: 'depends', label: 'It depends', tone: 'mid', lean: 0.5 },
+  { id: 'unsure', label: 'Not sure', tone: 'mid', lean: 0.5 },
+  { id: 'irrelevant', label: 'Doesn’t matter', tone: 'mid', lean: 0.5 },
+  { id: 'rarely', label: 'Rarely', tone: 'mid', lean: 0.3 },
+  { id: 'notreally', label: 'Not really', tone: 'mid', lean: 0.2 },
 ];
 export const GUESS_ANSWERS: { id: OpenAnswer; label: string; tone: 'yes' | 'no' }[] = [
   { id: 'got', label: 'That’s it', tone: 'yes' },
-  { id: 'miss', label: 'No', tone: 'no' },
+  { id: 'miss', label: 'Nope', tone: 'no' },
 ];
-export const OPEN_ANSWER_LABEL = Object.fromEntries([...OPEN_ANSWERS, ...GUESS_ANSWERS].map((a) => [a.id, a.label])) as Record<OpenAnswer, string>;
+export const OPEN_ANSWER_LABEL = Object.fromEntries([...OPEN_ANSWERS, ...NUANCED_ANSWERS, ...GUESS_ANSWERS].map((a) => [a.id, a.label])) as Record<OpenAnswer, string>;
+export const OPEN_ANSWER_TONE = Object.fromEntries([...OPEN_ANSWERS, ...NUANCED_ANSWERS, ...GUESS_ANSWERS].map((a) => [a.id, a.tone])) as Record<OpenAnswer, Tone>;
+export const QUESTION_ANSWER_IDS: OpenAnswer[] = [...OPEN_ANSWERS, ...NUANCED_ANSWERS].map((a) => a.id);
+
+/**
+ * Anything, the duel version. Two players, one asker and one answerer:
+ *   decide – roll dice (first to two round wins picks the secret), or both vote
+ *            to agree and name who asks until the two names match
+ *   pick   – the chooser writes the secret
+ *   play   – the asker asks; the chooser answers
+ */
+export type DuelPhase = 'decide' | 'pick' | 'play';
+export type DuelMethod = 'dice' | 'agree';
+export interface DuelState {
+  phase: DuelPhase;
+  /** Each player's vote for how to decide. Missing means dice. */
+  method: Record<string, DuelMethod>;
+  /** Dice rounds in order; each maps a player to their two dice. */
+  rolls: Record<string, [number, number]>[];
+  wins: Record<string, number>;
+  /** Agree: who each player says should ask, and how many tries it has taken. */
+  agree: { round: number; picks: Record<string, string>; last?: Record<string, string> | null };
+  asker: string | null;
+  chooser: string | null;
+  decidedBy: DuelMethod | null;
+  /** Who walked away, if anyone did. */
+  quitter?: string | null;
+  /** A follow-on round settled by the swap vote rather than dice or agreeing. */
+  carried?: 'swap' | 'keep';
+}
+export const DUEL_WINS = 2;
+export const newDuel = (): DuelState => ({ phase: 'decide', method: {}, rolls: [], wins: {}, agree: { round: 1, picks: {}, last: null }, asker: null, chooser: null, decidedBy: null });
 
 export interface OpenQ {
   q: string;

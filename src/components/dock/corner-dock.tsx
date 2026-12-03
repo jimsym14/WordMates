@@ -12,6 +12,7 @@ import { useSound } from '@/components/sound-provider';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
+import { PrintScroll } from '@/components/print-scroll';
 import { cn } from '@/lib/utils';
 
 /**
@@ -176,14 +177,14 @@ function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: 
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-[min(24rem,92vw)] flex-col gap-0 overflow-y-auto border-l-2 border-ink bg-paper p-0">
+      <SheetContent side="right" className="flex w-[min(24rem,92vw)] flex-col gap-0 overflow-hidden border-l-2 border-ink bg-paper p-0">
         <SheetHeader className="space-y-0 px-5 pb-3 pt-6 text-left">
           <SheetTitle className="font-display text-[1.7rem] font-extrabold leading-tight">{game.title}</SheetTitle>
           <SheetDescription className="sr-only">Settings for this game</SheetDescription>
         </SheetHeader>
         <div className="mx-5 rule-thick" />
 
-        <div className="flex-1 space-y-6 px-5 py-5">
+        <PrintScroll contentClassName="space-y-6 px-5 py-5">
           {game.rules && game.rules.length > 0 && (
             <section>
               <h3 className="font-display text-lg font-bold">How it works</h3>
@@ -234,7 +235,7 @@ function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: 
               <Switch checked={dark} onCheckedChange={(on) => setTheme(on ? 'dark' : 'light')} />
             </label>
           </section>
-        </div>
+        </PrintScroll>
 
         <div className="space-y-2 border-t-2 border-ink px-5 py-4 pb-safe">
           {game.onLeave && (

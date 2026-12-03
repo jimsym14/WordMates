@@ -8,7 +8,7 @@ import { WORD_GAME_BY_ID, type WordGameId } from '@/lib/play/modes';
 import type { PairDoc } from '@/lib/play/pairs.server';
 import { cn } from '@/lib/utils';
 
-export const modeName = (mode: string) => (mode === 'classic' ? 'Classic' : WORD_GAME_BY_ID.get(mode as WordGameId)?.name ?? mode);
+export const modeName = (mode: string) => (mode === 'classic' ? 'Classic' : mode === 'anything' ? 'Anything' : WORD_GAME_BY_ID.get(mode as WordGameId)?.name ?? mode);
 
 /** Your running score and today's score with one player, for one game. */
 export function PairRecord({ other, otherName, mode, kind, pair: given }: { other: string; otherName: string; mode: string; kind: 'pvp' | 'coop'; pair?: PairDoc | null }) {

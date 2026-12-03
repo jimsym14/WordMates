@@ -1,0 +1,1438 @@
+'use client';
+
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, RotateCcw, Send, Share2, Target, X } from 'lucide-react';
+
+import { InlineDock } from '@/components/dock/corner-dock';
+import { ProfileFrame } from '@/components/profile-frame';
+import { useLooks, type PlayerLooks } from '@/components/cosmetics/use-looks';
+import { NameInk } from '@/components/cosmetics/looks';
+import { useSound } from '@/components/sound-provider';
+import { useFx } from '@/components/fx/fx-provider';
+import { useRewards } from '@/components/rewards-provider';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
+import {
+  ASK_BUDGET,
+  DUEL_WINS,
+  GUESS_ANSWERS,
+  NUANCED_ANSWERS,
+  OPEN_ANSWER_LABEL,
+  OPEN_ANSWER_TONE,
+  OPEN_ANSWERS,
+  openSolved,
+  type DuelState,
+  type OpenAnswer,
+  type OpenQ,
+} from '@/lib/play/modes';
+import { cn } from '@/lib/utils';
+import type { PlayView } from '@/components/play/use-play';
+
+import { DicePair, dieInk, inkKey, type DieInk } from './dice';
+
+type Act = (action: string, extra?: Record<string, unknown>) => Promise<PlayView>;
+
+const TONE_CLS = { yes: 'bg-kelly text-on-kelly', no: 'bg-tomato text-on-tomato', mid: 'bg-sun text-on-sun' } as const;
+
+/**
+ * Twenty-One, Anything, as one chat between two people.
+ *   1. Settle who asks: throw dice (first to two rounds), or both vote to agree
+ *      and name the asker until the names match.
+ *   2. The winner writes a secret.
+ *   3. The asker has 21 questions; the other answers yes, no, or a shade between.
+ * The whole screen tracks the visible viewport, so the composer sits right on the keyboard.
+ */
+export function AnythingRoom({
+  view,
+  me,
+  act,
+  here,
+  shaking,
+  setShaking,
+  onLeave,
+}: {
+  view: PlayView;
+  me: string;
+  act: Act;
+  here: Record<string, boolean>;
+  shaking: Record<string, boolean>;
+  setShaking: (on: boolean) => void;
+  onLeave: () => void;
+}) {
+  useScrollLock(true);
+  const router = useRouter();
+  const { keyboardOpen } = useVisualViewport();
+  const duel = view.duel as DuelState;
+  const amIn = view.players.includes(me);
+  const other = view.players.find((p) => p !== me) ?? null;
+  const name = useCallback((p: string | null) => (p === me ? 'You' : p ? (view.names[p] ?? 'Player') : 'Your friend'), [me, view.names]);
+  const them = other ? (view.names[other] ?? 'Your friend') : 'Your friend';
+  const done = view.status === 'done';
+
+  // Each seat's colour comes from their name colour; if both match, the guest takes the other one.
+  const myLooks = useLooks(me);
+  const theirLooks = useLooks(other ?? view.createdBy);
+  const myKey = inkKey(myLooks?.ink, 'pink');
+  const theirKey0 = inkKey(theirLooks?.ink, 'cobalt');
+  const theirKey = theirKey0 === myKey ? (myKey === 'cobalt' ? 'pink' : 'cobalt') : theirKey0;
+  const inks: Record<string, DieInk> = { [me]: dieInk(myKey, 'pink'), ...(other ? { [other]: dieInk(theirKey, 'cobalt') } : {}) };
+
+  const asker = duel.asker;
+  const chooser = duel.chooser;
+  const log: OpenQ[] = asker ? (view.qa[asker] ?? []) : [];
+  const used = log.length;
+  const pending = log.length > 0 && !log[log.length - 1].a ? log.length - 1 : -1;
+  const solved = openSolved(log);
+
+  // Cue when it becomes my move.
+  const { playSound, playCue } = useSound();
+  const turn: string | null = done
+    ? null
+    : duel.phase === 'pick'
+      ? chooser
+      : duel.phase === 'play'
+        ? pending >= 0
+          ? chooser
+          : asker
+        : null;
+  const myMove = turn === me;
+  const lastMove = useRef(myMove);
+  useEffect(() => {
+    if (myMove && !lastMove.current) playCue({ kind: 'reveal', marks: ['present'], staggerMs: 0, flipMs: 180 });
+    lastMove.current = myMove;
+  }, [myMove, playCue]);
+
+  // Both voted after the round: show the call for a beat, then walk into the next round together.
+  useEffect(() => {
+    if (!done || !view.rematchId || !view.next?.outcome) return;
+    const t = window.setTimeout(() => router.replace(`/play/${view.rematchId}`), 1500);
+    return () => window.clearTimeout(t);
+  }, [done, view.rematchId, view.next?.outcome, router]);
+
+  /* ── stream ── */
+  const listRef = useRef<HTMLDivElement>(null);
+  const stick = useRef(true);
+  const items = useMemo(() => buildStream(view, me, name), [view, me, name]);
+  useLayoutEffect(() => {
+    const el = listRef.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
+  }, [items.length, duel.phase, pending, keyboardOpen, done]);
+  useEffect(() => {
+    const el = listRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (stick.current) el.scrollTop = el.scrollHeight;
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const run = async (action: string, extra: Record<string, unknown> = {}) => {
+    try {
+      await act(action, extra);
+      return null;
+    } catch (e) {
+      playSound('cancel');
+      return e instanceof Error ? e.message : 'That didn’t go through';
+    }
+  };
+
+  const bothAgree = Boolean(other) && view.players.every((p) => duel.method[p] === 'agree');
+  const round = view.round ?? 1;
+  const left = ASK_BUDGET - used;
+
+  if (!amIn) return <JoinStage view={view} act={act} onLeave={onLeave} />;
+
+  return (
+    <div className="fixed inset-x-0 z-10 flex flex-col bg-paper" style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
+      <header className="relative shrink-0 border-b-2 border-ink bg-paper pt-[max(env(safe-area-inset-top),0.35rem)]">
+        <div className="mx-auto flex h-12 w-full max-w-2xl items-center gap-2 px-2">
+          <button type="button" onClick={onLeave} className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Leave game">
+            <ArrowLeft className="h-5 w-5" />
+          </button>
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <span className="font-display text-[1.35rem] font-black italic leading-none">Anything</span>
+            {round > 1 && <span className="numeral shrink-0 rounded-full border-2 border-ink bg-sun px-2 text-[0.7rem] font-black leading-5 text-on-sun">Round {round}</span>}
+          </div>
+          {keyboardOpen && duel.phase === 'play' && !done && <LeftPill left={left} solved={solved} />}
+          <InlineDock className="shrink-0" />
+        </div>
+        {!(keyboardOpen && typeof window !== 'undefined' && window.innerWidth < 640) && (
+          <div className="mx-auto grid w-full max-w-2xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 pb-3 pt-1">
+            <Seat name={view.names[me] ?? 'You'} you looks={myLooks} ink={inks[me]} role={roleOf(duel, me)} here turn={turn === me} wins={duel.phase === 'decide' ? (duel.wins[me] ?? 0) : null} shaking={false} />
+            <Center view={view} duel={duel} used={used} solved={solved} inks={inks} me={me} other={other} />
+            {other ? (
+              <Seat name={them} looks={theirLooks} ink={inks[other]} role={roleOf(duel, other)} here={Boolean(here[other])} turn={turn === other} wins={duel.phase === 'decide' ? (duel.wins[other] ?? 0) : null} shaking={Boolean(shaking[other])} right />
+            ) : (
+              <EmptySeat />
+            )}
+          </div>
+        )}
+        <p className="sr-only" aria-live="polite">
+          {phaseLine(view, me, name)}
+        </p>
+      </header>
+
+      {/* Stream */}
+      <div
+        ref={listRef}
+        onScroll={() => {
+          const el = listRef.current;
+          if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+        }}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        aria-live="polite"
+      >
+        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-end gap-2.5 px-3 py-4">
+          {!other ? (
+            <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} />
+          ) : (
+            items.map((it) => <StreamItem key={it.key} item={it} me={me} asker={asker} inks={inks} name={name} />)
+          )}
+          {done && <EndCard view={view} me={me} name={name} />}
+        </div>
+      </div>
+
+      {/* Dock: whatever this moment needs, under the thumb and over the keyboard */}
+      <div className={cn('shrink-0 border-t-2 border-ink bg-paper', keyboardOpen ? 'pb-1.5' : 'pb-[max(env(safe-area-inset-bottom),0.6rem)]')}>
+        <div className="mx-auto w-full max-w-2xl px-3 pt-2.5">
+          {done ? (
+            <NextDock view={view} me={me} them={them} theyHere={Boolean(other && here[other])} onVote={(v) => run('next', { vote: v })} />
+          ) : !other ? (
+            <WaitLine text="Waiting for someone to sit down" />
+          ) : duel.phase === 'decide' ? (
+            <>
+              <MethodSwitch duel={duel} me={me} other={other} them={them} onPick={(m) => void run('method', { method: m })} />
+              {bothAgree ? (
+                <AgreeDock duel={duel} me={me} other={other} them={them} inks={inks} onPick={(who) => run('agree', { asker: who })} />
+              ) : (
+                <DiceDock duel={duel} me={me} other={other} them={them} inks={inks} theyShake={Boolean(shaking[other])} setShaking={setShaking} onThrow={() => run('roll')} />
+              )}
+            </>
+          ) : duel.phase === 'pick' ? (
+            chooser === me ? <SecretComposer them={them} onSend={(s) => run('secret', { secret: s })} /> : <WaitLine text={`${them} is hiding a secret`} />
+          ) : asker === me ? (
+            <AskComposer them={them} used={used} waiting={pending >= 0} out={used >= ASK_BUDGET} onSend={(text, guess) => run('question', { text, guess })} onGiveUp={() => void run('finish')} />
+          ) : pending >= 0 ? (
+            <AnswerDock key={pending} index={pending} q={log[pending]} them={them} onAnswer={(a, note) => run('answer', { index: pending, answer: a, note })} />
+          ) : (
+            <WaitLine text={`${them} is thinking up question ${used + 1}`} secret={view.iWrote} />
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ── who's who ────────────────────────────────────────────────────────── */
+
+type Role = 'asks' | 'answers' | null;
+const roleOf = (duel: DuelState, p: string): Role => (duel.asker === p ? 'asks' : duel.chooser === p ? 'answers' : null);
+
+function Seat({
+  name,
+  you,
+  looks,
+  ink,
+  role,
+  here,
+  turn,
+  wins,
+  shaking,
+  right,
+}: {
+  name: string;
+  you?: boolean;
+  looks: PlayerLooks | null;
+  ink: DieInk;
+  role: Role;
+  here: boolean;
+  turn: boolean;
+  wins: number | null;
+  shaking: boolean;
+  right?: boolean;
+}) {
+  const tag = role === 'asks' ? 'Asks' : role === 'answers' ? 'Hides it' : shaking ? 'Shaking…' : here ? (you ? 'You' : 'At the table') : 'Away';
+  return (
+    <div className={cn('flex min-w-0 items-center gap-2.5', right && 'flex-row-reverse text-right')}>
+      <span className={cn('relative shrink-0 rounded-full', turn && 'seat-turn')} style={{ '--ring': ink.die } as CSSProperties}>
+        <span className="block rounded-full p-[3px]" style={{ background: ink.die }}>
+          <ProfileFrame name={name} frame={looks?.frame} size={42} online={here} />
+        </span>
+        {role && (
+          <span
+            className="absolute -bottom-1 grid h-5 w-5 place-items-center rounded-full border-2 border-ink text-[0.7rem] font-black"
+            style={{ background: ink.die, color: ink.pip, [right ? 'left' : 'right']: -4 } as CSSProperties}
+            aria-hidden
+          >
+            {role === 'asks' ? '?' : <Lock className="h-2.5 w-2.5" />}
+          </span>
+        )}
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-display text-[1.02rem] font-extrabold leading-tight">
+          <NameInk ink={looks?.ink}>{name}</NameInk>
+        </span>
+        <span className={cn('mt-0.5 flex items-center gap-1.5 text-[0.7rem] font-bold leading-none', right && 'justify-end')}>
+          {wins !== null ? (
+            <span className={cn('flex gap-1', right && 'flex-row-reverse')} aria-label={`${wins} of ${DUEL_WINS} rounds`}>
+              {Array.from({ length: DUEL_WINS }, (_, i) => (
+                <span key={`${i}-${i < wins}`} className={cn('h-2.5 w-2.5 rounded-full border-2 border-ink', i < wins && 'animate-stamp-in')} style={i < wins ? { background: ink.die } : undefined} />
+              ))}
+            </span>
+          ) : null}
+          <span className={cn(turn ? 'text-ink' : 'text-ink-soft')}>{turn ? (role === 'asks' ? 'Asking' : role === 'answers' ? (you ? 'Your call' : 'Answering') : tag) : tag}</span>
+        </span>
+      </span>
+    </div>
+  );
+}
+
+function EmptySeat() {
+  return (
+    <div className="flex min-w-0 flex-row-reverse items-center gap-2.5 text-right">
+      <span className="seat-empty grid h-12 w-12 shrink-0 place-items-center rounded-full border-2 border-dashed border-ink/50 font-display text-xl font-black text-ink-soft">?</span>
+      <span className="min-w-0">
+        <span className="block truncate font-display text-[1.02rem] font-extrabold leading-tight text-ink-soft">Empty seat</span>
+        <span className="text-[0.7rem] font-bold text-ink-soft">Waiting</span>
+      </span>
+    </div>
+  );
+}
+
+/** Between the seats: the toss score while deciding, a lock while the secret goes in, then the question dial. */
+function Center({ view, duel, used, solved, inks, me, other }: { view: PlayView; duel: DuelState; used: number; solved: boolean; inks: Record<string, DieInk>; me: string; other: string | null }) {
+  if (duel.phase === 'play' || (view.status === 'done' && duel.asker)) return <Dial used={used} solved={solved} ink={duel.asker ? inks[duel.asker] : undefined} />;
+  if (duel.phase === 'pick')
+    return (
+      <span className="grid h-[4.6rem] w-[4.6rem] place-items-center rounded-full border-2 border-ink bg-ink text-paper">
+        <Lock className="h-6 w-6 animate-pulse" />
+      </span>
+    );
+  return (
+    <span className="grid h-[4.6rem] w-[4.6rem] -rotate-6 place-items-center rounded-full border-2 border-ink bg-sun text-on-sun shadow-print-sm">
+      {other && duel.rolls.length ? (
+        <span className="numeral text-2xl font-black leading-none">
+          {duel.wins[me] ?? 0}
+          <span className="mx-0.5 opacity-60">–</span>
+          {duel.wins[other] ?? 0}
+        </span>
+      ) : (
+        <span className="font-display text-2xl font-black italic leading-none">vs</span>
+      )}
+    </span>
+  );
+}
+
+/** Twenty-one ticks around the count of questions left. They burn down as they're asked. */
+function Dial({ used, solved, ink }: { used: number; solved: boolean; ink?: DieInk }) {
+  const left = ASK_BUDGET - used;
+  const r = 32;
+  const c = 2 * Math.PI * r;
+  const seg = c / ASK_BUDGET;
+  const low = !solved && left <= 5;
+  return (
+    <span className="relative grid h-[4.6rem] w-[4.6rem] place-items-center" role="img" aria-label={solved ? 'Solved' : `${left} questions left`}>
+      <svg viewBox="0 0 76 76" className="absolute inset-0 h-full w-full -rotate-90">
+        <circle cx="38" cy="38" r={r + 4} fill="hsl(var(--card))" stroke="hsl(var(--ink))" strokeWidth="2" />
+        {Array.from({ length: ASK_BUDGET }, (_, i) => (
+          <circle
+            key={i}
+            cx="38"
+            cy="38"
+            r={r}
+            fill="none"
+            strokeWidth="6"
+            strokeDasharray={`${seg - 2.2} ${c - seg + 2.2}`}
+            strokeDashoffset={-i * seg}
+            className="transition-[stroke] duration-500"
+            stroke={i < used ? 'hsl(var(--ink) / 0.12)' : solved ? 'hsl(var(--kelly))' : low ? 'hsl(var(--tomato))' : (ink?.die ?? 'hsl(var(--cobalt))')}
+          />
+        ))}
+      </svg>
+      <span className="relative flex flex-col items-center leading-none">
+        {solved ? (
+          <Check className="h-7 w-7 animate-stamp-in text-kelly-text" />
+        ) : (
+          <>
+            <span key={left} className={cn('numeral animate-stamp-in text-[1.6rem] font-black', low && 'text-tomato-text')}>
+              {left}
+            </span>
+            <span className="mt-0.5 text-[0.55rem] font-black uppercase tracking-wide text-ink-soft">left</span>
+          </>
+        )}
+      </span>
+    </span>
+  );
+}
+
+function LeftPill({ left, solved }: { left: number; solved: boolean }) {
+  return (
+    <span className={cn('flex shrink-0 items-baseline gap-1 rounded-full border-2 border-ink px-2.5 py-0.5', solved ? 'bg-kelly text-on-kelly' : left <= 5 ? 'bg-tomato text-on-tomato' : 'bg-card')}>
+      <span key={left} className="numeral animate-stamp-in text-base font-black leading-none">
+        {left}
+      </span>
+      <span className="text-[0.65rem] font-bold">left</span>
+    </span>
+  );
+}
+
+function phaseLine(view: PlayView, me: string, name: (p: string | null) => string) {
+  const d = view.duel as DuelState;
+  if (view.status === 'done') return 'Round over';
+  if (view.players.length < 2) return 'Waiting for a friend';
+  if (d.phase === 'decide') {
+    const agree = view.players.every((p) => d.method[p] === 'agree');
+    return agree ? `Agree on who asks, try ${d.agree.round}` : `Dice off, first to ${DUEL_WINS}`;
+  }
+  if (d.phase === 'pick') return d.chooser === me ? 'You pick the secret' : `${name(d.chooser)} picks the secret`;
+  return d.asker === me ? 'You ask, they answer' : 'They ask, you answer';
+}
+
+/* ── the stream ───────────────────────────────────────────────────────── */
+
+type Roll = [number, number];
+type Item =
+  | { key: string; kind: 'note'; text: ReactNode }
+  | { key: string; kind: 'round'; n: number; a: string; b: string; ra: Roll; rb: Roll; winner: string | null; score: [number, number]; quip: string; final: boolean }
+  | { key: string; kind: 'clash'; n: number; picks: Record<string, string>; quip: string }
+  | { key: string; kind: 'decided'; asker: string; chooser: string; how: 'dice' | 'agree' | 'swap' | 'keep'; tries?: number; score?: [number, number] }
+  | { key: string; kind: 'q'; n: number; q: OpenQ };
+
+const sum = (r: Roll) => r[0] + r[1];
+function quipFor(hi: number, lo: number, i: number, decider: boolean) {
+  if (hi === 12) return 'Boxcars!';
+  if (lo === 2) return 'Snake eyes. Ouch.';
+  if (hi - lo === 1) return 'By a hair.';
+  if (hi - lo >= 6) return 'Flattened.';
+  if (decider) return 'Took the decider.';
+  return ['Clean throw.', 'No contest.', 'Solid.', 'The dice have spoken.'][i % 4];
+}
+const CLASH = ['No match. Again!', 'Still split.', 'Stubborn, the pair of you.', 'This could take all night.', 'The dice are right there…'];
+
+function buildStream(view: PlayView, me: string, name: (p: string | null) => string): Item[] {
+  const d = view.duel as DuelState;
+  const out: Item[] = [];
+  const host = view.createdBy;
+  const round = view.round ?? 1;
+  const [a, b] = view.players;
+  if (round > 1) {
+    out.push({ key: 'r-open', kind: 'note', text: `Round ${round}. Same table, new secret.` });
+    if (!d.carried) out.push({ key: 'r-split', kind: 'note', text: 'You split on swapping, so the dice decide.' });
+  } else {
+    out.push({ key: 'open', kind: 'note', text: host === me ? 'You opened the table.' : `${name(host)} opened the table.` });
+    if (b) out.push({ key: 'sat', kind: 'note', text: b === me ? 'You sat down. Let’s settle who asks.' : `${name(b)} sat down. Let’s settle who asks.` });
+  }
+  // Show the throws from my side: me on the left.
+  const L = view.players.includes(me) ? me : a;
+  const R = L === a ? b : a;
+  const done = d.rolls.filter((r) => Object.keys(r).length === 2);
+  const score: Record<string, number> = {};
+  done.forEach((r, i) => {
+    const sl = sum(r[L]);
+    const sr = sum(r[R]);
+    const w = sl === sr ? null : sl > sr ? L : R;
+    if (w) score[w] = (score[w] ?? 0) + 1;
+    const decider = (score[L] ?? 0) === DUEL_WINS - 1 && (score[R] ?? 0) === DUEL_WINS - 1;
+    const final = Boolean(w && (score[w] ?? 0) >= DUEL_WINS);
+    out.push({
+      key: `r${i}`,
+      kind: 'round',
+      n: i + 1,
+      a: L,
+      b: R,
+      ra: r[L],
+      rb: r[R],
+      winner: w,
+      score: [score[L] ?? 0, score[R] ?? 0],
+      quip: !w ? `Dead heat at ${sl}. Throw again!` : decider && !final ? 'All square. Next one takes it.' : quipFor(Math.max(sl, sr), Math.min(sl, sr), i, final && i > 1),
+      final,
+    });
+  });
+  if (d.agree.round > 1 && d.agree.last) {
+    const t = d.agree.round - 1;
+    out.push({ key: `ag${t}`, kind: 'clash', n: t, picks: d.agree.last, quip: CLASH[Math.min(t - 1, CLASH.length - 1)] });
+  }
+  if (d.chooser && d.asker) {
+    out.push({
+      key: 'decided',
+      kind: 'decided',
+      asker: d.asker,
+      chooser: d.chooser,
+      how: d.carried ?? (d.decidedBy === 'agree' ? 'agree' : 'dice'),
+      tries: d.agree.round,
+      score: [score[L] ?? 0, score[R] ?? 0],
+    });
+  }
+  if (d.phase === 'play' || view.status === 'done') {
+    if (d.asker && d.chooser) out.push({ key: 'secret', kind: 'note', text: d.asker === me ? `The secret’s hidden. ${ASK_BUDGET} questions. Go.` : `Secret locked. ${name(d.asker)} has ${ASK_BUDGET} questions to find it.` });
+    const log = d.asker ? (view.qa[d.asker] ?? []) : [];
+    log.forEach((q, i) => out.push({ key: `q${i}`, kind: 'q', n: i + 1, q }));
+  }
+  return out;
+}
+
+function StreamItem({ item, me, asker, inks, name }: { item: Item; me: string; asker: string | null; inks: Record<string, DieInk>; name: (p: string | null) => string }) {
+  if (item.kind === 'note') return <p className="mx-auto max-w-[92%] animate-press-in px-3 py-0.5 text-center text-[0.8rem] font-semibold text-ink-soft">{item.text}</p>;
+  if (item.kind === 'round') return <RoundCard item={item} inks={inks} name={name} />;
+  if (item.kind === 'clash') return <ClashCard item={item} me={me} inks={inks} name={name} />;
+  if (item.kind === 'decided') return <DecidedCard item={item} me={me} inks={inks} name={name} />;
+
+  const iAsk = asker === me;
+  const { q, n } = item;
+  const tone = q.a ? OPEN_ANSWER_TONE[q.a] : null;
+  const askInk = asker ? inks[asker] : undefined;
+  return (
+    <div className="flex flex-col gap-1">
+      <div className={cn('flex animate-press-in items-end gap-1.5', iAsk ? 'flex-row-reverse' : '')}>
+        <span className="numeral mb-1.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/30 px-1 text-[0.62rem] font-black text-ink-soft">{n}</span>
+        <div
+          className={cn('max-w-[78%] rounded-2xl border-2 border-ink px-3.5 py-2 text-[0.98rem] leading-snug shadow-print-sm', iAsk ? 'rounded-br-md' : 'rounded-bl-md', q.guess && 'border-dashed')}
+          style={askInk ? { background: askInk.die, color: askInk.pip } : undefined}
+        >
+          {q.guess && (
+            <span className="mb-0.5 flex items-center gap-1 text-[0.68rem] font-black opacity-90">
+              <Target className="h-3 w-3" /> Guess
+            </span>
+          )}
+          {q.guess ? <span className="font-display text-lg font-extrabold">{q.q}</span> : q.q}
+        </div>
+      </div>
+      {q.a && tone ? (
+        <div className={cn('flex animate-press-in items-end gap-1.5', iAsk ? '' : 'flex-row-reverse')}>
+          <span className="w-5 shrink-0" />
+          <div className={cn('max-w-[78%]', iAsk ? '' : 'text-right')}>
+            <span className={cn('inline-block animate-stamp-in rounded-lg border-2 border-ink px-2.5 py-1 font-display text-base font-black shadow-print-sm', iAsk ? '-rotate-2' : 'rotate-2', TONE_CLS[tone])}>
+              {q.guess && q.a === 'got' && <Check className="mr-1 inline h-4 w-4 -translate-y-px" />}
+              {OPEN_ANSWER_LABEL[q.a]}
+            </span>
+            {q.note && <p className={cn('mt-1 rounded-xl border-2 border-ink/20 bg-card px-3 py-1.5 text-left text-[0.92rem] leading-snug', iAsk ? 'rounded-tl-sm' : 'rounded-tr-sm')}>{q.note}</p>}
+          </div>
+        </div>
+      ) : (
+        <div className={cn('flex px-6', iAsk ? '' : 'justify-end')}>
+          <Dots />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** One round of the toss: both throws side by side, the winner's half in their colour. */
+function RoundCard({ item, inks, name }: { item: Extract<Item, { kind: 'round' }>; inks: Record<string, DieInk>; name: (p: string | null) => string }) {
+  const half = (p: string, r: Roll, right?: boolean) => {
+    const won = item.winner === p;
+    const ink = inks[p];
+    return (
+      <div className={cn('flex min-w-0 flex-1 items-center gap-2 px-3 py-2', right && 'flex-row-reverse text-right', !won && item.winner && 'opacity-55')} style={won ? { background: ink?.die, color: ink?.pip } : undefined}>
+        <span className="flex shrink-0 gap-1" aria-hidden>
+          <FlatDie v={r[0]} ink={ink} />
+          <FlatDie v={r[1]} ink={ink} />
+        </span>
+        <span className="min-w-0">
+          <span className="numeral block text-2xl font-black leading-none">{sum(r)}</span>
+          <span className="block truncate text-[0.68rem] font-bold">{name(p)}</span>
+        </span>
+      </div>
+    );
+  };
+  return (
+    <div className="mx-auto w-full max-w-sm animate-press-in" role="group" aria-label={`Round ${item.n}: ${name(item.a)} ${sum(item.ra)}, ${name(item.b)} ${sum(item.rb)}`}>
+      <div className="mb-1 flex items-baseline justify-between px-1 text-[0.7rem] font-black">
+        <span className="text-ink-soft">Toss {item.n}</span>
+        <span className={cn(item.winner ? 'text-ink' : 'text-tomato-text')}>{item.quip}</span>
+      </div>
+      <div className={cn('relative flex overflow-hidden rounded-xl border-2 border-ink bg-card', item.final ? 'shadow-print' : 'shadow-print-sm')}>
+        {half(item.a, item.ra)}
+        <span className="numeral absolute left-1/2 top-1/2 z-10 grid h-8 min-w-8 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border-2 border-ink bg-paper px-1.5 text-xs font-black text-ink">
+          {item.score[0]}–{item.score[1]}
+        </span>
+        {half(item.b, item.rb, true)}
+      </div>
+    </div>
+  );
+}
+
+function FlatDie({ v, ink }: { v: number; ink?: DieInk }) {
+  const PIPS: Record<number, number[]> = { 1: [4], 2: [0, 8], 3: [0, 4, 8], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
+  return (
+    <span className="grid h-6 w-6 grid-cols-3 grid-rows-3 gap-px rounded-[5px] border-2 border-ink p-[2px]" style={{ background: ink?.die ?? 'hsl(var(--card))' }}>
+      {Array.from({ length: 9 }, (_, i) => (
+        <span key={i} className="rounded-full" style={PIPS[v]?.includes(i) ? { background: ink?.pip ?? 'hsl(var(--ink))' } : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** A missed "who asks" vote: the two names collide, with a line that gets more pointed each time. */
+function ClashCard({ item, me, inks, name }: { item: Extract<Item, { kind: 'clash' }>; me: string; inks: Record<string, DieInk>; name: (p: string | null) => string }) {
+  const voters = Object.keys(item.picks).sort((x) => (x === me ? -1 : 1));
+  return (
+    <div className="mx-auto w-full max-w-sm animate-press-in text-center">
+      <p className="mb-1 text-[0.7rem] font-black text-ink-soft">Try {item.n}</p>
+      <div className="flex items-center justify-center gap-2">
+        {voters.map((v, i) => (
+          <span
+            key={v}
+            className={cn('max-w-[46%] truncate rounded-lg border-2 border-ink px-2.5 py-1 text-sm font-bold shadow-print-sm', i === 0 ? 'vote-l' : 'vote-r')}
+            style={{ background: inks[v]?.die, color: inks[v]?.pip }}
+          >
+            {v === me ? 'You' : name(v)} <span aria-label="picked">→</span> {item.picks[v] === me ? 'you' : name(item.picks[v])}
+          </span>
+        ))}
+      </div>
+      <p className="mt-1.5 font-display text-base font-extrabold italic">{item.quip}</p>
+    </div>
+  );
+}
+
+function DecidedCard({ item, me, inks, name }: { item: Extract<Item, { kind: 'decided' }>; me: string; inks: Record<string, DieInk>; name: (p: string | null) => string }) {
+  const ink = inks[item.chooser];
+  const head =
+    item.how === 'dice'
+      ? item.chooser === me
+        ? 'You win the toss!'
+        : `${name(item.chooser)} wins the toss`
+      : item.how === 'agree'
+        ? (item.tries ?? 1) > 1
+          ? `Settled on try ${item.tries}`
+          : 'Settled first time'
+        : item.how === 'swap'
+          ? 'Roles swapped'
+          : 'Same again';
+  const Icon = item.how === 'dice' ? Dices : item.how === 'agree' ? Handshake : item.how === 'swap' ? ArrowLeftRight : RotateCcw;
+  return (
+    <div className="mx-auto my-1 w-full max-w-sm animate-[tile-boing_620ms_cubic-bezier(.3,1.5,.5,1)_both] overflow-hidden rounded-xl border-2 border-ink shadow-print" style={{ background: ink?.die, color: ink?.pip }}>
+      <div className="flex items-center gap-3 px-4 py-3">
+        <span className="grid h-11 w-11 shrink-0 -rotate-6 place-items-center rounded-lg border-2 border-ink bg-paper text-ink">
+          <Icon className="h-5 w-5" />
+        </span>
+        <div className="min-w-0">
+          <p className="font-display text-xl font-black leading-tight">{head}</p>
+          <p className="text-sm font-semibold opacity-90">
+            {item.chooser === me ? 'You hide the secret.' : `${name(item.chooser)} hides the secret.`} {item.asker === me ? 'You ask.' : `${name(item.asker)} asks.`}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Dots() {
+  return (
+    <span className="inline-flex gap-1 rounded-full border-2 border-ink/15 bg-card px-2.5 py-1.5" aria-label="Waiting for an answer">
+      {[0, 1, 2].map((i) => (
+        <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-soft" style={{ animationDelay: `${i * 120}ms` }} />
+      ))}
+    </span>
+  );
+}
+
+function WaitLine({ text, secret }: { text: string; secret?: string | null }) {
+  return (
+    <div className="flex min-h-12 items-center gap-2 pb-1">
+      <Dots />
+      <p className="min-w-0 flex-1 text-sm font-semibold">{text}</p>
+      {secret && (
+        <span className="flex max-w-[48%] items-center gap-1 truncate rounded-full border-2 border-ink bg-sun px-2.5 py-0.5 text-xs font-bold text-on-sun" title="Your secret">
+          <Lock className="h-3 w-3 shrink-0" />
+          <span className="truncate">{secret}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
+/* ── before anyone sits down ──────────────────────────────────────────── */
+
+const HOW = [
+  { Icon: Dices, title: 'Toss for it', body: `Shake and throw. First to ${DUEL_WINS} hides the secret.` },
+  { Icon: Lock, title: 'Hide anything', body: 'A person, a place, a thing.' },
+  { Icon: HelpCircle, title: `${ASK_BUDGET} questions`, body: 'Yes, no, or somewhere between.' },
+];
+
+function HowStrip() {
+  return (
+    <ol className="grid grid-cols-3 gap-2">
+      {HOW.map(({ Icon, title, body }, i) => (
+        <li key={title} className="animate-press-in rounded-xl border-2 border-ink bg-card p-2.5 text-center" style={{ '--d': `${i * 80}ms` } as CSSProperties}>
+          <span className={cn('mx-auto grid h-9 w-9 place-items-center rounded-full border-2 border-ink', ['bg-sun text-on-sun', 'bg-ink text-paper', 'bg-cobalt text-on-cobalt'][i])}>
+            <Icon className="h-4 w-4" />
+          </span>
+          <p className="mt-1.5 font-display text-sm font-extrabold leading-tight">{title}</p>
+          <p className="mt-0.5 text-[0.7rem] leading-snug text-ink-soft">{body}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function LobbyStage({ view, me, ink, looks }: { view: PlayView; me: string; ink: DieInk; looks: PlayerLooks | null }) {
+  const { playSound } = useSound();
+  const [copied, setCopied] = useState(false);
+  const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
+  const share = async () => {
+    playSound('pop_tap');
+    try {
+      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'Anything, on WordMates', url });
+      else await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1600);
+    } catch {
+      /* dismissed */
+    }
+  };
+  return (
+    <div className="mx-auto my-auto w-full max-w-md py-2">
+      <div className="relative flex items-center justify-center gap-5 py-4">
+        <span className="flex flex-col items-center gap-1.5">
+          <span className="rounded-full p-1" style={{ background: ink.die }}>
+            <ProfileFrame name={view.names[me] ?? 'You'} frame={looks?.frame} size={72} online />
+          </span>
+          <span className="text-sm font-bold">You</span>
+        </span>
+        <span className="font-display text-3xl font-black italic text-ink-soft">vs</span>
+        <span className="flex flex-col items-center gap-1.5">
+          <span className="seat-empty grid h-[5rem] w-[5rem] place-items-center rounded-full border-[3px] border-dashed border-ink/50 font-display text-4xl font-black text-ink-soft">?</span>
+          <span className="text-sm font-bold text-ink-soft">{view.invitee ? 'Invited' : 'Empty seat'}</span>
+        </span>
+      </div>
+      <p className="text-center font-display text-2xl font-black">{view.invitee ? 'Your invite is out' : 'Pull up a chair'}</p>
+      <p className="mt-0.5 text-center text-sm text-ink-soft">{view.invitee ? 'It’s in their notifications. Or send the link.' : 'Send the link to whoever you want across the table.'}</p>
+      <button type="button" onClick={() => void share()} className="btn-press mx-auto mt-3 flex h-11 w-full max-w-xs bg-cobalt text-sm text-on-cobalt [--press:3px]">
+        {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {copied ? 'Link copied' : 'Share the table'}
+      </button>
+      <div className="mt-5">
+        <HowStrip />
+      </div>
+    </div>
+  );
+}
+
+/** Someone opened a link to a table with a free seat. */
+function JoinStage({ view, act, onLeave }: { view: PlayView; act: Act; onLeave: () => void }) {
+  const { playSound } = useSound();
+  const host = view.names[view.createdBy] ?? 'A friend';
+  const hostLooks = useLooks(view.createdBy);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const full = view.status !== 'open' || view.players.length >= 2;
+  const sit = async () => {
+    setBusy(true);
+    setErr(null);
+    playSound('ready');
+    try {
+      await act('join');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Couldn’t sit down');
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fixed inset-x-0 z-10 flex flex-col bg-paper" style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
+      <header className="mx-auto flex h-12 w-full max-w-2xl shrink-0 items-center gap-2 px-2 pt-[max(env(safe-area-inset-top),0.35rem)]">
+        <button type="button" onClick={onLeave} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Leave">
+          <ArrowLeft className="h-5 w-5" />
+        </button>
+        <span className="font-display text-[1.35rem] font-black italic">Anything</span>
+        <InlineDock className="ml-auto" />
+      </header>
+      <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
+        <div className="flex items-center justify-center gap-5">
+          <span className="flex flex-col items-center gap-1.5">
+            <ProfileFrame name={host} frame={hostLooks?.frame} size={76} online />
+            <span className="max-w-[8rem] truncate text-sm font-bold">
+              <NameInk ink={hostLooks?.ink}>{host}</NameInk>
+            </span>
+          </span>
+          <span className="font-display text-3xl font-black italic text-ink-soft">vs</span>
+          <span className="flex flex-col items-center gap-1.5">
+            <span className={cn('grid h-[5rem] w-[5rem] place-items-center rounded-full border-[3px] border-dashed font-display text-4xl font-black', full ? 'border-ink/30 text-ink-soft' : 'seat-empty border-pink text-pink')}>{full ? '×' : '?'}</span>
+            <span className="text-sm font-bold">{full ? 'Taken' : 'You?'}</span>
+          </span>
+        </div>
+        <h1 className="mt-5 text-center font-display text-[2rem] font-black leading-tight">{full ? 'This table is full' : `${host} saved you a seat`}</h1>
+        <p className="mt-1 text-center text-ink-soft">{full ? 'Start your own from the front page.' : 'Twenty-one questions. Anything goes.'}</p>
+        <div className="mt-5">
+          <HowStrip />
+        </div>
+        {!full && (
+          <button type="button" disabled={busy} onClick={() => void sit()} className="btn-press mt-6 h-14 w-full bg-pink text-lg text-on-pink [--press:4px]">
+            <Armchair className="h-5 w-5" /> {busy ? 'Sitting down…' : 'Sit down'}
+          </button>
+        )}
+        {err && <p className="mt-2 text-center text-sm text-tomato">{err}</p>}
+      </div>
+    </div>
+  );
+}
+
+/* ── deciding ─────────────────────────────────────────────────────────── */
+
+function MethodSwitch({ duel, me, other, them, onPick }: { duel: DuelState; me: string; other: string; them: string; onPick: (m: 'dice' | 'agree') => void }) {
+  const { playSound } = useSound();
+  const mine = duel.method[me] ?? 'dice';
+  const theirs = duel.method[other] ?? 'dice';
+  const opt = (m: 'dice' | 'agree', label: string, Icon: typeof Dices) => (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={mine === m}
+      onClick={() => {
+        if (mine === m) return;
+        playSound('click_pallo');
+        onPick(m);
+      }}
+      className={cn('relative flex h-10 flex-1 items-center justify-center gap-1.5 rounded-md text-sm font-bold transition-colors', mine === m ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink')}
+    >
+      <Icon className="h-4 w-4" /> {label}
+      {theirs === m && (
+        <span className="absolute -top-2 right-1.5 rounded-full border-2 border-ink bg-card px-1.5 text-[0.6rem] font-black leading-4 text-ink" title={`${them} voted this`}>
+          {them.slice(0, 8)}
+        </span>
+      )}
+    </button>
+  );
+  const nudge =
+    mine === 'agree' && theirs !== 'agree'
+      ? `Waiting for ${them} to pick agree too. You can still throw.`
+      : theirs === 'agree' && mine !== 'agree'
+        ? `${them} would rather talk it out. Tap We’ll agree to join them.`
+        : mine === 'agree'
+          ? 'Both name who asks. Match and it’s settled.'
+          : `Hold to shake, let go to throw. First to ${DUEL_WINS} hides the secret.`;
+  return (
+    <div className="mb-2">
+      <div role="radiogroup" aria-label="How to decide who asks" className="flex gap-1 rounded-lg border-2 border-ink bg-card p-1">
+        {opt('dice', 'Dice it out', Dices)}
+        {opt('agree', 'We’ll agree', Handshake)}
+      </div>
+      <p className="mt-1 text-center text-xs font-semibold text-ink-soft">{nudge}</p>
+    </div>
+  );
+}
+
+function DiceDock({
+  duel,
+  me,
+  other,
+  them,
+  inks,
+  theyShake,
+  setShaking,
+  onThrow,
+}: {
+  duel: DuelState;
+  me: string;
+  other: string;
+  them: string;
+  inks: Record<string, DieInk>;
+  theyShake: boolean;
+  setShaking: (on: boolean) => void;
+  onThrow: () => Promise<string | null>;
+}) {
+  const { playSound, triggerHaptic } = useSound();
+  const [holding, setHolding] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const rattle = useRef<number | null>(null);
+
+  const rolls = duel.rolls;
+  const last = rolls[rolls.length - 1];
+  const openRound = last && Object.keys(last).length < 2 ? last : null;
+  const mineNow = openRound?.[me] ?? null;
+  const shown = (p: string) => (openRound ? (openRound[p] ?? (rolls.length > 1 ? rolls[rolls.length - 2][p] : null)) : (last?.[p] ?? null));
+  const throws = (p: string) => rolls.filter((r) => r[p]).length;
+  const canThrow = !mineNow && !busy;
+  const lastWinner = !openRound && last ? winnerOf(last, me, other) : null;
+
+  const stopRattle = () => {
+    if (rattle.current) window.clearInterval(rattle.current);
+    rattle.current = null;
+  };
+  useEffect(() => stopRattle, []);
+
+  const start = () => {
+    if (!canThrow || holding) return;
+    setErr(null);
+    setHolding(true);
+    setShaking(true);
+    triggerHaptic('light');
+    rattle.current = window.setInterval(() => {
+      playSound('tap');
+      navigator.vibrate?.(12);
+    }, 160);
+  };
+  const release = async () => {
+    if (!holding) return;
+    stopRattle();
+    setHolding(false);
+    setShaking(false);
+    setBusy(true);
+    playSound('ready');
+    triggerHaptic('medium');
+    const e = await onThrow();
+    setBusy(false);
+    if (e) setErr(e);
+  };
+
+  const wins = (p: string) => duel.wins[p] ?? 0;
+  const pips = (p: string) => (
+    <span className="flex gap-1" aria-label={`${wins(p)} of ${DUEL_WINS}`}>
+      {Array.from({ length: DUEL_WINS }, (_, i) => (
+        <span key={i} className={cn('h-2.5 w-2.5 rounded-full border-2 border-ink', i < wins(p) && 'animate-stamp-in')} style={i < wins(p) ? { background: inks[p]?.die } : undefined} />
+      ))}
+    </span>
+  );
+
+  return (
+    <div className="select-none">
+      <div className="grid grid-cols-2 items-end gap-2">
+        {[me, other].map((p) => (
+          <div key={p} className={cn('flex flex-col items-center gap-1 rounded-xl py-2 transition-colors', lastWinner === p && 'bg-sun/25')}>
+            <DicePair
+              roll={shown(p)}
+              throwId={throws(p)}
+              ink={inks[p]}
+              shaking={p === me ? holding : theyShake}
+              size={46}
+              dim={p !== me && !shown(p) && !theyShake}
+              label={p === me ? 'Your dice' : `${them}’s dice`}
+            />
+            <span className="flex items-center gap-2 text-xs font-bold">
+              {p === me ? 'You' : them} {pips(p)}
+            </span>
+            <span className="h-4 text-[0.7rem] font-semibold text-ink-soft">
+              {p === me
+                ? mineNow
+                  ? `${mineNow[0] + mineNow[1]}, waiting for ${them}`
+                  : ''
+                : theyShake
+                  ? 'shaking…'
+                  : openRound?.[p]
+                    ? 'thrown, your turn'
+                    : ''}
+            </span>
+          </div>
+        ))}
+      </div>
+      <button
+        type="button"
+        disabled={!canThrow}
+        onPointerDown={(e) => {
+          e.preventDefault();
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+          start();
+        }}
+        onPointerUp={() => void release()}
+        onPointerCancel={() => void release()}
+        onKeyDown={(e) => {
+          if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+            e.preventDefault();
+            start();
+          }
+        }}
+        onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && void release()}
+        onContextMenu={(e) => e.preventDefault()}
+        className={cn(
+          'btn-press relative mt-1 h-14 w-full touch-none overflow-hidden text-base [--press:4px] [-webkit-touch-callout:none]',
+          holding ? 'translate-y-[3px] !shadow-none' : ''
+        )}
+        style={{ background: inks[me]?.die, color: inks[me]?.pip }}
+      >
+        <Dices className={cn('h-5 w-5', holding && 'animate-spin')} />
+        {busy ? 'Throwing…' : mineNow ? `Waiting for ${them}` : holding ? 'Let go to throw' : 'Hold to shake'}
+      </button>
+      {err && <p className="mt-1 text-center text-sm text-tomato">{err}</p>}
+    </div>
+  );
+}
+
+function winnerOf(r: Record<string, [number, number]>, a: string, b: string) {
+  if (!r[a] || !r[b]) return null;
+  const sa = r[a][0] + r[a][1];
+  const sb = r[b][0] + r[b][1];
+  return sa === sb ? null : sa > sb ? a : b;
+}
+
+function AgreeDock({
+  duel,
+  me,
+  other,
+  them,
+  inks,
+  onPick,
+}: {
+  duel: DuelState;
+  me: string;
+  other: string;
+  them: string;
+  inks: Record<string, DieInk>;
+  onPick: (who: string) => Promise<string | null>;
+}) {
+  const { playSound, triggerHaptic } = useSound();
+  const mine = duel.agree.picks[me];
+  const theirsIn = Boolean(duel.agree.picks[other]);
+  const last = duel.agree.last;
+  const [err, setErr] = useState<string | null>(null);
+  // A miss replays: both cards shake once when a new try starts.
+  const [miss, setMiss] = useState(false);
+  const round = duel.agree.round;
+  const seenRound = useRef(round);
+  useEffect(() => {
+    if (round > seenRound.current) {
+      void Promise.resolve().then(() => setMiss(true));
+      playSound('cancel');
+      triggerHaptic('medium');
+      const t = window.setTimeout(() => setMiss(false), 700);
+      seenRound.current = round;
+      return () => window.clearTimeout(t);
+    }
+    seenRound.current = round;
+  }, [round, playSound, triggerHaptic]);
+
+  const card = (who: string) => {
+    const on = mine === who;
+    const lastMine = last?.[me] === who;
+    const lastTheirs = last?.[other] === who;
+    return (
+      <button
+        key={who}
+        type="button"
+        disabled={Boolean(mine)}
+        onClick={async () => {
+          playSound('pop_tap');
+          const e = await onPick(who);
+          if (e) setErr(e);
+        }}
+        className={cn(
+          'relative flex flex-col items-center gap-1.5 rounded-xl border-2 border-ink p-3 transition-[transform,box-shadow] duration-200',
+          on ? '-translate-y-1 shadow-print' : 'bg-card hover:-translate-y-0.5 disabled:opacity-60',
+          miss && 'animate-[row-shake_500ms_ease-in-out]'
+        )}
+        style={on ? { background: inks[who]?.die, color: inks[who]?.pip } : undefined}
+      >
+        <ProfileFrame name={who === me ? 'You' : them} size={40} />
+        <span className="font-display text-lg font-extrabold leading-none">{who === me ? 'I ask' : `${them} asks`}</span>
+        {(lastMine || lastTheirs) && !mine && (
+          <span className="text-[0.65rem] font-semibold text-ink-soft">
+            Last try: {lastMine && lastTheirs ? 'both of you' : lastMine ? 'you' : them}
+          </span>
+        )}
+        {on && <Check className="absolute right-2 top-2 h-4 w-4 animate-stamp-in" />}
+      </button>
+    );
+  };
+
+  return (
+    <div>
+      <p className="mb-2 text-center text-sm font-semibold">
+        Who asks? <span className="text-ink-soft">Pick the same one to settle it.</span>
+      </p>
+      <div className="grid grid-cols-2 gap-3">{[me, other].map(card)}</div>
+      <p className="mt-2 h-5 text-center text-xs font-semibold text-ink-soft" aria-live="polite">
+        {mine ? (theirsIn ? 'Revealing…' : `Locked in. Waiting for ${them}.`) : theirsIn ? `${them} has picked.` : `Try ${round}`}
+      </p>
+      {err && <p className="text-center text-sm text-tomato">{err}</p>}
+    </div>
+  );
+}
+
+/* ── composers ────────────────────────────────────────────────────────── */
+
+const fieldCls = 'h-12 w-full min-w-0 rounded-full border-2 border-ink bg-card px-4 text-base outline-none focus-visible:border-cobalt';
+
+function SecretComposer({ them, onSend }: { them: string; onSend: (s: string) => Promise<string | null> }) {
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const { playSound } = useSound();
+  const send = async () => {
+    const t = text.trim();
+    if (t.length < 2 || busy) return;
+    setBusy(true);
+    playSound('ready');
+    const e = await onSend(t);
+    setBusy(false);
+    if (e) setErr(e);
+  };
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <p className="mb-1.5 flex items-center gap-1.5 text-sm font-semibold">
+        <Lock className="h-3.5 w-3.5 shrink-0" /> Hide something for {them} to find. <span className="text-ink-soft">Only you see it.</span>
+      </p>
+      <div className="flex gap-2">
+        <input value={text} onChange={(e) => setText(e.target.value.slice(0, 40))} placeholder="A lighthouse, Beyoncé, Tuesdays…" aria-label="Your secret" className={fieldCls} autoComplete="off" enterKeyHint="send" />
+        <button type="submit" onPointerDown={(e) => e.preventDefault()} disabled={busy || text.trim().length < 2} className="btn-press h-12 shrink-0 rounded-full bg-sun px-4 text-on-sun [--press:3px]">
+          <Lock className="h-4 w-4" /> Hide it
+        </button>
+      </div>
+      {err && <p className="mt-1 text-sm text-tomato">{err}</p>}
+    </form>
+  );
+}
+
+/**
+ * Ask a question. The "?" isn't in the box: it's drawn right after what you type,
+ * so the caret is always yours. A tap on Guess turns the box into a guess.
+ */
+function AskComposer({
+  them,
+  used,
+  waiting,
+  out,
+  onSend,
+  onGiveUp,
+}: {
+  them: string;
+  used: number;
+  waiting: boolean;
+  out: boolean;
+  onSend: (text: string, guess: boolean) => Promise<string | null>;
+  onGiveUp: () => void;
+}) {
+  const { playSound } = useSound();
+  const [body, setBody] = useState('');
+  const [guess, setGuess] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [confirmQuit, setConfirmQuit] = useState(false);
+  const ref = useRef<HTMLInputElement>(null);
+  const measure = useRef<HTMLSpanElement>(null);
+  const [overflow, setOverflow] = useState(false);
+  useLayoutEffect(() => {
+    const m = measure.current;
+    const el = ref.current;
+    if (!m || !el) return;
+    setOverflow(m.offsetWidth > el.clientWidth - 48);
+  }, [body]);
+
+  const clean = body.trim().replace(/\?+$/, '');
+  const left = ASK_BUDGET - used;
+  const send = async () => {
+    if (clean.length < 2 || busy || waiting) return;
+    setBusy(true);
+    setErr(null);
+    playSound('pop_tap');
+    const e = await onSend(guess ? clean : `${clean}?`, guess);
+    setBusy(false);
+    if (e) setErr(e);
+    else {
+      setBody('');
+      setGuess(false);
+    }
+  };
+
+  if (out) return <WaitLine text={`That was your last question. Waiting for ${them}.`} />;
+
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        void send();
+      }}
+    >
+      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
+        <span className="min-w-0 truncate text-ink-soft">{waiting ? `${them} is answering. Line up the next one.` : guess ? 'Name it. A wrong guess still costs a question.' : `Question ${used + 1}`}</span>
+        <LeftPill left={left} solved={false} />
+      </div>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onPointerDown={(e) => e.preventDefault()}
+          onClick={() => {
+            playSound('click_pallo');
+            setGuess((g) => !g);
+            ref.current?.focus();
+          }}
+          aria-pressed={guess}
+          className={cn('flex h-12 shrink-0 items-center gap-1 rounded-full border-2 border-ink px-3 text-sm font-black transition-colors', guess ? 'bg-sun text-on-sun' : 'bg-card hover:bg-sun/30')}
+        >
+          {guess ? <X className="h-4 w-4" /> : <Target className="h-4 w-4" />}
+          {guess ? 'Ask' : 'Guess'}
+        </button>
+        <div className="relative min-w-0 flex-1">
+          <input
+            ref={ref}
+            value={body}
+            onChange={(e) => setBody(e.target.value.replace(/^\s+/, '').replace(/\?+$/, '').slice(0, guess ? 60 : 139))}
+            placeholder={guess ? 'Is it… a lighthouse' : 'Is it alive'}
+            aria-label={guess ? 'Your guess' : 'Your question'}
+            className={cn(fieldCls, 'pr-10', guess && 'border-dashed bg-sun/20 font-display font-bold')}
+            autoComplete="off"
+            enterKeyHint="send"
+          />
+          {/* The question mark, drawn after the text */}
+          {!guess && (
+            <span aria-hidden className="pointer-events-none absolute inset-y-0 left-[18px] right-10 flex items-center overflow-hidden whitespace-pre text-base">
+              <span ref={measure} className="invisible">
+                {body || 'Is it alive'}
+              </span>
+              {!overflow && <span className={cn('font-black', body ? 'text-cobalt' : 'text-ink-soft/60')}>?</span>}
+            </span>
+          )}
+          {!guess && overflow && <span aria-hidden className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-base font-black text-cobalt">?</span>}
+        </div>
+        <button
+          type="submit"
+          onPointerDown={(e) => e.preventDefault()}
+          disabled={busy || waiting || clean.length < 2}
+          className={cn('btn-press h-12 w-12 shrink-0 rounded-full [--press:3px]', guess ? 'bg-sun text-on-sun' : 'bg-ink text-paper')}
+          aria-label={guess ? 'Send guess' : 'Ask'}
+        >
+          {guess ? <Target className="h-5 w-5" /> : <Send className="h-4 w-4" />}
+        </button>
+      </div>
+      <div className="mt-1 flex h-5 items-center justify-between text-xs">
+        <span className="text-tomato">{err}</span>
+        {confirmQuit ? (
+          <span className="flex items-center gap-2 font-semibold">
+            Give up the round?
+            <button type="button" onClick={onGiveUp} className="text-tomato underline underline-offset-2">
+              Yes
+            </button>
+            <button type="button" onClick={() => setConfirmQuit(false)} className="underline underline-offset-2">
+              No
+            </button>
+          </span>
+        ) : (
+          <button type="button" onClick={() => setConfirmQuit(true)} className="text-ink-soft underline underline-offset-2">
+            Give up
+          </button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+/** Answer the question: three big buttons, the shades of Sometimes behind its arrow, and room to say more. */
+function AnswerDock({ index, q, them, onAnswer }: { index: number; q: OpenQ; them: string; onAnswer: (a: OpenAnswer, note: string) => Promise<string | null> }) {
+  const { playSound, triggerHaptic } = useSound();
+  const [note, setNote] = useState('');
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState<OpenAnswer | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const answer = async (a: OpenAnswer) => {
+    if (busy) return;
+    setBusy(a);
+    setErr(null);
+    playSound(a === 'got' ? 'success_green' : 'pop_tap');
+    triggerHaptic('light');
+    const e = await onAnswer(a, note);
+    if (e) {
+      setErr(e);
+      setBusy(null);
+    }
+  };
+  const big = 'btn-press h-12 text-base [--press:3px]';
+  return (
+    <div>
+      <div className={cn('mb-2 flex items-start gap-2 rounded-xl border-2 px-3 py-2', q.guess ? 'border-dashed border-ink bg-sun/25' : 'border-ink/15 bg-card')}>
+        <span className="numeral mt-0.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-ink px-1 text-[0.62rem] font-black text-paper">{index + 1}</span>
+        <p className="min-w-0 flex-1 text-[0.95rem] leading-snug">
+          {q.guess && (
+            <span className="mb-0.5 flex items-center gap-1 text-xs font-black">
+              <Target className="h-3.5 w-3.5" /> {them} is guessing
+            </span>
+          )}
+          <span className={cn(q.guess ? 'font-display text-xl font-black' : 'font-semibold')}>{q.q}</span>
+        </p>
+      </div>
+      {more && !q.guess && (
+        <div className="mb-2 grid animate-press-in grid-cols-3 gap-1.5 sm:grid-cols-4" role="group" aria-label="More answers">
+          {NUANCED_ANSWERS.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              disabled={Boolean(busy)}
+              onPointerDown={(e) => e.preventDefault()}
+              onClick={() => void answer(o.id)}
+              className="h-10 rounded-full border-2 border-ink px-2 text-[0.82rem] font-bold transition-transform active:scale-95"
+              style={{ background: `color-mix(in srgb, hsl(var(--kelly)) ${Math.round(o.lean * 100)}%, hsl(var(--tomato)))`, color: 'hsl(0 0% 100%)' }}
+            >
+              {o.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className={cn('grid gap-2', q.guess ? 'grid-cols-2' : 'grid-cols-[1fr_1fr_1.35fr]')}>
+        {q.guess
+          ? GUESS_ANSWERS.map((o) => (
+              <button key={o.id} type="button" disabled={Boolean(busy)} onPointerDown={(e) => e.preventDefault()} onClick={() => void answer(o.id)} className={cn(big, TONE_CLS[o.tone], 'h-14 text-lg')}>
+                {o.id === 'got' ? <Check className="h-5 w-5" /> : <X className="h-5 w-5" />} {o.label}
+              </button>
+            ))
+          : OPEN_ANSWERS.map((o) =>
+              o.id === 'sometimes' ? (
+                <div key={o.id} className="flex">
+                  <button type="button" disabled={Boolean(busy)} onPointerDown={(e) => e.preventDefault()} onClick={() => void answer(o.id)} className={cn(big, TONE_CLS.mid, 'min-w-0 flex-1 rounded-r-none px-2')}>
+                    {o.label}
+                  </button>
+                  <button
+                    type="button"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setMore((m) => !m);
+                    }}
+                    aria-expanded={more}
+                    aria-label="More answers"
+                    className={cn(big, TONE_CLS.mid, '-ml-0.5 w-10 shrink-0 rounded-l-none px-0')}
+                  >
+                    <ChevronDown className={cn('h-4 w-4 transition-transform', more && 'rotate-180')} />
+                  </button>
+                </div>
+              ) : (
+                <button key={o.id} type="button" disabled={Boolean(busy)} onPointerDown={(e) => e.preventDefault()} onClick={() => void answer(o.id)} className={cn(big, TONE_CLS[o.tone])}>
+                  {o.label}
+                </button>
+              )
+            )}
+      </div>
+      <input
+        value={note}
+        onChange={(e) => setNote(e.target.value.slice(0, 80))}
+        placeholder={q.guess ? 'Say something (optional): so close!' : 'Add a hint (optional): only in winter'}
+        aria-label="Add a note to your answer"
+        className="mt-2 h-11 w-full rounded-full border-2 border-ink/40 bg-card px-4 text-base outline-none focus-visible:border-cobalt"
+        autoComplete="off"
+        enterKeyHint="done"
+      />
+      {err && <p className="mt-1 text-sm text-tomato">{err}</p>}
+    </div>
+  );
+}
+
+/* ── the end ──────────────────────────────────────────────────────────── */
+
+function EndCard({ view, me, name }: { view: PlayView; me: string; name: (p: string | null) => string }) {
+  const d = view.duel as DuelState;
+  const fx = useFx();
+  const { claim } = useRewards();
+  const r = view.result;
+  const fired = useRef(false);
+  const asker = d.asker;
+  const log = asker ? (view.qa[asker] ?? []) : [];
+  const cracked = openSolved(log);
+  const secret = asker ? (view.theirSecret?.[asker] ?? null) : null;
+  const outcome = !r ? null : r.winner === 'draw' ? 'draw' : r.winner === me ? 'win' : 'loss';
+  useEffect(() => {
+    if (fired.current || !r || !outcome) return;
+    fired.current = true;
+    void fx
+      .fire({ kind: 'game', outcome, mode: 'pvp', title: outcome === 'win' ? 'You win' : outcome === 'loss' ? `${name(r.winner as string)} wins` : 'No contest', detail: cracked ? `Cracked in ${log.length}` : 'The secret held' })
+      .then(() => void claim({ source: 'play', id: view.id }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r]);
+  const yes = log.filter((q) => q.a && OPEN_ANSWER_TONE[q.a] === 'yes').length;
+  const no = log.filter((q) => q.a && OPEN_ANSWER_TONE[q.a] === 'no').length;
+  const guesses = log.filter((q) => q.guess).length;
+
+  return (
+    <div className="mx-auto mt-3 w-full max-w-sm animate-[tile-boing_620ms_cubic-bezier(.3,1.5,.5,1)_both] overflow-hidden rounded-xl border-2 border-ink bg-card text-center shadow-print">
+      <div className={cn('border-b-2 border-ink px-4 py-3', outcome === 'win' ? 'bg-kelly text-on-kelly' : outcome === 'loss' ? 'bg-tomato text-on-tomato' : 'bg-sun text-on-sun')}>
+        <p className="font-display text-3xl font-black italic leading-none">{outcome === 'win' ? 'You win!' : outcome === 'loss' ? `${name(r?.winner as string)} wins` : 'No contest'}</p>
+        <p className="mt-1 text-sm font-semibold">
+          {!asker ? 'The table closed before anyone asked.' : cracked ? `${name(asker)} cracked it in ${log.length}.` : d.quitter ? `${name(d.quitter)} walked away.` : `${name(asker)} ran out of questions.`}
+        </p>
+      </div>
+      {secret && (
+        <div className="px-4 pt-3">
+          <p className="text-xs font-bold text-ink-soft">The secret was</p>
+          <p className="font-display text-3xl font-black leading-tight">{secret}</p>
+        </div>
+      )}
+      {asker && (
+        <dl className="grid grid-cols-4 divide-x divide-ink/15 px-2 py-3">
+          {[
+            ['Asked', log.length],
+            ['Yes', yes],
+            ['No', no],
+            ['Guesses', guesses],
+          ].map(([k, v]) => (
+            <div key={k as string}>
+              <dd className="numeral text-xl font-black leading-none">{v}</dd>
+              <dt className="mt-0.5 text-[0.65rem] font-bold text-ink-soft">{k}</dt>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  );
+}
+
+/**
+ * After the round the table suggests a swap. Both say yes or no (or go home):
+ * both swap, they swap; both keep, same asker; split, back to the dice.
+ */
+function NextDock({ view, me, them, theyHere, onVote }: { view: PlayView; me: string; them: string; theyHere: boolean; onVote: (v: 'swap' | 'keep') => Promise<string | null> }) {
+  const router = useRouter();
+  const { playSound } = useSound();
+  const d = view.duel as DuelState;
+  const other = view.players.find((p) => p !== me) ?? null;
+  const votes = view.next?.votes ?? {};
+  const mine = votes[me];
+  const theirs = other ? votes[other] : undefined;
+  const outcome = view.next?.outcome;
+  const [err, setErr] = useState<string | null>(null);
+  const iAsked = d.asker === me;
+
+  // Older rounds made before the vote existed.
+  if (view.rematchId && !outcome)
+    return (
+      <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press mb-1 h-12 w-full bg-cobalt text-on-cobalt [--press:4px]">
+        <RotateCcw className="h-4 w-4" /> Open the next round
+      </button>
+    );
+
+  if (outcome)
+    return (
+      <div className="flex min-h-12 animate-press-in items-center justify-center gap-2 pb-1 text-center font-display text-lg font-black">
+        {outcome === 'swap' ? <ArrowLeftRight className="h-5 w-5" /> : outcome === 'keep' ? <RotateCcw className="h-5 w-5" /> : <Dices className="h-5 w-5 animate-spin" />}
+        {outcome === 'swap' ? 'Swapping seats…' : outcome === 'keep' ? 'Same again…' : 'Split vote. To the dice…'}
+      </div>
+    );
+
+  const vote = async (v: 'swap' | 'keep') => {
+    playSound('pop_tap');
+    setErr(null);
+    const e = await onVote(v);
+    if (e) setErr(e);
+  };
+  const chip = (who: string, v: 'swap' | 'keep' | undefined) => (
+    <span className={cn('inline-flex items-center gap-1 rounded-full border-2 px-2 py-0.5', v ? 'border-ink bg-card' : 'border-dashed border-ink/40 text-ink-soft')}>
+      {who}: {v === 'swap' ? 'swap' : v === 'keep' ? 'keep' : '…'}
+    </span>
+  );
+  return (
+    <div className="pb-1">
+      <p className="mb-2 text-center text-sm font-semibold">
+        Swap seats? <span className="text-ink-soft">{iAsked ? `${them} asks next, you hide one.` : `You ask next, ${them} hides one.`}</span>
+      </p>
+      <div className="grid grid-cols-[1fr_1fr_auto] gap-2">
+        <button type="button" disabled={Boolean(mine)} onClick={() => void vote('swap')} className={cn('btn-press h-12 bg-cobalt text-on-cobalt [--press:4px]', mine === 'swap' && 'ring-4 ring-cobalt/30', mine && mine !== 'swap' && 'opacity-40')}>
+          <ArrowLeftRight className="h-4 w-4" /> Swap
+        </button>
+        <button type="button" disabled={Boolean(mine)} onClick={() => void vote('keep')} className={cn('btn-press h-12 bg-card [--press:4px]', mine === 'keep' && 'ring-4 ring-ink/20', mine && mine !== 'keep' && 'opacity-40')}>
+          <RotateCcw className="h-4 w-4" /> Keep
+        </button>
+        <button type="button" onClick={() => router.push('/')} className="btn-press h-12 w-12 bg-card [--press:3px]" aria-label="Leave to the front page">
+          <Home className="h-4 w-4" />
+        </button>
+      </div>
+      <p className="mt-1.5 flex flex-wrap items-center justify-center gap-1.5 text-xs font-bold" aria-live="polite">
+        {chip('You', mine)}
+        {chip(them, theirs ? (mine ? theirs : undefined) : undefined)}
+        {theirs && !mine && <span className="text-ink-soft">{them} has voted</span>}
+        {!theyHere && <span className="text-ink-soft">{them} stepped away</span>}
+      </p>
+      {err && <p className="text-center text-sm text-tomato">{err}</p>}
+    </div>
+  );
+}

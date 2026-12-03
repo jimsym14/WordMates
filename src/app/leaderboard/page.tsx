@@ -9,7 +9,15 @@ import { useSound } from '@/components/sound-provider';
 import { socialGet } from '@/lib/social-client';
 import { ratingBand } from '@/lib/ranked/elo';
 import { PageBar } from '@/components/page-bar';
+import { SectionSwitch } from '@/components/section-switch';
+import { BarChart3 as RanksStatsIcon, Trophy as RanksIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
+
+
+const RANKS_PAGES = [
+  { href: '/leaderboard', label: 'Standings', Icon: RanksIcon },
+  { href: '/statistics', label: 'My stats', Icon: RanksStatsIcon },
+];
 
 type Row = {
   rank: number;
@@ -91,6 +99,7 @@ export default function LeaderboardPage() {
         <div className="rule-thick" />
         <h1 className="masthead py-2 text-[clamp(2.8rem,12vw,5rem)]">Standings</h1>
         <div className="rule-double" />
+        <SectionSwitch className="mt-3" pages={RANKS_PAGES} />
       </header>
 
       {/* Tabs */}

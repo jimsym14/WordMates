@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Handshake, HelpCircle, Link2, MessageCircleQuestion, CaseSensitive, Puzzle, Route, Shuffle, Swords, User, UserPlus } from 'lucide-react';
+import { Bot, Dices, Handshake, HelpCircle, Link2, MessageCircleQuestion, CaseSensitive, Puzzle, Route, Shuffle, Swords, User, UserPlus, type LucideIcon } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
@@ -16,15 +16,17 @@ import { cn } from '@/lib/utils';
 
 import { FriendPicker, type PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
-import { ACCENT, MiniTile, ModeHeader, ModeInfoPanel, OptionCard } from './mode-kit';
+import { ACCENT, MiniTile, ModeHeader, ModeInfoPanel, OptionCard, useLoop } from './mode-kit';
+import { PrintScroll } from '@/components/print-scroll';
+import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 
-const GAME_ICON: Record<WordGameId, typeof User> = { rack: Shuffle, trail: Route, splice: Puzzle, asks: HelpCircle };
+const GAME_ICON: Record<WordGameId, LucideIcon> = { rack: Shuffle, trail: Route, splice: Puzzle, asks: HelpCircle };
 
-const STYLES: { id: PlayStyle; Icon: typeof User; body: string }[] = [
-  { id: 'solo', Icon: User, body: 'Beat your best' },
-  { id: 'bot', Icon: Bot, body: 'Same board, a computer rival' },
-  { id: 'pvp', Icon: Swords, body: 'Same board, higher score wins' },
-  { id: 'coop', Icon: Handshake, body: 'One team score' },
+const STYLES: { id: PlayStyle; Icon: typeof User }[] = [
+  { id: 'solo', Icon: User },
+  { id: 'bot', Icon: Bot },
+  { id: 'pvp', Icon: Swords },
+  { id: 'coop', Icon: Handshake },
 ];
 
 /** Setup for Rack, Trail, Splice and Twenty-One: how to play, against whom, then go. */
@@ -46,6 +48,7 @@ export function WordGameModal({
   const { playSound } = useSound();
   const def = game ? WORD_GAME_BY_ID.get(game) : null;
   const guest = isGuestProfile(profile);
+  const seed = useQuipSeed(game);
 
   const [style, setStyle] = useState<PlayStyle>('solo');
   const [bot, setBot] = useState<BotLevel>('steady');
@@ -71,13 +74,16 @@ export function WordGameModal({
 
   // "Anything" needs a person to answer, so it's always against a friend.
   const open = game === 'asks' && variant === 'open';
-  const effStyle: PlayStyle = open ? 'pvp' : style;
+  // Twenty-One has one secret and one asker: there's nothing to do together, so no co-op.
+  const styles = game === 'asks' ? STYLES.filter((s) => s.id !== 'coop') : STYLES;
+  const effStyle: PlayStyle = open ? 'pvp' : game === 'asks' && style === 'coop' ? 'pvp' : style;
   const social = effStyle === 'pvp' || effStyle === 'coop';
-  const needsWord = game === 'asks' && effStyle === 'pvp';
+  // Anything: nobody writes a secret up front. The dice decide who picks it.
+  const needsWord = game === 'asks' && effStyle === 'pvp' && !open;
   const wordOk = open ? word.trim().length >= 2 : word.length === 5;
   const ready = Boolean(userId) && (!social || how === 'link' || friend) && (!needsWord || wordOk);
-  const accent = def?.accent ?? 'pink';
-  const GameIcon = game ? GAME_ICON[game] : User;
+  const accent = open ? 'cobalt' : (def?.accent ?? 'pink');
+  const GameIcon = open ? MessageCircleQuestion : game ? GAME_ICON[game] : User;
 
   const start = async () => {
     if (!game || !ready) return;
@@ -140,8 +146,8 @@ export function WordGameModal({
           <ModeHeader
             accent={accent}
             icon={<GameIcon className="h-6 w-6" />}
-            title={def.name}
-            blurb={def.blurb}
+            title={open ? 'Anything' : def.name}
+            blurb={open ? 'Dice, a secret, twenty-one questions' : pickQuip(def.id, seed)}
             onInfo={() => {
               playSound('pop_tap');
               setInfo(true);
@@ -151,57 +157,37 @@ export function WordGameModal({
           />
         )}
 
-        <div className="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+        <PrintScroll key={game} contentClassName="space-y-5 px-5 py-5">
           {game === 'asks' && (
             <div className="space-y-2">
               <p className="text-[0.95rem] font-semibold">What you’re finding</p>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="What you’re finding">
-                {ASKS_VARIANTS.map((v) => {
-                  const on = variant === v.id;
-                  const Icon = v.id === 'open' ? MessageCircleQuestion : CaseSensitive;
-                  return (
-                    <OptionCard
-                      key={v.id}
-                      on={on}
-                      accent={accent}
-                      icon={<Icon className="h-4 w-4" />}
-                      title={v.name}
-                      body={v.id === 'open' ? 'Ask anything in your own words' : 'Ask about its letters'}
-                      visual={
-                        v.id === 'open' ? (
-                          <span className="flex h-7 items-center gap-1">
-                            <span className="rounded-lg rounded-bl-sm border-[1.5px] border-current bg-paper/20 px-1.5 text-[0.68rem] font-bold">Is it alive?</span>
-                            <span className="text-lg">🗼</span>
-                          </span>
-                        ) : (
-                          <span className="flex h-7 items-center gap-[3px]">
-                            {'?????'.split('').map((c, i) => (
-                              <MiniTile key={i} ch={c} size={20} />
-                            ))}
-                          </span>
-                        )
-                      }
-                      onClick={() => {
-                        if (on) return;
-                        playSound('click_pallo');
-                        setVariant(v.id);
-                        setWord('');
-                      }}
-                    />
-                  );
-                })}
+              <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="What you’re finding">
+                {ASKS_VARIANTS.map((v) => (
+                  <VariantCard
+                    key={v.id}
+                    id={v.id}
+                    on={variant === v.id}
+                    blurb={pickQuip(v.id === 'open' ? 'asks-open' : 'asks-letters', seed)}
+                    onClick={() => {
+                      if (variant === v.id) return;
+                      playSound('click_pallo');
+                      setVariant(v.id);
+                      setWord('');
+                    }}
+                  />
+                ))}
               </div>
             </div>
           )}
 
           {open ? (
-            <p className="rounded-md bg-paper-sunk px-3 py-2 text-sm">Played with a friend: you each answer the other’s questions.</p>
+            <OpenSteps />
           ) : (
             <div className="space-y-2">
               <p className="text-[0.95rem] font-semibold">Play</p>
-              <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How to play">
-                {STYLES.map(({ id, Icon, body }) => {
-                  const on = style === id;
+              <div className={cn('grid gap-2', styles.length === 3 ? 'grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="How to play">
+                {styles.map(({ id, Icon }) => {
+                  const on = effStyle === id;
                   return (
                     <OptionCard
                       key={id}
@@ -209,7 +195,7 @@ export function WordGameModal({
                       accent={accent}
                       icon={<Icon className="h-4 w-4" />}
                       title={STYLE_LABEL[id]}
-                      body={body}
+                      body={pickQuip(`style-${id}`, seed)}
                       onClick={() => {
                         if (on) return;
                         playSound('click_pallo');
@@ -267,26 +253,12 @@ export function WordGameModal({
               {how === 'friend' ? (
                 <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent={accent} />
               ) : (
-                <p className="text-sm text-ink-soft">You get a link to send. The first person to open it takes the seat.</p>
-              )}
-              {needsWord && open && (
-                <label className="block">
-                  <span className="text-[0.95rem] font-semibold">Something for them to find</span>
-                  <span className="block text-xs text-ink-soft">A person, place or thing. They write yours when they join.</span>
-                  <input
-                    value={word}
-                    onChange={(e) => setWord(e.target.value.slice(0, 40))}
-                    placeholder="e.g. a lighthouse"
-                    className="mt-1.5 h-12 w-full rounded-md border-2 border-ink bg-card px-3 text-lg font-semibold"
-                    autoComplete="off"
-                    aria-label="Something for your opponent to find"
-                  />
-                </label>
+                <p className="text-sm text-ink-soft">First tap takes the seat.</p>
               )}
               {needsWord && !open && (
                 <label className="block">
                   <span className="text-[0.95rem] font-semibold">Their word</span>
-                  <span className="block text-xs text-ink-soft">Five letters. They pick yours when they join.</span>
+                  <span className="block text-xs text-ink-soft">Five letters. Be cruel.</span>
                   <input
                     value={word}
                     onChange={(e) =>
@@ -309,7 +281,7 @@ export function WordGameModal({
           )}
 
           {err && <p className="text-sm text-tomato">{err}</p>}
-        </div>
+        </PrintScroll>
 
         <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
           <button
@@ -332,5 +304,69 @@ export function WordGameModal({
         )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+/* ── Twenty-One: the two rounds, each in its own skin ─────────────────── */
+
+const LETTER_FRAMES = ['?????', 'S????', 'S?O??', 'S?O?E', 'SMOKE'];
+
+function VariantCard({ id, on, blurb, onClick }: { id: AsksVariant; on: boolean; blurb: string; onClick: () => void }) {
+  const f = useLoop(on ? 7 : 1, 650);
+  const base = 'flex flex-col gap-2 border-2 border-ink p-3 text-left';
+  if (id === 'letters') {
+    const word = LETTER_FRAMES[Math.min(f, LETTER_FRAMES.length - 1)];
+    return (
+      <button type="button" role="radio" aria-checked={on} onClick={onClick} className={cn('v-letters', base)}>
+        <span className="flex h-7 items-center gap-[3px]" aria-hidden>
+          {word.split('').map((c, i) => (
+            <MiniTile key={`${i}-${c}`} ch={c} size={22} state={c === '?' ? 'filled' : word === 'SMOKE' ? 'correct' : 'present'} className={cn(c !== '?' && 'animate-stamp-in')} />
+          ))}
+        </span>
+        <span>
+          <span className="flex items-center gap-1.5 font-display text-[1.3rem] font-black uppercase leading-none tracking-[0.06em]">
+            <CaseSensitive className="h-5 w-5 shrink-0" aria-hidden /> Letters
+          </span>
+          <span className={cn('mt-1 block text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
+        </span>
+      </button>
+    );
+  }
+  const answer = ['Yes', 'No', 'Sometimes', 'Mostly'][on ? f % 4 : 2];
+  return (
+    <button type="button" role="radio" aria-checked={on} onClick={onClick} className={cn('v-chat', base)}>
+      <span className="flex h-7 items-center gap-1.5 text-[0.68rem] font-bold" aria-hidden>
+        <span className="whitespace-nowrap rounded-full rounded-bl-sm border-[1.5px] border-current px-2 py-0.5">Is it alive?</span>
+        <span key={answer} className="animate-stamp-in -rotate-3 whitespace-nowrap rounded-md border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display font-black text-on-sun">
+          {answer}
+        </span>
+      </span>
+      <span>
+        <span className="flex items-center gap-1.5 font-display text-[1.35rem] font-black italic leading-none">
+          <Dices className="h-5 w-5 shrink-0" aria-hidden /> Anything
+        </span>
+        <span className={cn('mt-1 block text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
+      </span>
+    </button>
+  );
+}
+
+/** How an Anything round runs, in three beats. */
+function OpenSteps() {
+  const steps: { Icon: LucideIcon; text: string }[] = [
+    { Icon: Dices, text: 'Dice off, or agree who asks' },
+    { Icon: HelpCircle, text: 'The winner picks a secret' },
+    { Icon: MessageCircleQuestion, text: 'Twenty-one questions to crack it' },
+  ];
+  return (
+    <ol className="grid gap-1.5">
+      {steps.map(({ Icon, text }, i) => (
+        <li key={text} className="flex items-center gap-2.5 rounded-md border-[1.5px] border-ink/25 bg-card px-3 py-2 text-sm font-semibold">
+          <span className="numeral grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cobalt text-xs font-black text-on-cobalt">{i + 1}</span>
+          <Icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden />
+          {text}
+        </li>
+      ))}
+    </ol>
   );
 }

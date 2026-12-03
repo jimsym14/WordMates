@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { WordsTitle } from '@/components/words-title';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Compass, HelpCircle, Puzzle, Route, Shuffle, Store, Swords, Trophy, User, Zap , type LucideIcon } from 'lucide-react';
+import { ArrowRight, Compass, HelpCircle, MessageCircle, Palette, Puzzle, Route, Shuffle, Swords, Trophy, User, Zap, type LucideIcon } from 'lucide-react';
 import { WORD_GAMES, type WordGameId } from '@/lib/play/modes';
 import { usePlayLauncher } from '@/components/play/play-launcher';
 import { useRewards } from '@/components/rewards-provider';
@@ -24,6 +24,7 @@ import { StreakLine, TopPlayers, WeekStrip } from '@/components/home/podium';
 import { cn } from '@/lib/utils';
 import { Banner, NameInk } from '@/components/cosmetics/looks';
 import { InlineDock } from '@/components/dock/corner-dock';
+import { ModeArt } from '@/components/play/mode-meta';
 import type { GameType } from '@/types/game';
 
 type ModalState = {
@@ -114,8 +115,9 @@ export default function FrontPage() {
   };
 
   return (
+    // Desktop: the whole front page fits the window, no scrolling. Phones scroll, with the tab bar below.
     <div className="relative min-h-[100dvh] pb-safe">
-      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 xl:max-w-[76rem] lg:pb-6 short:pb-3">
+      <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:pb-6 xl:max-w-[76rem] short:pb-3">
         {/* Top bar: reader, social, theme */}
         <div className="flex items-center gap-2 pt-safe">
           <div className="flex min-w-0 flex-1 py-3 lg:py-2 short:py-1.5">
@@ -134,7 +136,14 @@ export default function FrontPage() {
                   </p>
                 )}
               </div>
-              <InlineDock className="relative ml-auto shrink-0" />
+              {/* Wider screens: the places the phone tab bar holds, right in the banner */}
+              <nav aria-label="Around WordMates" className="relative ml-auto hidden items-center gap-1.5 sm:flex">
+                <TopLink icon={Compass} label="Lobbies" href="/lobbies" accent="kelly" live={Boolean(readers)} />
+                <TopLink icon={MessageCircle} label="Chat" href="/chat" accent="cobalt" badge={unreadChatCount} />
+                <TopLink icon={Trophy} label="Ranks" href="/leaderboard" accent="sun" />
+                <TopLink icon={Palette} label="Styles" href="/styles" accent="pink" />
+              </nav>
+              <InlineDock className="relative ml-auto shrink-0 sm:ml-1.5" />
             </Banner>
           </div>
         </div>
@@ -150,12 +159,12 @@ export default function FrontPage() {
               {readers != null ? `${readers.toLocaleString()} online` : 'Live'}
             </span>
           </div>
-          <h1 className="masthead py-1 text-[clamp(3.1rem,15vw,6.2rem)] lg:py-0 lg:text-[4.6rem] short:text-[3.8rem]">WordMates</h1>
+          <h1 className="masthead py-1 text-[clamp(3.1rem,15vw,6.2rem)] lg:py-0 lg:text-[5rem] short:text-[4.2rem]">WordMates</h1>
           <div className="rule-double mt-2 lg:mt-1" />
           <p className="py-2 text-[0.8rem] text-ink-soft sm:hidden">{dateline}</p>
         </header>
 
-        <main className="mt-5 grid gap-6 lg:mt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-4 short:mt-3 short:gap-y-3">
+        <main className="mt-5 grid gap-6 lg:mt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-5 short:mt-3 short:gap-y-3">
           {/* Daily Word, with your week and streak: first on phones, top-right on desktop */}
           <section className="min-w-0 lg:col-start-2 lg:row-start-1" aria-labelledby="daily-heading">
             <div className="sheet relative overflow-hidden p-5 short:p-4">
@@ -208,22 +217,22 @@ export default function FrontPage() {
           </section>
 
           {/* Play: the WORDS row is the section title */}
-          <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1" aria-label="Play">
+          <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col" aria-label="Play">
             <div className="rule-thick" />
             <WordsTitle
-              className="mx-auto max-w-[26rem] py-4 lg:max-w-[23rem] lg:py-2.5 short:max-w-[20rem] short:py-2"
-              tileClassName="text-[clamp(1.7rem,8vw,2.9rem)] lg:text-[2.1rem] short:text-[1.8rem]"
+              className="mx-auto max-w-[26rem] py-4 lg:max-w-[28rem] lg:py-4 short:max-w-[24rem] short:py-3"
+              tileClassName="text-[clamp(1.7rem,8vw,2.9rem)] lg:text-[2.9rem] short:text-[2.4rem]"
             />
             <div className="rule" />
 
             {/* Classic: the guessing grid */}
-            <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:mt-4 short:mt-3">
-              <ModeCard icon={<User className="h-6 w-6" />} title="Solo" body="4, 5 or 6 letters" accent="pink" onClick={() => openMode('solo')} tilt={-0.8} idle={0} />
-              <ModeCard icon={<Swords className="h-6 w-6" />} title="Multiplayer" body="Invite, or open a lobby" accent="cobalt" onClick={() => openMode('multiplayer')} tilt={0.6} idle={1} />
+            <ul className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:mt-5 short:mt-3">
+              <ModeCard icon={<User className="h-6 w-6" />} title="Solo" body="You vs. yourself" accent="pink" onClick={() => openMode('solo')} tilt={-0.8} idle={0} />
+              <ModeCard icon={<Swords className="h-6 w-6" />} title="Multiplayer" body="Pick a fight" accent="cobalt" onClick={() => openMode('multiplayer')} tilt={0.6} idle={1} />
               <ModeCard
                 icon={<Zap className="h-6 w-6" />}
                 title="Speed"
-                body="Two minutes, many words"
+                body="Panic, but fun"
                 accent="tomato"
                 onClick={() => {
                   playSound('pop_tap');
@@ -236,11 +245,12 @@ export default function FrontPage() {
             </ul>
 
             {/* Word games: solo, against the bot, a friend, or together */}
-            <h3 className="mt-7 flex items-baseline justify-between border-b border-ink/25 pb-1.5 lg:mt-5 short:mt-3">
+            <h3 className="mt-7 flex shrink-0 items-baseline justify-between border-b border-ink/25 pb-1.5 lg:mt-4 short:mt-3">
               <span className="font-display text-xl font-bold italic">More games</span>
-              <span className="text-xs text-ink-soft">Solo, bot, versus or co-op</span>
+              <span className="text-xs text-ink-soft">Pick your poison</span>
             </h3>
-            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 short:mt-2.5">
+            {/* On desktop this row takes up any height the right column has over the left, so both end on one line */}
+            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:flex-1 lg:auto-rows-fr short:mt-2.5">
               {WORD_GAMES.map((g, i) => (
                 <ModeCard
                   key={g.id}
@@ -255,38 +265,11 @@ export default function FrontPage() {
                   tilt={i % 2 ? 0.7 : -0.7}
                   idle={3 + i}
                   compact
+                  art={<ModeArt mode={g.id} className="origin-left scale-90" />}
                 />
               ))}
             </ul>
 
-            {/* Phones get these in the bottom tab bar instead. */}
-            <ul className="mt-7 hidden grid-cols-3 gap-4 sm:grid lg:mt-5 short:mt-3">
-              <QuickLink
-                icon={Compass}
-                title="Open lobbies"
-                body={readers ? `${readers.toLocaleString()} online now` : 'Jump into a public game'}
-                live={Boolean(readers)}
-                href="/lobbies"
-                accent="kelly"
-                tilt={-1}
-              />
-              <QuickLink
-                icon={Trophy}
-                title="Standings"
-                body={rewards.state?.rating ? `Your rating ${rewards.state.rating.elo}` : 'Ratings and levels'}
-                href="/leaderboard"
-                accent="sun"
-                tilt={0.8}
-              />
-              <QuickLink
-                icon={Store}
-                title="Market"
-                body={rewards.state ? `${rewards.state.coins} coins to spend` : 'Themes, frames, tiles'}
-                href="/market"
-                accent="pink"
-                tilt={-0.6}
-              />
-            </ul>
           </section>
 
           {/* Today's and this month's leaders */}
@@ -296,7 +279,6 @@ export default function FrontPage() {
               month={stats?.monthTop ?? []}
               solvedToday={stats?.wordsSolvedToday ?? null}
               meId={user?.uid ?? null}
-              className="lg:flex-1"
             />
           </aside>
         </main>
@@ -341,6 +323,7 @@ function ModeCard({
   compact,
   wideOnPhone,
   idle,
+  art,
 }: {
   icon: React.ReactNode;
   title: string;
@@ -352,6 +335,8 @@ function ModeCard({
   wideOnPhone?: boolean;
   /** Turn in the idle nudge, so the icons move one at a time. */
   idle?: number;
+  /** A sliver of the game's board, shown on desktop. */
+  art?: React.ReactNode;
 }) {
   return (
     <li className={cn(wideOnPhone && 'col-span-2 sm:col-span-1')}>
@@ -359,7 +344,7 @@ function ModeCard({
         type="button"
         onClick={onClick}
         className={cn(
-          'group sheet relative flex h-full w-full flex-col items-stretch text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none',
+          'group sheet relative flex h-full w-full flex-col items-stretch justify-between text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none',
           compact ? 'gap-3 p-3.5 sm:p-4 short:gap-2 short:p-3' : 'gap-4 p-4 sm:gap-5 sm:p-5 lg:gap-3.5 lg:p-4 short:gap-2.5 short:p-3.5',
           wideOnPhone && 'max-sm:flex-row max-sm:items-center'
         )}
@@ -379,7 +364,8 @@ function ModeCard({
           </span>
           <ArrowRight className={cn('mt-1 h-5 w-5 shrink-0 transition-transform duration-150 group-hover:translate-x-1', wideOnPhone && 'max-sm:hidden')} />
         </span>
-        <span className="min-w-0 flex-1">
+        {art && <span className="hidden min-h-0 items-center lg:flex">{art}</span>}
+        <span className="min-w-0">
           <span
             className={cn(
               'block font-display font-extrabold leading-[1.05] break-words hyphens-auto',
@@ -388,7 +374,7 @@ function ModeCard({
           >
             {title}
           </span>
-          <span className={cn('mt-1 block leading-snug text-ink-soft lg:line-clamp-2', compact ? 'text-[0.84rem]' : 'text-[0.9rem]')}>{body}</span>
+          <span className={cn('mt-1 block truncate leading-snug text-ink-soft', compact ? 'text-[0.84rem]' : 'text-[0.9rem]')}>{body}</span>
         </span>
         {wideOnPhone && <ArrowRight className="h-5 w-5 shrink-0 sm:hidden" />}
       </button>
@@ -396,59 +382,26 @@ function ModeCard({
   );
 }
 
-/** Desktop shortcut card: a coloured print block with a big watermark icon. */
-function QuickLink({
-  icon: Icon,
-  title,
-  body,
-  href,
-  accent,
-  tilt,
-  live,
-}: {
-  icon: LucideIcon;
-  title: string;
-  body: string;
-  href: string;
-  accent: keyof typeof ACCENTS;
-  tilt: number;
-  live?: boolean;
-}) {
+/** A place in the top banner: a coloured chip, label on wider screens. */
+function TopLink({ icon: Icon, label, href, accent, badge, live }: { icon: LucideIcon; label: string; href: string; accent: keyof typeof ACCENTS; badge?: number; live?: boolean }) {
   const router = useRouter();
   const { playSound } = useSound();
   return (
-    <li>
-      <button
-        type="button"
-        onClick={() => {
-          playSound('pop_tap');
-          router.push(href);
-        }}
-        className={cn(
-          'group relative flex h-full min-h-[8.5rem] w-full flex-col justify-end lg:min-h-0 lg:flex-row lg:items-center lg:gap-3 lg:py-3.5 overflow-hidden rounded-lg border-2 border-ink p-4 text-left shadow-print transition-[transform,box-shadow] duration-150',
-          'hover:-translate-y-1 hover:rotate-[var(--tilt)] hover:shadow-[6px_8px_0_var(--shadow-ink)] active:translate-y-0.5 active:shadow-none',
-          ACCENTS[accent]
-        )}
-        style={{ '--tilt': `${tilt}deg` } as CSSProperties}
-      >
-        <span className="idle-drift pointer-events-none absolute -right-4 -top-4" style={{ '--d': `${tilt * -3}s` } as CSSProperties} aria-hidden>
-          <Icon className="h-28 w-28 opacity-20 transition-transform duration-300 group-hover:rotate-12 group-hover:scale-110 lg:h-24 lg:w-24 lg:opacity-[0.14]" strokeWidth={1.5} />
-        </span>
-        <span className="halftone pointer-events-none absolute -bottom-8 -left-8 h-24 w-24 rounded-full opacity-25" aria-hidden />
-        <span className="relative flex items-center gap-2 lg:contents">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md border-2 border-current bg-paper/15 lg:hidden xl:grid xl:h-10 xl:w-10">
-            <Icon className="h-5 w-5" strokeWidth={2.25} />
-          </span>
-          <ArrowRight className="relative ml-auto h-5 w-5 shrink-0 transition-transform duration-150 group-hover:translate-x-1 lg:hidden" />
-        </span>
-        <span className="relative mt-3 block min-w-0 lg:mt-0">
-          <span className="block font-display text-[1.35rem] font-extrabold leading-tight lg:whitespace-nowrap lg:text-[1.2rem]">{title}</span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-sm font-semibold opacity-90 lg:truncate">
-            {live && <span className="live-dot" aria-hidden />}
-            {body}
-          </span>
-        </span>
-      </button>
-    </li>
+    <button
+      type="button"
+      onClick={() => {
+        playSound('pop_tap');
+        router.push(href);
+      }}
+      aria-label={badge ? `${label}, ${badge} new` : label}
+      className={cn('btn-press relative h-10 gap-1.5 px-2.5 text-sm [--press:3px] lg:px-3.5', ACCENTS[accent])}
+    >
+      <Icon className="h-4 w-4 shrink-0" />
+      <span className="hidden md:inline">{label}</span>
+      {live && <span className="live-dot hidden lg:inline-block" aria-hidden />}
+      {badge ? (
+        <span className="absolute -right-2 -top-2 grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-[0.65rem] font-black text-on-pink">{badge > 9 ? '9+' : badge}</span>
+      ) : null}
+    </button>
   );
 }

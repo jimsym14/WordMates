@@ -215,9 +215,11 @@ export async function claimDaily(uid: string, date: string): Promise<ClaimResult
 }
 
 /** Speed Edition: score is client-reported, so it is capped and rate-limited. */
-export async function claimSpeed(uid: string, runId: string, solved: number, best: number): Promise<ClaimResult> {
+export async function claimSpeed(uid: string, runId: string, solved: number, best: number, minutes = 2): Promise<ClaimResult> {
   if (!/^[a-z0-9-]{8,64}$/i.test(runId)) throw new ApiError(400, 'Bad run id');
-  const words = Math.max(0, Math.min(25, Math.floor(solved)));
+  // Longer clocks are easier: count the run as if it were played on two minutes.
+  const mins = Math.max(1, Math.min(4, Math.round(minutes)));
+  const words = Math.max(0, Math.min(25, Math.floor((solved * 2) / mins)));
   const xp = Math.min(120, 8 + words * 9 + Math.min(10, Math.floor(best)) * 2);
   const coins = Math.min(40, words * 3);
   const day = today();

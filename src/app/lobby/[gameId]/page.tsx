@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ArrowLeft, Check, Copy, Crown, Handshake, KeyRound, Link2, Lock, Share2, Swords, Unlock, WifiOff } from 'lucide-react';
+import { ArrowLeft, Check, Copy, Crown, Handshake, KeyRound, Lock, Share2, Swords, Unlock, WifiOff } from 'lucide-react';
 import { arrayUnion, deleteDoc, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 
 import { useFirebase } from '@/components/firebase-provider';
@@ -22,6 +22,7 @@ import { readLobbyPasscode, rememberLobbyPasscode } from '@/lib/lobby-passcode';
 import { isGuestProfile } from '@/types/user';
 import { runWithFirestoreRetry } from '@/lib/firestore-retry';
 import { useGamePresence } from '@/hooks/use-game-presence';
+import { useActiveGameMarker } from '@/lib/active-game';
 
 const LOBBY_GRACE_MINUTES = 2;
 const WAITING_FOR_PLAYER_MINUTES = 10;
@@ -94,6 +95,7 @@ const pickRandomPlayerId = (players: string[]) => {
 };
 
 const modeOf = (game: GameDocument | null) => {
+  if (game?.ranked) return { label: 'Ranked table', Icon: Crown };
   if (!game || game.gameType !== 'multiplayer') return { label: 'Solo table', Icon: Crown };
   if (game.multiplayerMode === 'co-op') return { label: 'Co-op table', Icon: Handshake };
   return { label: 'Head-to-head table', Icon: Swords };
@@ -129,6 +131,10 @@ export default function LobbyPage() {
 
   const [game, setGame] = useState<GameDocument | null>(null);
   const [loading, setLoading] = useState(true);
+  useActiveGameMarker(
+    game && userId && game.players?.includes(userId) ? { kind: 'game', id: gameId, label: game.ranked ? 'a ranked lobby' : game.multiplayerMode === 'co-op' ? 'a co-op lobby' : 'your lobby' } : null,
+    game?.status === 'completed'
+  );
   const [isCopied, setIsCopied] = useState(false);
   const [isPasscodeCopied, setIsPasscodeCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
@@ -144,10 +150,12 @@ export default function LobbyPage() {
   const guest = profile ? isGuestProfile(profile) : false;
   const signedIn = Boolean(user);
 
+  // A private table's link carries its code, so whoever gets it walks straight in.
   const inviteLink = useMemo(() => {
     if (typeof window === 'undefined') return '';
-    return `${window.location.origin}/lobby/${gameId}`;
-  }, [gameId]);
+    const base = `${window.location.origin}/lobby/${gameId}`;
+    return rememberedPasscode ? `${base}?passcode=${encodeURIComponent(rememberedPasscode)}` : base;
+  }, [gameId, rememberedPasscode]);
 
 
   useEffect(() => {
@@ -637,7 +645,7 @@ export default function LobbyPage() {
   ];
 
   const shareInvite = async () => {
-    const text = rememberedPasscode ? `Join my WordMates table (code: ${rememberedPasscode})` : 'Join my WordMates table';
+    const text = 'Join my WordMates table';
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         playSound('pop_tap');
@@ -665,7 +673,7 @@ export default function LobbyPage() {
               <Lock className="h-4 w-4" /> Private
             </span>
             <h2 className="font-display text-2xl font-extrabold leading-tight">This table needs a passcode</h2>
-            <p className="text-sm text-ink-soft">Ask whoever invited you for the code, then enter it here.</p>
+            <p className="text-sm text-ink-soft">Psst. What’s the password?</p>
             <Input
               value={passcodeInput}
               onChange={(event) => setPasscodeInput(event.target.value)}
@@ -696,7 +704,7 @@ export default function LobbyPage() {
 
         <section className="mt-6">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="stamp text-base text-cobalt">
+            <span className={cn('stamp text-base', game.ranked ? 'fight-stamp' : game.multiplayerMode === 'co-op' ? 'text-kelly' : 'text-cobalt')}>
               <mode.Icon className="h-4 w-4" /> {mode.label}
             </span>
             <span className="inline-flex items-center gap-1.5 rounded-md border-2 border-ink px-2 py-0.5 text-sm font-semibold">
@@ -743,7 +751,7 @@ export default function LobbyPage() {
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block font-display text-lg font-bold">Seat open</span>
-                          <span className="block text-sm text-ink-soft">Tap to send someone the invite</span>
+                          <span className="block text-sm text-ink-soft">Somebody sit here</span>
                         </span>
                       </button>
                     </li>
@@ -789,10 +797,26 @@ export default function LobbyPage() {
           <section className="space-y-5">
             <div className="sheet sheet-pop p-4">
               <h2 className="font-display text-xl font-bold italic">Invite someone</h2>
-              <div className="mt-3 flex items-center gap-2 rounded-md border-2 border-ink/25 bg-background px-3 py-2 text-sm">
-                <Link2 className="h-4 w-4 shrink-0 text-ink-soft" />
-                <span className="truncate">{inviteLink.replace(/^https?:\/\//, '')}</span>
-              </div>
+              {isPrivateLobby && passcodeDisplayValue && (
+                <button
+                  type="button"
+                  onClick={() => void handleCopyPasscode()}
+                  className="group mt-3 block w-full"
+                  aria-label={`Copy passcode ${passcodeDisplayValue}`}
+                >
+                  <span className="flex justify-center gap-1.5">
+                    {passcodeDisplayValue.split('').map((ch, i) => (
+                      <span key={i} className="tile min-w-0 max-w-12 flex-1 text-2xl transition-transform group-active:translate-y-px" data-filled="true">
+                        {ch}
+                      </span>
+                    ))}
+                  </span>
+                  <span className="mt-2 flex items-center justify-center gap-1.5 text-xs font-bold text-ink-soft">
+                    {isPasscodeCopied ? <Check className="h-3.5 w-3.5 text-kelly" /> : <KeyRound className="h-3.5 w-3.5" />}
+                    {isPasscodeCopied ? 'Copied' : 'Tap to copy code'}
+                  </span>
+                </button>
+              )}
               <div className="mt-3 grid grid-cols-2 gap-2">
                 <Button type="button" onClick={() => void shareInvite()}>
                   <Share2 className="h-4 w-4" /> Share
@@ -802,20 +826,6 @@ export default function LobbyPage() {
                   {isCopied ? 'Copied' : 'Copy link'}
                 </Button>
               </div>
-              {isPrivateLobby && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPasscode()}
-                  disabled={!passcodeDisplayValue}
-                  className="mt-3 flex w-full items-center gap-2 rounded-md border-2 border-ink px-3 py-2 text-left text-sm font-semibold disabled:opacity-50"
-                  title={passcodeDisplayValue ? 'Copy passcode' : 'The passcode shows on devices that entered it.'}
-                >
-                  <KeyRound className="h-4 w-4" />
-                  <span className="flex-1">Passcode</span>
-                  <span className="font-display text-base">{passcodeDisplayValue ?? 'hidden'}</span>
-                  {isPasscodeCopied && <Check className="h-4 w-4 text-kelly" />}
-                </button>
-              )}
             </div>
 
             <div>

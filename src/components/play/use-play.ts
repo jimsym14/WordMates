@@ -39,7 +39,7 @@ export function usePlay(id: string) {
   }, [refresh]);
 
   // The other player's changes arrive as a bump on the live channel; polling is only the fallback.
-  const { here, bump } = usePlayLive(id, refresh);
+  const { here, bump, shaking, setShaking } = usePlayLive(id, refresh);
   const status = view?.status;
   const social = view?.style === 'pvp' || view?.style === 'coop';
   useEffect(() => {
@@ -82,5 +82,5 @@ export function usePlay(id: string) {
     [id, refresh, bump]
   );
 
-  return { view, error, refresh, act, sendWord, ask, setView, here, bump };
+  return { view, error, refresh, act, sendWord, ask, setView, here, bump, shaking, setShaking };
 }

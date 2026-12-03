@@ -16,6 +16,8 @@ export function usePlayLive(playId: string | null, onRemoteChange?: () => void) 
   const { rtdb, user } = useFirebase();
   const uid = user?.uid ?? null;
   const [here, setHere] = useState<Record<string, boolean>>({});
+  // Who is holding the dice right now (Anything duel), so the other side sees them shake.
+  const [shaking, setShakingMap] = useState<Record<string, boolean>>({});
   const remoteRef = useRef(onRemoteChange);
   useEffect(() => {
     remoteRef.current = onRemoteChange;
@@ -53,7 +55,8 @@ export function usePlayLive(playId: string | null, onRemoteChange?: () => void) 
     const unsubBump = onValue(
       ref(rtdb, `${base}/typing`),
       (snap) => {
-        const v = (snap.val() ?? {}) as Record<string, { at?: number }>;
+        const v = (snap.val() ?? {}) as Record<string, { at?: number; shaking?: boolean }>;
+        setShakingMap(Object.fromEntries(Object.entries(v).filter(([k]) => k !== uid).map(([k, b]) => [k, Boolean(b?.shaking)])));
         let changed = false;
         for (const [k, b] of Object.entries(v)) {
           if (k === uid) continue;
@@ -81,5 +84,14 @@ export function usePlayLive(playId: string | null, onRemoteChange?: () => void) 
     void set(ref(rtdb, `${base}/typing/${uid}`), { at: serverTimestamp() }).catch(() => {});
   }, [rtdb, uid, base]);
 
-  return { here, bump };
+  const setShaking = useCallback(
+    (on: boolean) => {
+      if (!rtdb || !uid || !base) return;
+      // A child of my typing node: allowed by the existing rules, and it doesn't count as a bump.
+      void set(ref(rtdb, `${base}/typing/${uid}/shaking`), on).catch(() => {});
+    },
+    [rtdb, uid, base]
+  );
+
+  return { here, bump, shaking, setShaking };
 }

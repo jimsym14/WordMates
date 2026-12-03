@@ -331,7 +331,7 @@ export default function LobbyBrowserPage() {
                 ))}
               </div>
               <p className="mt-5 font-display text-2xl font-bold">No open lobbies</p>
-              <p className="mt-1 text-ink-soft">{searchTerm || modeFilter !== 'multiplayer' || visibilityFilter !== 'all' ? 'Clear the filters or start one.' : 'Start one and it shows up here.'}</p>
+              <p className="mt-1 text-ink-soft">{searchTerm || modeFilter !== 'multiplayer' || visibilityFilter !== 'all' ? 'Loosen those filters.' : 'Be the brave one.'}</p>
               <Button
                 className="mt-5"
                 onClick={() => {
@@ -378,7 +378,7 @@ export default function LobbyBrowserPage() {
                           <span className="block truncate font-display text-lg font-bold leading-tight">{hostName}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
                             {coop ? <Handshake className="h-3.5 w-3.5" /> : <Swords className="h-3.5 w-3.5" />}
-                            <span>{coop ? 'Co-op' : 'Versus'}</span>
+                            <span className={cn(lobby.ranked && 'font-bold text-[hsl(var(--sun-text))]')}>{coop ? 'Co-op' : lobby.ranked ? 'Ranked' : 'Versus'}</span>
                             <span>{lobby.wordLength ?? 5} letters</span>
                             {isPrivateLobby && (
                               <span className="inline-flex items-center gap-1 font-semibold text-ink">

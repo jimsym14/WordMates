@@ -9,7 +9,8 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { useFriendsModal } from '@/components/friends-modal-provider';
 import { useSound } from '@/components/sound-provider';
 import { usePlayLauncher } from '@/components/play/play-launcher';
-import { modeName } from '@/components/play/pair-record';
+import { RivalryBoard } from '@/components/chat/rivalry';
+import { useFirebase } from '@/components/firebase-provider';
 import { useToast } from '@/hooks/use-toast';
 import { socialGet, socialPost } from '@/lib/social-client';
 import { ratingBand } from '@/lib/ranked/elo';
@@ -91,6 +92,7 @@ export function PlayerName({ uid, name, className, withTitle }: { uid: string; n
 }
 
 function ProfileDialog({ target, onClose }: { target: { uid: string; name?: string } | null; onClose: () => void }) {
+  const { userId } = useFirebase();
   const router = useRouter();
   const { toast } = useToast();
   const { playSound } = useSound();
@@ -118,25 +120,6 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
       toast({ variant: 'destructive', title: e instanceof Error ? e.message : 'Couldn’t send the request' });
     }
   };
-
-  const records = useMemo(() => {
-    if (!p?.pair || !target) return [];
-    const modes = ['classic', ...WORD_GAMES.map((g) => g.id)];
-    const out: { mode: string; text: string; day: string }[] = [];
-    for (const m of modes) {
-      const v = p.pair.versus?.[m];
-      if (v) {
-        const me = Object.entries(v.wins).find(([k]) => k !== target.uid)?.[1] ?? 0;
-        const them = v.wins[target.uid] ?? 0;
-        const dme = Object.entries(v.day.wins).find(([k]) => k !== target.uid)?.[1] ?? 0;
-        const dthem = v.day.wins[target.uid] ?? 0;
-        out.push({ mode: modeName(m), text: `${me}–${them}${v.draws ? ` (${v.draws} drawn)` : ''}`, day: `${dme}–${dthem}` });
-      }
-      const c = p.pair.coop?.[m];
-      if (c) out.push({ mode: `${modeName(m)} co-op`, text: `${c.games} games, best ${c.best}`, day: `${c.day.games} today` });
-    }
-    return out;
-  }, [p, target]);
 
   return (
     <Dialog
@@ -188,27 +171,12 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
             </ul>
           )}
 
-          {records.length > 0 && (
-            <div className="mt-4 w-full text-left">
-              <p className="kicker">You and {name}</p>
-              <table className="mt-1.5 w-full text-sm">
-                <thead>
-                  <tr className="border-b-2 border-ink text-xs text-ink-soft">
-                    <th className="py-1 text-left font-semibold">Game</th>
-                    <th className="py-1 text-right font-semibold">All time</th>
-                    <th className="py-1 text-right font-semibold">Today</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {records.map((r) => (
-                    <tr key={r.mode} className="border-b border-ink/15">
-                      <td className="py-1.5 font-semibold">{r.mode}</td>
-                      <td className="numeral py-1.5 text-right">{r.text}</td>
-                      <td className="numeral py-1.5 text-right text-ink-soft">{r.day}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+          {p?.pair && !p.isMe && userId && (
+            <div className="mt-4 w-full rounded-xl border-2 border-ink bg-card p-3 text-left shadow-print-sm">
+              <p className="mb-2 flex items-center gap-1.5 font-display text-base font-extrabold">
+                <Swords className="h-4 w-4" /> You and {name}
+              </p>
+              <RivalryBoard pair={p.pair} me={userId} other={target!.uid} otherName={name} initial="all" />
             </div>
           )}
 

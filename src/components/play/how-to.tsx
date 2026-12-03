@@ -38,7 +38,7 @@ export function howToSteps(id: HowToId): HowStep[] {
       ];
     case 'speed':
       return [
-        { visual: <DemoClock label="2:00" />, text: 'Two minutes on the clock. Five letters, six tries per word.' },
+        { visual: <DemoClock label="3:00" />, text: 'Pick a clock and a word length. Six tries per word.' },
         { visual: <DemoClock label="+8s" />, text: 'Every solve adds time. Fewer tries add more.' },
         { visual: <span className="flex items-center gap-1 font-black text-tomato"><Flame className="h-6 w-6" />×4</span>, text: 'Solve in a row to build a streak. A miss resets it.' },
       ];

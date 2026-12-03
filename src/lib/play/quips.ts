@@ -1,0 +1,35 @@
+'use client';
+
+import { useMemo } from 'react';
+
+/** One short line of attitude per mode. A new one is drawn each time a popup opens. */
+const QUIPS = {
+  solo: ['You vs. yourself.', 'No witnesses.', 'Lonely, but unbeaten.'],
+  versus: ['Friendship ends here.', 'Smack talk encouraged.', 'One of you will cry.'],
+  coop: ['Awwwww.', 'Two brains, one word.', 'Hold hands, guess words.'],
+  ranked: ['Now it counts.', 'Your rating is watching.', 'No excuses.'],
+  speed: ['Think later.', 'Panic productively.', 'Tick tock, bestie.'],
+  rack: ['Six letters, zero chill.', 'Anagram goblin hours.'],
+  trail: ['Wiggle that finger.', 'Connect the dots, smartly.'],
+  splice: ['Some assembly required.', 'Scalpel, please.'],
+  asks: ['Be nosy.', 'Interrogate politely.'],
+  'style-solo': ['You vs. yourself', 'Me time', 'No witnesses'],
+  'style-bot': ['Beat the clanker', 'Humble a toaster', 'Bully the robot'],
+  'style-pvp': ['Prove you’re smarter', 'Ruin a friendship', 'For bragging rights'],
+  'style-coop': ['Awwwww', 'Shared custody', 'Cute. Useful?'],
+  'asks-letters': ['Poke the alphabet', 'Letter by letter'],
+  'asks-open': ['Ask weird stuff', 'Is it a goose?'],
+} as const;
+
+export type QuipId = keyof typeof QUIPS;
+
+/** Stable while `seed` is; pass something that changes when the popup reopens. */
+export function pickQuip(id: QuipId, seed: number) {
+  const pool = QUIPS[id];
+  return pool[Math.floor(seed * pool.length) % pool.length];
+}
+
+export function useQuipSeed(open: unknown) {
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => Math.random(), [open]);
+}

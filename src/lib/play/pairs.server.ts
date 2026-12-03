@@ -9,16 +9,21 @@ import { adminDb } from '@/lib/firebase-admin';
 export const PAIRS = 'pairs';
 export const pairId = (a: string, b: string) => [a, b].sort().join('__');
 const today = () => new Date().toISOString().slice(0, 10);
+/** A sitting: games with no gap longer than this between them. */
+export const SESSION_GAP_MS = 2 * 60 * 60 * 1000;
 
 export interface VersusRecord {
   wins: Record<string, number>;
   draws: number;
   day: { date: string; wins: Record<string, number>; draws: number };
+  /** This sitting: since the last gap of two hours or more. */
+  session?: { start: number; last: number; wins: Record<string, number>; draws: number };
 }
 export interface CoopRecord {
   games: number;
   best: number;
   day: { date: string; games: number; best: number };
+  session?: { start: number; last: number; games: number; best: number };
 }
 export interface PairDoc {
   players: string[];
@@ -40,23 +45,32 @@ export async function recordPair(input: {
   if (!a || !b || a === b) return;
   const ref = adminDb.collection(PAIRS).doc(pairId(a, b));
   const date = today();
+  const now = Date.now();
   await adminDb.runTransaction(async (tx) => {
     const cur = ((await tx.get(ref)).data() as PairDoc | undefined) ?? { players: [a, b].sort(), updatedAt: '' };
     if (kind === 'pvp') {
       const r: VersusRecord = cur.versus?.[mode] ?? { wins: {}, draws: 0, day: { date, wins: {}, draws: 0 } };
       if (r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
+      if (!r.session || now - r.session.last > SESSION_GAP_MS) r.session = { start: now, last: now, wins: {}, draws: 0 };
+      r.session.last = now;
       if (input.winner === 'draw' || !input.winner) {
         r.draws += 1;
         r.day.draws += 1;
+        r.session.draws += 1;
       } else {
         r.wins[input.winner] = (r.wins[input.winner] ?? 0) + 1;
         r.day.wins[input.winner] = (r.day.wins[input.winner] ?? 0) + 1;
+        r.session.wins[input.winner] = (r.session.wins[input.winner] ?? 0) + 1;
       }
       cur.versus = { ...(cur.versus ?? {}), [mode]: r };
     } else {
       const s = input.teamScore ?? 0;
       const r: CoopRecord = cur.coop?.[mode] ?? { games: 0, best: 0, day: { date, games: 0, best: 0 } };
       if (r.day.date !== date) r.day = { date, games: 0, best: 0 };
+      if (!r.session || now - r.session.last > SESSION_GAP_MS) r.session = { start: now, last: now, games: 0, best: 0 };
+      r.session.last = now;
+      r.session.games += 1;
+      r.session.best = Math.max(r.session.best, s);
       r.games += 1;
       r.best = Math.max(r.best, s);
       r.day.games += 1;
@@ -68,11 +82,18 @@ export async function recordPair(input: {
   });
 }
 
-/** Day blocks from earlier days read as zero. */
+/** Day blocks from earlier days read as zero, and so do sittings that have gone cold. */
 function freshen(doc: PairDoc): PairDoc {
   const date = today();
-  for (const r of Object.values(doc.versus ?? {})) if (r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
-  for (const r of Object.values(doc.coop ?? {})) if (r.day.date !== date) r.day = { date, games: 0, best: 0 };
+  const cold = (s?: { last: number }) => !s || Date.now() - s.last > SESSION_GAP_MS;
+  for (const r of Object.values(doc.versus ?? {})) {
+    if (r.day.date !== date) r.day = { date, wins: {}, draws: 0 };
+    if (cold(r.session)) delete r.session;
+  }
+  for (const r of Object.values(doc.coop ?? {})) {
+    if (r.day.date !== date) r.day = { date, games: 0, best: 0 };
+    if (cold(r.session)) delete r.session;
+  }
   return doc;
 }
 
