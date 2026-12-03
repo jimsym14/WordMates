@@ -1,0 +1,724 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useRouter } from 'next/navigation';
+import { onValue, ref, set } from 'firebase/database';
+import { Check, Copy, Crown, Home, Info, RotateCcw, Swords, Zap } from 'lucide-react';
+
+import { PlayArea, type SubmitResult } from '@/components/game/play-area';
+import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
+import { revealDuration } from '@/components/game/game-grid';
+import { useFirebase } from '@/components/firebase-provider';
+import { useFx } from '@/components/fx/fx-provider';
+import { useRewards } from '@/components/rewards-provider';
+import { useSound } from '@/components/sound-provider';
+import { PlayerName } from '@/components/profile/player-name';
+import { useToast } from '@/hooks/use-toast';
+import { useScrollLock } from '@/hooks/use-scroll-lock';
+import { socialPost } from '@/lib/social-client';
+import { isValidGuess } from '@/lib/words/lexicon';
+import { scoreGuess, type GuessResult } from '@/lib/wordle';
+import { SPEED_TRIES, speedBonusMs, speedDeadline, speedSolved, speedTries, speedWords } from '@/lib/play/speed';
+import { cn } from '@/lib/utils';
+
+import { howToSteps } from './how-to';
+import { DemoGuess, ModeInfoPanel } from './mode-kit';
+import { PairRecord } from './pair-record';
+import { speedClockLabel, speedLettersLabel } from './speed-kit';
+import type { usePlay, PlayView } from './use-play';
+
+/**
+ * Speed against a friend. Same words for both, in the same order, one clock each.
+ * Each solve adds time; most solved wins, and a tie goes to fewer guesses.
+ * While you race, each side's progress rides on the play's live channel
+ * (games/play_<id>/typing/<uid>/speed), so you see the other one's count and clock.
+ */
+
+type Play = ReturnType<typeof usePlay>;
+type SpeedView = PlayView & { speed: NonNullable<PlayView['speed']> };
+type Live = { solved: number; streak: number; end: number; done?: boolean };
+
+/** How far this device's clock is from the server's, measured when the race starts. */
+const skewKey = (id: string) => `wm:speed-skew:${id}`;
+const readSkew = (id: string) => {
+  try {
+    return Number(window.sessionStorage.getItem(skewKey(id))) || 0;
+  } catch {
+    return 0;
+  }
+};
+
+const fmt = (ms: number) => {
+  const s = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+};
+
+export function SpeedVersus({
+  view,
+  me,
+  act,
+  setView,
+  bump,
+  here,
+  players,
+  onLeave,
+}: {
+  view: SpeedView;
+  me: string;
+  act: Play['act'];
+  setView: Play['setView'];
+  bump: Play['bump'];
+  here: Record<string, boolean>;
+  players?: BannerPlayer[];
+  onLeave: () => void;
+}) {
+  const isPlayer = view.players.includes(me);
+  const other = view.players.find((p) => p !== me) ?? null;
+  const live = useLiveProgress(view.id, isPlayer ? other : null);
+  const running = isPlayer && view.status !== 'done' && Boolean(view.startedAt[me]) && !view.finishedAt[me];
+  const detail = `${view.speed.min} min, ${speedLettersLabel(view.speed.letters)}`;
+
+  if (running)
+    return <Running view={view} me={me} other={other} live={live} otherHere={other ? Boolean(here[other]) : false} act={act} setView={setView} bump={bump} onLeave={onLeave} />;
+
+  let body;
+  if (!isPlayer) {
+    if (view.status === 'open') body = <JoinCard view={view} act={act} />;
+    else if (view.status === 'done') body = <Results view={view} me={me} spectator />;
+    else body = <Notice title="This race is full" body="Both seats are taken." />;
+  } else if (view.status === 'done') body = <Results view={view} me={me} />;
+  else if (view.finishedAt[me]) body = <Waiting view={view} me={me} other={other} live={live} here={other ? Boolean(here[other]) : false} />;
+  else body = <Ready view={view} me={me} other={other} live={live} act={act} />;
+
+  return (
+    <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
+      <GameBanner className="px-0" title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail }} players={players} />
+      {body}
+    </div>
+  );
+}
+
+/* ── live channel: each side's count and clock ────────────────────────── */
+
+function useLiveProgress(playId: string, other: string | null) {
+  const { rtdb } = useFirebase();
+  const [live, setLive] = useState<Live | null>(null);
+  useEffect(() => {
+    if (!rtdb || !other) return;
+    return onValue(
+      ref(rtdb, `games/play_${playId}/typing/${other}/speed`),
+      (snap) => setLive((snap.val() as Live | null) ?? null),
+      () => {}
+    );
+  }, [rtdb, playId, other]);
+  return live;
+}
+
+function usePublishProgress(playId: string) {
+  const { rtdb, userId } = useFirebase();
+  return useCallback(
+    (p: Live) => {
+      if (!rtdb || !userId) return;
+      // A child of my typing node: allowed by the existing rules, and not a bump.
+      void set(ref(rtdb, `games/play_${playId}/typing/${userId}/speed`), p).catch(() => {});
+    },
+    [rtdb, userId, playId]
+  );
+}
+
+/** Ticks while mounted; for clocks. */
+function useNow(ms = 250, on = true) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!on) return;
+    const t = window.setInterval(() => setNow(Date.now()), ms);
+    return () => window.clearInterval(t);
+  }, [ms, on]);
+  return now;
+}
+
+/** One line on how the other one is doing: racing (count and clock), done, or not started. */
+function rivalLine(view: SpeedView, other: string | null, live: Live | null, now: number) {
+  if (!other) return 'Waiting for your friend to join';
+  const name = view.names[other] ?? 'They';
+  const solved = live?.solved ?? view.counts[other] ?? 0;
+  if (view.finishedAt[other] || live?.done) return `${name} got ${solved}. Beat it.`;
+  if (view.startedAt[other]) {
+    const left = live?.end ? live.end - now : null;
+    return `${name} is racing: ${solved} solved${left !== null && left > 0 ? `, ${fmt(left)} left` : ''}`;
+  }
+  return `${name} hasn’t started yet`;
+}
+
+/* ── before the race ──────────────────────────────────────────────────── */
+
+function Notice({ title, body }: { title: string; body: string }) {
+  return (
+    <div className="mt-16 text-center">
+      <p className="font-display text-3xl font-extrabold">{title}</p>
+      <p className="mt-2 text-ink-soft">{body}</p>
+    </div>
+  );
+}
+
+function InvitePanel({ view, title, body }: { view: SpeedView; title: string; body: string }) {
+  const { playSound } = useSound();
+  const [copied, setCopied] = useState(false);
+  const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
+  const copy = async () => {
+    playSound('pop_tap');
+    try {
+      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'WordMates', url });
+      else await navigator.clipboard.writeText(url);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      /* dismissed */
+    }
+  };
+  return (
+    <section className="sheet w-full p-5 text-center">
+      <p className="font-display text-2xl font-extrabold">{title}</p>
+      <p className="mt-1 text-ink-soft">{body}</p>
+      <div className="mt-4 flex items-center gap-2 rounded-md border-2 border-dashed border-ink/50 bg-paper-sunk px-3 py-2 text-left">
+        <span className="min-w-0 flex-1 truncate font-mono text-sm">{url.replace(/^https?:\/\//, '')}</span>
+        <button type="button" onClick={() => void copy()} className="btn-press h-9 shrink-0 bg-cobalt px-3 text-sm text-on-cobalt [--press:2px]">
+          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy link'}
+        </button>
+      </div>
+      {view.invitee && <p className="mt-3 text-sm text-ink-soft">Invite sent. It’s in their notifications too.</p>}
+    </section>
+  );
+}
+
+/** The race card: clock, letters, and the rules in one line each. */
+function RaceCard({ view, onInfo }: { view: SpeedView; onInfo: () => void }) {
+  return (
+    <div className="overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print">
+      <div className="relative overflow-hidden border-b-2 border-ink bg-tomato px-5 py-4 text-on-tomato">
+        <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
+        <div className="relative flex items-center gap-3">
+          <span className="grid h-12 w-12 shrink-0 -rotate-6 place-items-center rounded-lg border-2 border-ink bg-sun text-on-sun shadow-print-sm">
+            <Zap className="h-6 w-6 fill-current" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-2xl font-extrabold leading-none">Same words, two clocks</p>
+            <p className="mt-1 text-sm font-semibold opacity-90">Fastest brain wins.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onInfo}
+          className="relative mt-3 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm"
+        >
+          <Info className="h-3.5 w-3.5" strokeWidth={2.75} /> How to play
+        </button>
+      </div>
+      <div className="px-4 py-4">
+        <div className="flex justify-center">
+          <DemoGuess size={34} />
+        </div>
+        <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
+          {[
+            ['Clock', `${view.speed.min}:00`, 'bg-sun text-on-sun -rotate-1'],
+            ['Letters', view.speed.letters === 'mix' ? '4–6' : String(view.speed.letters), 'bg-card rotate-1'],
+            ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
+          ].map(([k, v, tone]) => (
+            <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2.5 shadow-print-sm', tone)}>
+              <dd className="numeral text-xl font-black leading-none">{v}</dd>
+              <dt className="mt-1 text-[0.7rem] font-bold opacity-90">{k}</dt>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-center text-xs font-semibold text-ink-soft">{speedClockLabel(view.speed.min)}. Tie goes to fewer guesses.</p>
+      </div>
+    </div>
+  );
+}
+
+function JoinCard({ view, act }: { view: SpeedView; act: Play['act'] }) {
+  const { playSound } = useSound();
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [info, setInfo] = useState(false);
+  const host = view.names[view.createdBy] ?? 'A friend';
+  const join = async () => {
+    setBusy(true);
+    setErr(null);
+    playSound('ready');
+    try {
+      await act('join');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Couldn’t join');
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mx-auto mt-6 w-full max-w-md space-y-5">
+      <p className="text-center font-display text-3xl font-extrabold leading-tight">
+        <PlayerName uid={view.createdBy} name={host} /> wants a race
+      </p>
+      <RaceCard
+        view={view}
+        onInfo={() => {
+          playSound('pop_tap');
+          setInfo(true);
+        }}
+      />
+      {err && <p className="text-center text-sm text-tomato">{err}</p>}
+      <button type="button" disabled={busy} onClick={() => void join()} className="btn-press h-14 w-full bg-tomato text-lg text-on-tomato [--press:4px]">
+        {busy ? 'Joining…' : 'Join the race'}
+      </button>
+      <InfoOverlay open={info} onClose={() => setInfo(false)} />
+    </section>
+  );
+}
+
+function InfoOverlay({ open, onClose }: { open: boolean; onClose: () => void }) {
+  useScrollLock(open);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50">
+      <ModeInfoPanel open onClose={onClose} accent="tomato" title="Speed" steps={howToSteps('speed')} />
+    </div>
+  );
+}
+
+function Ready({ view, me, other, live, act }: { view: SpeedView; me: string; other: string | null; live: Live | null; act: Play['act'] }) {
+  const { playSound, playCue } = useSound();
+  const [count, setCount] = useState<number | null>(null);
+  const [info, setInfo] = useState(false);
+  const now = useNow(1000);
+  useScrollLock(count !== null);
+  const begin = () => {
+    playSound('ready');
+    setCount(3);
+  };
+  useEffect(() => {
+    if (count === null) return;
+    playCue({ kind: 'countdown', step: count });
+    if (count === 0) {
+      const t0 = Date.now();
+      void act('start')
+        .then((v) => {
+          const s = v.startedAt[me];
+          try {
+            if (s) window.sessionStorage.setItem(skewKey(view.id), String(Math.round(s - (t0 + Date.now()) / 2)));
+          } catch {
+            /* storage blocked */
+          }
+        })
+        .catch(() => setCount(null));
+      return;
+    }
+    const t = window.setTimeout(() => setCount((c) => (c === null ? null : c - 1)), 700);
+    return () => window.clearTimeout(t);
+  }, [count, act, playCue, me, view.id]);
+
+  return (
+    <section className="mx-auto mt-5 w-full max-w-md space-y-5 pb-8">
+      {view.status === 'open' && <InvitePanel view={view} title="Send this to your friend" body="Race now if you like. They get the same words when they open it." />}
+      {other && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
+      <RaceCard
+        view={view}
+        onInfo={() => {
+          playSound('pop_tap');
+          setInfo(true);
+        }}
+      />
+      <p className="text-center text-sm font-semibold text-ink-soft" aria-live="polite">
+        {rivalLine(view, other, live, now)}
+      </p>
+      <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-14 w-full bg-tomato text-lg text-on-tomato [--press:4px]">
+        Start the clock
+      </button>
+      <InfoOverlay open={info} onClose={() => setInfo(false)} />
+      {count !== null && (
+        <div className="no-pan fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ink/70" aria-live="assertive">
+          <span key={count} className="numeral animate-stamp-in text-[9rem] font-black leading-none text-paper drop-shadow-[6px_6px_0_hsl(var(--tomato))]">
+            {count === 0 ? 'Go' : count}
+          </span>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* ── the race ─────────────────────────────────────────────────────────── */
+
+function Running({
+  view,
+  me,
+  other,
+  live,
+  otherHere,
+  act,
+  setView,
+  bump,
+  onLeave,
+}: {
+  view: SpeedView;
+  me: string;
+  other: string | null;
+  live: Live | null;
+  otherHere: boolean;
+  act: Play['act'];
+  setView: Play['setView'];
+  bump: Play['bump'];
+  onLeave: () => void;
+}) {
+  useScrollLock();
+  const fx = useFx();
+  const { toast } = useToast();
+  const { playCue } = useSound();
+  const publish = usePublishProgress(view.id);
+  const { seed } = view;
+  const { min, letters } = view.speed;
+  const started = view.startedAt[me] ?? 0;
+
+  // My log is mine to keep while racing: the server copy only ever catches up to it.
+  const [log, setLog] = useState<number[]>(() => view.speed.log[me] ?? []);
+  const [cur, setCur] = useState(() => (view.speed.log[me] ?? []).length);
+  const [guesses, setGuesses] = useState<GuessResult[]>([]);
+  const [locked, setLocked] = useState(false);
+  const [streak, setStreak] = useState(0);
+  const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
+  const [missed, setMissed] = useState<{ id: number; word: string } | null>(null);
+  const [skew] = useState(() => readSkew(view.id));
+  const now = useNow(100) + skew;
+
+  const word = useMemo(() => speedWords(seed, letters, cur + 1)[cur], [seed, letters, cur]);
+  const deadline = speedDeadline(started, min, log);
+  const left = Math.max(0, deadline - now);
+  const solved = speedSolved(log);
+  const urgent = left <= 10_000;
+
+  // Moves go to the server one at a time, in order.
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const send = useCallback(
+    (index: number, tries: number, guess?: string) => {
+      queue.current = queue.current
+        .then(() => socialPost<{ ok: boolean; reason?: string; view: PlayView }>(`/api/play/${view.id}`, { action: 'speed', index, tries, guess }))
+        .then((r) => {
+          setView(r.view);
+          bump();
+          if (!r.ok && r.reason === 'time') toast({ title: 'That one landed after the clock' });
+        })
+        .catch((e: unknown) => toast({ title: 'A word didn’t count', description: e instanceof Error ? e.message : undefined }));
+    },
+    [view.id, setView, bump, toast]
+  );
+
+  // Clock: warn in the last ten seconds, then hand in the run.
+  const ended = useRef(false);
+  const lastWarn = useRef(0);
+  useEffect(() => {
+    const s = Math.ceil(left / 1000);
+    if (s <= 10 && s > 0 && s !== lastWarn.current) {
+      lastWarn.current = s;
+      playCue({ kind: 'clockWarn' });
+    }
+    if (left > 0 || ended.current) return;
+    ended.current = true;
+    void queue.current.then(() => act('finish')).catch(() => undefined);
+  }, [left, act, playCue]);
+
+  // Tell the other side how it's going.
+  const out = left <= 0;
+  useEffect(() => {
+    publish({ solved, streak, end: deadline, done: out });
+  }, [publish, solved, streak, deadline, out]);
+
+  const onSubmit = useCallback(
+    async (guess: string): Promise<SubmitResult> => {
+      if (locked || left <= 0) return { ok: false, message: 'Hold on' };
+      if (!(await isValidGuess(guess, word.length))) return { ok: false, message: 'Not in our dictionary' };
+      const entry: GuessResult = { word: guess, evaluations: scoreGuess(guess, word), playerId: me, submittedAt: new Date().toISOString() };
+      const next = [...guesses, entry];
+      setGuesses(next);
+      const won = guess === word;
+      if (!won && next.length < SPEED_TRIES) return { ok: true };
+      setLocked(true);
+      const index = cur;
+      const tries = won ? next.length : 0;
+      // The time bonus counts the moment you solve it; the next word waits for the reveal.
+      setLog((l) => [...l, tries]);
+      send(index, tries, won ? guess : undefined);
+      const wait = revealDuration(word.length) + (won ? 420 : 300);
+      window.setTimeout(() => {
+        if (won) {
+          const s = streak + 1;
+          setStreak(s);
+          setBonus({ id: Date.now(), s: speedBonusMs(tries) / 1000 });
+          if (s >= 2) void fx.fire({ kind: 'combo', level: s - 1, label: `${s} in a row` });
+          else playCue({ kind: 'roundWin', mode: 'speed', intensity: 0 });
+        } else {
+          // No pause in a race: show the word and move on.
+          setStreak(0);
+          setMissed({ id: Date.now(), word });
+          playCue({ kind: 'roundLoss', mode: 'speed' });
+        }
+        setGuesses([]);
+        setCur(index + 1);
+        setLocked(false);
+      }, wait);
+      return { ok: true };
+    },
+    [locked, left, word, guesses, me, cur, send, streak, fx, playCue]
+  );
+
+  useEffect(() => {
+    if (!bonus) return;
+    const t = window.setTimeout(() => setBonus(null), 1200);
+    return () => window.clearTimeout(t);
+  }, [bonus]);
+  useEffect(() => {
+    if (!missed) return;
+    const t = window.setTimeout(() => setMissed(null), 1800);
+    return () => window.clearTimeout(t);
+  }, [missed]);
+
+  const heat = Math.min(10, streak);
+  const winRow = useMemo(() => {
+    const i = guesses.findIndex((g) => g.word === word);
+    return i >= 0 ? i : null;
+  }, [guesses, word]);
+
+  const theirSolved = other ? (live?.solved ?? view.counts[other] ?? 0) : null;
+  const theirLeft = other && live?.end && !live.done && !view.finishedAt[other] ? Math.max(0, live.end - now) : null;
+  const lead = theirSolved === null ? 0 : solved - theirSolved;
+
+  return (
+    <div className="relative mx-auto flex w-full max-w-[34rem] flex-col" style={{ height: 'var(--app-h, 100dvh)', '--heat': heat / 10 } as CSSProperties}>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-0 -z-10 transition-opacity duration-700"
+        style={{
+          opacity: 0.15 + heat * 0.07,
+          background: `radial-gradient(120% 70% at 50% 0%, hsl(var(--sun) / ${0.35 + heat * 0.05}), hsl(var(--tomato) / ${0.15 + heat * 0.04}) 45%, transparent 75%)`,
+        }}
+      />
+      <GameBanner title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail: speedLettersLabel(letters) }}>
+        {/* My clock and count */}
+        <div className="flex items-center gap-3 py-2">
+          <span className={cn('numeral w-16 text-2xl font-extrabold tabular-nums', urgent && 'animate-bump text-tomato')} key={urgent ? Math.ceil(left / 1000) : 'calm'}>
+            {fmt(left)}
+          </span>
+          <div className="relative h-3 min-w-0 flex-1 overflow-hidden rounded-full border-2 border-ink bg-card">
+            <div
+              className={cn('absolute inset-y-0 left-0 transition-[width] duration-100 ease-linear', urgent ? 'bg-tomato' : 'bg-sun')}
+              style={{ width: `${Math.min(100, (left / (min * 60_000)) * 100)}%` }}
+            />
+          </div>
+          <span className="flex items-baseline gap-1">
+            <span className="numeral text-2xl font-extrabold">{solved}</span>
+            <span className="text-sm text-ink-soft">solved</span>
+          </span>
+        </div>
+        {/* The race: them, live */}
+        <div className="flex h-7 items-center gap-2 text-sm" aria-live="polite">
+          {other ? (
+            <>
+              <span className={cn('h-2 w-2 shrink-0 rounded-full', otherHere ? 'bg-kelly' : 'bg-ink/30')} aria-hidden />
+              <span className="min-w-0 truncate font-semibold">{view.names[other] ?? 'Them'}</span>
+              <span className="numeral shrink-0 font-black">{theirSolved}</span>
+              <span className="shrink-0 text-ink-soft">
+                {theirLeft !== null ? fmt(theirLeft) : view.finishedAt[other] || live?.done ? 'done' : view.startedAt[other] ? '' : 'not started'}
+              </span>
+              <span
+                className={cn(
+                  'ml-auto shrink-0 rounded-full border-2 border-ink px-2 text-xs font-black leading-5',
+                  lead > 0 ? 'bg-kelly text-on-kelly' : lead < 0 ? 'bg-tomato text-on-tomato' : 'bg-card'
+                )}
+              >
+                {lead > 0 ? `Up ${lead}` : lead < 0 ? `Down ${-lead}` : 'Level'}
+              </span>
+            </>
+          ) : (
+            <span className="text-ink-soft">No rival yet. Your score waits for them.</span>
+          )}
+          {bonus && (
+            <span key={bonus.id} className="shrink-0 animate-stamp-in font-display text-sm font-black text-kelly">
+              +{bonus.s}s
+            </span>
+          )}
+        </div>
+      </GameBanner>
+
+      {missed && (
+        <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4" aria-live="polite">
+          <p key={missed.id} className="animate-stamp-in rounded-md border-2 border-ink bg-tomato px-4 py-1.5 font-display text-lg font-black text-on-tomato shadow-print">
+            It was {missed.word.toUpperCase()}
+          </p>
+        </div>
+      )}
+
+      {word && (
+        <PlayArea
+          wordLength={word.length}
+          maxAttempts={SPEED_TRIES}
+          guesses={guesses}
+          canType={!locked && left > 0}
+          roundKey={cur}
+          winRow={winRow}
+          onSubmit={onSubmit}
+          fxMode="speed"
+          intensity={heat * 2}
+          status={<span className="numeral text-base">{SPEED_TRIES - guesses.length} left</span>}
+        />
+      )}
+    </div>
+  );
+}
+
+/* ── after ────────────────────────────────────────────────────────────── */
+
+function Waiting({ view, me, other, live, here }: { view: SpeedView; me: string; other: string | null; live: Live | null; here: boolean }) {
+  const now = useNow(1000);
+  const n = speedSolved(view.speed.log[me] ?? []);
+  return (
+    <section className="mx-auto mt-8 w-full max-w-md space-y-5 text-center">
+      <p className="font-display text-3xl font-extrabold">Your run is in</p>
+      <p>
+        <span className="numeral text-6xl font-black">{n}</span>
+        <span className="ml-2 text-ink-soft">{n === 1 ? 'word' : 'words'} solved</span>
+      </p>
+      <p className="font-semibold text-ink-soft" aria-live="polite">
+        {other && !view.startedAt[other] ? `${view.names[other]} hasn’t started. ${here ? 'They’re on the page.' : 'You’ll see both scores here.'}` : rivalLine(view, other, live, now)}
+      </p>
+      {!other && <InvitePanel view={view} title="Still need a racer" body="Send them the link." />}
+    </section>
+  );
+}
+
+function Results({ view, me, spectator }: { view: SpeedView; me: string; spectator?: boolean }) {
+  const router = useRouter();
+  const fx = useFx();
+  const { claim } = useRewards();
+  const r = view.result;
+  const other = view.players.find((p) => p !== me) ?? null;
+  const left = spectator ? view.players[0] : me;
+  const right = spectator ? (view.players[1] ?? null) : other;
+  const name = (p: string | null) => (p ? (view.names[p] ?? 'Player') : '');
+  const logOf = (p: string | null) => (p ? (view.speed.log[p] ?? []) : []);
+  const score = (p: string | null) => (p ? (r?.scores[p] ?? speedSolved(logOf(p))) : 0);
+  const outcome = spectator ? null : r?.winner === 'draw' ? 'draw' : r?.winner === me ? 'win' : 'loss';
+  const tieBreak = Boolean(right) && score(left) === score(right) && r?.winner !== 'draw';
+
+  const fired = useRef(false);
+  useEffect(() => {
+    if (fired.current || !r || spectator) return;
+    fired.current = true;
+    const pay = () => void claim({ source: 'play', id: view.id });
+    if (!outcome) {
+      pay();
+      return;
+    }
+    void fx
+      .fire({
+        kind: 'game',
+        outcome,
+        mode: 'speed',
+        title: outcome === 'win' ? 'You win' : outcome === 'loss' ? `${name(right)} wins` : 'Dead heat',
+        detail: `${score(left)} to ${score(right)}${tieBreak ? ', on guesses' : ''}`,
+      })
+      .then(pay);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [r]);
+
+  const [busy, setBusy] = useState(false);
+  const rematch = async () => {
+    setBusy(true);
+    try {
+      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch' });
+      if (v?.id) router.push(`/play/${v.id}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const side = (p: string | null, d: number) => (
+    <div className="min-w-0 animate-press-in" style={{ '--d': `${d}ms` } as CSSProperties}>
+      <p className="truncate font-display text-lg font-bold">{p ? <PlayerName uid={p} name={name(p)} /> : ''}</p>
+      <p className="numeral flex items-center justify-center gap-1 text-5xl font-black">
+        {r?.winner === p && <Crown className="h-6 w-6 fill-sun text-ink" aria-label="Winner" />}
+        {score(p)}
+      </p>
+      <p className="text-sm text-ink-soft">{speedTries(logOf(p))} guesses</p>
+    </div>
+  );
+
+  return (
+    <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">
+      <div className="text-center">
+        {outcome && (
+          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
+            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Dead heat'}
+          </span>
+        )}
+        {tieBreak && <p className="mt-2 text-sm font-semibold text-ink-soft">Same count. Fewer guesses took it.</p>}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-3 text-center">
+        {side(left, 0)}
+        <span className="pb-6 font-display text-xl font-black text-ink-soft">vs</span>
+        {side(right, 120)}
+      </div>
+
+      {other && !spectator && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
+
+      <RunColumns view={view} left={left} right={right} />
+
+      {!spectator && (
+        <div className="space-y-2 pt-2">
+          {view.rematchId ? (
+            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-tomato text-on-tomato [--press:4px]">
+              <RotateCcw className="h-4 w-4" /> Open the rematch
+            </button>
+          ) : (
+            <button type="button" disabled={busy} onClick={() => void rematch()} className="btn-press h-12 w-full bg-tomato text-on-tomato [--press:4px]">
+              <RotateCcw className="h-4 w-4" /> Rematch
+            </button>
+          )}
+          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
+            <Home className="h-4 w-4" /> Front page
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Word by word, side by side: who solved what, in how many, and what got away. */
+function RunColumns({ view, left, right }: { view: SpeedView; left: string; right: string | null }) {
+  const logs = [left, right].map((p) => (p ? (view.speed.log[p] ?? []) : []));
+  const n = Math.max(...logs.map((l) => l.length));
+  if (!n) return null;
+  const words = speedWords(view.seed, view.speed.letters, n);
+  const cell = (t: number | undefined) =>
+    t === undefined ? (
+      <span className="text-ink-soft">·</span>
+    ) : t > 0 ? (
+      <span className="numeral rounded border-2 border-ink bg-kelly px-1.5 text-xs font-black text-on-kelly">{t}/{SPEED_TRIES}</span>
+    ) : (
+      <span className="rounded border-2 border-dashed border-ink/40 px-1.5 text-xs font-bold text-ink-soft">missed</span>
+    );
+  return (
+    <div className="rounded-xl border-2 border-ink bg-card p-4 shadow-print">
+      <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-x-2 gap-y-1.5 text-sm">
+        <span className="kicker text-xs">Word</span>
+        <span className="truncate text-center text-xs font-bold">{view.names[left] ?? 'You'}</span>
+        <span className="truncate text-center text-xs font-bold">{right ? (view.names[right] ?? 'Them') : ''}</span>
+        {words.map((w, i) => (
+          <div key={`${w}-${i}`} className="contents">
+            <span className="truncate font-display font-bold uppercase">{w}</span>
+            <span className="text-center">{cell(logs[0][i])}</span>
+            <span className="text-center">{right ? cell(logs[1][i]) : null}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+

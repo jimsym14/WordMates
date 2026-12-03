@@ -44,9 +44,10 @@ import {
   type BotLevel,
   type OpenAnswer,
   type OpenQ,
+  type PlayGameId,
   type PlayStyle,
-  type WordGameId,
 } from './modes';
+import { cleanSpeedSetup, SPEED_TRIES, speedDeadline, speedSolved, speedTries, speedWord, type SpeedSetup } from './speed';
 import { fiveLetterWords, playDictionary } from './dictionary.server';
 import { recordPair } from './pairs.server';
 
@@ -60,7 +61,7 @@ type Patch = Record<string, any>;
 const today = () => new Date().toISOString().slice(0, 10);
 
 export interface PlayDoc {
-  game: WordGameId;
+  game: PlayGameId;
   style: PlayStyle;
   seed: string;
   bot: BotLevel | null;
@@ -92,6 +93,8 @@ export interface PlayDoc {
   rematchId?: string | null;
   /** Anything duel: which round of the sitting this is (1 for the first). */
   round?: number;
+  /** Speed versus: the clock and word length, and each player's log (tries per word, 0 = missed). */
+  speed?: SpeedSetup & { log: Record<string, number[]> };
   /** Anything duel, after the round: each player's answer to "swap roles?". */
   next?: { votes: Record<string, NextVote>; outcome?: 'swap' | 'keep' | 'dice' } | null;
 }
@@ -100,7 +103,7 @@ export interface PlayDoc {
 export type NextVote = 'swap' | 'keep';
 
 const nameOf = (u: RequestUser) => u.username || u.displayName || 'Player';
-const secondsOf = (game: WordGameId) => WORD_GAME_BY_ID.get(game)?.seconds ?? null;
+const secondsOf = (game: PlayGameId) => WORD_GAME_BY_ID.get(game)?.seconds ?? null;
 const asksSecretFor = (seed: string) => {
   const r = rng(`asks-secret:${seed}`);
   return ASK_POOL[Math.floor(r() * ASK_POOL.length)];
@@ -122,20 +125,22 @@ function openSecret(raw: unknown) {
 export async function createPlay(
   user: RequestUser,
   input: {
-    game: WordGameId;
+    game: PlayGameId;
     style: PlayStyle;
     bot?: BotLevel;
     invitee?: string | null;
     wordForThem?: string | null;
     seed?: string;
     variant?: AsksVariant;
+    speed?: Partial<SpeedSetup> | null;
   }
 ) {
   const { game } = input;
   const open = game === 'asks' && input.variant === 'open';
   // An open round needs a person on the other side to answer.
   // Twenty-One has no co-op: one secret, one asker. Treat an old co-op request as versus.
-  const style: PlayStyle = open || (game === 'asks' && input.style === 'coop') ? 'pvp' : input.style;
+  // Speed comes here only to race a friend; solo Speed stays on its own page.
+  const style: PlayStyle = open || game === 'speed' || (game === 'asks' && input.style === 'coop') ? 'pvp' : input.style;
   const seed = input.seed ?? newSeed();
   const now = new Date().toISOString();
   const doc: PlayDoc = {
@@ -157,7 +162,9 @@ export async function createPlay(
     rematchId: null,
   };
 
-  if (open) {
+  if (game === 'speed') {
+    doc.speed = { ...cleanSpeedSetup(input.speed), log: {} };
+  } else if (open) {
     doc.variant = 'open';
     doc.qa = {};
     doc.secrets = {};
@@ -252,7 +259,7 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   const word = String(raw ?? '').toLowerCase().trim();
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
-  if (d.game === 'asks') throw new ApiError(400, 'Wrong game');
+  if (d.game === 'asks' || d.game === 'speed') throw new ApiError(400, 'Wrong game');
   if (d.finishedAt[user.uid]) throw new ApiError(409, 'Your round is over', { code: 'finished' });
   const started = d.startedAt[user.uid];
   const secs = secondsOf(d.game);
@@ -267,6 +274,44 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   if (d.style === 'coop' && Object.values(d.words).some((w) => w.includes(word))) return { ok: false as const, reason: 'teammate' };
   await ref.update({ [`words.${user.uid}`]: FieldValue.arrayUnion(word) });
   return { ok: true as const, word };
+}
+
+/**
+ * Speed: word number `index` is done, solved in `tries` (1–6) or missed (0).
+ * Words go in order, and nothing lands after your clock (bonuses included) runs out.
+ */
+export async function speedStep(user: RequestUser, id: string, index: number, tries: number, guess: unknown) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let over = false;
+  const res = await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    mustPlay(d, user.uid);
+    if (d.game !== 'speed' || !d.speed) throw new ApiError(400, 'Wrong game');
+    if (d.finishedAt[user.uid]) throw new ApiError(409, 'Your round is over', { code: 'finished' });
+    const started = d.startedAt[user.uid];
+    if (!started) throw new ApiError(409, 'Start the clock first');
+    const log = d.speed.log[user.uid] ?? [];
+    // A retry of the last word after a dropped reply: already counted.
+    if (index < log.length) return { ok: true as const, log };
+    if (index !== log.length) throw new ApiError(409, 'Out of order', { code: 'order' });
+    const t = Math.round(Number(tries));
+    if (!Number.isFinite(t) || t < 0 || t > SPEED_TRIES) throw new ApiError(400, 'Bad move');
+    const word = speedWord(d.seed, d.speed.letters, index);
+    if (t > 0 && String(guess ?? '').toLowerCase().trim() !== word) throw new ApiError(400, 'That’s not the word', { code: 'not_word' });
+    if (Date.now() > speedDeadline(started, d.speed.min, log) + GRACE_MS) {
+      tx.update(ref, { [`finishedAt.${user.uid}`]: speedDeadline(started, d.speed.min, log) });
+      over = true;
+      return { ok: false as const, reason: 'time', log };
+    }
+    const next = [...log, t];
+    const patch: Patch = { [`speed.log.${user.uid}`]: next };
+    if (t > 0) patch[`words.${user.uid}`] = [...(d.words[user.uid] ?? []), word];
+    tx.update(ref, patch);
+    return { ok: true as const, log: next };
+  });
+  if (over) await maybeFinalize(id);
+  return res;
 }
 
 export async function askQuestion(user: RequestUser, id: string, ask: Ask) {
@@ -520,11 +565,14 @@ export async function duelNext(user: RequestUser, id: string, raw: unknown) {
 /** Close out anyone whose clock ran out without saying so (closed tab, lost signal). */
 async function sweepClocks(id: string, d: PlayDoc) {
   const secs = secondsOf(d.game);
-  if (!secs) return false;
+  const speed = d.game === 'speed' ? d.speed : null;
+  if (!secs && !speed) return false;
   const patch: Record<string, number> = {};
   for (const p of d.players) {
     const s = d.startedAt[p];
-    if (s && !d.finishedAt[p] && Date.now() > s + secs * 1000 + GRACE_MS) patch[`finishedAt.${p}`] = s + secs * 1000;
+    if (!s || d.finishedAt[p]) continue;
+    const end = speed ? speedDeadline(s, speed.min, speed.log[p] ?? []) : s + secs! * 1000;
+    if (Date.now() > end + GRACE_MS) patch[`finishedAt.${p}`] = end;
   }
   if (!Object.keys(patch).length) return false;
   await adminDb.collection(PLAYS).doc(id).update(patch);
@@ -553,6 +601,8 @@ async function maybeFinalize(id: string) {
     // Left before anyone asked: nobody wins.
     for (const p of humans) scores[p] = 0;
     winner = 'draw';
+  } else if (d.game === 'speed') {
+    for (const p of humans) scores[p] = speedSolved(d.speed?.log[p] ?? []);
   } else if (d.variant === 'open') {
     for (const p of humans) scores[p] = openScore(d.qa?.[p] ?? []);
   } else if (d.game === 'asks') {
@@ -576,7 +626,13 @@ async function maybeFinalize(id: string) {
     }
   }
 
-  if (d.style === 'pvp' && !d.duel) {
+  if (d.style === 'pvp' && d.game === 'speed') {
+    // Most solved; on a tie, fewer guesses spent on them.
+    const [a, b] = humans;
+    const ta = speedTries(d.speed?.log[a] ?? []);
+    const tb = speedTries(d.speed?.log[b] ?? []);
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : ta !== tb ? (ta < tb ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && !d.duel) {
     const [a, b] = humans;
     winner = scores[a] === scores[b] ? 'draw' : scores[a] > scores[b] ? a : b;
   } else if (d.style === 'bot' && bot) {
@@ -668,6 +724,8 @@ export async function readPlay(uid: string, id: string) {
     rematchId: d.rematchId ?? null,
     round: d.round ?? 1,
     next: d.next ?? null,
+    /** Speed versus: clock, letters, and each log (tries per word; no words in it). */
+    speed: d.speed ?? null,
   };
 }
 
@@ -685,6 +743,7 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
     invitee: d.style === 'pvp' || d.style === 'coop' ? other : null,
     wordForThem,
     variant: d.variant,
+    speed: d.speed ? { min: d.speed.min, letters: d.speed.letters } : null,
   });
   await ref.update({ rematchId: newId });
   return newId;

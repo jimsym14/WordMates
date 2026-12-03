@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowDown, ArrowLeft, Check, Copy, Gamepad2, HelpCircle, Loader2, MoreHorizontal, Puzzle, Reply, Route, Send, Shuffle, Swords, UserPlus, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Check, Copy, Gamepad2, HelpCircle, Loader2, MoreHorizontal, Puzzle, Reply, Route, Send, Shuffle, Swords, UserPlus, X, Zap } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useFirebase } from '@/components/firebase-provider';
@@ -225,11 +225,12 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
   };
 
   const launcher = usePlayLauncher();
-  const pickGame = (f: FriendSummary, g: 'classic' | WordGameId) => {
+  const pickGame = (f: FriendSummary, g: ChatGame) => {
     playSound('pop_tap');
     onOpenChange(false);
     const invitee = { uid: f.userId, name: nameOf(f) };
     if (g === 'classic') launcher.openClassic('multiplayer', { invitee });
+    else if (g === 'speed') launcher.openSpeed({ invitee });
     else launcher.openWordGame(g, { invitee, style: 'pvp' });
   };
 
@@ -462,8 +463,12 @@ function FriendRow({
 
 /* ───────────────────────────── Chat ───────────────────────────── */
 
-const GAME_CHOICES: { id: 'classic' | WordGameId; name: string; body: string; Icon: typeof Swords }[] = [
+/** What a chat's Play menu offers. */
+export type ChatGame = 'classic' | 'speed' | WordGameId;
+
+const GAME_CHOICES: { id: ChatGame; name: string; body: string; Icon: typeof Swords }[] = [
   { id: 'classic', name: 'Classic', body: 'The OG', Icon: Swords },
+  { id: 'speed', name: 'Speed', body: 'Same words, race the clock', Icon: Zap },
   { id: 'rack', name: 'Rack', body: 'Six letters, go', Icon: Shuffle },
   { id: 'trail', name: 'Trail', body: 'Draw some words', Icon: Route },
   { id: 'splice', name: 'Splice', body: 'Word surgery', Icon: Puzzle },
@@ -471,7 +476,7 @@ const GAME_CHOICES: { id: 'classic' | WordGameId; name: string; body: string; Ic
 ];
 
 /** The Play button and its game menu, shared by every one-to-one chat header. */
-export function PlayWithMenu({ name, onPickGame }: { name: string; onPickGame: (game: 'classic' | WordGameId) => void }) {
+export function PlayWithMenu({ name, onPickGame }: { name: string; onPickGame: (game: ChatGame) => void }) {
   const { playSound } = useSound();
   const [open, setOpen] = useState(false);
   return (
@@ -527,7 +532,7 @@ function ChatView({
   presence?: Presence;
   meName: string;
   onBack: () => void;
-  onPickGame: (game: 'classic' | WordGameId) => void;
+  onPickGame: (game: ChatGame) => void;
   onJoinLink: (href: string) => void;
 }) {
   const { open: openProfile } = useProfileCard();

@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { requireRequestUser } from '@/lib/social/auth';
 import { ApiError, handleApiError } from '@/lib/social/errors';
-import { answerOpen, askOpen, askQuestion, duelAgree, duelMethod, duelNext, duelRoll, duelSecret, finishPlay, joinPlay, readPlay, rematch, startPlay, submitWord } from '@/lib/play/server';
+import { answerOpen, askOpen, askQuestion, duelAgree, duelMethod, duelNext, duelRoll, duelSecret, finishPlay, joinPlay, readPlay, rematch, speedStep, startPlay, submitWord } from '@/lib/play/server';
 import { parseAsk } from '@/lib/play/engine';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +35,10 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         break;
       case 'word':
         return NextResponse.json(await submitWord(user, id, String(body.word ?? '')));
+      case 'speed': {
+        const r = await speedStep(user, id, Number(body.index), Number(body.tries), body.guess);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
       case 'ask': {
         const ask = parseAsk(body.ask);
         if (!ask) throw new ApiError(400, 'Bad question');

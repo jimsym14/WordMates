@@ -32,6 +32,7 @@ import { useToast } from '@/hooks/use-toast';
 import { isUsernameAvailable, sanitizeUsername, upsertProfile } from '@/lib/profiles';
 import { DEFAULT_PREFERENCES, isGuestProfile } from '@/types/user';
 import { PageBar } from '@/components/page-bar';
+import { PingsSection } from '@/components/settings-pings';
 import { cn } from '@/lib/utils';
 
 const passwordField = z
@@ -226,6 +227,7 @@ export default function SettingsPage() {
                 [
                   ['s-look', 'Appearance'],
                   ['s-sound', 'Sound'],
+                  ['s-pings', 'Pings'],
                   ['s-locker', 'Market'],
                   ['s-code', 'Code'],
                   ['s-account', 'Account'],
@@ -302,6 +304,8 @@ export default function SettingsPage() {
           </label>
         </div>
       </Section>
+
+      <PingsSection />
 
       {/* The locker lives in Styles now */}
       <div id="s-locker" className="scroll-mt-6">

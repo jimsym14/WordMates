@@ -268,7 +268,8 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
     const asks = d.game === 'asks';
     const open = d.variant === 'open';
     // Timed games score in hundreds, Twenty-One in questions left (0–21).
-    const effort = asks ? score * 3 : Math.min(60, Math.round(score / 250));
+    // Speed versus scores in words solved.
+    const effort = asks ? score * 3 : d.game === 'speed' ? Math.min(60, score * 4) : Math.min(60, Math.round(score / 250));
     const xp = Math.min(110, 10 + effort + (won ? 20 : draw ? 8 : 0));
     const coins = Math.min(30, 2 + Math.floor(effort / 4) + (won ? 6 : draw ? 2 : 0));
 

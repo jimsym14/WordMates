@@ -306,6 +306,7 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
           onPickGame={(g) => {
             const invitee = { uid: friend.userId, name };
             if (g === 'classic') launcher.openClassic('multiplayer', { invitee });
+            else if (g === 'speed') launcher.openSpeed({ invitee });
             else launcher.openWordGame(g, { invitee, style: 'pvp' });
           }}
         />

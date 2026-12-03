@@ -49,21 +49,7 @@ export function ModeHeader({
   const a = ACCENT[accent];
   return (
     <div className={cn('relative shrink-0 overflow-hidden border-b-2 border-ink px-5 pb-4 pt-5', fight ? 'ranked-fight fight-hit' : cn(a.bg, a.on))}>
-      {fight ? (
-        <svg className="fight-pulse" viewBox="0 0 400 22" preserveAspectRatio="none" aria-hidden>
-          <path
-            d="M0 15 H150 L160 15 L166 4 L174 21 L181 9 L186 15 H400"
-            pathLength={1}
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinejoin="round"
-            vectorEffect="non-scaling-stroke"
-          />
-        </svg>
-      ) : (
-        <span className="halftone pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-30" aria-hidden />
-      )}
+      {!fight && <span className="halftone pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full opacity-30" aria-hidden />}
       <div className="relative flex items-center gap-3 pr-10">
         <span
           className={cn(
@@ -75,7 +61,7 @@ export function ModeHeader({
         </span>
         <div className="min-w-0 flex-1">
           {titleSlot(title, cn('text-[1.9rem] leading-none', fight ? 'fight-type w-fit' : 'font-display font-extrabold'))}
-          {descSlot(blurb, 'mt-1 truncate text-[0.95rem] font-semibold opacity-90')}
+          {descSlot(blurb, 'mt-1 text-[0.95rem] font-semibold leading-snug opacity-90 sm:truncate')}
           <button
             type="button"
             onClick={onInfo}

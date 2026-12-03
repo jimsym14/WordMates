@@ -11,7 +11,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { NOTIFICATIONS_COLLECTION } from '@/lib/social/constants';
 import { markNotificationReadAction } from '@/lib/actions/notifications';
-import { WORD_GAME_BY_ID, type WordGameId } from '@/lib/play/modes';
+import { playGameName } from '@/lib/play/modes';
 import type { NotificationItem } from '@/types/social';
 import { socialGet } from '@/lib/social-client';
 import { forgetActiveGame, isSnoozed, readActiveGame, snoozeActiveGame, type ActiveGame } from '@/lib/active-game';
@@ -143,7 +143,7 @@ export function LobbyInviteToast() {
 
   const from = str(invite?.payload?.fromDisplayName) ?? 'A friend';
   const playGame = str(invite?.payload?.game);
-  const gameName = playGame ? WORD_GAME_BY_ID.get(playGame as WordGameId)?.name ?? null : null;
+  const gameName = playGame ? playGameName(playGame) : null;
   const coop = str(invite?.payload?.multiplayerMode) === 'co-op' || str(invite?.payload?.style) === 'coop';
 
   return (

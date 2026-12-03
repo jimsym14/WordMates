@@ -220,8 +220,8 @@ export default function FrontPage() {
           <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col" aria-label="Play">
             <div className="rule-thick" />
             <WordsTitle
-              className="mx-auto max-w-[26rem] py-4 lg:max-w-[28rem] lg:py-4 short:max-w-[24rem] short:py-3"
-              tileClassName="text-[clamp(1.7rem,8vw,2.9rem)] lg:text-[2.9rem] short:text-[2.4rem]"
+              className="mx-auto w-full max-w-[26rem] py-4 lg:max-w-none lg:gap-3 lg:py-4 short:py-3"
+              tileClassName="text-[clamp(1.7rem,8vw,2.9rem)] lg:text-[clamp(3.6rem,6.2vw,5rem)]"
             />
             <div className="rule" />
 

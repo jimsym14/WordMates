@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { Grid3x3, HelpCircle, MessageCircleQuestion, Puzzle, Route, Shuffle, type LucideIcon } from 'lucide-react';
+import { Grid3x3, HelpCircle, MessageCircleQuestion, Puzzle, Route, Shuffle, Zap, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -10,20 +10,21 @@ import { cn } from '@/lib/utils';
  * its board. Chat cards, head-to-head boards and the front page all draw from here,
  * so a game looks the same wherever it turns up.
  *
- * Keys: 'classic', the word games ('rack', 'trail', 'splice', 'asks'),
+ * Keys: 'classic', 'speed', the word games ('rack', 'trail', 'splice', 'asks'),
  * and 'anything' (Twenty-One played as a chat).
  */
-export type ModeKey = 'classic' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything';
+export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything';
 
 export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: string; tint: string; dot: string }> = {
   classic: { name: 'Classic', Icon: Grid3x3, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
+  speed: { name: 'Speed', Icon: Zap, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
   rack: { name: 'Rack', Icon: Shuffle, band: 'bg-sun text-on-sun', tint: 'bg-sun/15', dot: 'hsl(var(--sun))' },
   trail: { name: 'Trail', Icon: Route, band: 'bg-kelly text-on-kelly', tint: 'bg-kelly/10', dot: 'hsl(var(--kelly))' },
   splice: { name: 'Splice', Icon: Puzzle, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
   asks: { name: 'Twenty-One', Icon: HelpCircle, band: 'bg-pink text-on-pink', tint: 'bg-pink/10', dot: 'hsl(var(--pink))' },
   anything: { name: 'Anything', Icon: MessageCircleQuestion, band: 'bg-ink text-paper', tint: 'bg-ink/[0.05]', dot: 'hsl(var(--ink))' },
 };
-export const MODE_ORDER: ModeKey[] = ['classic', 'rack', 'trail', 'splice', 'asks', 'anything'];
+export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything'];
 export const modeMeta = (k: string) => MODE_META[(k in MODE_META ? k : 'classic') as ModeKey];
 
 /** A thumbnail of each game's board, drawn small. Decorative. */
@@ -37,6 +38,19 @@ export function ModeArt({ mode, className }: { mode: ModeKey; className?: string
             {'WORDS'[i]}
           </span>
         ))}
+      </span>
+    );
+  if (mode === 'speed')
+    return (
+      <span className={cn(wrap, 'flex items-center gap-1.5')} aria-hidden>
+        <span className="flex gap-[3px]">
+          {(['correct', 'correct', 'correct', 'correct'] as const).map((s, i) => (
+            <span key={i} className="tile h-5 w-5 rounded-[3px] border-[1.5px] text-[0.6rem]" data-state={s}>
+              {'FAST'[i]}
+            </span>
+          ))}
+        </span>
+        <span className="-rotate-6 rounded-[4px] border-[1.5px] border-ink bg-sun px-1 font-display text-[0.65rem] font-black leading-[1.15rem] text-on-sun shadow-[1px_1px_0_hsl(var(--ink))]">+16s</span>
       </span>
     );
   if (mode === 'rack')

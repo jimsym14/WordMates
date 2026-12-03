@@ -51,7 +51,12 @@ export function WordsTitle({
 }) {
   const letters = word.split('');
   const { playCue, playSound } = useSound();
-  const [marks, setMarks] = useState<Mark[]>(() => letters.map((_, i) => START[i % START.length]));
+  const [face, setFace] = useState<{ marks: Mark[]; from: (Mark | null)[]; flipping: boolean[] }>(() => ({
+    marks: letters.map((_, i) => START[i % START.length]),
+    from: letters.map(() => null), // null: the blank side, for the first print
+    flipping: letters.map(() => true),
+  }));
+  const { marks, from, flipping } = face;
   /** Bumping a tile's counter remounts it so the flip replays. */
   const [flips, setFlips] = useState<number[]>(() => letters.map(() => 0));
   const [boing, setBoing] = useState<number[]>(() => letters.map(() => 0));
@@ -61,11 +66,14 @@ export function WordsTitle({
   const touched = useRef(0);
 
   const flip = useCallback((i: number, to?: Mark) => {
-    setMarks((m) => {
-      const next = [...m];
-      const cur = ORDER.indexOf(m[i]);
-      next[i] = to ?? ORDER[(cur + 1 + Math.floor(Math.random() * 2)) % 3];
-      return next;
+    const jump = 1 + Math.floor(Math.random() * 2);
+    setFace((s) => {
+      const mark = to ?? ORDER[(ORDER.indexOf(s.marks[i]) + jump) % 3];
+      return {
+        marks: s.marks.map((m, j) => (j === i ? mark : m)),
+        from: s.from.map((m, j) => (j === i ? s.marks[i] : m)),
+        flipping: s.flipping.map((on, j) => on || j === i),
+      };
     });
     setFlips((f) => f.map((n, j) => (j === i ? n + 1 : n)));
   }, []);
@@ -105,7 +113,7 @@ export function WordsTitle({
           setWave((w) => w + 1);
           playCue({ kind: 'reveal', marks: letters.map(() => 'correct' as const), staggerMs: 90, flipMs: 300 });
           playSound('win');
-        }, 560);
+        }, 800);
       } else playCue({ kind: 'reveal', marks: [to], staggerMs: 0, flipMs: 520 });
     },
     [marks, flip, playCue, playSound, solved, letters]
@@ -159,10 +167,20 @@ export function WordsTitle({
           >
             <span
               key={`t${i}-${flips[i]}`}
-              className={cn('tile w-full', tileClassName)}
+              className={cn('tile w-full', flipping[i] && 'words-flip', tileClassName)}
               data-state={marks[i]}
-              data-reveal="true"
-              style={{ '--d': flips[i] === 0 ? `${i * 140 + 200}ms` : '0ms' } as CSSProperties}
+              // Once landed, drop the flip so a hop or wave doesn't replay it.
+              onAnimationEnd={(e) => {
+                if (e.animationName === 'words-flip') setFace((s) => ({ ...s, flipping: s.flipping.map((on, j) => on && j !== i) }));
+              }}
+              style={
+                {
+                  '--i': i,
+                  '--d': flips[i] === 0 ? `${i * 140 + 200}ms` : '0ms',
+                  '--from-bg': `hsl(var(--tile-${from[i] ?? 'blank'}))`,
+                  '--from-fg': from[i] ? `hsl(var(--tile-${from[i]}-ink))` : 'hsl(var(--ink))',
+                } as CSSProperties
+              }
             >
               {ch}
             </span>

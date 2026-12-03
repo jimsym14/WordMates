@@ -16,7 +16,8 @@ import type { PickedFriend } from './friend-picker';
 interface Launcher {
   openWordGame: (game: WordGameId, opts?: { invitee?: PickedFriend; style?: PlayStyle }) => void;
   openClassic: (type: 'solo' | 'multiplayer', opts?: { invitee?: PickedFriend }) => void;
-  openSpeed: () => void;
+  /** With a friend: straight to Speed versus, them picked. */
+  openSpeed: (opts?: { invitee?: PickedFriend }) => void;
 }
 
 const Ctx = createContext<Launcher | null>(null);
@@ -27,8 +28,8 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
 
   const openWordGame = useCallback<Launcher['openWordGame']>((game, opts) => setWord({ game, ...opts }), []);
   const openClassic = useCallback<Launcher['openClassic']>((type, opts) => setClassic({ type, ...opts }), []);
-  const [speed, setSpeed] = useState(false);
-  const openSpeed = useCallback(() => setSpeed(true), []);
+  const [speed, setSpeed] = useState<{ invitee?: PickedFriend } | null>(null);
+  const openSpeed = useCallback<Launcher['openSpeed']>((opts) => setSpeed({ ...opts }), []);
   const value = useMemo(() => ({ openWordGame, openClassic, openSpeed }), [openWordGame, openClassic, openSpeed]);
 
   return (
@@ -42,7 +43,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
         inviteFriendId={classic?.invitee?.uid}
         inviteFriendUsername={classic?.invitee?.name}
       />
-      <SpeedModal open={speed} onClose={() => setSpeed(false)} />
+      <SpeedModal open={Boolean(speed)} invitee={speed?.invitee ?? null} onClose={() => setSpeed(null)} />
     </Ctx.Provider>
   );
 }

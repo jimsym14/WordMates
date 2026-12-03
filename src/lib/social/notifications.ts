@@ -1,6 +1,7 @@
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 
 import { adminDb } from '@/lib/firebase-admin';
+import { sendPush } from '@/lib/push/server';
 import { emitNotificationEvent } from '@/lib/realtime/server';
 
 import { NOTIFICATIONS_COLLECTION, type NotificationType } from './constants';
@@ -33,6 +34,8 @@ export const enqueueNotification = async (input: NotificationPayload) => {
     read: false,
   };
   emitNotificationEvent(input.userId, notification);
+  // Awaited because serverless hosts freeze the function once it has replied.
+  await sendPush(input.userId, input.type, input.payload ?? {});
 
   return notification;
 };

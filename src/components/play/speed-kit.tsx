@@ -1,18 +1,25 @@
 'use client';
 
-import { useCallback, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Minus, Plus, Shuffle, Zap } from 'lucide-react';
+import { Link2, Minus, Plus, Shuffle, Swords, User, UserPlus, Zap } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
+import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
+import { useToast } from '@/hooks/use-toast';
+import { socialPost } from '@/lib/social-client';
+import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
 import { PrintScroll } from '@/components/print-scroll';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
+import type { SpeedLetters } from '@/lib/play/speed';
 
 import { howToSteps } from './how-to';
-import { DemoGuess, ModeHeader, ModeInfoPanel, type HowStep } from './mode-kit';
+import { DemoGuess, ModeHeader, ModeInfoPanel, OptionCard, type HowStep } from './mode-kit';
+import { FriendPicker, type PickedFriend } from './friend-picker';
 
 /** Shared bits of the Speed intro: the front-page setup popup and the page's own intro. */
 
@@ -28,7 +35,7 @@ export const SPEED_CLOCKS = [
 ] as const;
 
 /** 4, 5 or 6 letters every word, or 'mix': each word picks one of them. */
-export type SpeedLetters = 4 | 5 | 6 | 'mix';
+export type { SpeedLetters };
 export interface SpeedSettings {
   min: number;
   letters: SpeedLetters;
@@ -108,12 +115,15 @@ export function SpeedStats({
   settings,
   onChange,
   className,
+  hideBest,
 }: {
   best: number;
   settings: SpeedSettings;
   /** Leave out to show the numbers without controls. */
   onChange?: (next: Partial<SpeedSettings>) => void;
   className?: string;
+  /** Versus: a solo best means nothing here, so just the time bonus. */
+  hideBest?: boolean;
 }) {
   const { playSound, triggerHaptic } = useSound();
   const i = SPEED_CLOCKS.findIndex((c) => c.min === settings.min);
@@ -145,7 +155,7 @@ export function SpeedStats({
       </div>
       {[
         ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
-        ['Your best', String(best), 'bg-pink text-on-pink rotate-1'],
+        ...(hideBest ? [['Words for both', 'Same', 'bg-pink text-on-pink rotate-1']] : [['Your best', String(best), 'bg-pink text-on-pink rotate-1']]),
       ].map(([k, v, tone]) => (
         <div key={k} className={cn(tile, 'flex flex-col justify-center', tone)}>
           <dd className="numeral text-xl font-black leading-none">{v}</dd>
@@ -231,14 +241,86 @@ export function HowToList({ steps, className }: { steps: HowStep[]; className?: 
   );
 }
 
-/** Front-page setup popup for Speed, matching Solo and Multiplayer. Start goes straight to the countdown. */
-export function SpeedModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+/** Front-page setup popup for Speed: solo goes straight to the countdown; versus sets up a race and invites a friend. */
+export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose: () => void; invitee?: PickedFriend | null }) {
   const router = useRouter();
+  const { toast } = useToast();
+  const { profile, userId } = useFirebase();
   const { playSound } = useSound();
+  const guest = isGuestProfile(profile);
   const [info, setInfo] = useState(false);
   const [settings, setSettings] = useSpeedSettings();
   const best = useSpeedBest(settings);
   const seed = useQuipSeed(open);
+  const [style, setStyle] = useState<'solo' | 'pvp'>('solo');
+  const [how, setHow] = useState<'friend' | 'link'>('friend');
+  const [friend, setFriend] = useState<PickedFriend | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  // Fresh choices each time it opens; a friend handed in (chat, profile) means versus.
+  useEffect(() => {
+    if (!open) return;
+    void Promise.resolve().then(() => {
+      setStyle(invitee ? 'pvp' : 'solo');
+      setFriend(invitee ?? null);
+      setHow(guest ? 'link' : 'friend');
+      setErr(null);
+      setBusy(false);
+    });
+  }, [open, invitee, guest]);
+
+  const versus = style === 'pvp';
+  const ready = !versus || (Boolean(userId) && (how === 'link' || Boolean(friend)));
+
+  const start = async () => {
+    if (!versus) {
+      onClose();
+      router.push('/speed?go=1');
+      return;
+    }
+    if (!ready) return;
+    setBusy(true);
+    setErr(null);
+    playSound('ready');
+    try {
+      const { id } = await socialPost<{ id: string }>('/api/play', {
+        game: 'speed',
+        style: 'pvp',
+        speed: { min: settings.min, letters: settings.letters },
+        invitee: how === 'friend' ? friend?.uid : undefined,
+      });
+      if (how === 'friend' && friend) {
+        // Drop the link in your chat with them too.
+        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: friend.uid })
+          .then((r) =>
+            r.chat?.chatId
+              ? socialPost('/api/chats/message', { chatId: r.chat.chatId, text: `Speed, vs friend: ${window.location.origin}/play/${id}` })
+              : null
+          )
+          .catch(() => undefined);
+        toast({ title: `Invite sent to ${friend.name}` });
+      }
+      onClose();
+      router.push(`/play/${id}`);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Couldn’t set up the race');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const cta = !versus
+    ? 'Start'
+    : !userId
+      ? 'Connecting…'
+      : busy
+        ? 'Setting up…'
+        : how === 'friend'
+          ? friend
+            ? `Race ${friend.name}`
+            : 'Pick a friend'
+          : 'Create link';
 
   return (
     <Dialog
@@ -254,7 +336,7 @@ export function SpeedModal({ open, onClose }: { open: boolean; onClose: () => vo
           accent="tomato"
           icon={<Zap className="h-6 w-6 fill-current" />}
           title="Speed"
-          blurb={pickQuip('speed', seed)}
+          blurb={pickQuip(versus ? 'versus' : 'speed', seed)}
           onInfo={() => {
             playSound('pop_tap');
             setInfo(true);
@@ -263,22 +345,83 @@ export function SpeedModal({ open, onClose }: { open: boolean; onClose: () => vo
           descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
         />
         <PrintScroll contentClassName="space-y-5 px-5 py-5">
-          <div className="flex justify-center">
-            <DemoGuess size={36} />
+          <div className="space-y-2">
+            <p className="text-[0.95rem] font-semibold">Play</p>
+            <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="How to play">
+              {(
+                [
+                  { id: 'solo', Icon: User, title: 'Solo', body: pickQuip('style-solo', seed) },
+                  { id: 'pvp', Icon: Swords, title: 'Vs friend', body: 'Same words, one clock each' },
+                ] as const
+              ).map(({ id, Icon, title, body }) => (
+                <OptionCard
+                  key={id}
+                  on={style === id}
+                  accent="tomato"
+                  icon={<Icon className="h-4 w-4" />}
+                  title={title}
+                  body={body}
+                  onClick={() => {
+                    if (style === id) return;
+                    playSound('click_pallo');
+                    setStyle(id);
+                  }}
+                />
+              ))}
+            </div>
           </div>
-          <SpeedStats best={best} settings={settings} onChange={setSettings} />
+
+          {!versus && (
+            <div className="flex justify-center">
+              <DemoGuess size={36} />
+            </div>
+          )}
+          <SpeedStats best={best} settings={settings} onChange={setSettings} hideBest={versus} />
           <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} />
+
+          {versus && (
+            <div className="space-y-3 animate-press-in">
+              <SettingsSegmentedControl
+                aria-label="Invite how"
+                accent="tomato"
+                value={how}
+                onChange={setHow}
+                options={[
+                  {
+                    value: 'friend',
+                    label: (
+                      <>
+                        <UserPlus className="h-4 w-4" /> A friend
+                      </>
+                    ),
+                  },
+                  {
+                    value: 'link',
+                    label: (
+                      <>
+                        <Link2 className="h-4 w-4" /> Any link
+                      </>
+                    ),
+                  },
+                ]}
+              />
+              {how === 'friend' ? (
+                <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent="tomato" />
+              ) : (
+                <p className="text-sm text-ink-soft">First tap takes the seat.</p>
+              )}
+            </div>
+          )}
+          {err && <p className="text-sm text-tomato">{err}</p>}
         </PrintScroll>
         <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
           <button
             type="button"
-            onClick={() => {
-              onClose();
-              router.push('/speed?go=1');
-            }}
+            onClick={() => void start()}
+            disabled={!ready || busy}
             className="btn-press h-12 w-full bg-tomato text-base text-on-tomato [--press:4px]"
           >
-            Start
+            {cta}
           </button>
         </div>
         <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={howToSteps('speed')} />

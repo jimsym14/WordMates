@@ -13,6 +13,7 @@ import {
 import type { FirebaseApp } from 'firebase/app';
 import { FirebaseError } from 'firebase/app';
 import type { Auth, User } from 'firebase/auth';
+import { disablePush } from '@/lib/push/client';
 import {
   browserLocalPersistence,
   onAuthStateChanged,
@@ -556,6 +557,11 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   const handleSignOut = useCallback(async () => {
     // Go offline while we still have permission to write it.
     await presenceOfflineRef.current?.();
+    // The next person on this phone shouldn't get your pings. Never hold up sign-out for it.
+    await Promise.race([
+      disablePush().catch((error) => console.warn('Failed to turn off push', error)),
+      new Promise((resolve) => setTimeout(resolve, 2000)),
+    ]);
     await releaseSessionLockIfNeeded();
     if (!auth) return;
     await firebaseSignOut(auth);

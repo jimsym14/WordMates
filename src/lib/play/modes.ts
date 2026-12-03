@@ -9,6 +9,8 @@
  */
 
 export type WordGameId = 'rack' | 'trail' | 'splice' | 'asks';
+/** Everything a play document can hold: the word games, plus Speed against a friend. */
+export type PlayGameId = WordGameId | 'speed';
 export type PlayStyle = 'solo' | 'bot' | 'pvp' | 'coop';
 export type BotLevel = 'easy' | 'steady' | 'sharp';
 
@@ -65,7 +67,10 @@ export const WORD_GAMES: WordGameDef[] = [
   },
 ];
 
-export const WORD_GAME_BY_ID = new Map(WORD_GAMES.map((g) => [g.id, g]));
+export const WORD_GAME_BY_ID = new Map<string, WordGameDef>(WORD_GAMES.map((g) => [g.id, g]));
+
+/** Display name for any play game id ('speed' included). */
+export const playGameName = (id: string) => (id === 'speed' ? 'Speed' : (WORD_GAME_BY_ID.get(id)?.name ?? id));
 
 export const isWordGameId = (v: unknown): v is WordGameId => typeof v === 'string' && WORD_GAME_BY_ID.has(v as WordGameId);
 

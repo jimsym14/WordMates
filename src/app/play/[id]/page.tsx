@@ -24,7 +24,9 @@ import { loadPlayDictionary } from '@/lib/play/dictionary';
 import { botPlays, fitsBoard, isCommon, makeBoard, scoreOf, solve, type Board } from '@/lib/play/engine';
 import { useToast } from '@/hooks/use-toast';
 import { useRewards } from '@/components/rewards-provider';
-import { ASKS_VARIANTS, BOT_LEVELS, openSolved, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints } from '@/lib/play/modes';
+import { ASKS_VARIANTS, BOT_LEVELS, openSolved, playGameName, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints, type WordGameId } from '@/lib/play/modes';
+import { SPEED_RULES } from '@/lib/play/speed';
+import { SpeedVersus } from '@/components/play/speed-versus';
 import { cn } from '@/lib/utils';
 import { socialPost } from '@/lib/social-client';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
@@ -37,26 +39,43 @@ export default function PlayPage() {
   const id = String(useParams<{ id: string }>()?.id ?? '');
   const router = useRouter();
   const { userId, profile } = useFirebase();
-  const { view: rawView, error, act, sendWord, ask, here, shaking, setShaking } = usePlay(id);
+  const { view: rawView, error, act, sendWord, ask, here, shaking, setShaking, setView, bump } = usePlay(id);
   const view = useMemo(() => (rawView ? withReadableNames(rawView, userId, profile?.username) : rawView), [rawView, userId, profile?.username]);
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
   const leave = useCallback(() => router.push('/'), [router]);
+  const name = view ? playGameName(view.game) : '';
   const dock = useMemo(
     () =>
-      view && def
+      view && name
         ? {
-            title: `${def.name}, ${view.variant === 'open' ? 'anything' : STYLE_LABEL[view.style].toLowerCase()}`,
+            title: `${name}, ${view.variant === 'open' ? 'anything' : STYLE_LABEL[view.style].toLowerCase()}`,
             rules: rulesFor(view),
             leaveLabel: 'Leave game',
             onLeave: leave,
           }
         : null,
-    [view, def, leave],
+    [view, name, leave],
   );
   useGameDock(dock);
   const seated = Boolean(view && userId && view.players.includes(userId) && view.style !== 'solo' && view.style !== 'bot');
-  useActiveGameMarker(seated && view && def ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : def.name } : null, view?.status === 'done');
+  useActiveGameMarker(seated && view && name ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : name } : null, view?.status === 'done');
+
+  // Speed against a friend: its own screens, same live channel.
+  if (view?.game === 'speed' && view.speed && userId) {
+    return (
+      <SpeedVersus
+        view={{ ...view, speed: view.speed }}
+        me={userId}
+        act={act}
+        setView={setView}
+        bump={bump}
+        here={here}
+        players={bannerPlayers(view, userId, here)}
+        onLeave={leave}
+      />
+    );
+  }
 
   // Anything, duel version: the whole screen is the chat.
   if (view?.duel && userId && (view.players.includes(userId) || view.status === 'open')) {
@@ -132,6 +151,7 @@ function modeDetail(view: PlayView, seconds?: number | null) {
 
 /** The rules for this round: Twenty-One's depend on which kind it is. */
 function rulesFor(view: PlayView) {
+  if (view.game === 'speed') return SPEED_RULES;
   if (view.game === 'asks') return ASKS_VARIANTS.find((v) => v.id === view.variant)?.rules ?? [];
   return WORD_GAME_BY_ID.get(view.game)?.rules ?? [];
 }
@@ -152,7 +172,7 @@ function Game({
   here: Record<string, boolean>;
 }) {
   const def = WORD_GAME_BY_ID.get(view.game)!;
-  const board = useMemo(() => makeBoard(view.game, view.seed), [view.game, view.seed]);
+  const board = useMemo(() => makeBoard(view.game as WordGameId, view.seed), [view.game, view.seed]);
   const isPlayer = view.players.includes(me);
   const social = view.style === 'pvp' || view.style === 'coop';
   const other = view.players.find((p) => p !== me) ?? null;
@@ -440,7 +460,7 @@ function Playing({
   // Bot: replays its run against the same clock.
   const botRun = useMemo(() => {
     if (view.style !== 'bot' || !dict || board.kind === 'asks' || !def.seconds) return null;
-    return botPlays(view.game, view.seed, view.bot ?? 'steady', solve(board, dict), def.seconds);
+    return botPlays(view.game as WordGameId, view.seed, view.bot ?? 'steady', solve(board, dict), def.seconds);
   }, [view.style, view.game, view.seed, view.bot, dict, board, def.seconds]);
   const botSoFar = botRun && deadline ? botRun.filter((p) => p.at <= def.seconds! * 1000 - (leftMs ?? 0)) : [];
 
