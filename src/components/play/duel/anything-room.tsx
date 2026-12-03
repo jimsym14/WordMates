@@ -160,10 +160,10 @@ export function AnythingRoom({
         </div>
         {!(keyboardOpen && typeof window !== 'undefined' && window.innerWidth < 640) && (
           <div className="mx-auto grid w-full max-w-2xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 pb-3 pt-1">
-            <Seat name={view.names[me] ?? 'You'} you looks={myLooks} ink={inks[me]} role={roleOf(duel, me)} here turn={turn === me} wins={duel.phase === 'decide' ? (duel.wins[me] ?? 0) : null} shaking={false} />
+            <Seat uid={me} name={view.names[me] ?? 'You'} you looks={myLooks} ink={inks[me]} role={roleOf(duel, me)} here turn={turn === me} wins={duel.phase === 'decide' ? (duel.wins[me] ?? 0) : null} shaking={false} />
             <Center view={view} duel={duel} used={used} solved={solved} inks={inks} me={me} other={other} />
             {other ? (
-              <Seat name={them} looks={theirLooks} ink={inks[other]} role={roleOf(duel, other)} here={Boolean(here[other])} turn={turn === other} wins={duel.phase === 'decide' ? (duel.wins[other] ?? 0) : null} shaking={Boolean(shaking[other])} right />
+              <Seat uid={other} name={them} looks={theirLooks} ink={inks[other]} role={roleOf(duel, other)} here={Boolean(here[other])} turn={turn === other} wins={duel.phase === 'decide' ? (duel.wins[other] ?? 0) : null} shaking={Boolean(shaking[other])} right />
             ) : (
               <EmptySeat />
             )}
@@ -231,6 +231,7 @@ type Role = 'asks' | 'answers' | null;
 const roleOf = (duel: DuelState, p: string): Role => (duel.asker === p ? 'asks' : duel.chooser === p ? 'answers' : null);
 
 function Seat({
+  uid,
   name,
   you,
   looks,
@@ -242,6 +243,7 @@ function Seat({
   shaking,
   right,
 }: {
+  uid: string;
   name: string;
   you?: boolean;
   looks: PlayerLooks | null;
@@ -258,7 +260,7 @@ function Seat({
     <div className={cn('flex min-w-0 items-center gap-2.5', right && 'flex-row-reverse text-right')}>
       <span className={cn('relative shrink-0 rounded-full', turn && 'seat-turn')} style={{ '--ring': ink.die } as CSSProperties}>
         <span className="block rounded-full p-[3px]" style={{ background: ink.die }}>
-          <ProfileFrame name={name} frame={looks?.frame} size={42} online={here} />
+          <ProfileFrame uid={uid} name={name} frame={looks?.frame} size={42} online={here} />
         </span>
         {role && (
           <span
@@ -688,7 +690,7 @@ function LobbyStage({ view, me, ink, looks }: { view: PlayView; me: string; ink:
       <div className="relative flex items-center justify-center gap-5 py-4">
         <span className="flex flex-col items-center gap-1.5">
           <span className="rounded-full p-1" style={{ background: ink.die }}>
-            <ProfileFrame name={view.names[me] ?? 'You'} frame={looks?.frame} size={72} online />
+            <ProfileFrame uid={me} name={view.names[me] ?? 'You'} frame={looks?.frame} size={72} online />
           </span>
           <span className="text-sm font-bold">You</span>
         </span>
@@ -741,7 +743,7 @@ function JoinStage({ view, act, onLeave }: { view: PlayView; act: Act; onLeave: 
       <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
         <div className="flex items-center justify-center gap-5">
           <span className="flex flex-col items-center gap-1.5">
-            <ProfileFrame name={host} frame={hostLooks?.frame} size={76} online />
+            <ProfileFrame uid={view.createdBy} name={host} frame={hostLooks?.frame} size={76} online />
             <span className="max-w-[8rem] truncate text-sm font-bold">
               <NameInk ink={hostLooks?.ink}>{host}</NameInk>
             </span>
@@ -1013,7 +1015,7 @@ function AgreeDock({
         )}
         style={on ? { background: inks[who]?.die, color: inks[who]?.pip } : undefined}
       >
-        <ProfileFrame name={who === me ? 'You' : them} size={40} />
+        <ProfileFrame uid={who} name={who === me ? 'You' : them} size={40} />
         <span className="font-display text-lg font-extrabold leading-none">{who === me ? 'I ask' : `${them} asks`}</span>
         {(lastMine || lastTheirs) && !mine && (
           <span className="text-[0.65rem] font-semibold text-ink-soft">

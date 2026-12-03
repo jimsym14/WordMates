@@ -347,7 +347,7 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
                   <Group label="Received" count={incoming.length} showEmpty="No requests">
                     {incoming.map((r) => (
                       <li key={r.id} className="flex items-center gap-3 rounded-md px-3 py-2.5">
-                        <ProfileFrame name={nameOf(r.otherUser ?? {})} size={40} />
+                        <ProfileFrame uid={r.from} name={nameOf(r.otherUser ?? {})} size={40} />
                         <span className="min-w-0 flex-1 truncate font-semibold">{nameOf(r.otherUser ?? {})}</span>
                         <button type="button" disabled={busy === r.id} onClick={() => void respond(r.id, 'decline')} className="grid h-9 w-9 place-items-center rounded-md border-2 border-ink/30 hover:border-ink" aria-label="Decline">
                           <X className="h-4 w-4" />
@@ -361,7 +361,7 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
                   <Group label="Sent" count={outgoing.length} showEmpty="Nothing pending">
                     {outgoing.map((r) => (
                       <li key={r.id} className="flex items-center gap-3 rounded-md px-3 py-2.5">
-                        <ProfileFrame name={nameOf(r.otherUser ?? {})} size={40} />
+                        <ProfileFrame uid={r.to} name={nameOf(r.otherUser ?? {})} size={40} />
                         <span className="min-w-0 flex-1 truncate font-semibold">{nameOf(r.otherUser ?? {})}</span>
                         <button type="button" disabled={busy === r.id} onClick={() => void respond(r.id, 'cancel')} className="text-sm font-semibold text-ink-soft underline-offset-4 hover:text-ink hover:underline">
                           Cancel
@@ -431,7 +431,7 @@ function FriendRow({
   return (
     <li className="group flex items-center gap-1 rounded-md pr-1 hover:bg-ink/[0.04]">
       <button type="button" onClick={onChat} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left">
-        <ProfileFrame name={nameOf(f)} frame={frame} size={44} online={online} />
+        <ProfileFrame uid={f.userId} name={nameOf(f)} frame={frame} size={44} online={online} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className={cn('truncate font-semibold', unread && 'font-extrabold')}>{nameOf(f)}</span>
@@ -553,7 +553,7 @@ function ChatView({
       subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{activityLabel(friend.activity, presence)}</span>}
       avatar={
         <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
-          <ProfileFrame name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
+          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
         </button>
       }
       // The dialog's close button sits top right: keep Play clear of it.

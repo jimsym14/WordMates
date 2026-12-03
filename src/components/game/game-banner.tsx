@@ -231,7 +231,7 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
         ) : p.pending ? (
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-dashed border-ink/40 font-display text-lg text-ink-soft">?</span>
         ) : (
-          <ProfileFrame name={p.label} frame={looks?.frame} size={36} tone={right ? 'cobalt' : 'pink'} online={p.here} />
+          <ProfileFrame uid={p.uid} name={p.label} frame={looks?.frame} size={36} tone={right ? 'cobalt' : 'pink'} online={p.here} />
         )}
         <div className={cn('flex min-w-0 flex-1 flex-col', right ? 'items-end' : 'items-start')}>
           <span

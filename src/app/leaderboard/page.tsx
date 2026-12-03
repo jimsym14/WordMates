@@ -11,6 +11,7 @@ import { ratingBand } from '@/lib/ranked/elo';
 import { PageBar } from '@/components/page-bar';
 import { SectionSwitch } from '@/components/section-switch';
 import { BarChart3 as RanksStatsIcon, Trophy as RanksIcon } from 'lucide-react';
+import { ProfileFrame } from '@/components/profile-frame';
 import { cn } from '@/lib/utils';
 
 
@@ -40,7 +41,6 @@ const PODIUM = [
   { ink: 'bg-pink', ring: 'hsl(var(--pink))', h: 'h-14' },
 ];
 
-const initials = (n: string) => n.replace(/[^a-z0-9]/gi, '').slice(0, 2).toUpperCase() || '?';
 
 export default function LeaderboardPage() {
   const router = useRouter();
@@ -165,15 +165,8 @@ export default function LeaderboardPage() {
                       ))}
                     </svg>
                   )}
-                  <span
-                    className={cn(
-                      'relative grid place-items-center rounded-full border-[3px] border-ink font-display font-black text-ink',
-                      place === 0 ? 'h-20 w-20 text-2xl' : 'h-16 w-16 text-xl',
-                      me ? 'bg-pink text-on-pink' : 'bg-card'
-                    )}
-                    style={{ boxShadow: `4px 4px 0 ${p.ring}` }}
-                  >
-                    {initials(r.name)}
+                  <span className="relative grid rounded-full" style={{ boxShadow: `4px 4px 0 ${p.ring}` }}>
+                    <ProfileFrame uid={r.uid} name={r.name} size={place === 0 ? 80 : 64} tone={me ? 'pink' : 'card'} />
                   </span>
                 </div>
                 <p className={cn('mt-3 w-full truncate font-display font-bold', place === 0 ? 'text-lg' : 'text-base')}>{r.name}</p>
@@ -214,9 +207,7 @@ export default function LeaderboardPage() {
                     <td className="numeral py-2.5 text-lg font-bold text-ink-soft">{r.rank}</td>
                     <td className="py-2.5">
                       <div className="flex min-w-0 items-center gap-2.5">
-                        <span className={cn('grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink text-xs font-black', me ? 'bg-pink text-on-pink' : 'bg-card')}>
-                          {initials(r.name)}
-                        </span>
+                        <ProfileFrame uid={r.uid} name={r.name} size={32} tone={me ? 'pink' : 'card'} />
                         <span className="min-w-0">
                           <span className="block truncate font-semibold">{r.name}{me && <span className="ml-1.5 text-xs text-pink">you</span>}</span>
                           <span className="block text-xs text-ink-soft">{kind === 'elo' ? ratingBand(r.value) : `Level ${r.level ?? 1}`}</span>

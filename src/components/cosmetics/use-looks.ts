@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 
 import { socialGet } from '@/lib/social-client';
 
-export type PlayerLooks = { frame: string; ink: string; title: string; banner: string; paper?: string };
+export type PlayerLooks = { photo?: string | null; frame: string; ink: string; title: string; banner: string; paper?: string };
 
 /**
  * Shared, batched lookup of how players look. Every name on screen asks here;
@@ -44,17 +44,19 @@ function flush() {
 export const forgetLooks = (uid: string) => cache.delete(uid);
 
 export function useLooks(uid: string | null | undefined) {
-  const [looks, setLooks] = useState<PlayerLooks | null>(() => (uid ? cache.get(uid)?.v ?? null : null));
+  // Remember whose answer this is, so a seat that changes hands never wears the last player's face.
+  const [held, setHeld] = useState<{ id: string; v: PlayerLooks | null } | null>(null);
+  const looks = !uid ? null : held?.id === uid ? held.v : cache.get(uid)?.v ?? null;
   useEffect(() => {
     if (!uid || uid === 'bot') return;
     const hit = cache.get(uid);
     if (hit && Date.now() - hit.at < TTL) {
-      if (hit.v !== looks) void Promise.resolve().then(() => setLooks(hit.v));
+      setHeld({ id: uid, v: hit.v });
       return;
     }
     let live = true;
     const list = waiting.get(uid) ?? [];
-    list.push((v) => live && setLooks(v));
+    list.push((v) => live && setHeld({ id: uid, v }));
     waiting.set(uid, list);
     if (!timer) timer = window.setTimeout(flush, 30);
     return () => {

@@ -1,5 +1,8 @@
-import { memo } from 'react';
+'use client';
 
+import { memo, useState } from 'react';
+
+import { useLooks } from '@/components/cosmetics/use-looks';
 import { cn } from '@/lib/utils';
 
 /**
@@ -86,8 +89,11 @@ export const ProfileFrame = memo(function ProfileFrame({
   className,
   tone = 'card',
   src,
+  uid,
 }: {
   name?: string | null;
+  /** Real account id: finds the player's picture when no `src` is given. */
+  uid?: string | null;
   /** Uploaded picture (data URL or https). Falls back to initials. */
   src?: string | null;
   frame?: string;
@@ -97,6 +103,9 @@ export const ProfileFrame = memo(function ProfileFrame({
   className?: string;
   tone?: 'card' | 'pink' | 'cobalt' | 'ink';
 }) {
+  const looks = useLooks(src ? null : uid);
+  const picture = src || looks?.photo || null;
+  const [broken, setBroken] = useState<string | null>(null);
   const framed = frame && frame !== 'none';
   const inner = framed ? size * 0.72 : size;
   return (
@@ -116,9 +125,9 @@ export const ProfileFrame = memo(function ProfileFrame({
         )}
         style={{ width: inner, height: inner, fontSize: Math.max(10, inner * 0.36) }}
       >
-        {src ? (
+        {picture && picture !== broken ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={src} alt="" className="h-full w-full rounded-full object-cover" draggable={false} referrerPolicy="no-referrer" />
+          <img src={picture} alt="" className="h-full w-full rounded-full object-cover" draggable={false} referrerPolicy="no-referrer" onError={() => setBroken(picture)} />
         ) : (
           initialsOf(name)
         )}

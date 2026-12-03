@@ -6,6 +6,8 @@ import { Camera, Minus, Plus, Trash2 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Slider } from '@/components/ui/slider';
 import { ProfileFrame } from '@/components/profile-frame';
+import { forgetLooks } from '@/components/cosmetics/use-looks';
+import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { socialPost } from '@/lib/social-client';
@@ -36,6 +38,7 @@ export function AvatarEditor({
 }) {
   const { toast } = useToast();
   const { playSound } = useSound();
+  const { userId } = useFirebase();
   const inputRef = useRef<HTMLInputElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -106,6 +109,7 @@ export function AvatarEditor({
       for (let q = 0.76; data.length > 90_000 && q > 0.3; q -= 0.12) data = c.toDataURL('image/jpeg', q);
       await socialPost('/api/profile/avatar', { image: data });
       setCurrent(data);
+      if (userId) forgetLooks(userId);
       onSaved?.(data);
       setImg(null);
       playSound('success_green');
@@ -121,6 +125,7 @@ export function AvatarEditor({
     try {
       await socialPost('/api/profile/avatar', { image: null });
       setCurrent(null);
+      if (userId) forgetLooks(userId);
       onSaved?.(null);
       toast({ title: 'Picture removed' });
     } catch (e) {
@@ -176,7 +181,8 @@ export function AvatarEditor({
           e.target.value = '';
         }}
       />
-      {!disabled && current && (
+      {/* Only an upload can be removed; the Google picture is what's underneath. */}
+      {!disabled && current?.startsWith('data:') && (
         <button type="button" onClick={() => void remove()} className="inline-flex items-center gap-1 text-xs text-ink-soft underline underline-offset-4 hover:text-ink">
           <Trash2 className="h-3 w-3" /> Remove picture
         </button>

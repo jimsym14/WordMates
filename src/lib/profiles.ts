@@ -54,7 +54,8 @@ export async function upsertProfile(db: Firestore, uid: string, payload: Profile
     usernameLower: usernameToLower(payload.username),
     authProvider: payload.authProvider,
     email: payload.email ?? null,
-    photoURL: payload.photoURL ?? null,
+    // Left out means "keep the picture"; only an explicit value (or null) writes it.
+    ...(payload.photoURL !== undefined && { photoURL: payload.photoURL }),
     preferences: payload.preferences ?? DEFAULT_PREFERENCES,
     updatedAt: now,
   };

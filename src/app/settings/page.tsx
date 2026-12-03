@@ -40,14 +40,6 @@ const passwordField = z
   .optional()
   .transform((value) => value?.trim() ?? '');
 
-const urlField = z
-  .string()
-  .optional()
-  .transform((value) => value?.trim() ?? '')
-  .refine((value) => value.length === 0 || /^https?:\/\//i.test(value), {
-    message: 'Enter a valid image URL',
-  });
-
 const settingsSchema = z
   .object({
     username: z
@@ -55,7 +47,6 @@ const settingsSchema = z
       .min(3, 'Pick something at least 3 characters long')
       .max(20, 'Keep it under 20 characters'),
     email: z.string().email('Enter a valid email').transform((value) => value.trim()),
-    photoURL: urlField,
     newPassword: passwordField,
     confirmPassword: passwordField,
   })
@@ -101,10 +92,9 @@ export default function SettingsPage() {
   const defaultValues = useMemo<SettingsValues>(() => ({
     username: profile?.username ?? user?.displayName ?? '',
     email: profile?.email ?? user?.email ?? '',
-    photoURL: profile?.photoURL ?? user?.photoURL ?? '',
     newPassword: '',
     confirmPassword: '',
-  }), [profile?.email, profile?.photoURL, profile?.username, user?.displayName, user?.email, user?.photoURL]);
+  }), [profile?.email, profile?.username, user?.displayName, user?.email]);
 
   const form = useForm<SettingsValues>({
     resolver: zodResolver(settingsSchema),
@@ -124,8 +114,6 @@ export default function SettingsPage() {
       router.replace('/');
     }
   }, [profile, router, user]);
-
-  const previewPhoto = form.watch('photoURL') || defaultValues.photoURL;
 
   const handleSubmit = async (values: SettingsValues) => {
     if (!auth || !db || !user) return;
@@ -147,7 +135,7 @@ export default function SettingsPage() {
         }
       }
 
-      if (values.email !== user.email) {
+      if (values.email !== defaultValues.email) {
         await updateEmail(user, values.email);
       }
 
@@ -155,18 +143,13 @@ export default function SettingsPage() {
         await updatePassword(user, values.newPassword);
       }
 
-      const resolvedPhoto = values.photoURL || null;
-
-      await updateProfile(user, {
-        displayName: cleanUsername,
-        photoURL: resolvedPhoto,
-      });
+      // The picture is managed by the avatar editor alone; saving here never touches it.
+      await updateProfile(user, { displayName: cleanUsername });
 
       await upsertProfile(db, user.uid, {
         username: cleanUsername,
         authProvider: profile?.authProvider ?? 'password',
         email: values.email,
-        photoURL: resolvedPhoto,
         avatarSeed: profile?.avatarSeed ?? cleanUsername,
         preferences: profile?.preferences ?? DEFAULT_PREFERENCES,
       });
@@ -356,19 +339,6 @@ export default function SettingsPage() {
                   <FormLabel>Email</FormLabel>
                   <FormControl>
                     <Input type="email" {...field} className={input} />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <FormField
-              control={form.control}
-              name="photoURL"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Photo URL</FormLabel>
-                  <FormControl>
-                    <Input {...field} className={input} placeholder="https://" />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

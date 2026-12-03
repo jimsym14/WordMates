@@ -206,7 +206,7 @@ function Side({ uid, name, score, crown, lost, online, right }: { uid: string; n
   return (
     <span className={cn('flex min-w-0 flex-1 items-center gap-1.5 rounded-lg p-1', right && 'flex-row-reverse text-right', crown && 'bg-sun/30', lost && 'opacity-55')} data-uid={uid}>
       <span className="relative shrink-0">
-        <ProfileFrame name={name} size={24} online={online} />
+        <ProfileFrame uid={uid} name={name} size={24} online={online} />
         {crown && <Crown className="absolute -top-2 left-1/2 h-3.5 w-3.5 -translate-x-1/2 fill-sun text-ink" aria-label="Winner" />}
       </span>
       <span className="min-w-0">

@@ -19,6 +19,7 @@ import { socialPost } from '@/lib/social-client';
 import { isValidGuess } from '@/lib/words/lexicon';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
 import { SPEED_TRIES, speedBonusMs, speedDeadline, speedSolved, speedTries, speedWords } from '@/lib/play/speed';
+import { ProfileFrame } from '@/components/profile-frame';
 import { cn } from '@/lib/utils';
 
 import { howToSteps } from './how-to';
@@ -640,6 +641,7 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
 
   const side = (p: string | null, d: number) => (
     <div className="min-w-0 animate-press-in" style={{ '--d': `${d}ms` } as CSSProperties}>
+      {p && <ProfileFrame uid={p} name={name(p)} size={64} tone={d ? 'cobalt' : 'pink'} className="mb-1.5" />}
       <p className="truncate font-display text-lg font-bold">{p ? <PlayerName uid={p} name={name(p)} /> : ''}</p>
       <p className="numeral flex items-center justify-center gap-1 text-5xl font-black">
         {r?.winner === p && <Crown className="h-6 w-6 fill-sun text-ink" aria-label="Winner" />}

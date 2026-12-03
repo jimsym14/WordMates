@@ -373,7 +373,7 @@ export default function LobbyBrowserPage() {
                         onClick={() => handleLobbyClick(lobby)}
                         aria-expanded={isPrivateLobby ? isExpanded : undefined}
                       >
-                        <ProfileFrame name={hostName} size={44} tone={coop ? 'cobalt' : 'pink'} />
+                        <ProfileFrame uid={lobby.creatorId} name={hostName} size={44} tone={coop ? 'cobalt' : 'pink'} />
                         <span className="min-w-0 flex-1">
                           <span className="block truncate font-display text-lg font-bold leading-tight">{hostName}</span>
                           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">

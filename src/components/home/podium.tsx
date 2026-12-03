@@ -129,7 +129,7 @@ export function TopPlayers({
             >
               <span className={cn('numeral w-6 shrink-0 text-center font-display text-[1.7rem] font-black italic leading-none', tone.text)}>{i + 1}</span>
               {e ? (
-                <ProfileFrame name={e.displayName} size={34} />
+                <ProfileFrame uid={e.playerId} name={e.displayName} size={34} />
               ) : (
                 <span className="h-[34px] w-[34px] shrink-0 rounded-full border-2 border-dashed border-ink/35" aria-hidden />
               )}

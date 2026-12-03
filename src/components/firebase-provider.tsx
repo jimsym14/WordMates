@@ -21,13 +21,14 @@ import {
   signOut as firebaseSignOut,
 } from 'firebase/auth';
 import type { Firestore } from 'firebase/firestore';
-import { doc, onSnapshot } from 'firebase/firestore';
+import { doc, onSnapshot, updateDoc } from 'firebase/firestore';
 import type { Database } from 'firebase/database';
 import { ref, onValue, set, onDisconnect, serverTimestamp } from 'firebase/database';
 
 import { initializeFirebase } from '@/lib/firebase';
 import { DEFAULT_PREFERENCES, type AuthProviderType, type UserPreferences, type UserProfile } from '@/types/user';
 import { updatePreferences as updateProfilePrefs, upsertProfile } from '@/lib/profiles';
+import { resolvePhoto } from '@/lib/photo';
 import {
   clearGuestSession,
   GUEST_SESSION_EVENT,
@@ -408,9 +409,15 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       profileRef,
       (snapshot) => {
         if (snapshot.exists()) {
-          setProfile(snapshot.data() as UserProfile);
+          const data = snapshot.data() as UserProfile;
+          const photoURL = resolvePhoto(data.photoURL, user);
+          setProfile({ ...data, photoURL });
           setProfileReady(true);
           profileProvisioningRef.current.delete(user.uid);
+          // Repair a stale link on the stored profile, so other players see the right picture too.
+          if (!snapshot.metadata.fromCache && photoURL !== (data.photoURL ?? null)) {
+            void updateDoc(profileRef, { photoURL }).catch((error) => console.error('Failed to repair profile picture', error));
+          }
           return;
         }
 
@@ -421,7 +428,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
           usernameLower: fallbackUsername.toLowerCase(),
           authProvider: deriveAuthProvider(user),
           email: user.email,
-          photoURL: user.photoURL,
+          photoURL: resolvePhoto(null, user),
           preferences: DEFAULT_PREFERENCES,
         };
 
@@ -437,7 +444,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
           username: fallbackUsername,
           authProvider: provisionalProfile.authProvider,
           email: user.email,
-          photoURL: user.photoURL,
+          photoURL: resolvePhoto(null, user),
           preferences: DEFAULT_PREFERENCES,
         })
           .then(() => undefined)
@@ -474,7 +481,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
           usernameLower: fallbackUsername.toLowerCase(),
           authProvider: deriveAuthProvider(user),
           email: user.email,
-          photoURL: user.photoURL,
+          photoURL: resolvePhoto(null, user),
           preferences: DEFAULT_PREFERENCES,
         };
 
@@ -484,7 +491,7 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
             username: fallbackUsername,
             authProvider: fallbackProfile.authProvider,
             email: user.email,
-            photoURL: user.photoURL,
+            photoURL: resolvePhoto(null, user),
             preferences: DEFAULT_PREFERENCES,
           })
             .then(() => undefined)

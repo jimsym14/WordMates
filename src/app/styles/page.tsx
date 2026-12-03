@@ -12,6 +12,7 @@ import { ItemPreview, requirement } from '@/components/market/item-preview';
 import { useToast } from '@/hooks/use-toast';
 import { CATALOG, CATALOG_BY_ID, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
+import { KeyboardMirror } from '@/components/cosmetics/keyboard-mirror';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { SocialClientError } from '@/lib/social-client';
 import { PageBar } from '@/components/page-bar';
@@ -63,7 +64,7 @@ function Styles() {
   const router = useRouter();
   const params = useSearchParams();
   const room: Room = params?.get('tab') === 'market' ? 'market' : 'locker';
-  const { profile, user } = useFirebase();
+  const { profile } = useFirebase();
   const { state, equipped, available, preview } = useRewards();
   const { playSound } = useSound();
   const [slot, setSlot] = useState<Shelf>('theme');
@@ -121,7 +122,7 @@ function Styles() {
       <section className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
         <Banner banner={wearing('banner')} className="flex items-center gap-3 border-b-2 border-ink p-3 sm:gap-4 sm:p-4">
           <span className="relative shrink-0 rounded-full bg-paper">
-            <ProfileFrame name={profile?.username} src={profile?.photoURL || user?.photoURL} frame={frame} size={64} />
+            <ProfileFrame name={profile?.username} src={profile?.photoURL} frame={frame} size={64} />
           </span>
           <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-1.5 shadow-print-sm sm:max-w-md">
             <p className="truncate font-display text-xl font-extrabold leading-tight">
@@ -144,19 +145,15 @@ function Styles() {
             <span className="sr-only">coins</span>
           </div>
         </Banner>
-        <div className="board-paper flex items-center gap-1.5 px-3 py-3 sm:px-4" aria-hidden>
-          {['W', 'O', 'R', 'D', 'S'].map((ch, i) => (
-            <span key={i} className="tile w-9 text-lg" data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}>
-              {ch}
-            </span>
-          ))}
-          <span className="ml-auto flex gap-1">
-            {['Q', 'W', 'E'].map((k, i) => (
-              <span key={k} className="key h-9 w-7 text-xs" data-state={i === 1 ? 'correct' : undefined}>
-                {k}
+        <div className="board-paper flex flex-col items-center gap-3 px-3 py-3 sm:flex-row sm:justify-between sm:gap-6 sm:px-4" aria-hidden>
+          <span className="flex gap-1.5">
+            {['W', 'O', 'R', 'D', 'S'].map((ch, i) => (
+              <span key={i} className="tile w-9 text-lg sm:w-12 sm:text-2xl" data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}>
+                {ch}
               </span>
             ))}
           </span>
+          <KeyboardMirror className="w-full max-w-md" />
         </div>
       </section>
 

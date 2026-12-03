@@ -1,5 +1,6 @@
 'use client';
 
+import { ProfileFrame } from '@/components/profile-frame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
@@ -100,14 +101,6 @@ const modeOf = (game: GameDocument | null) => {
   if (game.multiplayerMode === 'co-op') return { label: 'Co-op table', Icon: Handshake };
   return { label: 'Head-to-head table', Icon: Swords };
 };
-
-const initialsOf = (name: string) =>
-  name
-    .split(/\s+/)
-    .map((s) => s[0])
-    .join('')
-    .slice(0, 2)
-    .toUpperCase() || '?';
 
 const LoadingState = () => (
   <div className="grid min-h-[100dvh] place-items-center px-6">
@@ -762,14 +755,7 @@ export default function LobbyPage() {
                 const host = playerId === game.creatorId;
                 return (
                   <li key={playerId} className="sheet animate-press-in flex items-center gap-3 p-3">
-                    <span
-                      className={cn(
-                        'grid h-12 w-12 shrink-0 place-items-center rounded-md border-2 border-ink font-display text-xl font-extrabold',
-                        i === 0 ? 'bg-pink text-on-pink' : 'bg-cobalt text-on-cobalt'
-                      )}
-                    >
-                      {initialsOf(name)}
-                    </span>
+                    <ProfileFrame uid={playerId} name={name} size={48} tone={i === 0 ? 'pink' : 'cobalt'} />
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-display text-lg font-bold">
                         {name}

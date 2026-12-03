@@ -259,7 +259,7 @@ function Row({ f, p, preview, unread, me, active, onOpen }: { f: FriendSummary; 
         aria-current={active ? 'true' : undefined}
         className={cn('flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors', active ? 'bg-cobalt/15' : 'hover:bg-ink/[0.05] active:bg-ink/[0.08]')}
       >
-        <ProfileFrame name={nameOf(f)} frame={f.cosmetics?.frame} size={48} online={online} />
+        <ProfileFrame uid={f.userId} name={nameOf(f)} frame={f.cosmetics?.frame} size={48} online={online} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-extrabold' : 'font-semibold')}>{nameOf(f)}</span>
@@ -297,7 +297,7 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
       subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{online ? (friend.activity?.kind === 'playing' ? 'In a game' : 'Online') : lastSeenLabel(presence?.lastSeen ?? null)}</span>}
       avatar={
         <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
-          <ProfileFrame name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
+          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
         </button>
       }
       actions={
@@ -317,7 +317,7 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
       onJoinLink={(href) => router.push(href)}
       emptyState={
         <div className="flex flex-col items-center py-12 text-center">
-          <ProfileFrame name={name} frame={friend.cosmetics?.frame} size={64} />
+          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} size={64} />
           <p className="mt-3 font-display text-xl font-extrabold">Say hi to {name}</p>
           <p className="text-sm text-ink-soft">Or tap Play to start something.</p>
         </div>
