@@ -86,13 +86,13 @@ export default function FrontPage() {
     ? today.result === 'won'
       ? {
           kicker: `No. ${edition}`,
-          headline: `Solved in ${today.guesses}`,
+          headline: 'The Daily Word',
           body: `${streak}-day streak`,
           cta: 'See results',
         }
       : {
           kicker: `No. ${edition}`,
-          headline: 'Missed today',
+          headline: 'The Daily Word',
           body: 'Streak reset',
           cta: 'See the answer',
         }
@@ -173,25 +173,45 @@ export default function FrontPage() {
         <main className="mt-5 grid gap-6 lg:mt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-5 short:mt-3 short:gap-y-3">
           {/* Daily Word, with your week and streak: first on phones, top-right on desktop */}
           <section className="min-w-0 lg:col-start-2 lg:row-start-1" aria-labelledby="daily-heading">
-            <div className="sheet relative overflow-hidden p-5 short:p-4">
-              <span className="halftone idle-drift pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full opacity-70" aria-hidden />
-              <span className="relative flex items-baseline justify-between gap-3">
-                <span className="kicker text-base">{lead.kicker}</span>
+            <div className="sheet daily-paper relative overflow-hidden p-5 short:p-4">
+              <span className="halftone idle-drift pointer-events-none absolute -right-7 -top-7 h-28 w-28 rounded-full opacity-55" aria-hidden />
+
+              {/* Printed edition folio bar */}
+              <div className="relative flex items-center justify-between gap-2 pb-2">
+                <span className="flex flex-col gap-0.5">
+                  <span className="kicker text-[0.98rem] leading-none">{lead.kicker}</span>
+                  <span className="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-ink-soft/80 leading-none">Daily Edition</span>
+                </span>
                 {today && (
-                  <span className={cn('stamp text-xs', today.result === 'won' ? 'text-kelly' : 'text-tomato')}>
-                    {today.result === 'won' ? 'Solved' : 'Missed'}
+                  <span
+                    className={cn(
+                      'stamp daily-stamp flex-col gap-0.5 text-center leading-none',
+                      today.result === 'won' ? 'text-kelly' : 'text-tomato'
+                    )}
+                  >
+                    <span className="text-[0.72rem] font-black uppercase tracking-[0.06em]">
+                      {today.result === 'won' ? 'Solved' : 'Missed'}
+                    </span>
+                    {today.result === 'won' && today.guesses != null && (
+                      <span className="numeral w-full border-t border-current/35 pt-0.5 text-[0.66rem] font-extrabold italic">
+                        in {today.guesses}
+                      </span>
+                    )}
                   </span>
                 )}
-              </span>
+              </div>
+              <div className="daily-rule relative" aria-hidden />
+
               <h2
                 id="daily-heading"
-                className="relative mt-1 font-display text-[clamp(1.9rem,6vw,2.5rem)] font-extrabold leading-[1.02] tracking-[-0.01em] [font-variation-settings:'SOFT'_50,'opsz'_144] lg:text-[2.2rem] short:text-[1.9rem]"
+                className="relative mt-2.5 font-display text-[clamp(1.9rem,6vw,2.45rem)] font-extrabold leading-[1.02] tracking-[-0.015em] [font-variation-settings:'SOFT'_50,'opsz'_144] lg:text-[2.15rem] short:mt-2 short:text-[1.85rem]"
               >
                 {lead.headline}
               </h2>
 
-              <WeekStrip history={history} todayKey={dailyDate} className="relative mt-4 short:mt-3" />
-              <div className="relative mt-3">
+              <WeekStrip history={history} todayKey={dailyDate} className="relative mt-3.5 short:mt-2.5" />
+
+              <div className="relative mt-3 border-t border-dashed border-ink/20 pt-2.5 short:mt-2.5 short:pt-2">
                 <StreakLine
                   streak={streak}
                   best={maxStreak}
@@ -213,7 +233,7 @@ export default function FrontPage() {
                 />
               </div>
 
-              <button type="button" onClick={openDaily} className="btn-press group relative mt-4 h-12 w-full bg-pink px-5 text-on-pink [--press:4px] short:mt-3 short:h-11">
+              <button type="button" onClick={openDaily} className="btn-press group relative mt-3.5 h-12 w-full bg-pink px-5 text-on-pink [--press:4px] short:mt-2.5 short:h-11">
                 {lead.cta}
                 <span className={cn(!today && 'idle-lean')}>
                   <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />

@@ -185,7 +185,149 @@ function lastWeek(history: Record<string, { result: 'won' | 'lost' }> | undefine
   });
 }
 
-/** The last seven dailies as a row of tiles; today's waits with a "?" until played. */
+/** Hand-stamped pose per day slot so neighboring editions vary organically in size and tilt. */
+const STAMP_POSE = [
+  { rot: -6.5, scale: 0.94, dy: 1 },
+  { rot: 5.5, scale: 1.03, dy: -1.5 },
+  { rot: -4.5, scale: 0.96, dy: 1.5 },
+  { rot: 7, scale: 1.04, dy: -1 },
+  { rot: -6, scale: 0.95, dy: 1 },
+  { rot: 5.5, scale: 1.05, dy: -1.5 },
+  { rot: -3.5, scale: 1.09, dy: -1 },
+] as const;
+
+/** A tiny folded gazette sheet, either freshly stamped (won/lost), waiting (today) or a quiet unprinted slot. */
+function MiniPaper({ result, today }: { result: DayResult; today: boolean }) {
+  const stamped = result === 'won' || result === 'lost';
+  const fill =
+    result === 'won'
+      ? 'hsl(var(--kelly))'
+      : result === 'lost'
+        ? 'hsl(var(--tomato))'
+        : today
+          ? 'hsl(var(--pink) / 0.08)'
+          : 'hsl(var(--ink) / 0.035)';
+  const ink =
+    result === 'won'
+      ? 'hsl(var(--on-kelly))'
+      : result === 'lost'
+        ? 'hsl(var(--on-tomato))'
+        : today
+          ? 'hsl(var(--pink))'
+          : 'hsl(var(--ink))';
+  const edge = stamped
+    ? 'hsl(var(--line))'
+    : today
+      ? 'hsl(var(--pink))'
+      : 'hsl(var(--ink) / 0.24)';
+
+  return (
+    <svg viewBox="0 0 38 44" className="h-full w-full overflow-visible" aria-hidden>
+      {/* Crisp print offset shadow that rotates with stamped editions */}
+      {stamped && <rect x="5.5" y="5.5" width="28.5" height="34.5" rx="3" fill="var(--shadow-ink)" opacity="0.65" />}
+
+      {/* Folded second page peeking out on the right for stamped & today's waiting edition */}
+      {(stamped || today) && (
+        <path
+          d="M29.5 6.5h2.2a2 2 0 0 1 2 2v26.8a2.2 2.2 0 0 1-2.2 2.2h-2Z"
+          fill={fill}
+          stroke={edge}
+          strokeWidth={stamped ? 1.8 : 1.5}
+          strokeDasharray={stamped ? undefined : '2.5 2'}
+          strokeLinejoin="round"
+        />
+      )}
+      {stamped && <path d="M29.5 6.5h2.2a2 2 0 0 1 2 2v26.8a2.2 2.2 0 0 1-2.2 2.2h-2Z" fill={ink} opacity="0.14" />}
+
+      {/* Main front broadsheet */}
+      <rect
+        x="3"
+        y="3"
+        width="26.5"
+        height="34.5"
+        rx="3"
+        fill={fill}
+        stroke={edge}
+        strokeWidth={stamped ? 2 : 1.5}
+        strokeDasharray={stamped ? undefined : '3 2.5'}
+        strokeLinejoin="round"
+      />
+
+      {/* Mini masthead bar + editorial rule */}
+      <rect
+        x="6.5"
+        y="7"
+        width="19.5"
+        height="3.2"
+        rx="1"
+        fill={ink}
+        opacity={stamped ? 0.85 : today ? 0.55 : 0.14}
+      />
+      <line
+        x1="6.5"
+        y1="12.2"
+        x2="26"
+        y2="12.2"
+        stroke={ink}
+        strokeWidth="1"
+        opacity={stamped ? 0.45 : today ? 0.35 : 0.1}
+      />
+
+      {/* Tiny printed photo box + column copy lines */}
+      <rect
+        x="6.5"
+        y="14.6"
+        width="7.2"
+        height="6.2"
+        rx="1"
+        fill={ink}
+        opacity={stamped ? 0.22 : today ? 0.16 : 0.08}
+      />
+      <line x1="15.8" y1="15.8" x2="25.4" y2="15.8" stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity={stamped ? 0.3 : today ? 0.22 : 0.09} />
+      <line x1="15.8" y1="18.6" x2="23.8" y2="18.6" stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity={stamped ? 0.28 : today ? 0.2 : 0.08} />
+      <line x1="15.8" y1="21.4" x2="25" y2="21.4" stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity={stamped ? 0.22 : today ? 0.16 : 0.07} />
+      <line x1="6.5" y1="25" x2="17.5" y2="25" stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity={stamped ? 0.22 : today ? 0.14 : 0.07} />
+      <line x1="6.5" y1="28.2" x2="23.5" y2="28.2" stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity={stamped ? 0.18 : today ? 0.12 : 0.06} />
+      <line x1="6.5" y1="31.4" x2="15.5" y2="31.4" stroke={ink} strokeWidth="1.4" strokeLinecap="round" opacity={stamped ? 0.16 : today ? 0.1 : 0.05} />
+
+      {/* Crisp stamped mark on top of the printed page */}
+      {result === 'won' && (
+        <path
+          d="M10.2 24.4 14.8 29l8.6-10.2"
+          fill="none"
+          stroke={ink}
+          strokeWidth="3.3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+      {result === 'lost' && (
+        <path
+          d="m11.8 19 9.2 9.2m0-9.2-9.2 9.2"
+          fill="none"
+          stroke={ink}
+          strokeWidth="3.1"
+          strokeLinecap="round"
+        />
+      )}
+      {!result && today && (
+        <text
+          x="16.25"
+          y="29.5"
+          textAnchor="middle"
+          fill={ink}
+          fontSize="14"
+          fontWeight="900"
+          fontFamily="var(--font-display), Georgia, serif"
+        >
+          ?
+        </text>
+      )}
+    </svg>
+  );
+}
+
+/** The last seven dailies as cute mini newspapers stamped onto a printed press strip. */
 export function WeekStrip({
   history,
   todayKey,
@@ -197,25 +339,52 @@ export function WeekStrip({
 }) {
   const week = lastWeek(history, todayKey);
   return (
-    <ol className={cn('grid grid-cols-7 gap-1.5', className)} aria-label="Last seven days">
-      {week.map((d) => (
-        <li key={d.key} className="flex flex-col items-center gap-1">
-          <span
-            className={cn(
-              'grid aspect-square w-full max-w-[2.3rem] place-items-center rounded-[5px] border-2 text-xs font-black',
-              d.result === 'won' && 'border-ink bg-kelly text-on-kelly',
-              d.result === 'lost' && 'border-ink bg-tomato text-on-tomato',
-              !d.result && !d.today && 'border-ink/20 bg-ink/[0.04]',
-              !d.result && d.today && 'record-today border-dashed border-pink text-pink'
-            )}
-            aria-label={`${d.key}: ${d.result === 'won' ? 'solved' : d.result === 'lost' ? 'missed' : d.today ? 'not played yet' : 'no play'}`}
-          >
-            {d.result === 'won' ? '✓' : d.result === 'lost' ? '×' : d.today ? '?' : ''}
-          </span>
-          <span className={cn('text-[0.65rem] leading-none', d.today ? 'font-bold text-ink' : 'text-ink-soft')}>{d.initial}</span>
-        </li>
-      ))}
-    </ol>
+    <div className={cn('daily-week-bay rounded-[5px] border border-ink/15 bg-ink/[0.025] px-2 pb-2 pt-2.5', className)}>
+      <ol className="grid grid-cols-7 gap-1" aria-label="Last seven days">
+        {week.map((d, idx) => {
+          const stamped = d.result === 'won' || d.result === 'lost';
+          const pose = STAMP_POSE[idx % STAMP_POSE.length];
+          const paperStyle = stamped
+            ? ({
+                '--rot': `${pose.rot}deg`,
+                '--scale': pose.scale,
+                '--dy': `${pose.dy}px`,
+                '--d': `${idx * 45}ms`,
+              } as CSSProperties)
+            : d.today
+              ? ({ '--rot': '-2.5deg', '--scale': 1.04, '--dy': '-1px' } as CSSProperties)
+              : undefined;
+
+          return (
+            <li key={d.key} className="flex flex-col items-center gap-1.5">
+              <span
+                className={cn(
+                  'relative block aspect-[38/44] w-full max-w-[2.45rem]',
+                  stamped && 'paper-stamp',
+                  !d.result && d.today && 'record-today paper-today'
+                )}
+                style={paperStyle}
+                aria-label={`${d.key}: ${d.result === 'won' ? 'solved' : d.result === 'lost' ? 'missed' : d.today ? 'not played yet' : 'no play'}`}
+              >
+                <MiniPaper result={d.result} today={d.today} />
+              </span>
+              <span
+                className={cn(
+                  'relative text-[0.65rem] leading-none tracking-[0.04em]',
+                  d.today
+                    ? 'font-extrabold text-ink after:absolute after:-bottom-1 after:left-1/2 after:h-[2px] after:w-2.5 after:-translate-x-1/2 after:rounded-full after:bg-pink'
+                    : stamped
+                      ? 'font-bold text-ink/85'
+                      : 'text-ink-soft/80'
+                )}
+              >
+                {d.initial}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+    </div>
   );
 }
 
