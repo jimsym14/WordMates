@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { Crown, Home, Info, LogOut, RotateCcw, Swords, Zap } from 'lucide-react';
+import { BookOpen, Crown, Home, Info, LogOut, RotateCcw, Swords, X, Zap } from 'lucide-react';
+import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
@@ -692,12 +693,21 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
   );
 }
 
-/** Word by word, side by side: who solved what, in how many, and what got away. */
+/** Word by word, side by side: who solved what, in how many, what got away, and tap-to-open definitions. */
 function RunColumns({ view, left, right }: { view: SpeedView; left: string; right: string | null }) {
+  const [openDef, setOpenDef] = useState<{ word: string; won: boolean } | null>(null);
   const logs = [left, right].map((p) => (p ? (view.speed.log[p] ?? []) : []));
   const n = Math.max(...logs.map((l) => l.length));
-  if (!n) return null;
-  const words = speedWords(view.seed, view.speed.letters, n);
+  const leftUnfinishedIdx = logs[0].length;
+  const totalWords = Math.max(n, leftUnfinishedIdx + 1);
+  const allWords = speedWords(view.seed, view.speed.letters, totalWords);
+  const words = allWords.slice(0, n);
+  const leftUnfinishedWord = allWords[leftUnfinishedIdx] ?? null;
+
+  const toggleDef = (w: string, won: boolean) => {
+    setOpenDef((cur) => (cur?.word === w ? null : { word: w, won }));
+  };
+
   const cell = (t: number | undefined) =>
     t === undefined ? (
       <span className="text-ink-soft">·</span>
@@ -706,20 +716,79 @@ function RunColumns({ view, left, right }: { view: SpeedView; left: string; righ
     ) : (
       <span className="rounded border-2 border-dashed border-ink/40 px-1.5 text-xs font-bold text-ink-soft">missed</span>
     );
+
   return (
-    <div className="rounded-xl border-2 border-ink bg-card p-4 shadow-print">
-      <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-x-2 gap-y-1.5 text-sm">
-        <span className="kicker text-xs">Word</span>
-        <span className="truncate text-center text-xs font-bold">{view.names[left] ?? 'You'}</span>
-        <span className="truncate text-center text-xs font-bold">{right ? (view.names[right] ?? 'Them') : ''}</span>
-        {words.map((w, i) => (
-          <div key={`${w}-${i}`} className="contents">
-            <span className="truncate font-display font-bold uppercase">{w}</span>
-            <span className="text-center">{cell(logs[0][i])}</span>
-            <span className="text-center">{right ? cell(logs[1][i]) : null}</span>
-          </div>
-        ))}
+    <div className="space-y-3 rounded-xl border-2 border-ink bg-card p-4 shadow-print">
+      <div className="flex items-center justify-between gap-2 text-xs text-ink-soft">
+        <span className="kicker text-xs">Words from this run</span>
+        <span className="inline-flex items-center gap-1 font-semibold">
+          <BookOpen className="h-3 w-3" /> Tap any word to define
+        </span>
       </div>
+
+      {n > 0 && (
+        <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_4.5rem] items-center gap-x-2 gap-y-1.5 text-sm">
+          <span className="kicker text-xs">Word</span>
+          <span className="truncate text-center text-xs font-bold">{view.names[left] ?? 'You'}</span>
+          <span className="truncate text-center text-xs font-bold">{right ? (view.names[right] ?? 'Them') : ''}</span>
+          {words.map((w, i) => {
+            const won = (logs[0][i] ?? 0) > 0;
+            const selected = openDef?.word === w;
+            return (
+              <div key={`${w}-${i}`} className="contents">
+                <button
+                  type="button"
+                  onClick={() => toggleDef(w, won)}
+                  aria-expanded={selected}
+                  className={cn(
+                    'inline-flex min-w-0 items-center gap-1 truncate rounded px-1 py-0.5 text-left font-display font-bold uppercase transition-colors hover:bg-paper-sunk',
+                    selected && 'bg-paper-sunk underline decoration-cobalt decoration-2 underline-offset-4'
+                  )}
+                >
+                  <span className="truncate">{w}</span>
+                  <BookOpen className="h-3 w-3 shrink-0 text-ink-soft" />
+                </button>
+                <span className="text-center">{cell(logs[0][i])}</span>
+                <span className="text-center">{right ? cell(logs[1][i]) : null}</span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      {leftUnfinishedWord && (
+        <div className="flex items-center justify-between gap-2 border-t border-ink/15 pt-2.5 text-xs">
+          <span className="font-semibold text-ink-soft">
+            Word you didn’t find in time:{' '}
+            <strong className="font-display text-sm font-black uppercase text-tomato">{leftUnfinishedWord}</strong>
+          </span>
+          <button
+            type="button"
+            onClick={() => toggleDef(leftUnfinishedWord, false)}
+            aria-expanded={openDef?.word === leftUnfinishedWord}
+            className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2.5 font-bold text-ink hover:bg-paper-sunk"
+          >
+            <BookOpen className="h-3 w-3" />
+            <span>{openDef?.word === leftUnfinishedWord ? 'Hide' : 'Define'}</span>
+          </button>
+        </div>
+      )}
+
+      {openDef && (
+        <div className="relative rounded-lg border-2 border-ink bg-paper p-3 shadow-print-sm animate-press-in">
+          <button
+            type="button"
+            onClick={() => setOpenDef(null)}
+            aria-label="Close definition"
+            className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-md border border-ink/25 bg-card text-ink-soft hover:border-ink hover:text-ink"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+          <div className="pr-7">
+            <DictionaryDefinition word={openDef.word} isWinState={openDef.won} />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

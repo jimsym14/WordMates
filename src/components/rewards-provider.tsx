@@ -19,7 +19,12 @@ import {
   type Slot,
 } from '@/lib/rewards/catalog';
 import { evaluatePack, PACK_BY_ID, PACKS } from '@/lib/rewards/packs';
-import { normalizeCustomColorsMap, normalizePatternColors, type PatternColors } from '@/lib/rewards/palettes';
+import {
+  contrastInkForHex,
+  normalizeCustomColorsMap,
+  normalizePatternColors,
+  type PatternColors,
+} from '@/lib/rewards/palettes';
 import { isGuestProfile } from '@/types/user';
 import { forgetLooks } from '@/components/cosmetics/use-looks';
 
@@ -175,6 +180,24 @@ function resolveEffectiveEquipped(
     out[slot] = picked;
   }
   return out;
+}
+
+function applyKeyColors(colors: PatternColors | null) {
+  if (typeof document === 'undefined') return;
+  const root = document.documentElement;
+  if (!colors) {
+    root.classList.remove('keys-custom');
+    root.style.removeProperty('--wm-key-c1');
+    root.style.removeProperty('--wm-key-c2');
+    root.style.removeProperty('--wm-key-fg');
+    root.style.removeProperty('--wm-key-wide-fg');
+    return;
+  }
+  root.classList.add('keys-custom');
+  root.style.setProperty('--wm-key-c1', colors.primary);
+  root.style.setProperty('--wm-key-c2', colors.secondary);
+  root.style.setProperty('--wm-key-fg', contrastInkForHex(colors.primary));
+  root.style.setProperty('--wm-key-wide-fg', contrastInkForHex(colors.secondary));
 }
 
 function applyEquipped(equipped: Record<Slot, string>) {
@@ -793,11 +816,17 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     [commit, playCue]
   );
 
+  const customColors = state?.customColors ?? (available || !profile ? cachedColors : EMPTY_COLORS);
+  const customColorsRef = useRef(customColors);
+  customColorsRef.current = customColors;
+
   const preview = useCallback((itemIds: string | string[] | null) => {
     const base = effectiveEquippedRef.current ?? DEFAULT_EQUIPPED;
+    const saved = customColorsRef.current;
     if (!itemIds || (Array.isArray(itemIds) && itemIds.length === 0)) {
       previewActiveRef.current = false;
       applyEquipped(base);
+      applyKeyColors(saved[`keys:${base.keys}`] ?? null);
       return;
     }
     previewActiveRef.current = true;
@@ -811,11 +840,17 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       if (item) next[item.slot] = item.key;
     }
     applyEquipped(next);
+    applyKeyColors(saved[`keys:${next.keys}`] ?? null);
   }, []);
 
-  const customColors = state?.customColors ?? (available || !profile ? cachedColors : EMPTY_COLORS);
   const frameColors = equipped ? (customColors[`frame:${equipped.frame}`] ?? null) : null;
   const bannerColors = equipped ? (customColors[`banner:${equipped.banner}`] ?? null) : null;
+  const keysColors = equipped ? (customColors[`keys:${equipped.keys}`] ?? null) : null;
+
+  useEffect(() => {
+    if (previewActiveRef.current) return;
+    applyKeyColors(keysColors);
+  }, [keysColors]);
 
   const value = useMemo(
     () => ({

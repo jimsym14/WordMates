@@ -7,6 +7,9 @@
 export interface PatternColors {
   primary: string;
   secondary: string;
+  /** Optional 3rd & 4th ink channels for multi-character patterns (e.g. `banner:cat`). */
+  tertiary?: string;
+  quaternary?: string;
 }
 
 export const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -24,14 +27,21 @@ export function normalizePatternColors(raw: unknown): PatternColors | null {
   const primary = normalizeHex(obj.primary);
   const secondary = normalizeHex(obj.secondary);
   if (!primary || !secondary) return null;
-  return { primary, secondary };
+  const tertiary = normalizeHex(obj.tertiary);
+  const quaternary = normalizeHex(obj.quaternary);
+  return {
+    primary,
+    secondary,
+    ...(tertiary ? { tertiary } : {}),
+    ...(quaternary ? { quaternary } : {}),
+  };
 }
 
 export function normalizeCustomColorsMap(raw: unknown): Record<string, PatternColors> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<string, PatternColors> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
-    if (!/^(banner|frame):[a-z0-9-]+$/.test(key)) continue;
+    if (!/^(banner|frame|keys):[a-z0-9-]+$/.test(key)) continue;
     const norm = normalizePatternColors(value);
     if (norm) out[key] = norm;
   }
@@ -40,8 +50,26 @@ export function normalizeCustomColorsMap(raw: unknown): Record<string, PatternCo
 
 export function isCustomizableItem(slot: string, key: string): boolean {
   if (slot === 'banner') return true;
+  if (slot === 'keys') return true;
   if (slot === 'frame') return key !== 'none';
   return false;
+}
+
+/** Patterns that expose 4 independent ink channels in Ink Studio (e.g. two cats with distinct coat + spot inks). */
+export function isFourColorItem(slot: string, key: string): boolean {
+  return slot === 'banner' && key === 'cat';
+}
+
+/** Pick crisp light or dark ink for any 6-digit hex surface (used for custom keyboard legends). */
+export function contrastInkForHex(hex: string): '#FFFFFF' | '#181C2B' {
+  const clean = hex.replace('#', '');
+  if (clean.length !== 6) return '#181C2B';
+  const r = parseInt(clean.slice(0, 2), 16) / 255;
+  const g = parseInt(clean.slice(2, 4), 16) / 255;
+  const b = parseInt(clean.slice(4, 6), 16) / 255;
+  const ch = (v: number) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  const lum = 0.2126 * ch(r) + 0.7152 * ch(g) + 0.0722 * ch(b);
+  return lum > 0.34 ? '#181C2B' : '#FFFFFF';
 }
 
 export interface InkSwatch {
@@ -57,7 +85,11 @@ export const INK_SWATCHES: InkSwatch[] = [
   { name: 'Kelly green', hex: '#12A065' },
   { name: 'Vermilion', hex: '#EF4B2F' },
   { name: 'Federal navy', hex: '#1B2140' },
+  { name: 'Ink black', hex: '#1E1B24' },
+  { name: 'Snow white', hex: '#FFFDF9' },
   { name: 'Newsprint', hex: '#FBF9F3' },
+  { name: 'Warm cream', hex: '#F5DFC4' },
+  { name: 'Ginger', hex: '#E58F54' },
   { name: 'Tangerine', hex: '#FF7A1A' },
   { name: 'Crimson', hex: '#D91E41' },
   { name: 'Rose', hex: '#FB7185' },
@@ -212,7 +244,7 @@ export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
   solarpunk: ['#19824D', '#E0A426'],
   cassette: ['#E05219', '#2A7A68'],
   minecraft: ['#4A9E2B', '#4CE0F5'],
-  cat: ['#E58F54', '#FFA6C9'],
+  cat: ['#E58F54', '#1E1B24'],
   // Seasonal holiday banners
   christmas: ['#C62828', '#146B3A'],
   halloween: ['#E85D04', '#7209B7'],
@@ -228,16 +260,37 @@ export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
   spring: ['#D95B86', '#2D8A5E'],
 };
 
-/** Resolve active CSS colours for a banner or frame. Banners always stay theme-independent. */
+/** Optional 3rd & 4th default colours for 4-channel banners (e.g. Cat 2 coat + white spots). */
+export const DEFAULT_BANNER_EXTRA_COLORS: Record<string, [string, string]> = {
+  cat: ['#4A4554', '#FFFDF9'],
+};
+
+/** Resolve active CSS colours for a banner, frame, or keyboard. Banners always stay theme-independent. */
 export function resolvePatternColors(
-  slot: 'frame' | 'banner',
+  slot: 'frame' | 'banner' | 'keys',
   key: string | null | undefined,
   custom?: PatternColors | null
-): { c1: string; c2: string } {
+): { c1: string; c2: string; c3?: string; c4?: string } {
   const norm = normalizePatternColors(custom);
-  if (norm) return { c1: norm.primary, c2: norm.secondary };
+  const k = key ?? (slot === 'frame' ? 'postmark' : 'plain');
+  const extraDefaults = slot === 'banner' ? DEFAULT_BANNER_EXTRA_COLORS[k] : undefined;
+  if (norm) {
+    return {
+      c1: norm.primary,
+      c2: norm.secondary,
+      c3: norm.tertiary ?? extraDefaults?.[0],
+      c4: norm.quaternary ?? extraDefaults?.[1],
+    };
+  }
+  if (slot === 'keys') {
+    return { c1: '#FBF9F3', c2: '#1B2140' };
+  }
   const map = slot === 'frame' ? DEFAULT_FRAME_COLORS : DEFAULT_BANNER_COLORS;
-  const k = key && key in map ? key : slot === 'frame' ? 'postmark' : 'plain';
-  const [c1, c2] = map[k] ?? (slot === 'banner' ? ['#FF3E8A', '#FFC21A'] : ['hsl(var(--pink))', 'hsl(var(--sun))']);
-  return { c1, c2 };
+  const resolvedKey = key && key in map ? key : slot === 'frame' ? 'postmark' : 'plain';
+  const [c1, c2] = map[resolvedKey] ?? (slot === 'banner' ? ['#FF3E8A', '#FFC21A'] : ['hsl(var(--pink))', 'hsl(var(--sun))']);
+  return {
+    c1,
+    c2,
+    ...(extraDefaults ? { c3: extraDefaults[0], c4: extraDefaults[1] } : {}),
+  };
 }

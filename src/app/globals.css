@@ -806,52 +806,38 @@ html.tiles-christmas .tile[data-state='present'] {
   box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.75), 0 3px 0 #6B4A04;
 }
 
-/* Cute Cat Tiles: chubby kitty cheeks, rosy blushes & pointy cat ears on top! */
+/* Cute Cat Tiles: plush rounded squircles with subtle embossed toe-bean paw print & warm café glaze */
 :root.tiles-cat {
-  --tile-correct: 152 56% 44%;
-  --tile-correct-ink: 150 100% 98%;
-  --tile-present: 38 92% 58%;
-  --tile-present-ink: 25 65% 12%;
-  --tile-absent: 324 14% 58%;
+  --tile-correct: 152 58% 40%;
+  --tile-correct-ink: 0 0% 100%;
+  --tile-present: 36 88% 55%;
+  --tile-present-ink: 24 65% 12%;
+  --tile-absent: 274 12% 48%;
   --tile-absent-ink: 340 40% 98%;
 }
 :root.dark.tiles-cat {
-  --tile-correct: 152 54% 46%;
-  --tile-correct-ink: 155 60% 8%;
-  --tile-present: 40 94% 62%;
-  --tile-present-ink: 25 70% 10%;
-  --tile-absent: 290 14% 30%;
+  --tile-correct: 152 56% 44%;
+  --tile-correct-ink: 155 65% 8%;
+  --tile-present: 38 92% 60%;
+  --tile-present-ink: 24 70% 10%;
+  --tile-absent: 280 14% 28%;
   --tile-absent-ink: 340 35% 92%;
 }
 html.tiles-cat .tile {
-  contain: layout;
-  overflow: visible;
-  border-radius: 26% 26% 38% 38%;
-  background-image:
-    radial-gradient(circle at 18% 66%, rgba(255, 140, 178, 0.34) 0 11%, transparent 13%),
-    radial-gradient(circle at 82% 66%, rgba(255, 140, 178, 0.34) 0 11%, transparent 13%);
-  box-shadow: inset 0 -3px 0 rgba(43, 29, 36, 0.14), 0 3px 0 var(--shadow-ink);
+  border-radius: 0.75rem;
+  border-width: 2px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23FFFFFF' opacity='0.18'%3E%3Cellipse cx='16.5' cy='18.2' rx='3.1' ry='2.3'/%3E%3Ccircle cx='13.2' cy='15.2' r='1.15'/%3E%3Ccircle cx='15.6' cy='14.1' r='1.15'/%3E%3Ccircle cx='18.2' cy='14.3' r='1.15'/%3E%3Ccircle cx='20' cy='15.8' r='1.1'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 100% 100%;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.44), inset 0 -4px 0 rgba(24, 16, 28, 0.16), 0 3px 0 var(--shadow-ink);
 }
-html.tiles-cat .tile::before {
-  content: '';
-  position: absolute;
-  left: 6%;
-  right: 6%;
-  top: -17%;
-  height: 24%;
-  pointer-events: none;
-  background-color: var(--tile-bg);
-  background-image:
-    radial-gradient(circle at 17% 86%, rgba(255, 165, 195, 0.72) 0 16%, transparent 18%),
-    radial-gradient(circle at 83% 86%, rgba(255, 165, 195, 0.72) 0 16%, transparent 18%);
-  clip-path: polygon(2% 100%, 14% 2%, 36% 100%, 64% 100%, 86% 2%, 98% 100%);
-  filter: drop-shadow(0 -1.6px 0 var(--tile-edge));
+html.tiles-cat .tile:not([data-state]) {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23BD2E64' opacity='0.12'%3E%3Cellipse cx='16.5' cy='18.2' rx='3.1' ry='2.3'/%3E%3Ccircle cx='13.2' cy='15.2' r='1.15'/%3E%3Ccircle cx='15.6' cy='14.1' r='1.15'/%3E%3Ccircle cx='18.2' cy='14.3' r='1.15'/%3E%3Ccircle cx='20' cy='15.8' r='1.1'/%3E%3C/g%3E%3C/svg%3E");
 }
 html.tiles-cat .tile[data-state='correct'] {
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42), inset 0 -4px 0 rgba(16, 70, 44, 0.25), 0 3px 0 #144A30;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.45), inset 0 -4px 0 rgba(12, 62, 38, 0.28), 0 3px 0 #13472E;
 }
 html.tiles-cat .tile[data-state='present'] {
-  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 0 rgba(130, 74, 0, 0.22), 0 3px 0 #6B3D06;
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.52), inset 0 -4px 0 rgba(122, 66, 0, 0.25), 0 3px 0 #6B3C06;
 }
 
 /* ── Remaining 10 Holiday Pack Distinct Tile Skins ─────────────────────── */
@@ -923,14 +909,16 @@ html.tiles-spring .tile { border-radius: 38% 12% 38% 12%; border: 2px solid #D95
 /* ── Keyboard skins (html.keys-*) ────────────────────────────────────── */
 /* Key skins change shape and finish; their colours come from the theme, so any
    skin sits right on any theme in light or dark. */
-html.keys-typewriter .key { border-radius: 999px; background: hsl(var(--ink)); color: hsl(var(--on-ink)); border: 2px solid hsl(var(--ink-soft)); font-family: 'Courier New', ui-monospace, monospace; box-shadow: 0 3px 0 var(--shadow-ink); }
+.keys-preview-classic .key-sample { border-radius: 0.45rem; background: hsl(var(--paper-raised)); color: hsl(var(--ink)); border: 2px solid hsl(var(--ink)); box-shadow: 0 3px 0 var(--shadow-ink); }
+.keys-preview-classic .key-sample-wide { background: hsl(var(--paper-sunk)); }
+html.keys-typewriter .key, .keys-preview-typewriter .key-sample { border-radius: 999px; background: hsl(var(--ink)); color: hsl(var(--on-ink)); border: 2px solid hsl(var(--ink-soft)); font-family: 'Courier New', ui-monospace, monospace; box-shadow: 0 3px 0 var(--shadow-ink); }
 html.keys-typewriter .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
-html.keys-linotype .key { border-radius: 2px; background: hsl(var(--sun)); color: hsl(var(--on-sun)); border-color: hsl(var(--ink)); box-shadow: 0 3px 0 hsl(var(--ink)); }
+html.keys-linotype .key, .keys-preview-linotype .key-sample { border-radius: 2px; background: hsl(var(--sun)); color: hsl(var(--on-sun)); border: 2px solid hsl(var(--ink)); box-shadow: 0 3px 0 hsl(var(--ink)); }
 html.keys-linotype .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
-html.keys-neon .key { background: color-mix(in srgb, hsl(var(--ink)) 88%, black); color: color-mix(in srgb, hsl(var(--pink)) 60%, white); border-color: hsl(var(--pink) / 0.7); box-shadow: 0 0 10px hsl(var(--pink) / 0.35), 0 2px 0 hsl(var(--pink) / 0.5); }
-html.dark.keys-neon .key { background: hsl(var(--paper-sunk)); }
+html.keys-neon .key, .keys-preview-neon .key-sample { border-radius: 0.45rem; background: color-mix(in srgb, hsl(var(--ink)) 88%, black); color: color-mix(in srgb, hsl(var(--pink)) 60%, white); border: 2px solid hsl(var(--pink) / 0.7); box-shadow: 0 0 10px hsl(var(--pink) / 0.35), 0 2px 0 hsl(var(--pink) / 0.5); }
+html.dark.keys-neon .key, html.dark .keys-preview-neon .key-sample { background: hsl(var(--paper-sunk)); }
 html.keys-neon .key[data-state] { background: var(--key-bg); color: var(--key-fg); box-shadow: 0 0 12px var(--key-bg); }
-html.keys-teamo .key { border-radius: 0.9rem; background: hsl(var(--paper-raised)); color: hsl(var(--ink)); border-color: hsl(var(--pink)); box-shadow: 0 3px 0 hsl(var(--pink)); }
+html.keys-teamo .key, .keys-preview-teamo .key-sample { border-radius: 0.9rem; background: hsl(var(--paper-raised)); color: hsl(var(--ink)); border: 2px solid hsl(var(--pink)); box-shadow: 0 3px 0 hsl(var(--pink)); }
 html.keys-teamo .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
 
 /* ── Studied Aesthetic Keyboard Skins (also mirrored in .keys-preview-*) ── */
@@ -1458,25 +1446,63 @@ html.keys-minecraft .key[data-state] {
   box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.32), inset -2px -3px 0 rgba(0, 0, 0, 0.38);
 }
 
+/* Refined Cat Café PBT Mechanical Keycaps */
 html.keys-cat .key, .keys-preview-cat .key-sample {
-  border-radius: 0.9rem;
-  background: linear-gradient(180deg, #FFFDFB 0%, #FCE9E2 100%);
+  border-radius: 0.72rem;
+  background: linear-gradient(180deg, #FFFDFB 0%, #F7ECE4 100%);
   color: #2B1D24;
-  border: 1.5px solid #BD2E64;
-  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #C47A62;
+  border: 1.5px solid #B8938A;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, inset 0 -2px 0 rgba(130, 82, 72, 0.14), 0 3px 0 #9E7770;
 }
 html.dark.keys-cat .key {
-  background: linear-gradient(180deg, #34263B 0%, #241929 100%);
+  background: linear-gradient(180deg, #33263B 0%, #231929 100%);
   color: #FAF0EA;
-  border-color: #FF7EB3;
-  box-shadow: inset 0 1px 0 rgba(255, 190, 220, 0.25), 0 3px 0 #110B14;
+  border-color: #7D5970;
+  box-shadow: inset 0 1px 0 rgba(255, 210, 232, 0.22), inset 0 -2px 0 rgba(0, 0, 0, 0.35), 0 3px 0 #110B14;
 }
 html.keys-cat .key.key-wide, .keys-preview-cat .key-sample-wide {
-  background: linear-gradient(180deg, #FF7EB3 0%, #D94682 100%);
+  background: linear-gradient(180deg, #E3789C 0%, #C7567B 100%);
   color: #FFFFFF;
-  border-color: #8E1B4B;
+  border-color: #8E3454;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.32), 0 3px 0 #702640;
 }
 html.keys-cat .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+/* Custom Keyboard Ink Overrides (applies to ANY keyboard skin when customised in Ink Studio, keeping its exact shape & font) */
+html.keys-custom .key.key:not([data-state]),
+.keys-custom-scope.keys-custom-scope .key:not([data-state]),
+.keys-custom-scope.keys-custom-scope .key-sample:not(.key-sample-wide):not([data-state]) {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--wm-key-c1) 86%, #FFFFFF) 0%,
+    var(--wm-key-c1) 56%,
+    color-mix(in srgb, var(--wm-key-c1) 84%, #000000) 100%
+  );
+  background-color: var(--wm-key-c1);
+  color: var(--wm-key-fg);
+  border-color: var(--wm-key-c2);
+  text-shadow: none;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
+    0 3px 0 color-mix(in srgb, var(--wm-key-c2) 72%, #000000);
+}
+html.keys-custom .key.key.key-wide:not([data-state]),
+.keys-custom-scope.keys-custom-scope .key.key-wide:not([data-state]),
+.keys-custom-scope.keys-custom-scope .key-sample-wide:not([data-state]) {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--wm-key-c2) 86%, #FFFFFF) 0%,
+    var(--wm-key-c2) 56%,
+    color-mix(in srgb, var(--wm-key-c2) 84%, #000000) 100%
+  );
+  background-color: var(--wm-key-c2);
+  color: var(--wm-key-wide-fg);
+  border-color: color-mix(in srgb, var(--wm-key-c2) 64%, #000000);
+  text-shadow: none;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.32),
+    0 3px 0 color-mix(in srgb, var(--wm-key-c2) 52%, #000000);
+}
 
 /* A ruled-out letter looks the same in every skin: sunk, hollow, faded and struck through.
    The doubled class outranks the skins above, so none of them can dress it back up. */

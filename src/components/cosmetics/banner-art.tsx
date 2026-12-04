@@ -12,7 +12,19 @@ import { useId } from 'react';
 const INK = '#1B2140';
 const PAPER = '#FBF9F3';
 
-export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2: string }) {
+export function BannerArt({
+  pattern,
+  c1,
+  c2,
+  c3,
+  c4,
+}: {
+  pattern: string;
+  c1: string;
+  c2: string;
+  c3?: string;
+  c4?: string;
+}) {
   const rawId = useId();
   const id = `wm-ban-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
   const softC1 = `color-mix(in oklab, ${c1} 18%, ${PAPER})`;
@@ -2659,87 +2671,153 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
         </svg>
       );
 
-    case 'cat':
+    case 'cat': {
+      const cat1Coat = c1;
+      const cat1Spots = c2;
+      const cat2Coat = c3 ?? '#4A4554';
+      const cat2Spots = c4 ?? '#FFFDF9';
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <pattern id={`${id}-cat-pat`} width="160" height="72" patternUnits="userSpaceOnUse">
-              <rect width="160" height="72" fill={softC2} />
-              {/* Soft subtle polka cushions in background */}
-              <circle cx="16" cy="14" r="3" fill={paleC1} opacity="0.55" />
-              <circle cx="96" cy="14" r="2.8" fill={paleC2} opacity="0.7" />
-              <circle cx="146" cy="54" r="3.2" fill={paleC1} opacity="0.5" />
+            <linearGradient id={`${id}-cat-wall`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FFF7EE" />
+              <stop offset="76%" stopColor="#FBECE0" />
+              <stop offset="76%" stopColor="#EBD5C1" />
+              <stop offset="100%" stopColor="#DEC0A6" />
+            </linearGradient>
+            <clipPath id={`${id}-c1-head`}>
+              <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" />
+            </clipPath>
+            <clipPath id={`${id}-c2-body`}>
+              <ellipse cx="4" cy="5" rx="17" ry="10.5" />
+            </clipPath>
+            <clipPath id={`${id}-c2-head`}>
+              <ellipse cx="0" cy="-1" rx="12.5" ry="10.2" />
+            </clipPath>
+            <pattern id={`${id}-cat-pat`} width="176" height="72" patternUnits="userSpaceOnUse">
+              <rect width="176" height="72" fill={`url(#${id}-cat-wall)`} />
+              {/* Subtle cozy cafe wallpaper stripes & sunlit window sill rule */}
+              <path d="M22 0 V55 M66 0 V55 M110 0 V55 M154 0 V55" stroke="#E8C9B0" strokeWidth="1" opacity="0.4" />
+              <line x1="0" y1="55" x2="176" y2="55" stroke={INK} strokeWidth="1.1" opacity="0.22" />
 
-              {/* Kitten 1: Peeking round-cheeked tabby kitten (recolours cleanly with c1 & c2!) */}
-              <g transform="translate(36 45)">
-                {/* Pointy ears */}
-                <polygon points="-15,-7 -13,-22 -3,-13" fill={c1} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
-                <polygon points="-13,-9 -12,-18 -6,-13" fill={c2} />
-                <polygon points="15,-7 13,-22 3,-13" fill={c1} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
-                <polygon points="13,-9 12,-18 6,-13" fill={c2} />
-                {/* Plump kitten head */}
-                <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" fill={c1} stroke={INK} strokeWidth="1.3" />
-                {/* Forehead tabby markings in c2 */}
-                <path d="M-3 -14.5 V-10 M0 -15 V-9.5 M3 -14.5 V-10" stroke={deepC1} strokeWidth="1.4" strokeLinecap="round" opacity="0.65" />
-                {/* Bright shiny eyes */}
-                <circle cx="-6" cy="-3" r="2.1" fill={INK} />
-                <circle cx="-6.6" cy="-3.7" r="0.75" fill="#FFFFFF" />
-                <circle cx="6" cy="-3" r="2.1" fill={INK} />
-                <circle cx="5.4" cy="-3.7" r="0.75" fill="#FFFFFF" />
-                {/* Rosy cheeks, tiny nose & :3 smile */}
-                <ellipse cx="-10" cy="0.5" rx="2.6" ry="1.4" fill={c2} opacity="0.8" />
-                <ellipse cx="10" cy="0.5" rx="2.6" ry="1.4" fill={c2} opacity="0.8" />
-                <polygon points="-1.8,-0.5 1.8,-0.5 0,1.4" fill={c2} stroke={INK} strokeWidth="0.6" />
-                <path d="M-3.5 2.4 Q-1.8 4.4 0 2.2 Q1.8 4.4 3.5 2.4" fill="none" stroke={INK} strokeWidth="1.1" strokeLinecap="round" />
-                {/* Cute whiskers */}
-                <path d="M-13 -1 L-21 -3 M-13 2 L-21 3 M13 -1 L21 -3 M13 2 L21 3" stroke={INK} strokeWidth="0.95" strokeLinecap="round" opacity="0.75" />
-                {/* Two tiny front paws resting on bottom edge */}
-                <ellipse cx="-8" cy="11" rx="4.2" ry="3" fill={PAPER} stroke={INK} strokeWidth="1.1" />
-                <ellipse cx="8" cy="11" rx="4.2" ry="3" fill={PAPER} stroke={INK} strokeWidth="1.1" />
+              {/* Soft floating hearts, sparkles & dainty paw prints */}
+              <path d="M84 19 C81.6 15.8 77.8 18 80 21.5 L84 25.5 L88 21.5 C90.2 18 86.4 15.8 84 19 Z" fill="#FF7EA8" stroke={INK} strokeWidth="0.7" opacity="0.9" />
+              <g transform="translate(14 16) rotate(-14)" opacity="0.42">
+                <ellipse cy="1.2" rx="2.8" ry="2" fill="#C47864" />
+                <circle cx="-2.4" cy="-1.6" r="1.1" fill="#C47864" />
+                <circle cx="0" cy="-2.4" r="1.1" fill="#C47864" />
+                <circle cx="2.4" cy="-1.6" r="1.1" fill="#C47864" />
+              </g>
+              <g transform="translate(158 17) rotate(16)" opacity="0.42">
+                <ellipse cy="1.2" rx="2.8" ry="2" fill="#C47864" />
+                <circle cx="-2.4" cy="-1.6" r="1.1" fill="#C47864" />
+                <circle cx="0" cy="-2.4" r="1.1" fill="#C47864" />
+                <circle cx="2.4" cy="-1.6" r="1.1" fill="#C47864" />
               </g>
 
-              {/* Kitten 2: Cozy sleepy cream-and-c2 kitten with curly tail & happy ^ ^ eyes */}
-              <g transform="translate(116 48)">
-                {/* Curled loaf body + tail */}
-                <path d="M16 4 C25 2 27 -9 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={c1} strokeWidth="3.6" strokeLinecap="round" />
-                <path d="M16 4 C25 2 27 -9 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={INK} strokeWidth="1" strokeLinecap="round" opacity="0.5" />
-                <ellipse cx="4" cy="4" rx="16" ry="10.5" fill={PAPER} stroke={INK} strokeWidth="1.25" />
-                {/* Calico spot on back */}
-                <ellipse cx="9" cy="1" rx="6.5" ry="4.5" fill={c2} opacity="0.88" />
-                {/* Head tucked left */}
-                <g transform="translate(-8 -4)">
-                  <polygon points="-10,-5 -9,-16 -2,-9" fill={PAPER} stroke={INK} strokeWidth="1.15" strokeLinejoin="round" />
-                  <polygon points="-8.5,-6.5 -8,-13 -3.8,-8.5" fill={c2} />
-                  <polygon points="10,-5 9,-16 2,-9" fill={c1} stroke={INK} strokeWidth="1.15" strokeLinejoin="round" />
-                  <polygon points="8.5,-6.5 8,-13 3.8,-8.5" fill={c2} />
-                  <ellipse cx="0" cy="-1" rx="11.5" ry="9.5" fill={PAPER} stroke={INK} strokeWidth="1.2" />
-                  <path d="M3 -10 A11 9.5 0 0 1 11 -2 L3 -2 Z" fill={c1} opacity="0.9" />
-                  {/* Happy closed sleepy eyes ^ ^ */}
-                  <path d="M-6.5 -1 Q-4.5 -3.5 -2.5 -1 M2.5 -1 Q4.5 -3.5 6.5 -1" fill="none" stroke={INK} strokeWidth="1.2" strokeLinecap="round" />
-                  <circle cx="0" cy="1.2" r="1.2" fill={c2} />
+              {/* ── CAT 1 (Left): Playful peeking kitty — Coat (c1) + Spots (c2, default black) ── */}
+              <g transform="translate(42 46)">
+                {/* Playful swishing tail with spotted tip */}
+                <path d="M16 11 C25 6 27 -5 21 -9" fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" />
+                <path d="M16 11 C25 6 27 -5 21 -9" fill="none" stroke={cat1Coat} strokeWidth="3.8" strokeLinecap="round" />
+                <circle cx="21.2" cy="-8.6" r="2.1" fill={cat1Spots} />
+
+                {/* Cozy shoulders peeking over the sill */}
+                <path d="M-16 14 C-16 4 16 4 16 14 Z" fill={cat1Coat} stroke={INK} strokeWidth="1.3" />
+                <ellipse cx="-8" cy="11" rx="5.5" ry="3.5" fill={cat1Spots} opacity="0.95" />
+
+                {/* Pointy ears (left ear dipped in Cat 1's spot color!) */}
+                <polygon points="-15,-7 -13,-23 -2,-13" fill={cat1Spots} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+                <polygon points="-12.5,-9 -11.5,-18.5 -5.5,-13" fill="#FFA6C2" />
+                <polygon points="15,-7 13,-23 2,-13" fill={cat1Coat} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+                <polygon points="12.5,-9 11.5,-18.5 5.5,-13" fill="#FFA6C2" />
+
+                {/* Plump kitty head + clipped organic spots in c2 */}
+                <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" fill={cat1Coat} />
+                <g clipPath={`url(#${id}-c1-head)`}>
+                  {/* Cute forehead patch & cheek spot in c2 (black by default) */}
+                  <ellipse cx="-9.5" cy="-10.5" rx="9" ry="7.2" fill={cat1Spots} />
+                  <ellipse cx="12" cy="4.5" rx="6.5" ry="5.5" fill={cat1Spots} />
+                  <circle cx="4.5" cy="-12.5" r="3.6" fill={cat1Spots} />
                 </g>
+                <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" fill="none" stroke={INK} strokeWidth="1.35" />
+
+                {/* Expressive glossy eyes with soft sclera halo so they read clearly on dark coats too */}
+                <circle cx="-6" cy="-2.8" r="2.9" fill="#FFFDF9" />
+                <circle cx="-6" cy="-2.8" r="2.2" fill="#18161F" />
+                <circle cx="-6.8" cy="-3.6" r="0.85" fill="#FFFFFF" />
+                <circle cx="6" cy="-2.8" r="2.9" fill="#FFFDF9" />
+                <circle cx="6" cy="-2.8" r="2.2" fill="#18161F" />
+                <circle cx="5.2" cy="-3.6" r="0.85" fill="#FFFFFF" />
+
+                {/* Rosy cheeks, tiny pink nose & :3 smile */}
+                <ellipse cx="-10.5" cy="1.2" rx="2.6" ry="1.35" fill="#FF99B8" opacity="0.72" />
+                <ellipse cx="10.5" cy="1.2" rx="2.6" ry="1.35" fill="#FF99B8" opacity="0.72" />
+                <polygon points="-2,-0.2 2,-0.2 0,1.8" fill="#FF84AA" stroke={INK} strokeWidth="0.6" />
+                <path d="M-3.6 2.8 Q-1.8 4.8 0 2.5 Q1.8 4.8 3.6 2.8" fill="none" stroke={INK} strokeWidth="1.15" strokeLinecap="round" />
+
+                {/* Dainty whiskers */}
+                <path d="M-13.5 -0.8 L-20.5 -2.4 M-13.5 2 L-20.5 3 M13.5 -0.8 L20.5 -2.4 M13.5 2 L20.5 3" stroke={INK} strokeWidth="0.95" strokeLinecap="round" opacity="0.75" />
+
+                {/* Cute resting paws (one spotted!) */}
+                <ellipse cx="-8.5" cy="13" rx="4.4" ry="3" fill={cat1Coat} stroke={INK} strokeWidth="1.15" />
+                <ellipse cx="8.5" cy="13" rx="4.4" ry="3" fill={cat1Spots} stroke={INK} strokeWidth="1.15" />
               </g>
 
-              {/* Rolling ball of yarn + floating toe-bean paw print */}
-              <g transform="translate(76 22)">
-                <circle r="7.5" fill={c2} stroke={INK} strokeWidth="1.15" />
-                <path d="M-6 -2 Q0 2 6 -3 M-5 3 Q1 -1 5 4 M-2 -7 Q2 0 -2 7" fill="none" stroke={PAPER} strokeWidth="0.95" opacity="0.78" />
-                <path d="M6 4 Q12 8 15 5" fill="none" stroke={c2} strokeWidth="1.4" strokeLinecap="round" />
+              {/* Rolling pastel yarn ball between the two kitties */}
+              <g transform="translate(86 55)">
+                <circle r="6.8" fill="#FF84AA" stroke={INK} strokeWidth="1.15" />
+                <path d="M-5.5 -2 Q0 2 5.5 -2.5 M-4.5 2.5 Q1 -1 4.5 3.5 M-2 -6 Q2 0 -2 6" fill="none" stroke="#FFFDF9" strokeWidth="0.95" opacity="0.8" />
+                <path d="M5.5 3 Q10 6 13 3" fill="none" stroke="#FF84AA" strokeWidth="1.3" strokeLinecap="round" />
               </g>
-              {/* Cute paw print stamp */}
-              <g transform="translate(76 54) rotate(-14)">
-                <ellipse cy="1.5" rx="3.4" ry="2.5" fill={c1} opacity="0.85" />
-                <circle cx="-3" cy="-2" r="1.4" fill={c1} opacity="0.85" />
-                <circle cx="0" cy="-3" r="1.4" fill={c1} opacity="0.85" />
-                <circle cx="3" cy="-2" r="1.4" fill={c1} opacity="0.85" />
+
+              {/* ── CAT 2 (Right): Cozy snuggled kitty — Coat (c3) + Spots (c4, default white) ── */}
+              <g transform="translate(128 48)">
+                {/* Curled tail with c4 (white) tip */}
+                <path d="M16 5 C25 3 27 -8 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={INK} strokeWidth="5.8" strokeLinecap="round" />
+                <path d="M16 5 C25 3 27 -8 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={cat2Coat} strokeWidth="3.6" strokeLinecap="round" />
+                <circle cx="19.5" cy="-7" r="2.2" fill={cat2Spots} />
+
+                {/* Snuggled loaf body + c4 (white) saddle & belly spots */}
+                <ellipse cx="4" cy="5" rx="17" ry="10.5" fill={cat2Coat} />
+                <g clipPath={`url(#${id}-c2-body)`}>
+                  <ellipse cx="11" cy="2.5" rx="7.5" ry="5.5" fill={cat2Spots} />
+                  <ellipse cx="-2" cy="11" rx="9" ry="5" fill={cat2Spots} />
+                </g>
+                <ellipse cx="4" cy="5" rx="17" ry="10.5" fill="none" stroke={INK} strokeWidth="1.3" />
+
+                {/* Cozy head tucked left */}
+                <g transform="translate(-8 -4)">
+                  <polygon points="-11,-5 -9.5,-17.5 -2,-9.5" fill={cat2Coat} stroke={INK} strokeWidth="1.25" strokeLinejoin="round" />
+                  <polygon points="-9,-7 -8.4,-14 -4,-9" fill="#FFA6C2" />
+                  <polygon points="11,-5 9.5,-17.5 2,-9.5" fill={cat2Spots} stroke={INK} strokeWidth="1.25" strokeLinejoin="round" />
+                  <polygon points="9,-7 8.4,-14 4,-9" fill="#FFA6C2" />
+
+                  <ellipse cx="0" cy="-1" rx="12.5" ry="10.2" fill={cat2Coat} />
+                  <g clipPath={`url(#${id}-c2-head)`}>
+                    {/* Cute tuxedo/blaze muzzle & forehead patch in c4 (white by default) */}
+                    <ellipse cx="0" cy="5.5" rx="8.5" ry="5.6" fill={cat2Spots} />
+                    <ellipse cx="7.5" cy="-7.5" rx="6.5" ry="5.5" fill={cat2Spots} />
+                  </g>
+                  <ellipse cx="0" cy="-1" rx="12.5" ry="10.2" fill="none" stroke={INK} strokeWidth="1.3" />
+
+                  {/* Happy cozy eyes with soft halo for dark-coat visibility */}
+                  <path d="M-7 -1.2 Q-4.8 -4 -2.6 -1.2 M2.6 -1.2 Q4.8 -4 7 -1.2" fill="none" stroke="#FFFDF9" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
+                  <path d="M-7 -1.2 Q-4.8 -4 -2.6 -1.2 M2.6 -1.2 Q4.8 -4 7 -1.2" fill="none" stroke="#18161F" strokeWidth="1.35" strokeLinecap="round" />
+                  <polygon points="-1.6,1.2 1.6,1.2 0,2.8" fill="#FF84AA" stroke={INK} strokeWidth="0.55" />
+                  <path d="M-2.8 3.6 Q-1.4 5.2 0 3.4 Q1.4 5.2 2.8 3.6" fill="none" stroke={INK} strokeWidth="1" strokeLinecap="round" />
+                </g>
+
+                {/* Cute c4 (white) front mittens tucked neatly */}
+                <ellipse cx="-9" cy="13.5" rx="4" ry="2.6" fill={cat2Spots} stroke={INK} strokeWidth="1.1" />
+                <ellipse cx="-1" cy="14" rx="4" ry="2.6" fill={cat2Spots} stroke={INK} strokeWidth="1.1" />
               </g>
-              {/* Tiny heart above sleeping kitty */}
-              <path d="M126 16 C124.2 13.5 121.2 15.2 123 18 L126 21 L129 18 C130.8 15.2 127.8 13.5 126 16 Z" fill={c1} opacity="0.85" />
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${id}-cat-pat)`} />
         </svg>
       );
+    }
 
     default:
       return <div className="h-full w-full" style={{ background: c1 }} />;

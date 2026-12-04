@@ -169,7 +169,7 @@ export const CATALOG: CatalogItem[] = [
   item('frame', 'solarpunk', 'Glasshouse', ['#19824D', '#D99B26'], { price: 180 }),
   item('frame', 'cassette', 'Braun 1978', ['#E05219', '#2A7A68'], { level: 22 }),
   item('frame', 'minecraft', 'Voxel Helmet', ['#4A9E2B', '#4CE0F5'], { price: 200 }),
-  item('frame', 'cat', 'Cat Ears & Bell', ['#E58F54', '#FFA6C9'], { price: 180 }),
+  item('frame', 'cat', 'Cat Ears', ['#E58F54', '#FFA6C9'], { price: 180 }),
   // Seasonal Holiday Event frames (hats, masks & festive crests)
   item('frame', 'christmas', 'Santa Hat & Holly', ['#C62828', '#146B3A'], { event: 'christmas', eventStage: 4 }),
   item('frame', 'halloween', 'Witch Hat & Bats', ['#E85D04', '#7209B7'], { event: 'halloween', eventStage: 4 }),
@@ -192,7 +192,7 @@ export const CATALOG: CatalogItem[] = [
   item('tiles', 'stencil', 'Stencil', ['#EF4B2F', '#1B2140'], { level: 12 }),
   item('tiles', 'candy', 'Candy', ['#7BE0B5', '#FFD66B', '#C9C3E6'], { price: 220 }),
   item('tiles', 'minecraft', 'Grass, Dirt & Stone', ['#62A338', '#866043', '#7D7D7D'], { price: 200 }),
-  item('tiles', 'cat', 'Kitty Tiles', ['#34B87A', '#F5B436', '#8A859C'], { price: 200 }),
+  item('tiles', 'cat', 'Kitty Tiles', ['#29A36A', '#E69B38', '#7D748A'], { price: 200 }),
   item('tiles', 'christmas', 'Holly Ornaments', ['#146B3A', '#E6A817', '#6E7D74'], { event: 'christmas', eventStage: 2 }),
   item('tiles', 'halloween', 'Potion, Pumpkin & Grave', ['#22C55E', '#E85D04', '#58516A'], { event: 'halloween', eventStage: 2 }),
   item('tiles', 'summer', 'Pool & Sun Tiles', ['#14A89E', '#F5B436', '#5C7B8E'], { event: 'summer', eventStage: 2 }),
@@ -235,7 +235,7 @@ export const CATALOG: CatalogItem[] = [
   item('keys', 'solarpunk', 'Glasshouse', ['#F4F7ED', '#19824D'], { price: 160 }),
   item('keys', 'cassette', 'Braun 1978', ['#ECE6D8', '#E05219'], { level: 23 }),
   item('keys', 'minecraft', 'Voxel Stone', ['#8B8B8B', '#4A9E2B'], { price: 200 }),
-  item('keys', 'cat', 'Toe-Bean Keys', ['#FFF4EE', '#BD2E64'], { price: 160 }),
+  item('keys', 'cat', 'Cat Café Keys', ['#FFF9F3', '#C95A82'], { price: 160 }),
   // Seasonal Holiday Event keyboards
   item('keys', 'christmas', 'Candy Cane Keys', ['#FFFDF8', '#B81D24'], { event: 'christmas', eventStage: 2 }),
   item('keys', 'halloween', 'Haunted Slab Keys', ['#26173B', '#E85D04'], { event: 'halloween', eventStage: 2 }),
@@ -379,7 +379,7 @@ export const CATALOG: CatalogItem[] = [
   item('banner', 'solarpunk', 'Glasshouse', ['#19824D', '#E0A426'], { price: 180 }),
   item('banner', 'cassette', 'Braun 1978', ['#E05219', '#2A7A68'], { level: 24 }),
   item('banner', 'minecraft', 'Overworld Hills', ['#4A9E2B', '#4CE0F5'], { price: 200 }),
-  item('banner', 'cat', 'Cute Kittens', ['#E58F54', '#FFA6C9'], { price: 180 }),
+  item('banner', 'cat', 'Cute Kittens', ['#E58F54', '#1E1B24'], { price: 180 }),
   // Seasonal Holiday Event banners
   item('banner', 'christmas', 'North Pole Lights', ['#C62828', '#146B3A'], { event: 'christmas', eventStage: 3 }),
   item('banner', 'halloween', 'Harvest Moon Haunt', ['#E85D04', '#7209B7'], { event: 'halloween', eventStage: 3 }),

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
 
@@ -43,6 +43,24 @@ function shortRewardTag(rewardId: string, bonusRewardId?: string): string {
   return `${a}+${STAGE_SLOT_SHORT[bonus.slot] ?? bonus.slot}`;
 }
 
+/** Event-specific decorative top trim bar so every holiday card wears its own signature look. */
+function eventTopTrim(event: SeasonalEvent): string {
+  switch (event.id) {
+    case 'christmas':
+      return 'repeating-linear-gradient(-45deg, #C62828 0 9px, #FFFDF8 9px 17px, #146B3A 17px 26px, #FFFDF8 26px 34px)';
+    case 'halloween':
+      return 'repeating-linear-gradient(-45deg, #E85D04 0 10px, #1B0E2E 10px 20px, #7209B7 20px 30px)';
+    case 'vivamexico':
+      return 'linear-gradient(90deg, #0C7540 0 33.3%, #FFFDF8 33.3% 66.6%, #CE2029 66.6% 100%)';
+    case 'americana':
+      return 'repeating-linear-gradient(90deg, #1242A8 0 14px, #FFFFFF 14px 21px, #C41825 21px 35px, #FFFFFF 35px 42px)';
+    case 'pascha':
+      return 'repeating-linear-gradient(90deg, #0B5ED7 0 18px, #FFFFFF 18px 26px, #C82828 26px 34px, #FFFFFF 34px 42px)';
+    default:
+      return `linear-gradient(90deg, ${event.accent[0]} 0%, ${event.accent[1]} 100%)`;
+  }
+}
+
 export interface DailyCardProps {
   edition: number;
   dailyDate: string;
@@ -58,7 +76,9 @@ export interface DailyCardProps {
 /**
  * Top-right front-page Gazette card. Renders The Daily Word newspaper card,
  * and whenever a seasonal holiday event is live, adds crisp left/right arrow
- * controls to flip cleanly between The Daily Word and the live Event quest card.
+ * controls to flip between The Daily Word and event-branded quest cards.
+ * Automatically prioritizes whichever card isn't completed yet, and gently
+ * cycles between active unfinished cards every few seconds when idle.
  */
 export function FrontPageDeck({
   edition,
@@ -77,16 +97,79 @@ export function FrontPageDeck({
 
   const activeEvents = useMemo(() => getActiveSeasonalEvents(), []);
   const totalSlides = 1 + activeEvents.length;
-  const [slide, setSlide] = useState(0);
 
-  const safeSlide = slide >= totalSlides ? 0 : slide;
-  const activeEventEntry = safeSlide > 0 ? activeEvents[safeSlide - 1] ?? null : null;
+  const dailyDone = Boolean(today);
+  const eventCompletions = useMemo(
+    () =>
+      activeEvents.map(({ event, status }) => {
+        const counts = state?.eventProgress?.[status.seasonKey];
+        const doneCount = event.stages.filter((stage) => {
+          const prog = stageProgress(stage, counts);
+          const ownedStage =
+            !state?.isDev &&
+            Boolean(state?.owned.includes(stage.rewardId)) &&
+            (!stage.bonusRewardId || Boolean(state?.owned.includes(stage.bonusRewardId)));
+          return prog.done || ownedStage;
+        }).length;
+        return { doneCount, complete: doneCount >= event.stages.length };
+      }),
+    [activeEvents, state?.eventProgress, state?.isDev, state?.owned]
+  );
+
+  // Slides that still have unfinished goals: Daily (0) and any active Event (1..N)
+  const unfinishedSlides = useMemo(() => {
+    const out: number[] = [];
+    if (!dailyDone) out.push(0);
+    eventCompletions.forEach((ec, i) => {
+      if (!ec.complete) out.push(i + 1);
+    });
+    return out;
+  }, [dailyDone, eventCompletions]);
+
+  const [manualSlide, setManualSlide] = useState<number | null>(null);
+  const [autoTick, setAutoTick] = useState(0);
+  const pausedInteractionRef = useRef(false);
+  const manualUntilRef = useRef(0);
+
+  // Derive the active slide cleanly without synchronous setState in effects.
+  const derivedSlide = useMemo(() => {
+    if (totalSlides <= 1) return 0;
+    if (manualSlide !== null && manualSlide < totalSlides) return manualSlide;
+    if (unfinishedSlides.length === 1) return unfinishedSlides[0];
+    const pool = unfinishedSlides.length >= 2 ? unfinishedSlides : Array.from({ length: totalSlides }, (_, i) => i);
+    return pool[autoTick % pool.length] ?? 0;
+  }, [autoTick, manualSlide, totalSlides, unfinishedSlides]);
+
+  // Gently auto-switch between cards when both Daily and Event are active (or both complete),
+  // pausing on hover/focus or right after a manual tap.
+  useEffect(() => {
+    if (totalSlides <= 1) return;
+    if (unfinishedSlides.length === 1) return; // Stay focused on the single unfinished card
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+
+    const intervalMs = unfinishedSlides.length >= 2 ? 9000 : 11000;
+    const id = window.setInterval(() => {
+      if (pausedInteractionRef.current) return;
+      if (Date.now() < manualUntilRef.current) return;
+      setManualSlide(null);
+      setAutoTick((t) => t + 1);
+    }, intervalMs);
+    return () => window.clearInterval(id);
+  }, [totalSlides, unfinishedSlides.length]);
+
+  const activeEventIndex = derivedSlide > 0 ? derivedSlide - 1 : -1;
+  const activeEventEntry = activeEventIndex >= 0 ? activeEvents[activeEventIndex] ?? null : null;
+
+  const chooseSlide = (next: number) => {
+    playSound('click_pallo');
+    triggerHaptic('light');
+    manualUntilRef.current = Date.now() + 25_000;
+    setManualSlide(next);
+  };
 
   const stepSlide = (delta: number) => {
     if (totalSlides <= 1) return;
-    playSound('click_pallo');
-    triggerHaptic('light');
-    setSlide((cur) => (cur + delta + totalSlides) % totalSlides);
+    chooseSlide((derivedSlide + delta + totalSlides) % totalSlides);
   };
 
   const lead = today
@@ -95,16 +178,63 @@ export function FrontPageDeck({
       : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See the answer' }
     : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'Play' };
 
+  const eventPaperClass = activeEventEntry ? `paper-swatch-${activeEventEntry.event.id}` : null;
+  const eventStyle = activeEventEntry
+    ? ({
+        boxShadow: `4px 4px 0 ${activeEventEntry.event.accent[0]}`,
+      } as CSSProperties)
+    : undefined;
+
   return (
-    <div className="sheet daily-paper home-daily relative overflow-hidden p-5 short:p-4">
-      <span
-        className="halftone idle-drift pointer-events-none absolute -right-7 -top-7 h-28 w-28 rounded-full opacity-55"
-        aria-hidden
-      />
+    <div
+      onMouseEnter={() => {
+        pausedInteractionRef.current = true;
+      }}
+      onMouseLeave={() => {
+        pausedInteractionRef.current = false;
+      }}
+      onFocusCapture={() => {
+        pausedInteractionRef.current = true;
+      }}
+      onBlurCapture={() => {
+        pausedInteractionRef.current = false;
+      }}
+      className={cn(
+        'sheet home-daily relative overflow-hidden p-5 transition-[background-color,box-shadow] duration-300 short:p-4',
+        activeEventEntry ? eventPaperClass : 'daily-paper'
+      )}
+      style={eventStyle}
+    >
+      {/* Festive event top trim bar & subtle readability scrim when showing an Event card */}
+      {activeEventEntry ? (
+        <>
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-x-0 top-0 z-10 h-2 border-b-[1.5px] border-ink/70"
+            style={{ background: eventTopTrim(activeEventEntry.event) }}
+          />
+          <span
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper/35 via-paper/55 to-paper/75"
+          />
+        </>
+      ) : (
+        <span
+          className="halftone idle-drift pointer-events-none absolute -right-7 -top-7 h-28 w-28 rounded-full opacity-55"
+          aria-hidden
+        />
+      )}
 
       {/* Card flipper bar when one or more seasonal holiday events are live */}
       {totalSlides > 1 && (
-        <div className="relative mb-2.5 flex items-center justify-between gap-2 border-b border-ink/15 pb-2">
+        <div
+          className={cn(
+            'relative z-10 mb-2.5 flex items-center justify-between gap-2 pb-2',
+            activeEventEntry
+              ? 'mt-1 rounded-md border-[1.5px] border-ink/25 bg-paper/90 px-2 py-1.5 backdrop-blur-[2px]'
+              : 'border-b border-ink/15'
+          )}
+        >
           <button
             type="button"
             onClick={() => stepSlide(-1)}
@@ -118,24 +248,24 @@ export function FrontPageDeck({
             <button
               type="button"
               role="tab"
-              aria-selected={safeSlide === 0}
+              aria-selected={derivedSlide === 0}
               onClick={() => {
-                if (safeSlide === 0) return;
-                playSound('click_pallo');
-                setSlide(0);
+                if (derivedSlide !== 0) chooseSlide(0);
               }}
               className={cn(
                 'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
-                safeSlide === 0
+                derivedSlide === 0
                   ? 'border-ink bg-ink text-paper'
                   : 'border-ink/25 bg-paper text-ink-soft hover:border-ink hover:text-ink'
               )}
             >
-              Daily
+              {dailyDone && <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden />}
+              <span>Daily</span>
             </button>
             {activeEvents.map(({ event }, i) => {
               const idx = i + 1;
-              const on = safeSlide === idx;
+              const on = derivedSlide === idx;
+              const done = eventCompletions[i]?.complete ?? false;
               return (
                 <button
                   key={event.id}
@@ -143,19 +273,20 @@ export function FrontPageDeck({
                   role="tab"
                   aria-selected={on}
                   onClick={() => {
-                    if (on) return;
-                    playSound('click_pallo');
-                    setSlide(idx);
+                    if (!on) chooseSlide(idx);
                   }}
+                  style={on ? { backgroundColor: event.accent[0], color: '#FFFFFF' } : undefined}
                   className={cn(
                     'inline-flex h-6 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
-                    on
-                      ? 'border-ink bg-pink text-on-pink'
-                      : 'border-ink/30 bg-paper text-ink hover:border-ink'
+                    on ? 'border-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]' : 'border-ink/30 bg-paper text-ink hover:border-ink'
                   )}
                 >
-                  <span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-current' : 'bg-kelly')} aria-hidden />
-                  <span className="truncate max-w-[9.5rem]">{event.name}</span>
+                  {done ? (
+                    <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden />
+                  ) : (
+                    <span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-white' : 'bg-kelly')} aria-hidden />
+                  )}
+                  <span className="max-w-[9.5rem] truncate">{event.name}</span>
                 </button>
               );
             })}
@@ -172,8 +303,8 @@ export function FrontPageDeck({
         </div>
       )}
 
-      {safeSlide === 0 || !activeEventEntry ? (
-        <div key="daily-card" className="animate-press-in">
+      {derivedSlide === 0 || !activeEventEntry ? (
+        <div key="daily-card" className="relative z-10 animate-press-in">
           {/* Printed edition folio bar */}
           <div className="relative flex items-center justify-between gap-2 pb-2">
             <span className="flex flex-col gap-0.5">
@@ -293,15 +424,15 @@ function LiveEventCard({
   }).length;
 
   return (
-    <div className="animate-press-in">
-      {/* Compact festive masthead strip */}
+    <div className="relative z-10 animate-press-in">
+      {/* Event-branded banner header with perched hat/crest frame */}
       <Banner
         banner={event.id}
         colors={customBannerColors}
         className="relative flex items-center gap-2.5 rounded-md border-2 border-ink px-2.5 py-2 shadow-print-sm"
       >
         <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
-          <ProfileFrame name="WM" frame={event.id} colors={customFrameColors} size={46} />
+          <ProfileFrame name="WM" frame={event.id} colors={customFrameColors} size={48} />
         </span>
         <div className="min-w-0 flex-1 rounded border-[1.5px] border-ink bg-paper/95 px-2.5 py-1">
           <p className="truncate font-display text-base font-extrabold leading-tight text-ink">
@@ -319,7 +450,7 @@ function LiveEventCard({
         </span>
       </Banner>
 
-      {/* Compact 5-quest checklist */}
+      {/* Compact 5-quest checklist sitting cleanly over the event board texture */}
       <ol className="relative mt-2.5 space-y-1.5">
         {event.stages.map((stage) => {
           const prog = stageProgress(stage, counts);
@@ -334,8 +465,8 @@ function LiveEventCard({
             <li
               key={stage.stage}
               className={cn(
-                'flex items-center gap-2 rounded border-[1.5px] px-2 py-1 text-xs',
-                cleared ? 'border-kelly bg-kelly/10' : 'border-ink/20 bg-paper/90'
+                'flex items-center gap-2 rounded border-[1.5px] px-2 py-1 text-xs shadow-[1px_1px_0_rgba(0,0,0,0.08)] backdrop-blur-[2px]',
+                cleared ? 'border-kelly bg-paper/95' : 'border-ink/30 bg-paper/92'
               )}
             >
               <span
@@ -347,7 +478,7 @@ function LiveEventCard({
               >
                 {cleared ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : stage.stage}
               </span>
-              <span className={cn('min-w-0 flex-1 truncate font-semibold leading-tight', cleared && 'line-through opacity-75')}>
+              <span className={cn('min-w-0 flex-1 truncate font-semibold leading-tight text-ink', cleared && 'line-through opacity-75')}>
                 {stage.description}
               </span>
               <span className="numeral shrink-0 text-[0.68rem] font-extrabold text-ink-soft">
@@ -365,7 +496,8 @@ function LiveEventCard({
       <button
         type="button"
         onClick={onOpenEvent}
-        className="btn-press group relative mt-3 h-11 w-full bg-cobalt px-4 text-sm text-on-cobalt [--press:4px] short:mt-2.5"
+        style={{ backgroundColor: event.accent[0], color: '#FFFFFF' }}
+        className="btn-press group relative mt-3 h-11 w-full px-4 text-sm [--press:4px] short:mt-2.5"
       >
         <span>Preview pack & all events</span>
         <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />

@@ -2,7 +2,8 @@
 
 import { ProfileFrame } from '@/components/profile-frame';
 import type { CatalogItem } from '@/lib/rewards/catalog';
-import type { PatternColors } from '@/lib/rewards/palettes';
+import { contrastInkForHex, type PatternColors } from '@/lib/rewards/palettes';
+import type { CSSProperties } from 'react';
 import { cn } from '@/lib/utils';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { ACHIEVEMENT_BY_ID } from '@/lib/rewards/achievements';
@@ -129,34 +130,27 @@ export function ItemPreview({
       );
     }
     if (item.key === 'cat') {
+      const pawMark =
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg fill='%23FFFFFF' opacity='0.22'%3E%3Cellipse cx='16.5' cy='18.2' rx='3.1' ry='2.3'/%3E%3Ccircle cx='13.2' cy='15.2' r='1.15'/%3E%3Ccircle cx='15.6' cy='14.1' r='1.15'/%3E%3Ccircle cx='18.2' cy='14.3' r='1.15'/%3E%3Ccircle cx='20' cy='15.8' r='1.1'/%3E%3C/g%3E%3C/svg%3E\")";
       return (
-        <span className="flex items-end gap-2 pt-2" aria-hidden>
+        <span className="flex items-center gap-1.5" aria-hidden>
           {[
-            { ch: 'M', bg: '#34B87A', fg: '#FFFFFF', edge: '#144A30' },
-            { ch: 'E', bg: '#F5B436', fg: '#2B1B06', edge: '#6B3D06' },
-            { ch: 'W', bg: '#8A859C', fg: '#FFFFFF', edge: '#2B1D24' },
+            { ch: 'M', bg: '#2AA36B', fg: '#FFFFFF', edge: '#13472E' },
+            { ch: 'E', bg: '#F0A82E', fg: '#2B1B06', edge: '#6B3C06' },
+            { ch: 'W', bg: '#7D748A', fg: '#FFFFFF', edge: '#2B1D24' },
           ].map((k) => (
             <span
               key={k.ch}
-              className="relative grid h-8 w-8 place-items-center border-2 font-display text-xs font-black"
+              className="grid h-8 w-8 place-items-center rounded-[0.55rem] border-2 font-display text-xs font-black"
               style={{
-                background: k.bg,
+                backgroundColor: k.bg,
+                backgroundImage: pawMark,
+                backgroundSize: '100% 100%',
                 color: k.fg,
                 borderColor: k.edge,
-                borderRadius: '26% 26% 38% 38%',
-                boxShadow: `0 2px 0 ${k.edge}`,
+                boxShadow: `inset 0 2px 0 rgba(255,255,255,0.42), 0 2px 0 ${k.edge}`,
               }}
             >
-              <span
-                className="pointer-events-none absolute -top-[6px] left-[2px] right-[2px] h-[8px]"
-                style={{
-                  background: k.bg,
-                  backgroundImage:
-                    'radial-gradient(circle at 18% 85%, rgba(255,165,195,0.78) 0 18%, transparent 20%), radial-gradient(circle at 82% 85%, rgba(255,165,195,0.78) 0 18%, transparent 20%)',
-                  clipPath: 'polygon(2% 100%, 15% 4%, 36% 100%, 64% 100%, 85% 4%, 98% 100%)',
-                  filter: `drop-shadow(0 -1.5px 0 ${k.edge})`,
-                }}
-              />
               {k.ch}
             </span>
           ))}
@@ -178,38 +172,26 @@ export function ItemPreview({
     );
   }
   if (item.slot === 'keys') {
-    const hasCssPreview = !['classic', 'typewriter', 'linotype', 'neon', 'teamo'].includes(item.key);
-    if (hasCssPreview) {
-      return (
-        <span className={cn('flex items-center gap-1', `keys-preview-${item.key}`)}>
-          {['Q', 'W', 'E'].map((k, i) => (
-            <span
-              key={k}
-              className={cn(
-                'key-sample grid h-8 w-7 place-items-center text-[0.72rem] font-extrabold',
-                i === 2 && 'key-sample-wide'
-              )}
-            >
-              {k}
-            </span>
-          ))}
-        </span>
-      );
-    }
+    const customVars = colors
+      ? ({
+          '--wm-key-c1': colors.primary,
+          '--wm-key-c2': colors.secondary,
+          '--wm-key-fg': contrastInkForHex(colors.primary),
+          '--wm-key-wide-fg': contrastInkForHex(colors.secondary),
+        } as CSSProperties)
+      : undefined;
     return (
-      <span className="flex gap-1">
+      <span
+        className={cn('flex items-center gap-1', `keys-preview-${item.key}`, colors && 'keys-custom-scope')}
+        style={customVars}
+      >
         {['Q', 'W', 'E'].map((k, i) => (
           <span
             key={k}
-            className="grid h-8 w-6 place-items-center border-[1.5px] text-[0.7rem] font-bold"
-            style={{
-              background: item.swatch[0],
-              color: item.swatch[1] ?? '#1B2140',
-              borderColor: item.swatch[1] ?? '#1B2140',
-              borderRadius: item.key === 'typewriter' ? 999 : item.key === 'teamo' ? 10 : 4,
-              boxShadow: item.key === 'neon' ? `0 0 6px ${item.swatch[1]}` : `0 2px 0 ${item.swatch[1] ?? '#1B2140'}`,
-              opacity: 1 - i * 0.08,
-            }}
+            className={cn(
+              'key-sample grid h-8 w-7 place-items-center text-[0.72rem] font-extrabold',
+              i === 2 && 'key-sample-wide'
+            )}
           >
             {k}
           </span>

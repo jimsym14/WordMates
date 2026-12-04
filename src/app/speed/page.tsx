@@ -2,11 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { Home, Info, RotateCcw, User, Zap } from 'lucide-react';
+import { BookOpen, Home, Info, RotateCcw, User, X, Zap } from 'lucide-react';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner } from '@/components/game/game-banner';
 import { revealDuration } from '@/components/game/game-grid';
+import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
 import { useFx } from '@/components/fx/fx-provider';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
@@ -68,6 +69,8 @@ export default function SpeedPage() {
   const [bestStreak, setBestStreak] = useState(0);
   const [solved, setSolved] = useState<{ word: string; tries: number }[]>([]);
   const [missed, setMissed] = useState<string[]>([]);
+  const [unfinishedWord, setUnfinishedWord] = useState<string | null>(null);
+  const [openDef, setOpenDef] = useState<{ word: string; won: boolean } | null>(null);
   const [left, setLeft] = useState(0);
   const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
   const [locked, setLocked] = useState(false);
@@ -79,6 +82,10 @@ export default function SpeedPage() {
 
   const deadline = useRef(0);
   const runRef = useRef(settings);
+  const wordRef = useRef('');
+  wordRef.current = word;
+  const lockedRef = useRef(false);
+  lockedRef.current = locked;
   const pausedAt = useRef<number | null>(null);
   const used = useRef(new Set<string>());
   const runId = useRef('');
@@ -108,6 +115,8 @@ export default function SpeedPage() {
     rewards.rollRandomForMatch(`speed:${runId.current}`);
     setSolved([]);
     setMissed([]);
+    setUnfinishedWord(null);
+    setOpenDef(null);
     setStreak(0);
     setBestStreak(0);
     setLeft(Math.round(settings.min * 60_000));
@@ -148,6 +157,14 @@ export default function SpeedPage() {
     }
   };
 
+  const endRun = useCallback(() => {
+    const activeWord = wordRef.current;
+    if (activeWord && !lockedRef.current) {
+      setUnfinishedWord(activeWord);
+    }
+    setPhase('over');
+  }, []);
+
   // Clock.
   useEffect(() => {
     if (phase !== 'running') return;
@@ -160,10 +177,10 @@ export default function SpeedPage() {
         lastWarn.current = s;
         playCue({ kind: 'clockWarn' });
       }
-      if (ms <= 0) setPhase('over');
+      if (ms <= 0) endRun();
     }, 100);
     return () => window.clearInterval(id);
-  }, [phase, playCue]);
+  }, [endRun, phase, playCue]);
 
   // Finish: big moment, reward, best score.
   useEffect(() => {
@@ -240,7 +257,13 @@ export default function SpeedPage() {
 
   const live = phase === 'running' || phase === 'countdown';
   const steps = howToSteps('speed');
-  const twoCol = phase !== 'over' || solved.length > 0 || missed.length > 0;
+  const hasRunWords = solved.length > 0 || missed.length > 0 || Boolean(unfinishedWord);
+  const twoCol = phase !== 'over' || hasRunWords;
+
+  const toggleDef = (targetWord: string, won: boolean) => {
+    playSound('click_pallo');
+    setOpenDef((cur) => (cur?.word === targetWord ? null : { word: targetWord, won }));
+  };
 
   return (
     <div
@@ -261,7 +284,7 @@ export default function SpeedPage() {
         title="Speed"
         onBack={() => router.push('/')}
         mode={{ icon: User, label: 'Solo', detail: speedLettersLabel(active.letters) }}
-        extra={phase === 'running' ? <GiveUpButton onGiveUp={() => setPhase('over')} /> : null}
+        extra={phase === 'running' ? <GiveUpButton onGiveUp={endRun} /> : null}
       >
         {live && (
           <>
@@ -338,7 +361,7 @@ export default function SpeedPage() {
                   <dl className="grid grid-cols-3 gap-2 px-4 py-4 text-center">
                     {[
                       ['Best streak', String(bestStreak), 'bg-sun text-on-sun'],
-                      ['Missed', String(missed.length), 'bg-card'],
+                      ['Missed', String(missed.length + (unfinishedWord ? 1 : 0)), 'bg-card'],
                       ['Your best', String(Math.max(best, solved.length)), 'bg-pink text-on-pink'],
                     ].map(([k, v, tone], i) => (
                       <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2.5 shadow-print-sm', tone, i === 1 ? 'rotate-1' : '-rotate-1')}>
@@ -347,6 +370,25 @@ export default function SpeedPage() {
                       </div>
                     ))}
                   </dl>
+                  {unfinishedWord && (
+                    <div className="flex items-center justify-between gap-2 border-t-2 border-ink/15 bg-paper px-4 py-2.5 text-sm">
+                      <span className="font-semibold text-ink-soft">
+                        Word you didn’t find:{' '}
+                        <strong className="font-display font-black uppercase tracking-wide text-tomato">
+                          {unfinishedWord}
+                        </strong>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => toggleDef(unfinishedWord, false)}
+                        aria-expanded={openDef?.word === unfinishedWord}
+                        className="inline-flex h-7 shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 text-xs font-bold text-ink hover:bg-paper-sunk"
+                      >
+                        <BookOpen className="h-3 w-3" />
+                        <span>{openDef?.word === unfinishedWord ? 'Hide' : 'Define'}</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-xl border-2 border-ink bg-card text-left shadow-print">
@@ -401,22 +443,59 @@ export default function SpeedPage() {
 
             {/* Right: how it works (desktop), or the words from this run */}
             {phase === 'over' ? (
-              (solved.length > 0 || missed.length > 0) && (
+              hasRunWords && (
                 <div className="space-y-4 rounded-xl border-2 border-ink bg-card p-5 shadow-print">
                   <div>
-                    <h2 className="font-display text-2xl font-extrabold">This run</h2>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <h2 className="font-display text-2xl font-extrabold">This run</h2>
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-ink-soft">
+                        <BookOpen className="h-3.5 w-3.5" /> Tap any word for definition
+                      </span>
+                    </div>
                     <div className="rule-thick mt-2" />
                   </div>
+                  {unfinishedWord && (
+                    <section>
+                      <p className="kicker text-sm text-tomato">Didn’t find in time</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleDef(unfinishedWord, false)}
+                          aria-expanded={openDef?.word === unfinishedWord}
+                          className={cn(
+                            'inline-flex items-center gap-1.5 rounded border-2 border-ink bg-tomato px-2.5 py-1 font-display text-sm font-black uppercase text-on-tomato shadow-print-sm transition-transform hover:-translate-y-px',
+                            openDef?.word === unfinishedWord && 'ring-2 ring-cobalt ring-offset-2 ring-offset-card'
+                          )}
+                        >
+                          <span>{unfinishedWord}</span>
+                          <BookOpen className="h-3.5 w-3.5 opacity-90" />
+                        </button>
+                      </div>
+                    </section>
+                  )}
                   {solved.length > 0 && (
                     <section>
                       <p className="kicker text-sm">Solved</p>
                       <ul className="mt-2 flex flex-wrap gap-1.5">
-                        {solved.map((w) => (
-                          <li key={w.word} className="flex items-center gap-1.5 rounded border-2 border-ink bg-kelly px-2 py-0.5 font-display text-sm font-bold uppercase text-on-kelly">
-                            {w.word}
-                            <span className="font-body text-[0.7rem] font-semibold normal-case opacity-80">{w.tries}/{TRIES}</span>
-                          </li>
-                        ))}
+                        {solved.map((w) => {
+                          const selected = openDef?.word === w.word;
+                          return (
+                            <li key={w.word}>
+                              <button
+                                type="button"
+                                onClick={() => toggleDef(w.word, true)}
+                                aria-expanded={selected}
+                                className={cn(
+                                  'flex items-center gap-1.5 rounded border-2 border-ink bg-kelly px-2 py-0.5 font-display text-sm font-bold uppercase text-on-kelly transition-transform hover:-translate-y-px',
+                                  selected && 'ring-2 ring-cobalt ring-offset-2 ring-offset-card'
+                                )}
+                              >
+                                {w.word}
+                                <span className="font-body text-[0.7rem] font-semibold normal-case opacity-80">{w.tries}/{TRIES}</span>
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </section>
                   )}
@@ -424,13 +503,41 @@ export default function SpeedPage() {
                     <section>
                       <p className="kicker text-sm">Missed</p>
                       <ul className="mt-2 flex flex-wrap gap-1.5">
-                        {missed.map((w) => (
-                          <li key={w} className="rounded border-2 border-dashed border-ink/40 px-2 py-0.5 font-display text-sm font-bold uppercase text-ink-soft line-through">
-                            {w}
-                          </li>
-                        ))}
+                        {missed.map((w) => {
+                          const selected = openDef?.word === w;
+                          return (
+                            <li key={w}>
+                              <button
+                                type="button"
+                                onClick={() => toggleDef(w, false)}
+                                aria-expanded={selected}
+                                className={cn(
+                                  'rounded border-2 border-dashed border-ink/50 bg-paper px-2 py-0.5 font-display text-sm font-bold uppercase text-ink-soft transition-colors hover:border-ink hover:text-ink',
+                                  selected && 'border-solid border-ink text-ink ring-2 ring-cobalt ring-offset-2 ring-offset-card'
+                                )}
+                              >
+                                {w}
+                              </button>
+                            </li>
+                          );
+                        })}
                       </ul>
                     </section>
+                  )}
+                  {openDef && (
+                    <div className="relative rounded-lg border-2 border-ink bg-paper p-3.5 shadow-print-sm animate-press-in">
+                      <button
+                        type="button"
+                        onClick={() => setOpenDef(null)}
+                        aria-label="Close definition"
+                        className="absolute right-2 top-2 grid h-7 w-7 place-items-center rounded-md border border-ink/25 bg-card text-ink-soft hover:border-ink hover:text-ink"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                      <div className="pr-7">
+                        <DictionaryDefinition word={openDef.word} isWinState={openDef.won} />
+                      </div>
+                    </div>
                   )}
                 </div>
               )

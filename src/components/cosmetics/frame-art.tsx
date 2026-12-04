@@ -1529,26 +1529,8 @@ export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2:
     case 'cat':
       return (
         <g>
-          {/* Soft customizable cat-fur ring */}
-          <circle cx="50" cy="50" r="45.5" fill={c1} stroke={INK} strokeWidth="2.1" />
-          <circle cx="50" cy="50" r="41" fill="none" stroke={c2} strokeWidth="2.4" strokeDasharray="4 4" opacity="0.82" />
-          {/* Cute twitchy whiskers extending gently from left & right cheeks */}
-          <g stroke={INK} strokeWidth="1.7" strokeLinecap="round">
-            <path d="M8 44 L-3 41 M7 50 L-5 50 M8 56 L-3 59" />
-            <path d="M92 44 L103 41 M93 50 L105 50 M92 56 L103 59" />
-          </g>
-          {/* Tiny toe-bean paw prints nestled along the lower sides */}
-          {[-130, 130].map((deg) => {
-            const [x, y] = polar(deg, 45.2);
-            return (
-              <g key={deg} transform={`translate(${x} ${y}) rotate(${deg > 0 ? 25 : -25})`}>
-                <ellipse cy="1.2" rx="3.2" ry="2.4" fill={c2} stroke={INK} strokeWidth="0.9" />
-                <circle cx="-2.6" cy="-2" r="1.25" fill={c2} stroke={INK} strokeWidth="0.7" />
-                <circle cx="0" cy="-2.8" r="1.25" fill={c2} stroke={INK} strokeWidth="0.7" />
-                <circle cx="2.6" cy="-2" r="1.25" fill={c2} stroke={INK} strokeWidth="0.7" />
-              </g>
-            );
-          })}
+          {/* Clean, minimal cat-ears circular bezel */}
+          <circle cx="50" cy="50" r="43.5" fill={c1} stroke={INK} strokeWidth="2.1" />
         </g>
       );
 
@@ -2554,48 +2536,32 @@ export function FrameArtFront({ frame, c1, c2 }: { frame: string; c1: string; c2
     case 'cat':
       return (
         <g>
-          {/* Left fluffy customizable Cat Ear perched on top-left */}
-          <g transform="translate(26 17) rotate(-22)">
+          {/* Simple, crisp pair of rounded cat ears perched neatly on top */}
+          <g transform="translate(27 17) rotate(-24)">
             <path
-              d="M-12 10 C-12 -4 -5 -16 0 -20 C6 -16 12 -4 12 10 Q0 6 -12 10 Z"
+              d="M-10 8 C-9 -3 -4 -12 0 -15 C4 -12 9 -3 10 8 Z"
               fill={c1}
               stroke={INK}
-              strokeWidth="2.1"
+              strokeWidth="2"
               strokeLinejoin="round"
             />
             <path
-              d="M-6.8 6.8 C-6.4 -2 -2.6 -10 0 -13 C2.8 -10 6.4 -2 6.8 6.8 Q0 4.2 -6.8 6.8 Z"
+              d="M-5.2 5.2 C-4.6 -1.4 -2 -7.4 0 -9.5 C2 -7.4 4.6 -1.4 5.2 5.2 Z"
               fill={c2}
-              stroke={INK}
-              strokeWidth="1.2"
-              strokeLinejoin="round"
             />
           </g>
-          {/* Right fluffy customizable Cat Ear perched on top-right */}
-          <g transform="translate(74 17) rotate(22)">
+          <g transform="translate(73 17) rotate(24)">
             <path
-              d="M-12 10 C-12 -4 -6 -16 0 -20 C5 -16 12 -4 12 10 Q0 6 -12 10 Z"
+              d="M-10 8 C-9 -3 -4 -12 0 -15 C4 -12 9 -3 10 8 Z"
               fill={c1}
               stroke={INK}
-              strokeWidth="2.1"
+              strokeWidth="2"
               strokeLinejoin="round"
             />
             <path
-              d="M-6.8 6.8 C-6.4 -2 -2.8 -10 0 -13 C2.6 -10 6.4 -2 6.8 6.8 Q0 4.2 -6.8 6.8 Z"
+              d="M-5.2 5.2 C-4.6 -1.4 -2 -7.4 0 -9.5 C2 -7.4 4.6 -1.4 5.2 5.2 Z"
               fill={c2}
-              stroke={INK}
-              strokeWidth="1.2"
-              strokeLinejoin="round"
             />
-          </g>
-          {/* Cute ribbon bow & golden jingle bell collar at 6 o'clock */}
-          <g transform="translate(50 90)">
-            <path d="M-11 -2 L-2 1 L-11 5 Z" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
-            <path d="M11 -2 L2 1 L11 5 Z" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
-            <circle cx="0" cy="2.5" r="4.8" fill="#F7C448" stroke={INK} strokeWidth="1.6" />
-            <path d="M-3.4 3.4 H3.4" stroke={INK} strokeWidth="1.1" strokeLinecap="round" />
-            <circle cx="0" cy="3.8" r="1.1" fill={INK} />
-            <circle cx="-1.6" cy="0.6" r="1.1" fill="#FFFFFF" opacity="0.8" />
           </g>
         </g>
       );

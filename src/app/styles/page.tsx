@@ -196,6 +196,7 @@ function Styles() {
   };
   const equippedFrameKey = equipped?.frame ?? DEFAULT_EQUIPPED.frame;
   const equippedBannerKey = equipped?.banner ?? DEFAULT_EQUIPPED.banner;
+  const equippedKeysKey = equipped?.keys ?? DEFAULT_EQUIPPED.keys;
   const frameKey = wearing('frame');
   const bannerKey = wearing('banner');
 
@@ -211,6 +212,9 @@ function Styles() {
     if (slot === 'banner' && isCustomizableItem('banner', equippedBannerKey)) {
       return CATALOG_BY_ID.get(`banner:${equippedBannerKey}`) ?? null;
     }
+    if (slot === 'keys' && isCustomizableItem('keys', equippedKeysKey)) {
+      return CATALOG_BY_ID.get(`keys:${equippedKeysKey}`) ?? null;
+    }
     if (isCustomizableItem('banner', equippedBannerKey)) {
       return CATALOG_BY_ID.get(`banner:${equippedBannerKey}`) ?? null;
     }
@@ -218,7 +222,7 @@ function Styles() {
       return CATALOG_BY_ID.get(`frame:${equippedFrameKey}`) ?? null;
     }
     return null;
-  }, [equippedBannerKey, equippedFrameKey, slot]);
+  }, [equippedBannerKey, equippedFrameKey, equippedKeysKey, slot]);
 
   const lp = state ? levelProgress(state.xp) : null;
   const earned = state?.achievements.length ?? 0;
@@ -465,12 +469,16 @@ function Styles() {
         <RandomStylesControl focusedSlot={isLocalSlot(slot) ? slot : undefined} className="mt-3.5" />
       )}
 
-      {(slot === 'frame' || slot === 'banner') && (
+      {(slot === 'frame' || slot === 'banner' || slot === 'keys') && (
         <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ink-soft">
           <Palette className="h-3.5 w-3.5 shrink-0 text-pink" />
-          {room === 'market'
-            ? `Tap Customise on any ${slot} to preview custom ink colours in a full banner window before buying.`
-            : `Tap Customise on any ${slot} to paint it in your own two inks with a live full-banner preview.`}
+          {slot === 'keys'
+            ? room === 'market'
+              ? 'Tap Customise on any keyboard to preview custom keycap and accent colours before buying — or keep its original look.'
+              : 'Tap Customise on any keyboard to recolour its keycaps and wide keys, or reset to its original colours anytime.'
+            : room === 'market'
+              ? `Tap Customise on any ${slot} to preview custom ink colours in a full banner window before buying.`
+              : `Tap Customise on any ${slot} to paint it in your own inks with a live full-banner preview.`}
         </p>
       )}
 
@@ -773,7 +781,12 @@ function MarketCard({
           {customizable && cardColors && (
             <span
               className="ink-swatch mt-1 h-4 w-4 shrink-0 rounded-full border-[1.5px] border-ink"
-              style={{ background: `linear-gradient(135deg, ${cardColors.primary} 50%, ${cardColors.secondary} 50%)` }}
+              style={{
+                background:
+                  cardColors.tertiary && cardColors.quaternary
+                    ? `conic-gradient(${cardColors.primary} 0 90deg, ${cardColors.secondary} 90deg 180deg, ${cardColors.tertiary} 180deg 270deg, ${cardColors.quaternary} 270deg 360deg)`
+                    : `linear-gradient(135deg, ${cardColors.primary} 50%, ${cardColors.secondary} 50%)`,
+              }}
               title="Custom inks saved"
               aria-label="Custom inks saved"
             />
