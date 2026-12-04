@@ -18,7 +18,7 @@ import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { socialPost } from '@/lib/social-client';
 import { isValidGuess } from '@/lib/words/lexicon';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
-import { SPEED_TRIES, speedBonusMs, speedDeadline, speedSolved, speedTries, speedWords } from '@/lib/play/speed';
+import { SPEED_TRIES, formatSpeedClock, speedBonusMs, speedDeadline, speedSolved, speedTries, speedWords } from '@/lib/play/speed';
 import { ProfileFrame } from '@/components/profile-frame';
 import { cn } from '@/lib/utils';
 
@@ -78,7 +78,7 @@ export function SpeedVersus({
   const other = view.players.find((p) => p !== me) ?? null;
   const live = useLiveProgress(view.id, isPlayer ? other : null);
   const running = isPlayer && view.status !== 'done' && Boolean(view.startedAt[me]) && !view.finishedAt[me];
-  const detail = `${view.speed.min} min, ${speedLettersLabel(view.speed.letters)}`;
+  const detail = `${formatSpeedClock(view.speed.min)}, ${speedLettersLabel(view.speed.letters)}`;
 
   if (running)
     return <Running view={view} me={me} other={other} live={live} otherHere={other ? Boolean(here[other]) : false} act={act} setView={setView} bump={bump} onLeave={onLeave} />;
@@ -197,7 +197,7 @@ function RaceCard({ view, onInfo }: { view: SpeedView; onInfo: () => void }) {
         </div>
         <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
           {[
-            ['Clock', `${view.speed.min}:00`, 'bg-sun text-on-sun -rotate-1'],
+            ['Clock', formatSpeedClock(view.speed.min), 'bg-sun text-on-sun -rotate-1'],
             ['Letters', view.speed.letters === 'mix' ? '3–6' : String(view.speed.letters), 'bg-card rotate-1'],
             ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
           ].map(([k, v, tone]) => (
@@ -207,7 +207,7 @@ function RaceCard({ view, onInfo }: { view: SpeedView; onInfo: () => void }) {
             </div>
           ))}
         </dl>
-        <p className="mt-3 text-center text-xs font-semibold text-ink-soft">{speedClockLabel(view.speed.min)}. Tie goes to fewer guesses.</p>
+        <p className="mt-3 text-center text-xs font-semibold text-ink-soft">{speedClockLabel(view.speed)}. Tie goes to fewer guesses.</p>
       </div>
     </div>
   );

@@ -15,7 +15,18 @@ import { cn } from '@/lib/utils';
 
 import { PrintScroll } from '@/components/print-scroll';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
-import type { SpeedLetters } from '@/lib/play/speed';
+import {
+  SPEED_DIFFICULTIES,
+  formatSpeedClock,
+  isSpeedDifficulty,
+  isSpeedLetters,
+  speedDifficultyFor,
+  speedDifficultyLabel,
+  speedMinutes,
+  type SpeedDifficulty,
+  type SpeedLetters,
+  type SpeedSetup,
+} from '@/lib/play/speed';
 
 import { howToSteps } from './how-to';
 import { DemoGuess, ModeHeader, ModeInfoPanel, type HowStep } from './mode-kit';
@@ -25,25 +36,27 @@ import { FriendPicker, type PickedFriend } from './friend-picker';
 
 export const SPEED_BEST_KEY = 'wm-speed-best';
 
-/* ── Settings: clock length (= difficulty) and letters per word ─────────── */
+/* ── Settings: difficulty (= clock offset from 1 min/letter) and letters ── */
 
-export const SPEED_CLOCKS = [
-  { min: 1, label: 'Extreme' },
-  { min: 2, label: 'Hard' },
-  { min: 3, label: 'Normal' },
-  { min: 4, label: 'Easy' },
-] as const;
+const LEGACY_MIN_TO_DIFFICULTY: Record<number, SpeedDifficulty> = {
+  1: 'extreme',
+  2: 'hard',
+  3: 'normal',
+  4: 'easy',
+};
 
 /** 3, 4, 5 or 6 letters every word, or 'mix': each word picks one of them. */
-export type { SpeedLetters };
+export type { SpeedDifficulty, SpeedLetters };
 export interface SpeedSettings {
-  min: number;
+  difficulty: SpeedDifficulty;
   letters: SpeedLetters;
+  /** Starting clock in minutes, derived from `letters` and `difficulty`. */
+  min: number;
 }
 
 const SETTINGS_KEY = 'wm-speed-settings';
 const SETTINGS_EVENT = 'wm-speed-settings';
-const DEFAULT_SETTINGS = '{"min":3,"letters":5}';
+const DEFAULT_SETTINGS = '{"difficulty":"normal","letters":5}';
 
 const subscribeSettings = (cb: () => void) => {
   window.addEventListener('storage', cb);
@@ -57,21 +70,27 @@ const subscribeSettings = (cb: () => void) => {
 function parseSettings(raw: string): SpeedSettings {
   try {
     const v = JSON.parse(raw) as Partial<SpeedSettings>;
-    const min = SPEED_CLOCKS.some((c) => c.min === v.min) ? (v.min as number) : 3;
-    const letters: SpeedLetters = v.letters === 3 || v.letters === 4 || v.letters === 5 || v.letters === 6 || v.letters === 'mix' ? v.letters : 5;
-    return { min, letters };
+    const letters: SpeedLetters = isSpeedLetters(v.letters) ? v.letters : 5;
+    const difficulty: SpeedDifficulty = isSpeedDifficulty(v.difficulty)
+      ? v.difficulty
+      : typeof v.min === 'number' && v.min in LEGACY_MIN_TO_DIFFICULTY
+        ? LEGACY_MIN_TO_DIFFICULTY[v.min]
+        : 'normal';
+    return { difficulty, letters, min: speedMinutes(letters, difficulty) };
   } catch {
-    return { min: 3, letters: 5 };
+    return { difficulty: 'normal', letters: 5, min: speedMinutes(5, 'normal') };
   }
 }
 
-/** The clock and letters picked last, shared by the front-page popup and the Speed page. */
-export function useSpeedSettings(): [SpeedSettings, (next: Partial<SpeedSettings>) => void] {
+/** The difficulty and letters picked last, shared by the front-page popup and the Speed page. */
+export function useSpeedSettings(): [SpeedSettings, (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters'>>) => void] {
   const raw = useSyncExternalStore(subscribeSettings, () => localStorage.getItem(SETTINGS_KEY) ?? DEFAULT_SETTINGS, () => DEFAULT_SETTINGS);
   const settings = useMemo(() => parseSettings(raw), [raw]);
   const set = useCallback(
-    (next: Partial<SpeedSettings>) => {
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ ...settings, ...next }));
+    (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters'>>) => {
+      const difficulty = next.difficulty ?? settings.difficulty;
+      const letters = next.letters ?? settings.letters;
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty, letters }));
       window.dispatchEvent(new Event(SETTINGS_EVENT));
     },
     [settings]
@@ -79,7 +98,12 @@ export function useSpeedSettings(): [SpeedSettings, (next: Partial<SpeedSettings
   return [settings, set];
 }
 
-export const speedClockLabel = (min: number) => SPEED_CLOCKS.find((c) => c.min === min)?.label ?? '';
+export const speedClockLabel = (setup: Pick<SpeedSetup, 'min' | 'letters' | 'difficulty'>) => {
+  const d = speedDifficultyFor(setup);
+  if (d) return speedDifficultyLabel(d);
+  const legacy = LEGACY_MIN_TO_DIFFICULTY[setup.min];
+  return legacy ? speedDifficultyLabel(legacy) : formatSpeedClock(setup.min);
+};
 export const speedLettersLabel = (l: SpeedLetters) => (l === 'mix' ? '3–6 letters' : `${l} letters`);
 
 /** Bests are kept per clock and word length: a four-minute run isn't a two-minute one. */
@@ -126,13 +150,13 @@ export function SpeedStats({
   hideBest?: boolean;
 }) {
   const { playSound, triggerHaptic } = useSound();
-  const i = SPEED_CLOCKS.findIndex((c) => c.min === settings.min);
+  const i = SPEED_DIFFICULTIES.findIndex((c) => c.id === settings.difficulty);
   const step = (d: -1 | 1) => {
-    const next = SPEED_CLOCKS[i + d];
+    const next = SPEED_DIFFICULTIES[i + d];
     if (!next || !onChange) return;
     playSound('click_pallo');
     triggerHaptic('light');
-    onChange({ min: next.min });
+    onChange({ difficulty: next.id });
   };
   const tile = 'rounded-lg border-2 border-ink px-1 py-1.5 shadow-print-sm';
   return (
@@ -141,19 +165,19 @@ export function SpeedStats({
       <div className="col-span-2 flex items-center justify-between gap-3 rounded-full border-2 border-ink bg-sun px-1.5 py-1 text-on-sun shadow-print-sm">
         {onChange && <Wind dir={-1} onClick={() => step(-1)} disabled={i <= 0} />}
         <div className="flex min-w-0 flex-1 items-center justify-center gap-2.5 py-1">
-          <dd key={settings.min} className="numeral animate-bump text-2xl font-black leading-none" aria-live="polite">
-            {settings.min}:00
+          <dd key={`${settings.difficulty}:${settings.letters}`} className="numeral animate-bump text-2xl font-black leading-none" aria-live="polite">
+            {formatSpeedClock(settings.min)}
           </dd>
           <div className="flex flex-col gap-1">
-            <dt className="text-xs font-bold leading-none">{speedClockLabel(settings.min)}</dt>
+            <dt className="text-xs font-bold leading-none">{speedDifficultyLabel(settings.difficulty)}</dt>
             <span className="flex gap-0.5" aria-hidden>
-              {SPEED_CLOCKS.map((c, k) => (
-                <span key={c.min} className={cn('h-1 w-3 rounded-full transition-colors', k <= i ? 'bg-current' : 'bg-current opacity-25')} />
+              {SPEED_DIFFICULTIES.map((c, k) => (
+                <span key={c.id} className={cn('h-1 w-3 rounded-full transition-colors', k <= i ? 'bg-current' : 'bg-current opacity-25')} />
               ))}
             </span>
           </div>
         </div>
-        {onChange && <Wind dir={1} onClick={() => step(1)} disabled={i >= SPEED_CLOCKS.length - 1} />}
+        {onChange && <Wind dir={1} onClick={() => step(1)} disabled={i >= SPEED_DIFFICULTIES.length - 1} />}
       </div>
       {[
         ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
@@ -290,7 +314,7 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
       const { id } = await socialPost<{ id: string }>('/api/play', {
         game: 'speed',
         style: 'pvp',
-        speed: { min: settings.min, letters: settings.letters },
+        speed: { min: settings.min, letters: settings.letters, difficulty: settings.difficulty },
         invitee: how === 'friend' ? friend?.uid : undefined,
       });
       if (how === 'friend' && friend) {

@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, Copy, MoreHorizontal, Reply, Send, SmilePlus, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, BookmarkPlus, Copy, Loader2, MoreHorizontal, Reply, Send, SmilePlus, X } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
@@ -9,8 +9,9 @@ import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import type { ChatMessage, useChatRoom } from '@/hooks/use-chat-room';
-import { ChatMediaBubble } from '@/components/chat/chat-media';
+import { ChatMediaBubble, STICKER_SAVED_EVENT } from '@/components/chat/chat-media';
 import { MediaPicker } from '@/components/chat/media-picker';
+import { StickerSheetFullDialog, type SavedStickerItem } from '@/components/chat/save-sticker-dialog';
 import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
 import { PairProvider, RivalryStrip } from '@/components/chat/rivalry';
 import { BannerArt } from '@/components/cosmetics/banner-art';
@@ -20,13 +21,13 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { ModeArt, MODE_META } from '@/components/play/mode-meta';
 import { DEFAULT_EQUIPPED } from '@/lib/rewards/catalog';
 import { resolvePatternColors } from '@/lib/rewards/palettes';
-import { socialPost } from '@/lib/social-client';
+import { socialPost, SocialClientError } from '@/lib/social-client';
 import {
   compressStickerBlob,
   compressStickerUrl,
   extractStickerFromClipboard,
 } from '@/lib/sticker-image';
-import type { ChatMediaPayload } from '@/types/chat';
+import type { ChatMediaPayload, ChatStickerMediaPayload } from '@/types/chat';
 import { cn } from '@/lib/utils';
 
 /**
@@ -109,6 +110,8 @@ export function ChatThread({
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [savingStickerId, setSavingStickerId] = useState<string | null>(null);
+  const [fullStickerTarget, setFullStickerTarget] = useState<ChatStickerMediaPayload | null>(null);
   const [below, setBelow] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -271,6 +274,40 @@ export function ChatThread({
       /* clipboard blocked */
     }
   };
+  const saveSticker = async (media: ChatStickerMediaPayload) => {
+    setMenuFor(null);
+    if (savingStickerId) return;
+    setSavingStickerId(media.stickerId);
+    try {
+      const res = await socialPost<{ sticker: SavedStickerItem; duplicate?: boolean }>('/api/stickers', {
+        sourceStickerId: media.stickerId,
+        ephemeral: Boolean(media.ephemeral),
+      });
+      if (res.sticker && typeof window !== 'undefined') {
+        window.dispatchEvent(
+          new CustomEvent(STICKER_SAVED_EVENT, { detail: { sticker: res.sticker, removedIds: [] } })
+        );
+      }
+      playSound(res.duplicate ? 'pop_tap' : 'success_green');
+      toast({
+        title: res.duplicate ? 'Already on your sheet' : 'Sticker saved!',
+        description: res.duplicate
+          ? 'This sticker is already saved.'
+          : 'Added to your sticker sheet.',
+      });
+    } catch (err) {
+      if (err instanceof SocialClientError && err.code === 'sticker_cap_reached') {
+        playSound('pop_tap');
+        setFullStickerTarget(media);
+        return;
+      }
+      const message =
+        err instanceof SocialClientError ? err.message : 'Could not save sticker right now.';
+      toast({ variant: 'destructive', title: 'Could not save sticker', description: message });
+    } finally {
+      setSavingStickerId(null);
+    }
+  };
   const jumpTo = (id?: string) => {
     if (!id) return;
     const el = listRef.current?.querySelector(`[data-mid="${id}"]`) as HTMLElement | null;
@@ -398,6 +435,12 @@ export function ChatThread({
                   onReact={(e) => react(m, e)}
                   onReply={() => reply(m)}
                   onCopy={() => void copy(m)}
+                  onSaveSticker={
+                    m.media?.kind === 'sticker' && !m.pending && !m.failed
+                      ? () => void saveSticker(m.media as ChatStickerMediaPayload)
+                      : undefined
+                  }
+                  savingSticker={m.media?.kind === 'sticker' && savingStickerId === m.media.stickerId}
                   onJumpTo={jumpTo}
                   onJoinLink={onJoinLink}
                 />
@@ -524,6 +567,10 @@ export function ChatThread({
           <Send className="h-4 w-4" />
         </button>
       </form>
+      <StickerSheetFullDialog
+        target={fullStickerTarget}
+        onClose={() => setFullStickerTarget(null)}
+      />
     </div>
     </PairProvider>
   );
@@ -545,6 +592,8 @@ function Bubble({
   onReact,
   onReply,
   onCopy,
+  onSaveSticker,
+  savingSticker,
   onJumpTo,
   onJoinLink,
 }: {
@@ -559,6 +608,8 @@ function Bubble({
   onReact: (emoji: string) => void;
   onReply: () => void;
   onCopy: () => void;
+  onSaveSticker?: () => void;
+  savingSticker?: boolean;
   onJumpTo: (id?: string) => void;
   onJoinLink?: (href: string) => void;
 }) {
@@ -667,15 +718,29 @@ function Bubble({
           {body}
         </div>
         {m.id && !m.pending && (
-          <button
-            type="button"
-            onClick={() => onMenu(!menuOpen)}
-            className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-soft opacity-0 transition-opacity hover:bg-ink/10 focus-visible:opacity-100 group-hover:opacity-100"
-            aria-label="Message actions"
-            aria-expanded={menuOpen}
-          >
-            <MoreHorizontal className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-0.5">
+            {onSaveSticker && (
+              <button
+                type="button"
+                onClick={onSaveSticker}
+                disabled={savingSticker}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-soft opacity-0 transition-opacity hover:bg-ink/10 hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-60"
+                aria-label="Save sticker"
+                title="Save to sticker sheet"
+              >
+                {savingSticker ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BookmarkPlus className="h-4 w-4" />}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onMenu(!menuOpen)}
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-ink-soft opacity-0 transition-opacity hover:bg-ink/10 focus-visible:opacity-100 group-hover:opacity-100"
+              aria-label="Message actions"
+              aria-expanded={menuOpen}
+            >
+              <MoreHorizontal className="h-4 w-4" />
+            </button>
+          </div>
         )}
       </div>
 
@@ -709,6 +774,19 @@ function Bubble({
           <button type="button" role="menuitem" onClick={onReply} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Reply">
             <Reply className="h-4 w-4" />
           </button>
+          {onSaveSticker && (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={onSaveSticker}
+              disabled={savingSticker}
+              className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10 disabled:opacity-50"
+              aria-label="Save sticker"
+              title="Save to sticker sheet"
+            >
+              {savingSticker ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookmarkPlus className="h-4 w-4" />}
+            </button>
+          )}
           {!play && !lobby && Boolean(textStr) && (
             <button type="button" role="menuitem" onClick={onCopy} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Copy">
               <Copy className="h-4 w-4" />

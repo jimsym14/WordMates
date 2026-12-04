@@ -170,6 +170,52 @@ export async function saveEphemeralSticker(chatId: string, parsed: ParsedSticker
   };
 }
 
+export async function getEphemeralStickerPayload(id: string): Promise<ParsedStickerImage | null> {
+  if (!STICKER_ID_RE.test(id)) return null;
+
+  if (adminRtdb) {
+    const snap = await adminRtdb.ref(`${DATA_ROOT}/${id}`).get();
+    if (!snap.exists()) return null;
+    const record = snap.val() as Partial<EphemeralStickerRecord> | null;
+    if (!record || typeof record.data !== 'string') return null;
+
+    if (typeof record.expiresAt === 'number' && record.expiresAt <= Date.now()) {
+      void adminRtdb
+        .ref()
+        .update({
+          [`${DATA_ROOT}/${id}`]: null,
+          [`${INDEX_ROOT}/${id}`]: null,
+        })
+        .catch(() => {});
+      return null;
+    }
+
+    const mime = record.mime === 'image/png' ? 'image/png' : 'image/webp';
+    const bytes = Buffer.from(record.data, 'base64');
+    if (bytes.length < 32) return null;
+    const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+    const width = typeof record.width === 'number' && Number.isFinite(record.width) ? Math.max(48, Math.min(512, Math.round(record.width))) : 256;
+    const height = typeof record.height === 'number' && Number.isFinite(record.height) ? Math.max(48, Math.min(512, Math.round(record.height))) : 256;
+    return { mime, base64: record.data, bytes, hash, width, height };
+  }
+
+  const entry = memoryStore.get(id);
+  if (!entry) return null;
+  if (entry.expiresAt <= Date.now()) {
+    memoryStore.delete(id);
+    return null;
+  }
+  const hash = crypto.createHash('sha256').update(entry.bytes).digest('hex');
+  return {
+    mime: entry.mime,
+    base64: entry.data,
+    bytes: entry.bytes,
+    hash,
+    width: entry.width,
+    height: entry.height,
+  };
+}
+
 export async function getEphemeralSticker(
   id: string
 ): Promise<{ bytes: Buffer; mime: 'image/webp' | 'image/png' } | null> {

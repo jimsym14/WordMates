@@ -22,7 +22,8 @@ import { HowToList, SpeedLettersPicker, SpeedStats, readSpeedBest, saveSpeedBest
 
 /**
  * Speed Edition: solve as many words as you can before the clock runs out.
- * The clock (1–4 minutes) sets the difficulty; words are 3, 4, 5 or 6 letters, or a mix.
+ * Words are 3, 4, 5 or 6 letters, or a mix; Normal gives 1 minute per letter
+ * (4:30 for mix), and difficulty steps the clock up or down by 1 minute.
  * Every solve adds time; solves in a row build a streak that raises the pitch,
  * the glow and the size of every effect.
  */
@@ -73,7 +74,7 @@ export default function SpeedPage() {
   // Settings are fixed for a run once it starts.
   const [run, setRun] = useState(settings);
   const active = phase === 'ready' ? settings : run;
-  const START_MS = active.min * 60_000;
+  const START_MS = Math.round(active.min * 60_000);
   const [wordLen, setWordLen] = useState(5);
 
   const deadline = useRef(0);
@@ -109,7 +110,7 @@ export default function SpeedPage() {
     setMissed([]);
     setStreak(0);
     setBestStreak(0);
-    setLeft(settings.min * 60_000);
+    setLeft(Math.round(settings.min * 60_000));
     setPrevBest(readSpeedBest(settings));
     setCount(3);
     setPhase('countdown');
@@ -128,7 +129,7 @@ export default function SpeedPage() {
     if (phase !== 'countdown') return;
     playCue({ kind: 'countdown', step: count });
     if (count <= 0) {
-      deadline.current = performance.now() + runRef.current.min * 60_000;
+      deadline.current = performance.now() + Math.round(runRef.current.min * 60_000);
       nextWord();
       setPhase('running');
       return;

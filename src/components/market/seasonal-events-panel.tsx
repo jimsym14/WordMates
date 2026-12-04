@@ -1,0 +1,376 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, Check, ChevronDown, Clock, Eye, Layers, Sparkles } from 'lucide-react';
+
+import { Banner } from '@/components/cosmetics/looks';
+import { ProfileFrame } from '@/components/profile-frame';
+import { useRewards } from '@/components/rewards-provider';
+import { useSound } from '@/components/sound-provider';
+import { useToast } from '@/hooks/use-toast';
+import { CATALOG_BY_ID, type CatalogItem } from '@/lib/rewards/catalog';
+import {
+  getEventSeasonStatus,
+  SEASONAL_EVENTS,
+  stageProgress,
+  type EventSeasonStatus,
+  type SeasonalEvent,
+} from '@/lib/rewards/events';
+import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
+import { SocialClientError } from '@/lib/social-client';
+import { cn } from '@/lib/utils';
+
+const SLOT_LABELS: Record<string, string> = {
+  paper: 'Board',
+  keys: 'Keys',
+  tiles: 'Tiles',
+  banner: 'Banner',
+  frame: 'Frame',
+  theme: 'Theme',
+};
+
+function stageRewardLabel(rewardId: string, bonusRewardId?: string): string {
+  const main = CATALOG_BY_ID.get(rewardId);
+  const bonus = bonusRewardId ? CATALOG_BY_ID.get(bonusRewardId) : null;
+  const mainSlot = main ? SLOT_LABELS[main.slot] ?? main.slot : 'Reward';
+  if (!bonus) return mainSlot;
+  return `${mainSlot} + ${SLOT_LABELS[bonus.slot] ?? bonus.slot}`;
+}
+
+/**
+ * Seasonal Holiday Events hub inside Styles: highlights any currently active
+ * annual event with its 5-stage live challenge ladder, and presents the full
+ * recurring calendar (Global, Greece, Mexico & USA) with Hold-to-try previews.
+ */
+export function SeasonalEventsPanel({
+  tryDisabled,
+  onTryPack,
+}: {
+  tryDisabled: boolean;
+  onTryPack: (items: CatalogItem[] | null) => void;
+}) {
+  const entries = useMemo(() => {
+    const now = new Date();
+    return SEASONAL_EVENTS.map((event) => ({
+      event,
+      status: getEventSeasonStatus(event, now),
+    }));
+  }, []);
+
+  const live = useMemo(() => entries.filter((e) => e.status.active), [entries]);
+  const upcoming = useMemo(
+    () => entries.filter((e) => !e.status.active).sort((a, b) => a.status.daysUntil - b.status.daysUntil),
+    [entries]
+  );
+
+  return (
+    <div className="mt-4 space-y-6 pb-12">
+      {live.length > 0 && (
+        <section aria-label="Active seasonal events" className="space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 font-display text-xl font-extrabold text-ink">
+              <span className="live-dot" aria-hidden />
+              Live seasonal event{live.length > 1 ? 's' : ''}
+            </h2>
+            <span className="text-xs font-semibold text-ink-soft">Play any mode to progress</span>
+          </div>
+          {live.map(({ event, status }) => (
+            <EventCard
+              key={event.id}
+              event={event}
+              season={status}
+              featured
+              tryDisabled={tryDisabled}
+              onTryPack={onTryPack}
+            />
+          ))}
+        </section>
+      )}
+
+      <section aria-label="Annual seasonal calendar" className="space-y-3">
+        <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-ink/20 pb-1.5">
+          <h2 className="flex items-center gap-1.5 font-display text-lg font-extrabold text-ink">
+            <Calendar className="h-4 w-4 text-pink" aria-hidden />
+            Annual holiday calendar
+          </h2>
+          <span className="text-xs font-medium text-ink-soft">
+            Returns every year · Hold any event to preview its full pack
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+          {upcoming.map(({ event, status }) => (
+            <EventCard
+              key={event.id}
+              event={event}
+              season={status}
+              tryDisabled={tryDisabled}
+              onTryPack={onTryPack}
+            />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function EventCard({
+  event,
+  season,
+  featured = false,
+  tryDisabled,
+  onTryPack,
+}: {
+  event: SeasonalEvent;
+  season: EventSeasonStatus;
+  featured?: boolean;
+  tryDisabled: boolean;
+  onTryPack: (items: CatalogItem[] | null) => void;
+}) {
+  const { state, customColors, available, equipPack, preview } = useRewards();
+  const { playSound, triggerHaptic } = useSound();
+  const { toast } = useToast();
+  const [expanded, setExpanded] = useState(featured);
+  const [busy, setBusy] = useState(false);
+  const [held, setHeld] = useState(false);
+  const holdTimer = useRef<number | null>(null);
+
+  const pack = PACK_BY_ID.get(event.packId);
+  const packStatus = pack ? evaluatePack(pack, state?.owned) : null;
+  const counts = state?.eventProgress?.[season.seasonKey];
+
+  const completedStages = event.stages.filter((stage) => {
+    const prog = stageProgress(stage, counts);
+    const ownedAlready =
+      Boolean(state?.owned.includes(stage.rewardId)) &&
+      (!stage.bonusRewardId || Boolean(state?.owned.includes(stage.bonusRewardId)));
+    return prog.done || ownedAlready;
+  }).length;
+
+  const startTry = useCallback(() => {
+    if (tryDisabled || !pack || !packStatus) return;
+    setHeld(true);
+    triggerHaptic('light');
+    preview(pack.items);
+    onTryPack(packStatus.items);
+  }, [onTryPack, pack, packStatus, preview, triggerHaptic, tryDisabled]);
+
+  const stopTry = useCallback(() => {
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    setHeld((h) => {
+      if (h) {
+        preview(null);
+        onTryPack(null);
+      }
+      return false;
+    });
+  }, [onTryPack, preview]);
+
+  useEffect(() => {
+    if (tryDisabled && held) stopTry();
+  }, [held, stopTry, tryDisabled]);
+
+  const handleWear = async () => {
+    if (!available || busy || !pack || !packStatus || packStatus.ownedItems.length === 0) return;
+    setBusy(true);
+    try {
+      await equipPack(pack.id);
+      playSound('success_green');
+      toast({ title: `${event.name} equipped` });
+    } catch (e) {
+      toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Couldn’t equip pack' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article
+      className={cn(
+        'overflow-hidden rounded-md border-2 border-ink bg-card transition-[transform,box-shadow] duration-150',
+        featured ? 'shadow-print' : 'shadow-print-sm',
+        held && 'scale-[1.01] shadow-[6px_6px_0_hsl(var(--pink))]'
+      )}
+    >
+      {/* Visual header: Banner + Hat/Crest Frame */}
+      <Banner
+        banner={event.id}
+        colors={customColors[`banner:${event.id}`] ?? null}
+        className={cn('relative flex items-center justify-between gap-3 px-3.5', featured ? 'py-4' : 'py-3')}
+      >
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
+            <ProfileFrame
+              name="WM"
+              frame={event.id}
+              colors={customColors[`frame:${event.id}`] ?? null}
+              size={featured ? 64 : 52}
+            />
+          </span>
+          <div className="min-w-0 rounded-md border-2 border-ink bg-paper/95 px-2.5 py-1.5 shadow-print-sm">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <h3 className={cn('truncate font-display font-extrabold leading-tight text-ink', featured ? 'text-lg sm:text-xl' : 'text-base')}>
+                {event.name}
+              </h3>
+              {event.region !== 'Global' && (
+                <span className="rounded-full border border-ink/30 bg-paper-sunk px-1.5 py-px text-[0.62rem] font-extrabold uppercase tracking-wide text-ink-soft">
+                  {event.region}
+                </span>
+              )}
+            </div>
+            <p className="mt-0.5 flex items-center gap-1 text-[0.72rem] font-bold text-ink-soft">
+              <Clock className="h-3 w-3 shrink-0" aria-hidden />
+              <span>{season.windowLabel}</span>
+              <span>·</span>
+              <span className={season.active ? 'text-kelly-text font-extrabold' : undefined}>
+                {season.active ? `${season.daysLeft}d left` : `In ${season.daysUntil}d`}
+              </span>
+            </p>
+          </div>
+        </div>
+
+        <span
+          className={cn(
+            'shrink-0 rounded-full border-2 border-ink px-2.5 py-1 text-[0.68rem] font-black uppercase tracking-wide shadow-print-sm',
+            season.active
+              ? 'bg-kelly text-on-kelly'
+              : packStatus?.complete
+                ? 'bg-sun text-on-sun'
+                : 'bg-paper text-ink'
+          )}
+        >
+          {season.active ? 'Live' : packStatus?.complete ? 'Owned' : `${completedStages}/5`}
+        </span>
+      </Banner>
+
+      {/* Body */}
+      <div className="p-3.5">
+        <p className="text-xs leading-snug text-ink-soft">{event.subtitle}</p>
+
+        {/* Quick actions */}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={tryDisabled}
+            onPointerDown={(e) => {
+              if (tryDisabled) return;
+              e.preventDefault();
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              holdTimer.current = window.setTimeout(startTry, 120);
+            }}
+            onPointerUp={stopTry}
+            onPointerCancel={stopTry}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                e.preventDefault();
+                startTry();
+              }
+            }}
+            onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
+            onBlur={stopTry}
+            className={cn(
+              'relative inline-flex h-9 touch-none select-none items-center justify-center gap-1.5 overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold transition-colors [-webkit-touch-callout:none]',
+              held ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-ink/[0.05]'
+            )}
+          >
+            <Eye className="h-3.5 w-3.5 shrink-0" />
+            <span>{held ? 'Trying pack' : 'Hold to try pack'}</span>
+          </button>
+
+          {packStatus && packStatus.ownedItems.length > 0 && (
+            <button
+              type="button"
+              disabled={busy || !available}
+              onClick={() => void handleWear()}
+              className="btn-press h-9 gap-1.5 bg-kelly px-3 text-xs text-on-kelly [--press:2px]"
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0" />
+              <span>{busy ? 'Applying…' : packStatus.complete ? 'Wear full pack' : `Wear ${packStatus.ownedItems.length} unlocked`}</span>
+            </button>
+          )}
+
+          {!featured && (
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => {
+                playSound('quick_pop');
+                setExpanded((v) => !v);
+              }}
+              className="ml-auto inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-bold text-ink-soft hover:text-ink"
+            >
+              <span>{expanded ? 'Hide challenges' : '5 challenges'}</span>
+              <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} aria-hidden />
+            </button>
+          )}
+        </div>
+
+        {/* 5-stage challenge ladder */}
+        {expanded && (
+          <ol className="mt-3.5 space-y-2 border-t border-ink/15 pt-3">
+            {event.stages.map((stage) => {
+              const prog = stageProgress(stage, counts);
+              const ownedStage =
+                Boolean(state?.owned.includes(stage.rewardId)) &&
+                (!stage.bonusRewardId || Boolean(state?.owned.includes(stage.bonusRewardId)));
+              const cleared = prog.done || ownedStage;
+              const rewardText = stageRewardLabel(stage.rewardId, stage.bonusRewardId);
+
+              return (
+                <li
+                  key={stage.stage}
+                  className={cn(
+                    'rounded-md border-[1.5px] px-2.5 py-2 transition-colors',
+                    cleared ? 'border-kelly bg-kelly/10' : 'border-ink/20 bg-paper'
+                  )}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex min-w-0 items-start gap-2">
+                      <span
+                        className={cn(
+                          'mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border-[1.5px] text-[0.65rem] font-black',
+                          cleared
+                            ? 'border-ink bg-kelly text-on-kelly'
+                            : 'border-ink/35 bg-paper-sunk text-ink-soft'
+                        )}
+                        aria-hidden
+                      >
+                        {cleared ? <Check className="h-3 w-3 stroke-[3]" /> : stage.stage}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="text-xs font-extrabold leading-tight text-ink">{stage.title}</p>
+                        <p className="mt-0.5 text-[0.72rem] leading-snug text-ink-soft">{stage.description}</p>
+                      </div>
+                    </div>
+
+                    <span className="shrink-0 text-right">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-card px-2 py-0.5 text-[0.65rem] font-extrabold text-ink">
+                        <Sparkles className="h-2.5 w-2.5 text-pink" aria-hidden />
+                        {rewardText}
+                      </span>
+                      <span className="mt-0.5 block text-[0.65rem] font-bold text-ink-soft">+{stage.coins}¢</span>
+                    </span>
+                  </div>
+
+                  {season.active && !cleared && (
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full border border-ink/30 bg-card" aria-hidden>
+                        <span
+                          className="block h-full bg-cobalt transition-[width] duration-300"
+                          style={{ width: `${Math.round(prog.pct * 100)}%` }}
+                        />
+                      </span>
+                      <span className="numeral shrink-0 text-[0.68rem] font-extrabold text-ink-soft">
+                        {prog.value}/{prog.target}
+                      </span>
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        )}
+      </div>
+    </article>
+  );
+}

@@ -10,14 +10,24 @@ import { getAnswers } from '@/lib/words/answers';
 import { rng } from './engine';
 
 export type SpeedLetters = 3 | 4 | 5 | 6 | 'mix';
+export type SpeedDifficulty = 'extreme' | 'hard' | 'normal' | 'easy';
+
+export const SPEED_DIFFICULTIES: readonly { id: SpeedDifficulty; label: string; delta: number }[] = [
+  { id: 'extreme', label: 'Extreme', delta: -2 },
+  { id: 'hard', label: 'Hard', delta: -1 },
+  { id: 'normal', label: 'Normal', delta: 0 },
+  { id: 'easy', label: 'Easy', delta: 1 },
+];
+
 export interface SpeedSetup {
-  /** Minutes on the clock before bonuses. */
+  /** Minutes on the clock before bonuses (may be fractional, e.g. 4.5 for mixed). */
   min: number;
   letters: SpeedLetters;
+  /** Difficulty tier that produced `min` for `letters`. Optional for older saved games. */
+  difficulty?: SpeedDifficulty;
 }
 
 export const SPEED_TRIES = 6;
-export const SPEED_MINUTES = [1, 2, 3, 4] as const;
 export const SPEED_RULES = [
   'Same words for both of you, in the same order.',
   'Each solve adds 5 to 16 seconds to your clock. Fewer tries, more time.',
@@ -25,12 +35,43 @@ export const SPEED_RULES = [
 ];
 
 export const isSpeedLetters = (v: unknown): v is SpeedLetters => v === 3 || v === 4 || v === 5 || v === 6 || v === 'mix';
+export const isSpeedDifficulty = (v: unknown): v is SpeedDifficulty =>
+  v === 'extreme' || v === 'hard' || v === 'normal' || v === 'easy';
+
+/** Base clock (Normal difficulty): 1 minute per letter, or 4:30 for the 3–6 letter mix. */
+export const speedBaseMinutes = (letters: SpeedLetters): number => (letters === 'mix' ? 4.5 : letters);
+
+/** Starting clock in minutes for a word length and difficulty. */
+export const speedMinutes = (letters: SpeedLetters, difficulty: SpeedDifficulty): number => {
+  const delta = SPEED_DIFFICULTIES.find((d) => d.id === difficulty)?.delta ?? 0;
+  return speedBaseMinutes(letters) + delta;
+};
+
+/** Format a minute value (including halves like 4.5) as M:SS. */
+export const formatSpeedClock = (min: number): string => {
+  const totalSec = Math.max(0, Math.round(min * 60));
+  return `${Math.floor(totalSec / 60)}:${String(totalSec % 60).padStart(2, '0')}`;
+};
+
+export const speedDifficultyLabel = (difficulty: SpeedDifficulty): string =>
+  SPEED_DIFFICULTIES.find((d) => d.id === difficulty)?.label ?? 'Normal';
+
+/** Infer the difficulty tier for a setup (handles both new and pre-scaling setups). */
+export const speedDifficultyFor = (setup: Pick<SpeedSetup, 'min' | 'letters' | 'difficulty'>): SpeedDifficulty | null => {
+  if (isSpeedDifficulty(setup.difficulty)) return setup.difficulty;
+  const match = SPEED_DIFFICULTIES.find((d) => Math.abs(speedMinutes(setup.letters, d.id) - setup.min) < 1e-6);
+  return match?.id ?? null;
+};
+
 export const cleanSpeedSetup = (v: unknown): SpeedSetup => {
   const o = (v ?? {}) as Partial<SpeedSetup>;
-  return {
-    min: SPEED_MINUTES.includes(o.min as (typeof SPEED_MINUTES)[number]) ? (o.min as number) : 3,
-    letters: isSpeedLetters(o.letters) ? o.letters : 5,
-  };
+  const letters: SpeedLetters = isSpeedLetters(o.letters) ? o.letters : 5;
+  if (isSpeedDifficulty(o.difficulty)) {
+    return { min: speedMinutes(letters, o.difficulty), letters, difficulty: o.difficulty };
+  }
+  const byMin = typeof o.min === 'number' ? SPEED_DIFFICULTIES.find((d) => Math.abs(speedMinutes(letters, d.id) - o.min!) < 1e-6) : undefined;
+  const difficulty: SpeedDifficulty = byMin?.id ?? 'normal';
+  return { min: speedMinutes(letters, difficulty), letters, difficulty };
 };
 
 /** Seconds added for solving in `tries`: 16 for one, down to 5. */
@@ -38,7 +79,7 @@ export const speedBonusMs = (tries: number) => Math.max(5, 16 - (tries - 1) * 2)
 
 /** When a player's clock runs out, given their start and their log so far. */
 export const speedDeadline = (startedAt: number, min: number, log: number[]) =>
-  startedAt + min * 60_000 + log.reduce((s, t) => s + (t > 0 ? speedBonusMs(t) : 0), 0);
+  startedAt + Math.round(min * 60_000) + log.reduce((s, t) => s + (t > 0 ? speedBonusMs(t) : 0), 0);
 
 export const speedSolved = (log: number[]) => log.filter((t) => t > 0).length;
 /** Guesses spent on the words you solved: the tie-break. */

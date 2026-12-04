@@ -94,8 +94,9 @@ export async function listUserStickers(ownerId: string): Promise<SavedStickerSum
 
 export async function saveUserSticker(
   ownerId: string,
-  parsed: ParsedStickerImage
-): Promise<{ sticker: SavedStickerSummary; duplicate: boolean }> {
+  parsed: ParsedStickerImage,
+  replaceIds?: string[]
+): Promise<{ sticker: SavedStickerSummary; duplicate: boolean; removedIds: string[] }> {
   const existingSnapshot = await adminDb
     .collection(USER_STICKERS_COLLECTION)
     .where('ownerId', '==', ownerId)
@@ -108,6 +109,7 @@ export async function saveUserSticker(
       data.createdAt instanceof Timestamp ? data.createdAt.toDate().toISOString() : null;
     return {
       duplicate: true,
+      removedIds: [],
       sticker: {
         id: duplicateDoc.id,
         url: `/api/stickers/${duplicateDoc.id}`,
@@ -118,12 +120,30 @@ export async function saveUserSticker(
     };
   }
 
-  if (existingSnapshot.size >= MAX_USER_STICKERS) {
+  const requestedReplace = new Set(
+    Array.isArray(replaceIds)
+      ? replaceIds.filter((id): id is string => typeof id === 'string' && STICKER_ID_RE.test(id))
+      : []
+  );
+  const docsToDelete = existingSnapshot.docs.filter((doc) => requestedReplace.has(doc.id));
+  const remainingCount = existingSnapshot.size - docsToDelete.length;
+
+  if (remainingCount >= MAX_USER_STICKERS) {
     throw new ApiError(
       409,
       `Your sticker sheet is full (${MAX_USER_STICKERS}/${MAX_USER_STICKERS}). Remove one to make room.`,
       { code: 'sticker_cap_reached' }
     );
+  }
+
+  const removedIds: string[] = [];
+  if (docsToDelete.length > 0) {
+    const batch = adminDb.batch();
+    for (const doc of docsToDelete) {
+      batch.delete(doc.ref);
+      removedIds.push(doc.id);
+    }
+    await batch.commit();
   }
 
   const now = Timestamp.now();
@@ -139,6 +159,7 @@ export async function saveUserSticker(
 
   return {
     duplicate: false,
+    removedIds,
     sticker: {
       id: docRef.id,
       url: `/api/stickers/${docRef.id}`,
@@ -163,6 +184,31 @@ export async function deleteUserSticker(ownerId: string, stickerId: string): Pro
     throw new ApiError(403, 'You can only remove your own stickers', { code: 'forbidden' });
   }
   await ref.delete();
+}
+
+export async function getStoredStickerPayload(
+  stickerId: string
+): Promise<ParsedStickerImage | null> {
+  if (!STICKER_ID_RE.test(stickerId)) return null;
+  const snapshot = await adminDb.collection(USER_STICKERS_COLLECTION).doc(stickerId).get();
+  if (!snapshot.exists) return null;
+  const data = snapshot.data() ?? {};
+  if (typeof data.data !== 'string') return null;
+  const mime = data.mime === 'image/png' ? 'image/png' : 'image/webp';
+  const bytes = Buffer.from(data.data, 'base64');
+  if (bytes.length < 32) return null;
+  const hash =
+    typeof data.hash === 'string' && data.hash.length > 0
+      ? data.hash
+      : crypto.createHash('sha256').update(bytes).digest('hex');
+  return {
+    mime,
+    base64: data.data,
+    bytes,
+    hash,
+    width: clampStickerDim(data.width, 256),
+    height: clampStickerDim(data.height, 256),
+  };
 }
 
 export async function getStoredStickerBinary(

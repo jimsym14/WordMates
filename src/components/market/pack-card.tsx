@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, Eye, Layers, Lock, Shuffle } from 'lucide-react';
+import { Calendar, Check, Eye, Layers, Lock, Shuffle } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
 import { ProfileFrame } from '@/components/profile-frame';
@@ -10,6 +10,7 @@ import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { DEFAULT_EQUIPPED, isLocalSlot, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { evaluatePack, type StylePack } from '@/lib/rewards/packs';
+import { getEventSeasonStatus, SEASONAL_EVENT_BY_ID } from '@/lib/rewards/events';
 import { SocialClientError } from '@/lib/social-client';
 import { cn } from '@/lib/utils';
 
@@ -72,6 +73,8 @@ export function PackCard({
   const holdTimer = useRef<number | null>(null);
 
   const status = evaluatePack(pack, state?.owned);
+  const seasonalEvent = pack.eventId ? SEASONAL_EVENT_BY_ID.get(pack.eventId) ?? null : null;
+  const eventSeason = seasonalEvent ? getEventSeasonStatus(seasonalEvent) : null;
   const activeEq = equipped ?? DEFAULT_EQUIPPED;
 
   const packShuffled =
@@ -198,6 +201,17 @@ export function PackCard({
         {room === 'market' && status.savedCoins > 0 && (
           <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-0.5 rounded-full border-2 border-ink bg-sun px-2 py-0.5 text-xs font-black text-on-sun shadow-print-sm">
             −{pack.discountPct}%
+          </span>
+        )}
+        {room === 'market' && eventSeason && (
+          <span
+            className={cn(
+              'absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink px-2 py-0.5 text-xs font-black shadow-print-sm',
+              eventSeason.active ? 'bg-kelly text-on-kelly' : 'bg-paper text-ink'
+            )}
+          >
+            <Calendar className="h-3 w-3 shrink-0" />
+            {eventSeason.active ? `Live · ${eventSeason.daysLeft}d` : eventSeason.windowLabel}
           </span>
         )}
 
@@ -419,8 +433,19 @@ export function PackCard({
             </button>
           ) : (
             <span className="inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold text-ink-soft">
-              <Lock className="h-3.5 w-3.5 shrink-0" />
-              {available ? lockedSummary(status.lockedMissing) : 'Make an account to unlock'}
+              {eventSeason ? (
+                <>
+                  <Calendar className="h-3.5 w-3.5 shrink-0 text-pink" />
+                  {eventSeason.active
+                    ? `Live event · ${eventSeason.daysLeft}d left`
+                    : `Seasonal event · ${eventSeason.windowLabel}`}
+                </>
+              ) : (
+                <>
+                  <Lock className="h-3.5 w-3.5 shrink-0" />
+                  {available ? lockedSummary(status.lockedMissing) : 'Make an account to unlock'}
+                </>
+              )}
             </span>
           )}
         </div>

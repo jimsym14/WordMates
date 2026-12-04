@@ -649,6 +649,193 @@ html.tiles-candy .tile[data-state] { box-shadow: inset 0 -5px 0 hsl(0 0% 0% / 0.
 :root.dark.tiles-teamo { --tile-correct: 337 48% 57%; --tile-correct-ink: 335 60% 8%; --tile-present: 35 80% 63%; --tile-present-ink: 25 80% 10%; --tile-absent: 325 12% 26%; --tile-absent-ink: 335 40% 92%; }
 html.tiles-teamo .tile { border-radius: 40% 40% 0.4rem 0.4rem; }
 
+/* Halloween Tile Skin: weathered mossy gravestones, glowing carved pumpkins & bubbling green magic potion! */
+:root.tiles-halloween {
+  --tile-correct: 140 72% 42%;
+  --tile-correct-ink: 138 100% 97%;
+  --tile-present: 24 94% 48%;
+  --tile-present-ink: 45 100% 96%;
+  --tile-absent: 262 12% 40%;
+  --tile-absent-ink: 45 40% 92%;
+}
+:root.dark.tiles-halloween {
+  --tile-correct: 138 72% 40%;
+  --tile-correct-ink: 135 100% 96%;
+  --tile-present: 25 95% 48%;
+  --tile-present-ink: 46 100% 96%;
+  --tile-absent: 264 15% 32%;
+  --tile-absent-ink: 45 35% 88%;
+}
+html.tiles-halloween .tile {
+  border-radius: 46% 46% 4px 4px;
+  border: 2px solid #1C102B;
+  background-image: linear-gradient(180deg, hsl(var(--paper-raised)) 0%, hsl(var(--paper-sunk)) 100%);
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.35), inset 0 -3px 0 rgba(20, 10, 32, 0.2), 0 3px 0 #160B24;
+}
+html.tiles-halloween .tile[data-state='absent'] {
+  /* Weathered mossy tombstone */
+  border-radius: 48% 48% 3px 3px;
+  background-image:
+    radial-gradient(circle at 22% 82%, rgba(74, 140, 74, 0.34) 0 6px, transparent 9px),
+    linear-gradient(180deg, #7B748C 0%, #58516A 58%, #3D374D 100%);
+  border-color: #190F26;
+  color: #EAE4F2;
+  text-shadow: 0 1px 0 #190F26;
+  box-shadow: inset 0 2px 0 rgba(235, 228, 255, 0.3), inset 0 -4px 0 rgba(18, 10, 28, 0.55), 0 3px 0 #140A20;
+}
+html.tiles-halloween .tile[data-state='present'] {
+  /* Glowing carved Jack-o'-Lantern pumpkin */
+  border-radius: 36% 36% 42% 42%;
+  background-image:
+    radial-gradient(ellipse 36% 90% at 50% 50%, rgba(255, 224, 110, 0.34) 0%, transparent 72%),
+    repeating-linear-gradient(90deg, rgba(145, 38, 0, 0.24) 0 2px, transparent 2px 10px),
+    linear-gradient(180deg, #FF9929 0%, #E85D04 58%, #B53600 100%);
+  border-color: #2A1006;
+  color: #FFF7D6;
+  text-shadow: 0 0 6px rgba(255, 232, 125, 0.85), 0 1.5px 0 #3B1200;
+  box-shadow: inset 0 3px 0 #2C8A3E, inset 0 -4px 0 rgba(92, 20, 0, 0.5), 0 0 10px rgba(255, 138, 43, 0.45), 0 3px 0 #1B0A26;
+}
+html.tiles-halloween .tile[data-state='correct'] {
+  /* Bubbling green magic potion */
+  border-radius: 30% 30% 42% 42%;
+  background-image:
+    radial-gradient(circle at 24% 26%, rgba(235, 255, 210, 0.78) 0 2.8px, transparent 3.6px),
+    radial-gradient(circle at 75% 70%, rgba(200, 255, 170, 0.62) 0 2.4px, transparent 3.1px),
+    radial-gradient(circle at 70% 26%, rgba(240, 255, 220, 0.65) 0 1.8px, transparent 2.5px),
+    linear-gradient(180deg, #6EEA4C 0%, #22C55E 48%, #107C3A 100%);
+  border-color: #0D351B;
+  color: #F4FFF5;
+  text-shadow: 0 0 7px rgba(170, 255, 140, 0.85), 0 1.5px 0 #092B14;
+  box-shadow: inset 0 2.5px 0 rgba(230, 255, 215, 0.72), inset 0 -4px 0 rgba(8, 56, 26, 0.48), 0 0 12px rgba(74, 222, 128, 0.52), 0 3px 0 #092412;
+}
+
+/* Minecraft / Voxel Craft Tile Skin: inventory slots, grass/emerald, gold ore & cobble! */
+:root.tiles-minecraft {
+  --tile-correct: 108 56% 36%;
+  --tile-correct-ink: 0 0% 100%;
+  --tile-present: 43 90% 54%;
+  --tile-present-ink: 28 60% 12%;
+  --tile-absent: 0 0% 44%;
+  --tile-absent-ink: 0 0% 96%;
+}
+:root.dark.tiles-minecraft {
+  --tile-correct: 112 52% 40%;
+  --tile-correct-ink: 0 0% 100%;
+  --tile-present: 43 92% 58%;
+  --tile-present-ink: 28 65% 10%;
+  --tile-absent: 225 10% 30%;
+  --tile-absent-ink: 220 20% 92%;
+}
+html.tiles-minecraft .tile {
+  border-radius: 0 !important;
+  border: 2px solid #1E1E1E;
+  background-color: #8B8B8B;
+  color: #FFFFFF;
+  text-shadow: 2px 2px 0 rgba(0, 0, 0, 0.45);
+  box-shadow: inset 3px 3px 0 #373737, inset -3px -3px 0 #FFFFFF;
+}
+html.dark.tiles-minecraft .tile {
+  background-color: #3A3D4A;
+  box-shadow: inset 3px 3px 0 #14151B, inset -3px -3px 0 #5C6072;
+}
+html.tiles-minecraft .tile[data-state='correct'] {
+  background-image:
+    repeating-linear-gradient(90deg, #549E30 0 6px, #448526 6px 12px) top / 100% 7px no-repeat,
+    linear-gradient(180deg, #3D8F27 0%, #2C731D 100%);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.42), inset -3px -3px 0 rgba(0, 0, 0, 0.36);
+}
+html.tiles-minecraft .tile[data-state='present'] {
+  background-image:
+    linear-gradient(135deg, rgba(255, 255, 255, 0.35) 0 28%, transparent 28%),
+    linear-gradient(180deg, #F7CE46 0%, #DCA014 100%);
+  text-shadow: 1px 1px 0 rgba(255, 255, 255, 0.45);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.55), inset -3px -3px 0 rgba(120, 74, 0, 0.45);
+}
+html.tiles-minecraft .tile[data-state='absent'] {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.14) 0 4px, transparent 4px 8px),
+    linear-gradient(180deg, #787878 0%, #585858 100%);
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.25), inset -3px -3px 0 rgba(0, 0, 0, 0.48);
+}
+
+/* Christmas Festive Ornament Tile Skin */
+:root.tiles-christmas {
+  --tile-correct: 146 68% 30%;
+  --tile-correct-ink: 45 100% 97%;
+  --tile-present: 42 88% 52%;
+  --tile-present-ink: 24 60% 12%;
+  --tile-absent: 210 14% 46%;
+  --tile-absent-ink: 45 60% 96%;
+}
+:root.dark.tiles-christmas {
+  --tile-correct: 146 60% 38%;
+  --tile-correct-ink: 45 100% 97%;
+  --tile-present: 43 92% 58%;
+  --tile-present-ink: 24 65% 10%;
+  --tile-absent: 156 18% 28%;
+  --tile-absent-ink: 45 60% 94%;
+}
+html.tiles-christmas .tile {
+  border-radius: 0.65rem;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.55), 0 3px 0 var(--shadow-ink);
+}
+html.tiles-christmas .tile[data-state='correct'] {
+  background-image: radial-gradient(circle at 26% 24%, rgba(255, 255, 255, 0.42) 0 5px, transparent 9px), linear-gradient(180deg, #1E9450 0%, #126636 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 232, 130, 0.72), 0 3px 0 #0B331C;
+}
+html.tiles-christmas .tile[data-state='present'] {
+  background-image: radial-gradient(circle at 26% 24%, rgba(255, 255, 255, 0.52) 0 5px, transparent 9px), linear-gradient(180deg, #FAD046 0%, #DFA014 100%);
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.75), 0 3px 0 #6B4A04;
+}
+
+/* Cute Cat Tiles: chubby kitty cheeks, rosy blushes & pointy cat ears on top! */
+:root.tiles-cat {
+  --tile-correct: 152 56% 44%;
+  --tile-correct-ink: 150 100% 98%;
+  --tile-present: 38 92% 58%;
+  --tile-present-ink: 25 65% 12%;
+  --tile-absent: 324 14% 58%;
+  --tile-absent-ink: 340 40% 98%;
+}
+:root.dark.tiles-cat {
+  --tile-correct: 152 54% 46%;
+  --tile-correct-ink: 155 60% 8%;
+  --tile-present: 40 94% 62%;
+  --tile-present-ink: 25 70% 10%;
+  --tile-absent: 290 14% 30%;
+  --tile-absent-ink: 340 35% 92%;
+}
+html.tiles-cat .tile {
+  contain: layout;
+  overflow: visible;
+  border-radius: 26% 26% 38% 38%;
+  background-image:
+    radial-gradient(circle at 18% 66%, rgba(255, 140, 178, 0.34) 0 11%, transparent 13%),
+    radial-gradient(circle at 82% 66%, rgba(255, 140, 178, 0.34) 0 11%, transparent 13%);
+  box-shadow: inset 0 -3px 0 rgba(43, 29, 36, 0.14), 0 3px 0 var(--shadow-ink);
+}
+html.tiles-cat .tile::before {
+  content: '';
+  position: absolute;
+  left: 6%;
+  right: 6%;
+  top: -17%;
+  height: 24%;
+  pointer-events: none;
+  background-color: var(--tile-bg);
+  background-image:
+    radial-gradient(circle at 17% 86%, rgba(255, 165, 195, 0.72) 0 16%, transparent 18%),
+    radial-gradient(circle at 83% 86%, rgba(255, 165, 195, 0.72) 0 16%, transparent 18%);
+  clip-path: polygon(2% 100%, 14% 2%, 36% 100%, 64% 100%, 86% 2%, 98% 100%);
+  filter: drop-shadow(0 -1.6px 0 var(--tile-edge));
+}
+html.tiles-cat .tile[data-state='correct'] {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.42), inset 0 -4px 0 rgba(16, 70, 44, 0.25), 0 3px 0 #144A30;
+}
+html.tiles-cat .tile[data-state='present'] {
+  box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 0 rgba(130, 74, 0, 0.22), 0 3px 0 #6B3D06;
+}
+
 /* ── Keyboard skins (html.keys-*) ────────────────────────────────────── */
 /* Key skins change shape and finish; their colours come from the theme, so any
    skin sits right on any theme in light or dark. */
@@ -947,6 +1134,261 @@ html.keys-cassette .key.key-wide, .keys-preview-cassette .key-sample-wide {
 }
 html.keys-cassette .key[data-state] { background: var(--key-bg); color: var(--key-fg); box-shadow: 0 3px 0 #383632; }
 
+/* ── Seasonal Holiday & Voxel Craft Keyboard Skins ─────────────────────── */
+html.keys-christmas .key, .keys-preview-christmas .key-sample {
+  border-radius: 0.55rem;
+  background: linear-gradient(180deg, #FFFDF8 0%, #F4EBD8 100%);
+  color: #1A2B20;
+  border: 1.5px solid #B81D24;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #146B3A;
+}
+html.dark.keys-christmas .key {
+  background: linear-gradient(180deg, #1E382D 0%, #12241C 100%);
+  color: #FAF3E4;
+  border-color: #E6A817;
+  box-shadow: inset 0 1px 0 rgba(255, 232, 150, 0.35), 0 3px 0 #781217;
+}
+html.keys-christmas .key.key-wide, .keys-preview-christmas .key-sample-wide {
+  background: repeating-linear-gradient(-45deg, #C62828 0 6px, #A51B1B 6px 12px);
+  color: #FFFDF8;
+  border-color: #E6A817;
+}
+html.keys-christmas .key[data-state] { background: var(--key-bg); color: var(--key-fg); box-shadow: 0 3px 0 #146B3A; }
+
+html.keys-halloween .key, .keys-preview-halloween .key-sample {
+  border-radius: 0.6rem 0.6rem 0.25rem 0.25rem;
+  background: linear-gradient(180deg, #322048 0%, #1E132E 100%);
+  color: #FFE4B5;
+  border: 1.5px solid #E85D04;
+  box-shadow: inset 0 1px 0 rgba(233, 216, 253, 0.28), 0 3px 0 #12081F;
+}
+html.keys-halloween .key.key-wide, .keys-preview-halloween .key-sample-wide {
+  background: linear-gradient(180deg, #FF8A2B 0%, #C84600 100%);
+  color: #1A0B24;
+  border-color: #FBBF24;
+}
+html.keys-halloween .key[data-state] { background: var(--key-bg); color: var(--key-fg); box-shadow: 0 3px 0 #12081F; }
+
+html.keys-summer .key, .keys-preview-summer .key-sample {
+  border-radius: 0.7rem;
+  background: linear-gradient(180deg, #FFFFFF 0%, #DCF4FF 100%);
+  color: #102C42;
+  border: 1.5px solid #0088C2;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #F26430;
+}
+html.dark.keys-summer .key {
+  background: linear-gradient(180deg, #173A54 0%, #0E2638 100%);
+  color: #FFF6E5;
+  border-color: #46CCF5;
+}
+html.keys-summer .key.key-wide, .keys-preview-summer .key-sample-wide {
+  background: linear-gradient(180deg, #FF8652 0%, #E04B1B 100%);
+  color: #FFFDF8;
+  border-color: #9A2B0B;
+}
+html.keys-summer .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-pascha .key, .keys-preview-pascha .key-sample {
+  border-radius: 0.55rem 0.55rem 0.2rem 0.2rem;
+  background: linear-gradient(180deg, #FFFFFF 0%, #E8F1FC 100%);
+  color: #0F2547;
+  border: 1.5px solid #0B5ED7;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #0B5ED7;
+}
+html.dark.keys-pascha .key {
+  background: linear-gradient(180deg, #183054 0%, #0F203A 100%);
+  color: #F4F8FF;
+  border-color: #66AEFF;
+}
+html.keys-pascha .key.key-wide, .keys-preview-pascha .key-sample-wide {
+  background: linear-gradient(180deg, #D92630 0%, #A61720 100%);
+  color: #FFFFFF;
+  border-color: #F5C742;
+}
+html.keys-pascha .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-apokries .key, .keys-preview-apokries .key-sample {
+  border-radius: 0.65rem;
+  background: linear-gradient(180deg, #FFFDF9 0%, #F4E8FF 100%);
+  color: #241438;
+  border: 1.5px solid #7B2CBF;
+  box-shadow: inset 0 1px 0 #FFFFFF, 0 3px 0 #E89B0C;
+}
+html.dark.keys-apokries .key {
+  background: linear-gradient(180deg, #321C4F 0%, #211236 100%);
+  color: #FAF2FF;
+  border-color: #C084FC;
+}
+html.keys-apokries .key.key-wide, .keys-preview-apokries .key-sample-wide {
+  background: linear-gradient(180deg, #D9267B 0%, #9E1456 100%);
+  color: #FFFDF9;
+  border-color: #FACC15;
+}
+html.keys-apokries .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-muertos .key, .keys-preview-muertos .key-sample {
+  border-radius: 0.5rem;
+  background: linear-gradient(180deg, #2D184A 0%, #1C0F30 100%);
+  color: #FFF4E0;
+  border: 1.5px solid #FF9E2C;
+  box-shadow: inset 0 1px 0 rgba(255, 209, 102, 0.35), 0 3px 0 #B5179E;
+}
+html.keys-muertos .key.key-wide, .keys-preview-muertos .key-sample-wide {
+  background: linear-gradient(180deg, #FF9E2C 0%, #D95D00 100%);
+  color: #1D0E2E;
+  border-color: #FFD166;
+}
+html.keys-muertos .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-vivamexico .key, .keys-preview-vivamexico .key-sample {
+  border-radius: 0.45rem;
+  background: linear-gradient(180deg, #FFFDF8 0%, #F2E8D5 100%);
+  color: #17291E;
+  border: 1.5px solid #0C7540;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #BF1D24;
+}
+html.dark.keys-vivamexico .key {
+  background: linear-gradient(180deg, #1E3829 0%, #12241A 100%);
+  color: #FBF4E4;
+  border-color: #42D987;
+}
+html.keys-vivamexico .key.key-wide, .keys-preview-vivamexico .key-sample-wide {
+  background: linear-gradient(180deg, #CE2029 0%, #9E141B 100%);
+  color: #FFFDF8;
+  border-color: #F5C43D;
+}
+html.keys-vivamexico .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-americana .key, .keys-preview-americana .key-sample {
+  border-radius: 0.55rem;
+  background: linear-gradient(180deg, #FFFFFF 0%, #EBF2FF 49%, #D9E6FA 51%, #F5F8FF 100%);
+  color: #101F47;
+  border: 2px solid #1242A8;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #C41825;
+}
+html.dark.keys-americana .key {
+  background: linear-gradient(180deg, #1E3061 0%, #111D3D 100%);
+  color: #FFF8EE;
+  border-color: #66A8FF;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 3px 0 #C41825;
+}
+html.keys-americana .key.key-wide, .keys-preview-americana .key-sample-wide {
+  background: linear-gradient(180deg, #E52534 0%, #B3121E 100%);
+  color: #FFFFFF;
+  border-color: #FACC15;
+}
+html.keys-americana .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-newyear .key, .keys-preview-newyear .key-sample {
+  border-radius: 0.35rem;
+  background: linear-gradient(180deg, #222845 0%, #12162B 100%);
+  color: #FAF3DF;
+  border: 1.5px solid #D4A017;
+  box-shadow: inset 0 1px 0 rgba(247, 210, 89, 0.42), 0 3px 0 #070912;
+}
+html.keys-newyear .key.key-wide, .keys-preview-newyear .key-sample-wide {
+  background: linear-gradient(180deg, #F7D259 0%, #C9920E 100%);
+  color: #14182E;
+  border-color: #FFFDF8;
+}
+html.keys-newyear .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-valentine .key, .keys-preview-valentine .key-sample {
+  border-radius: 0.85rem;
+  background: linear-gradient(180deg, #FFF7FA 0%, #FCE1EC 100%);
+  color: #361322;
+  border: 1.5px solid #D92662;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #D92662;
+}
+html.dark.keys-valentine .key {
+  background: linear-gradient(180deg, #421A2D 0%, #2A101C 100%);
+  color: #FFF0F5;
+  border-color: #FF75A8;
+}
+html.keys-valentine .key.key-wide, .keys-preview-valentine .key-sample-wide {
+  background: linear-gradient(180deg, #E83874 0%, #BD1E59 100%);
+  color: #FFFFFF;
+}
+html.keys-valentine .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-lunar .key, .keys-preview-lunar .key-sample {
+  border-radius: 0.35rem;
+  background: linear-gradient(180deg, #B81C22 0%, #8A1217 100%);
+  color: #FDF2DC;
+  border: 1.5px solid #E5A214;
+  box-shadow: inset 0 1px 0 rgba(250, 208, 70, 0.42), 0 3px 0 #4A090C;
+}
+html.keys-lunar .key.key-wide, .keys-preview-lunar .key-sample-wide {
+  background: linear-gradient(180deg, #FAD046 0%, #D99B16 100%);
+  color: #2C1210;
+  border-color: #FFFBF3;
+}
+html.keys-lunar .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-spring .key, .keys-preview-spring .key-sample {
+  border-radius: 0.75rem;
+  background: linear-gradient(180deg, #FFFFFF 0%, #FCE8F0 100%);
+  color: #1A2E22;
+  border: 1.5px solid #D95B86;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #2D8A5E;
+}
+html.dark.keys-spring .key {
+  background: linear-gradient(180deg, #1E382A 0%, #13261C 100%);
+  color: #F2FAF2;
+  border-color: #FF85B3;
+}
+html.keys-spring .key.key-wide, .keys-preview-spring .key-sample-wide {
+  background: linear-gradient(180deg, #359E6E 0%, #227C54 100%);
+  color: #FFFFFF;
+}
+html.keys-spring .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
+html.keys-minecraft .key, .keys-preview-minecraft .key-sample {
+  border-radius: 0 !important;
+  background: linear-gradient(180deg, #9A9A9A 0%, #7C7C7C 100%);
+  color: #FFFFFF;
+  text-shadow: 1.5px 1.5px 0 #262626;
+  border: 2px solid #1E1E1E;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.42), inset -2px -3px 0 rgba(0, 0, 0, 0.38);
+}
+html.dark.keys-minecraft .key {
+  background: linear-gradient(180deg, #4B4E5C 0%, #343742 100%);
+  color: #F2F4F8;
+  border-color: #0D0E12;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.2), inset -2px -3px 0 rgba(0, 0, 0, 0.55);
+}
+html.keys-minecraft .key.key-wide, .keys-preview-minecraft .key-sample-wide {
+  background: linear-gradient(180deg, #549E30 0%, #3A781E 100%);
+  color: #FFFFFF;
+  border-color: #1E1E1E;
+}
+html.keys-minecraft .key[data-state] {
+  background: var(--key-bg);
+  color: var(--key-fg);
+  text-shadow: none;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.32), inset -2px -3px 0 rgba(0, 0, 0, 0.35);
+}
+
+html.keys-cat .key, .keys-preview-cat .key-sample {
+  border-radius: 0.9rem;
+  background: linear-gradient(180deg, #FFFDFB 0%, #FCE9E2 100%);
+  color: #2B1D24;
+  border: 1.5px solid #BD2E64;
+  box-shadow: inset 0 1.5px 0 #FFFFFF, 0 3px 0 #C47A62;
+}
+html.dark.keys-cat .key {
+  background: linear-gradient(180deg, #34263B 0%, #241929 100%);
+  color: #FAF0EA;
+  border-color: #FF7EB3;
+  box-shadow: inset 0 1px 0 rgba(255, 190, 220, 0.25), 0 3px 0 #110B14;
+}
+html.keys-cat .key.key-wide, .keys-preview-cat .key-sample-wide {
+  background: linear-gradient(180deg, #FF7EB3 0%, #D94682 100%);
+  color: #FFFFFF;
+  border-color: #8E1B4B;
+}
+html.keys-cat .key[data-state] { background: var(--key-bg); color: var(--key-fg); }
+
 /* A ruled-out letter looks the same in every skin: sunk, hollow, faded and struck through.
    The doubled class outranks the skins above, so none of them can dress it back up. */
 html .key.key[data-state='absent'] {
@@ -1137,6 +1579,46 @@ html.paper-bauhaus .board-paper, html.paper-bauhaus .board-paper-halo::before, .
 html.paper-solarpunk .board-paper, html.paper-solarpunk .board-paper-halo::before, .paper-swatch-solarpunk { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #E4F0DF); background-image: radial-gradient(circle at 50% 100%, transparent 0 13px, rgba(166, 123, 38, 0.18) 13px 14.5px, transparent 14.5px), radial-gradient(circle at 0% 0%, rgba(25, 130, 77, 0.12) 0 14px, transparent 15px); background-size: 32px 26px, 32px 26px; }
 html.paper-cassette .board-paper, html.paper-cassette .board-paper-halo::before, .paper-swatch-cassette { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #DDD6C5); background-image: radial-gradient(rgba(34, 33, 30, 0.24) 1.4px, transparent 1.8px), linear-gradient(90deg, transparent 14px, rgba(224, 82, 25, 0.35) 14px 16px, transparent 16px); background-size: 9px 9px, 100% 100%; }
 
+/* ── Seasonal Holiday & Voxel Craft Board Papers ───────────────────────── */
+html.paper-christmas .board-paper, html.paper-christmas .board-paper-halo::before, .paper-swatch-christmas { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #F4E8D0); background-image: repeating-linear-gradient(0deg, rgba(184, 29, 36, 0.08) 0 12px, transparent 12px 26px), repeating-linear-gradient(90deg, rgba(20, 107, 58, 0.09) 0 12px, transparent 12px 26px), radial-gradient(rgba(230, 168, 23, 0.35) 1.4px, transparent 2px); background-size: 26px 26px, 26px 26px, 26px 26px; }
+html.dark.paper-christmas .board-paper, html.dark.paper-christmas .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #0E2B1D); background-image: repeating-linear-gradient(0deg, rgba(184, 29, 36, 0.16) 0 12px, transparent 12px 26px), repeating-linear-gradient(90deg, rgba(36, 148, 86, 0.16) 0 12px, transparent 12px 26px), radial-gradient(rgba(255, 245, 210, 0.26) 1.3px, transparent 2px); background-size: 26px 26px, 26px 26px, 26px 26px; }
+
+html.paper-halloween .board-paper, html.paper-halloween .board-paper-halo::before, .paper-swatch-halloween { background-color: color-mix(in srgb, hsl(var(--paper-sunk)) 45%, #1E1130); background-image: repeating-radial-gradient(circle at 0 0, transparent 0 10px, rgba(233, 216, 253, 0.14) 10px 11px, transparent 11px 20px), radial-gradient(circle at 80% 25%, rgba(255, 138, 43, 0.22) 0 28px, transparent 34px), radial-gradient(circle at 22% 82%, rgba(74, 222, 128, 0.16) 0 24px, transparent 30px); background-size: 64px 64px, 100% 100%, 100% 100%; }
+
+html.paper-summer .board-paper, html.paper-summer .board-paper-halo::before, .paper-swatch-summer { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #8EE5FA); background-image: repeating-linear-gradient(90deg, rgba(0, 136, 194, 0.1) 0 16px, transparent 16px 32px), radial-gradient(circle at 30% 35%, rgba(255, 255, 255, 0.45) 0 12px, rgba(0, 136, 194, 0.1) 13px 15px, transparent 16px); background-size: 32px 100%, 48px 48px; }
+html.dark.paper-summer .board-paper, html.dark.paper-summer .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 82%, #0A3E5E); background-image: repeating-linear-gradient(90deg, rgba(70, 204, 245, 0.12) 0 16px, transparent 16px 32px), radial-gradient(circle at 30% 35%, rgba(160, 240, 255, 0.14) 0 12px, transparent 15px); background-size: 32px 100%, 48px 48px; }
+
+html.paper-pascha .board-paper, html.paper-pascha .board-paper-halo::before, .paper-swatch-pascha { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #DCEBFF); background-image: linear-gradient(rgba(11, 94, 215, 0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(11, 94, 215, 0.12) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(200, 40, 40, 0.14) 1.6px, transparent 2px); background-size: 20px 20px, 20px 20px, 40px 40px; }
+html.dark.paper-pascha .board-paper, html.dark.paper-pascha .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #0E2B5C); background-image: linear-gradient(rgba(102, 174, 255, 0.16) 1px, transparent 1px), linear-gradient(90deg, rgba(102, 174, 255, 0.16) 1px, transparent 1px), radial-gradient(circle at 50% 50%, rgba(245, 199, 66, 0.22) 1.5px, transparent 2px); background-size: 20px 20px, 20px 20px, 40px 40px; }
+
+html.paper-apokries .board-paper, html.paper-apokries .board-paper-halo::before, .paper-swatch-apokries { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #F3E5FF); background-image: conic-gradient(rgba(123, 44, 191, 0.08) 90deg, transparent 90deg 180deg, rgba(245, 158, 11, 0.1) 180deg 270deg, transparent 270deg), radial-gradient(circle at 25% 25%, rgba(214, 51, 132, 0.24) 2px, transparent 2.5px); background-size: 28px 28px, 28px 28px; }
+html.dark.paper-apokries .board-paper, html.dark.paper-apokries .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #2B124A); }
+
+html.paper-muertos .board-paper, html.paper-muertos .board-paper-halo::before, .paper-swatch-muertos { background-color: color-mix(in srgb, hsl(var(--paper-sunk)) 45%, #201036); background-image: radial-gradient(circle at 25% 25%, rgba(255, 158, 44, 0.28) 2.6px, transparent 3.2px), radial-gradient(circle at 75% 75%, rgba(255, 102, 204, 0.24) 2.2px, transparent 2.8px), linear-gradient(45deg, rgba(62, 216, 235, 0.08) 25%, transparent 25% 75%, rgba(62, 216, 235, 0.08) 75%); background-size: 32px 32px, 32px 32px, 32px 32px; }
+
+html.paper-vivamexico .board-paper, html.paper-vivamexico .board-paper-halo::before, .paper-swatch-vivamexico { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #F2E5C8); background-image: linear-gradient(rgba(12, 117, 64, 0.13) 1.5px, transparent 1.5px), linear-gradient(90deg, rgba(191, 29, 36, 0.11) 1.5px, transparent 1.5px), radial-gradient(circle at 50% 50%, rgba(224, 154, 20, 0.26) 2.5px, transparent 3px); background-size: 24px 24px, 24px 24px, 24px 24px; }
+html.dark.paper-vivamexico .board-paper, html.dark.paper-vivamexico .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #102B1C); }
+
+html.paper-americana .board-paper, html.paper-americana .board-paper-halo::before, .paper-swatch-americana { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #E6EEFF); background-image: conic-gradient(rgba(18, 66, 168, 0.08) 90deg, transparent 90deg 180deg, rgba(196, 24, 37, 0.08) 180deg 270deg, transparent 270deg), radial-gradient(rgba(234, 179, 8, 0.38) 1.8px, transparent 2.4px); background-size: 24px 24px, 24px 24px; }
+html.dark.paper-americana .board-paper, html.dark.paper-americana .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #10204A); background-image: conic-gradient(rgba(102, 168, 255, 0.1) 90deg, transparent 90deg 180deg, rgba(255, 92, 108, 0.1) 180deg 270deg, transparent 270deg), radial-gradient(rgba(250, 204, 21, 0.3) 1.6px, transparent 2.2px); background-size: 24px 24px, 24px 24px; }
+
+html.paper-newyear .board-paper, html.paper-newyear .board-paper-halo::before, .paper-swatch-newyear { background-color: color-mix(in srgb, hsl(var(--paper-sunk)) 45%, #12172E); background-image: repeating-conic-gradient(from 0deg at 50% 100%, rgba(245, 200, 66, 0.12) 0deg 8deg, transparent 8deg 18deg), radial-gradient(rgba(247, 210, 89, 0.45) 1.4px, transparent 2px); background-size: 100% 100%, 28px 28px; }
+
+html.paper-valentine .board-paper, html.paper-valentine .board-paper-halo::before, .paper-swatch-valentine { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #FCDCE8); background-image: radial-gradient(circle at 25% 25%, rgba(217, 38, 98, 0.16) 2.5px, transparent 3px), radial-gradient(circle at 75% 75%, rgba(242, 133, 162, 0.24) 2.5px, transparent 3px); background-size: 26px 26px; }
+html.dark.paper-valentine .board-paper, html.dark.paper-valentine .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #381425); }
+
+html.paper-lunar .board-paper, html.paper-lunar .board-paper-halo::before, .paper-swatch-lunar { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #F7DFC2); background-image: linear-gradient(rgba(184, 28, 34, 0.13) 1.2px, transparent 1.2px), linear-gradient(90deg, rgba(184, 28, 34, 0.13) 1.2px, transparent 1.2px), radial-gradient(circle at 50% 50%, rgba(229, 162, 20, 0.24) 2.2px, transparent 2.8px); background-size: 24px 24px, 24px 24px, 24px 24px; }
+html.dark.paper-lunar .board-paper, html.dark.paper-lunar .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 80%, #3A0E0E); }
+
+html.paper-spring .board-paper, html.paper-spring .board-paper-halo::before, .paper-swatch-spring { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #E4F5E8); background-image: radial-gradient(circle at 22% 28%, rgba(217, 91, 134, 0.22) 2.6px, transparent 3.2px), radial-gradient(circle at 78% 72%, rgba(45, 138, 94, 0.18) 2.4px, transparent 3px), linear-gradient(rgba(45, 138, 94, 0.08) 1px, transparent 1px); background-size: 32px 32px, 32px 32px, 100% 16px; }
+html.dark.paper-spring .board-paper, html.dark.paper-spring .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #122E1E); }
+
+html.paper-minecraft .board-paper, html.paper-minecraft .board-paper-halo::before, .paper-swatch-minecraft { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 78%, #B5B5B5); background-image: linear-gradient(rgba(30, 30, 30, 0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(30, 30, 30, 0.12) 1px, transparent 1px), linear-gradient(180deg, rgba(84, 158, 48, 0.22) 0 10px, rgba(134, 96, 67, 0.14) 10px 18px, transparent 18px); background-size: 16px 16px, 16px 16px, 100% 100%; }
+html.dark.paper-minecraft .board-paper, html.dark.paper-minecraft .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 84%, #262933); background-image: linear-gradient(rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255, 255, 255, 0.07) 1px, transparent 1px), linear-gradient(180deg, rgba(76, 224, 128, 0.18) 0 10px, transparent 10px); background-size: 16px 16px, 16px 16px, 100% 100%; }
+
+html.paper-cat .board-paper, html.paper-cat .board-paper-halo::before, .paper-swatch-cat { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 88%, #FCE3D6); background-image: radial-gradient(circle at 50% 58%, rgba(189, 46, 100, 0.16) 0 3.4px, transparent 3.8px), radial-gradient(circle at 34% 40%, rgba(189, 46, 100, 0.16) 0 1.6px, transparent 2px), radial-gradient(circle at 50% 34%, rgba(189, 46, 100, 0.16) 0 1.6px, transparent 2px), radial-gradient(circle at 66% 40%, rgba(189, 46, 100, 0.16) 0 1.6px, transparent 2px); background-size: 38px 38px; }
+html.dark.paper-cat .board-paper, html.dark.paper-cat .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 86%, #2C1B30); background-image: radial-gradient(circle at 50% 58%, rgba(255, 126, 179, 0.18) 0 3.4px, transparent 3.8px), radial-gradient(circle at 34% 40%, rgba(255, 126, 179, 0.18) 0 1.6px, transparent 2px), radial-gradient(circle at 50% 34%, rgba(255, 126, 179, 0.18) 0 1.6px, transparent 2px), radial-gradient(circle at 66% 40%, rgba(255, 126, 179, 0.18) 0 1.6px, transparent 2px); background-size: 38px 38px; }
+
 /* Dark-mode tuning for glossy / light-tinted board papers so bright white bubbles & sheens never wash out light text. */
 html.dark.paper-aero .board-paper, html.dark.paper-aero .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 82%, #0A4A7A); background-image: radial-gradient(circle at 18% 22%, rgba(175, 232, 255, 0.16) 0 10px, rgba(56, 182, 255, 0.16) 11px 13px, transparent 14px), radial-gradient(circle at 78% 72%, rgba(160, 245, 205, 0.13) 0 14px, rgba(57, 198, 107, 0.14) 15px 17px, transparent 18px), linear-gradient(145deg, rgba(160, 225, 255, 0.1) 0%, rgba(0, 136, 232, 0.16) 55%, rgba(57, 198, 107, 0.12) 100%); background-size: 72px 72px, 96px 96px, 100% 100%; }
 html.dark.paper-win7 .board-paper, html.dark.paper-win7 .board-paper-halo::before { background-color: color-mix(in srgb, hsl(var(--paper-raised)) 80%, #103A63); background-image: linear-gradient(128deg, rgba(190, 232, 255, 0.14) 0 24%, transparent 24% 34%, rgba(190, 232, 255, 0.08) 34% 42%, transparent 42%), radial-gradient(ellipse 90% 55% at 80% 18%, rgba(56, 165, 255, 0.2) 0%, transparent 68%), radial-gradient(ellipse 75% 50% at 15% 88%, rgba(70, 210, 230, 0.16) 0%, transparent 68%); background-size: 100% 100%; }
@@ -1172,12 +1654,18 @@ html[class*="paper-"]:not(.paper-plain) .home-mode-card::before {
 /* Keep homepage ModeCard text crisp when dark-toned board papers are worn on a light theme. */
 html:not(.dark).paper-matrix .home-mode-card,
 html:not(.dark).paper-cyberpunk .home-mode-card,
-html:not(.dark).paper-vista .home-mode-card {
+html:not(.dark).paper-vista .home-mode-card,
+html:not(.dark).paper-halloween .home-mode-card,
+html:not(.dark).paper-muertos .home-mode-card,
+html:not(.dark).paper-newyear .home-mode-card {
   color: #EEF6FA;
 }
 html:not(.dark).paper-matrix .home-mode-card::before,
 html:not(.dark).paper-cyberpunk .home-mode-card::before,
-html:not(.dark).paper-vista .home-mode-card::before {
+html:not(.dark).paper-vista .home-mode-card::before,
+html:not(.dark).paper-halloween .home-mode-card::before,
+html:not(.dark).paper-muertos .home-mode-card::before,
+html:not(.dark).paper-newyear .home-mode-card::before {
   background: linear-gradient(
     180deg,
     rgba(6, 14, 22, 0.14) 0%,
@@ -1187,7 +1675,10 @@ html:not(.dark).paper-vista .home-mode-card::before {
 }
 html:not(.dark).paper-matrix .home-mode-card .home-mode-body,
 html:not(.dark).paper-cyberpunk .home-mode-card .home-mode-body,
-html:not(.dark).paper-vista .home-mode-card .home-mode-body {
+html:not(.dark).paper-vista .home-mode-card .home-mode-body,
+html:not(.dark).paper-halloween .home-mode-card .home-mode-body,
+html:not(.dark).paper-muertos .home-mode-card .home-mode-body,
+html:not(.dark).paper-newyear .home-mode-card .home-mode-body {
   color: rgba(238, 246, 250, 0.84);
 }
 html:not(.dark).paper-blueprint .home-mode-card::before {

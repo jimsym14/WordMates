@@ -13,16 +13,26 @@ export interface StylePack {
   items: string[];
   /** Bundle discount percentage when buying 2+ remaining coin items together. */
   discountPct?: number;
+  /** Recurring seasonal holiday event id that unlocks this pack. */
+  eventId?: string;
   /** Hidden until at least one piece in the pack is owned. */
   secret?: boolean;
 }
 
-const aestheticPack = (key: string, name: string, tagline: string): StylePack => ({
+const aestheticPack = (key: string, name: string, tagline: string, extraItems: string[] = []): StylePack => ({
   id: key,
   name,
   tagline,
-  items: [`theme:${key}`, `banner:${key}`, `frame:${key}`, `paper:${key}`, `keys:${key}`],
+  items: [`theme:${key}`, `banner:${key}`, `frame:${key}`, `paper:${key}`, `keys:${key}`, ...extraItems],
   discountPct: 15,
+});
+
+const seasonalPack = (key: string, name: string, tagline: string, extraItems: string[] = []): StylePack => ({
+  id: key,
+  name,
+  tagline,
+  eventId: key,
+  items: [`theme:${key}`, `banner:${key}`, `frame:${key}`, `paper:${key}`, `keys:${key}`, ...extraItems],
 });
 
 export const PACKS: StylePack[] = [
@@ -56,6 +66,22 @@ export const PACKS: StylePack[] = [
   aestheticPack('bauhaus', 'Weimar 1919', 'Archival modernist grid, primary geometry & sharp edges.'),
   aestheticPack('solarpunk', 'Glasshouse', 'Art Nouveau stained-glass arches, brass & living emerald.'),
   aestheticPack('cassette', 'Braun 1978', 'Dieter Rams warm putty hardware, vent grilles & signal orange.'),
+  aestheticPack('minecraft', 'Voxel Craft', 'Blocky Minecraft UI, grass-block cards, diamond helmet & inventory tiles.', ['tiles:minecraft']),
+  aestheticPack('cat', 'Cat Café', 'Customisable kittens banner, perched cat ears, kitty tiles & toe-bean keys.', ['tiles:cat']),
+
+  // Seasonal Holiday Event Packs (earned through annual multi-stage seasonal challenges)
+  seasonalPack('christmas', 'North Pole Press', 'Santa hat, fairy lights, candy-cane keys, ornament tiles & snowfall tartan.', ['tiles:christmas']),
+  seasonalPack('halloween', 'Midnight Haunt', 'Crooked witch hat, gravestones, glowing pumpkins & bubbling green magic potion.', ['tiles:halloween']),
+  seasonalPack('summer', 'Solstice Beach Club', 'Hibiscus lei & shades, striped cabana awning, pool caustics & surfboard keys.'),
+  seasonalPack('pascha', 'Greek Pascha', 'Lambada candle, crimson Easter eggs, Santorini blue dome & Cycladic marble.'),
+  seasonalPack('apokries', 'Apokries Carnival', 'Patras masquerade mask, Clean Monday kites (chartaetos) & carnival diamonds.'),
+  seasonalPack('muertos', 'Día de los Muertos', 'Cempasúchil marigold crown, papel picado banners, altar candles & ofrenda keys.'),
+  seasonalPack('vivamexico', 'Viva México', 'Embroidered sombrero, fiesta bunting, star piñata & Puebla Talavera tiles.'),
+  seasonalPack('americana', 'Star-Spangled Kitsch', 'Uncle Sam top hat, 50s neon diner chrome, Route 66 stars & firework frenzy.'),
+  seasonalPack('newyear', 'Midnight Countdown', 'Sparkling party hat, crystal ball drop, champagne starburst & tuxedo gold.'),
+  seasonalPack('valentine', 'Sweetheart Press', 'Scalloped doily heart halo, Cupid’s arrow, candy-heart keys & love letters.'),
+  seasonalPack('lunar', 'Lantern Festival', 'Red silk palace lanterns, golden dragon clouds, lacquer keys & lattice brocade.'),
+  seasonalPack('spring', 'Spring Equinox', 'Cherry blossom garland, butterflies, pressed-flower herbarium & petal keys.'),
 
   // Curated Gazette multi-piece collections
   {

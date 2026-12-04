@@ -6,8 +6,14 @@ import type { PatternColors } from '@/lib/rewards/palettes';
 import { cn } from '@/lib/utils';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { ACHIEVEMENT_BY_ID } from '@/lib/rewards/achievements';
+import { formatEventWindow, SEASONAL_EVENT_BY_ID } from '@/lib/rewards/events';
 
 export function requirement(item: CatalogItem) {
+  if (item.event) {
+    const ev = SEASONAL_EVENT_BY_ID.get(item.event);
+    if (ev) return `${ev.name} (${formatEventWindow(ev)})`;
+    return 'Seasonal event';
+  }
   if (item.achievement) return ACHIEVEMENT_BY_ID.get(item.achievement)?.name ?? 'Achievement';
   if (item.level) return `Level ${item.level}`;
   if (item.elo) return `${item.elo} rating`;
@@ -51,13 +57,109 @@ export function ItemPreview({
       </span>
     );
   if (item.slot === 'tiles') {
+    if (item.key === 'halloween') {
+      return (
+        <span className="flex items-end gap-1.5" aria-hidden>
+          <span
+            className="grid h-8 w-8 place-items-center border-2 border-[#0D351B] font-display text-xs font-black text-[#F4FFF5]"
+            style={{
+              borderRadius: '30% 30% 42% 42%',
+              background:
+                'radial-gradient(circle at 26% 26%, rgba(235,255,210,0.8) 0 2px, transparent 2.8px), radial-gradient(circle at 74% 68%, rgba(200,255,170,0.65) 0 1.8px, transparent 2.4px), linear-gradient(180deg, #6EEA4C 0%, #22C55E 50%, #107C3A 100%)',
+              boxShadow: 'inset 0 2px 0 rgba(230,255,215,0.7), 0 0 8px rgba(74,222,128,0.45)',
+            }}
+          >
+            W
+          </span>
+          <span
+            className="grid h-8 w-8 place-items-center border-2 border-[#2A1006] font-display text-xs font-black text-[#FFF7D6]"
+            style={{
+              borderRadius: '36% 36% 42% 42%',
+              background:
+                'repeating-linear-gradient(90deg, rgba(145,38,0,0.24) 0 2px, transparent 2px 8px), linear-gradient(180deg, #FF9929 0%, #E85D04 58%, #B53600 100%)',
+              boxShadow: 'inset 0 2.5px 0 #2C8A3E, 0 0 8px rgba(255,138,43,0.4)',
+            }}
+          >
+            M
+          </span>
+          <span
+            className="grid h-8 w-8 place-items-center border-2 border-[#190F26] font-display text-xs font-black text-[#EAE4F2]"
+            style={{
+              borderRadius: '48% 48% 3px 3px',
+              background: 'linear-gradient(180deg, #7B748C 0%, #58516A 60%, #3D374D 100%)',
+              boxShadow: 'inset 0 2px 0 rgba(235,228,255,0.3)',
+            }}
+          >
+            S
+          </span>
+        </span>
+      );
+    }
+    if (item.key === 'minecraft') {
+      return (
+        <span className="flex gap-1.5" aria-hidden>
+          {[
+            { ch: 'W', bg: 'linear-gradient(180deg, #549E30 0 32%, #3D8F27 32% 100%)', fg: '#FFFFFF' },
+            { ch: 'M', bg: 'linear-gradient(180deg, #F7CE46 0%, #DCA014 100%)', fg: '#2C1B05' },
+            { ch: 'S', bg: 'linear-gradient(180deg, #7C7C7C 0%, #585858 100%)', fg: '#FFFFFF' },
+          ].map((b) => (
+            <span
+              key={b.ch}
+              className="grid h-8 w-8 place-items-center border-2 border-[#1E1E1E] font-display text-xs font-black"
+              style={{
+                background: b.bg,
+                color: b.fg,
+                boxShadow: 'inset 2px 2px 0 rgba(255,255,255,0.4), inset -2px -2px 0 rgba(0,0,0,0.35)',
+              }}
+            >
+              {b.ch}
+            </span>
+          ))}
+        </span>
+      );
+    }
+    if (item.key === 'cat') {
+      return (
+        <span className="flex items-end gap-2 pt-2" aria-hidden>
+          {[
+            { ch: 'M', bg: '#34B87A', fg: '#FFFFFF', edge: '#144A30' },
+            { ch: 'E', bg: '#F5B436', fg: '#2B1B06', edge: '#6B3D06' },
+            { ch: 'W', bg: '#8A859C', fg: '#FFFFFF', edge: '#2B1D24' },
+          ].map((k) => (
+            <span
+              key={k.ch}
+              className="relative grid h-8 w-8 place-items-center border-2 font-display text-xs font-black"
+              style={{
+                background: k.bg,
+                color: k.fg,
+                borderColor: k.edge,
+                borderRadius: '26% 26% 38% 38%',
+                boxShadow: `0 2px 0 ${k.edge}`,
+              }}
+            >
+              <span
+                className="pointer-events-none absolute -top-[6px] left-[2px] right-[2px] h-[8px]"
+                style={{
+                  background: k.bg,
+                  backgroundImage:
+                    'radial-gradient(circle at 18% 85%, rgba(255,165,195,0.78) 0 18%, transparent 20%), radial-gradient(circle at 82% 85%, rgba(255,165,195,0.78) 0 18%, transparent 20%)',
+                  clipPath: 'polygon(2% 100%, 15% 4%, 36% 100%, 64% 100%, 85% 4%, 98% 100%)',
+                  filter: `drop-shadow(0 -1.5px 0 ${k.edge})`,
+                }}
+              />
+              {k.ch}
+            </span>
+          ))}
+        </span>
+      );
+    }
     return (
       <span className={cn('flex gap-1', `tiles-preview-${item.key}`)}>
         {item.swatch.slice(0, 3).map((c, i) => (
           <span
             key={i}
             className="grid h-7 w-7 place-items-center border-2 border-ink font-display text-xs font-black text-white"
-            style={{ background: c, borderRadius: item.key === 'typewriter' ? 999 : item.key === 'candy' ? '30%' : item.key === 'stencil' || item.key === 'letterpress' ? 2 : 5 }}
+            style={{ background: c, borderRadius: item.key === 'typewriter' ? 999 : item.key === 'candy' || item.key === 'christmas' ? '30%' : item.key === 'stencil' || item.key === 'letterpress' ? 2 : 5 }}
           >
             {'WMS'[i]}
           </span>

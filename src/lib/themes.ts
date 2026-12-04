@@ -1943,6 +1943,903 @@ html.theme-cassette .masthead {
   text-shadow: 2px 2px 0 hsl(var(--pink) / 0.55);
 }`,
   },
+  // ── Seasonal & Holiday Event Worlds ──────────────────────────────────────
+  {
+    key: 'christmas',
+    name: 'North Pole Press',
+    light: {
+      paper: '#FBF7EE',
+      raised: '#FFFDF8',
+      sunk: '#EFE6D5',
+      ink: '#1A2B20',
+      pink: '#B81D24',
+      cobalt: '#146B3A',
+      sun: '#E6A817',
+      kelly: '#146B3A',
+      tomato: '#B81D24',
+      correct: '#146B3A',
+      present: '#E6A817',
+      absent: '#7C877E',
+      shadow: '#17281C',
+    },
+    dark: {
+      paper: '#0E1B16',
+      raised: '#152720',
+      sunk: '#09120E',
+      ink: '#FAF3E4',
+      pink: '#FF6B6B',
+      cobalt: '#4AD988',
+      sun: '#F7C948',
+      kelly: '#3ED17D',
+      tomato: '#FF6B6B',
+      correct: '#34BF70',
+      present: '#F7C948',
+      absent: '#334A40',
+      shadow: '#040A07',
+    },
+    css: `
+html.theme-christmas body {
+  background-image:
+    radial-gradient(circle at 12% 14%, rgba(255, 255, 255, 0.7) 0 2px, transparent 3px),
+    radial-gradient(circle at 82% 24%, rgba(230, 168, 23, 0.25) 0 2.5px, transparent 4px),
+    radial-gradient(circle at 46% 78%, rgba(184, 29, 36, 0.1) 0 40%, transparent 70%),
+    radial-gradient(90% 42% at 50% 0%, hsl(146 68% 28% / 0.12) 0%, transparent 65%);
+  background-size: 90px 90px, 120px 120px, 100% 100%, 100% 100%;
+}
+html.dark.theme-christmas body {
+  background-image:
+    radial-gradient(circle at 15% 18%, rgba(255, 250, 235, 0.35) 0 1.6px, transparent 2.6px),
+    radial-gradient(circle at 75% 32%, rgba(247, 201, 72, 0.38) 0 1.8px, transparent 3px),
+    radial-gradient(85% 45% at 50% 0%, rgba(184, 29, 36, 0.2) 0%, transparent 65%),
+    radial-gradient(80% 45% at 85% 95%, rgba(20, 107, 58, 0.24) 0%, transparent 65%);
+  background-size: 84px 84px, 110px 110px, 100% 100%, 100% 100%;
+}
+html.theme-christmas .home-daily,
+html.theme-christmas .home-top-players,
+html.theme-christmas .home-mode-card {
+  border-radius: 0.7rem;
+  box-shadow:
+    inset 0 4px 0 #B81D24,
+    inset 0 6px 0 #E6A817,
+    3px 3px 0 var(--shadow-ink);
+}
+html.theme-christmas .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 7px;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(-45deg, #C62828 0 8px, #FFFDF8 8px 16px, #146B3A 16px 24px, #FFFDF8 24px 32px);
+  border-bottom: 1.5px solid hsl(var(--ink) / 0.55);
+}
+html.theme-christmas .home-mode-card:hover {
+  box-shadow:
+    inset 0 0 0 1.5px #E6A817,
+    0 0 18px rgba(230, 168, 23, 0.35),
+    5px 5px 0 var(--shadow-ink);
+}
+html.theme-christmas .home-mode-icon {
+  border-radius: 999px;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.6), 0 0 0 2px #E6A817, 2px 2px 0 var(--shadow-ink);
+}
+html.theme-christmas .masthead {
+  text-shadow: 2px 2px 0 #B81D24, 4px 4px 0 rgba(230, 168, 23, 0.55);
+}`,
+  },
+  {
+    key: 'halloween',
+    name: 'Midnight Haunt',
+    light: {
+      paper: '#F7F1E6',
+      raised: '#FDF9F2',
+      sunk: '#E8DEC9',
+      ink: '#1C1226',
+      pink: '#B84600',
+      cobalt: '#6B21A8',
+      sun: '#E59500',
+      kelly: '#247A3C',
+      tomato: '#B84600',
+      correct: '#247A3C',
+      present: '#E59500',
+      absent: '#8A7F94',
+      shadow: '#170D21',
+    },
+    dark: {
+      paper: '#120C1A',
+      raised: '#1C1329',
+      sunk: '#0A0610',
+      ink: '#F7ECDC',
+      pink: '#FF8A2B',
+      cobalt: '#C084FC',
+      sun: '#FBBF24',
+      kelly: '#6EE768',
+      tomato: '#FF6B4A',
+      correct: '#2EB854',
+      present: '#FBBF24',
+      absent: '#3A2E4B',
+      shadow: '#050208',
+    },
+    css: `
+html.theme-halloween body {
+  background-image:
+    radial-gradient(65% 38% at 86% 6%, rgba(255, 138, 43, 0.2) 0%, transparent 62%),
+    radial-gradient(75% 40% at 12% 92%, rgba(114, 9, 183, 0.22) 0%, transparent 65%);
+  background-size: 100% 100%;
+}
+html.dark.theme-halloween body {
+  background-image:
+    radial-gradient(48% 34% at 84% 8%, rgba(255, 138, 43, 0.22) 0%, transparent 60%),
+    radial-gradient(75% 44% at 14% 90%, rgba(168, 85, 247, 0.2) 0%, transparent 65%),
+    radial-gradient(circle at 22% 18%, rgba(251, 191, 36, 0.22) 0 1.5px, transparent 2.5px);
+  background-size: 100% 100%, 100% 100%, 110px 110px;
+}
+html.theme-halloween .home-daily,
+html.theme-halloween .home-top-players,
+html.theme-halloween .home-mode-card {
+  border-radius: 0.55rem;
+  box-shadow:
+    inset 0 0 0 1.5px hsl(var(--cobalt) / 0.35),
+    4px 4px 0 var(--shadow-ink);
+}
+html.theme-halloween .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 100% 0%, transparent 0 14px, hsl(var(--cobalt) / 0.2) 14.5px 15.5px, transparent 16px 26px, hsl(var(--cobalt) / 0.16) 26.5px 27.5px, transparent 28px),
+    linear-gradient(180deg, hsl(var(--pink) / 0.12) 0%, transparent 28%);
+}
+html.theme-halloween .home-mode-card:hover {
+  border-color: hsl(var(--pink));
+  box-shadow:
+    0 0 20px hsl(var(--pink) / 0.38),
+    5px 5px 0 var(--shadow-ink);
+}
+html.theme-halloween .home-mode-icon {
+  box-shadow: 0 0 12px hsl(var(--pink) / 0.28), 2px 2px 0 var(--shadow-ink);
+}
+html.theme-halloween .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--pink)), 4px 4px 0 hsl(var(--cobalt) / 0.7);
+}`,
+  },
+  {
+    key: 'summer',
+    name: 'Solstice Beach Club',
+    light: {
+      paper: '#FFF8EB',
+      raised: '#FFFDFA',
+      sunk: '#F6E8CC',
+      ink: '#102C42',
+      pink: '#C94418',
+      cobalt: '#0072A8',
+      sun: '#F2B418',
+      kelly: '#12855C',
+      tomato: '#C94418',
+      correct: '#12855C',
+      present: '#F2B418',
+      absent: '#8C9BA6',
+      shadow: '#0E293D',
+    },
+    dark: {
+      paper: '#0B1D2B',
+      raised: '#122B3E',
+      sunk: '#07141F',
+      ink: '#FFF6E5',
+      pink: '#FF8652',
+      cobalt: '#46CCF5',
+      sun: '#FAD046',
+      kelly: '#3CD19B',
+      tomato: '#FF7552',
+      correct: '#32C28E',
+      present: '#FAD046',
+      absent: '#2E4A5E',
+      shadow: '#030B12',
+    },
+    css: `
+html.theme-summer body {
+  background-image:
+    radial-gradient(85% 42% at 85% 4%, rgba(242, 180, 24, 0.22) 0%, transparent 65%),
+    radial-gradient(90% 45% at 15% 96%, rgba(0, 136, 194, 0.16) 0%, transparent 65%);
+}
+html.theme-summer .home-daily,
+html.theme-summer .home-top-players,
+html.theme-summer .home-mode-card {
+  border-radius: 0.85rem;
+  border-top: 6px solid hsl(var(--cobalt));
+  box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+html.theme-summer .home-mode-icon {
+  border-radius: 999px;
+}
+html.theme-summer .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--sun)), 4px 4px 0 hsl(var(--cobalt) / 0.45);
+}`,
+  },
+  {
+    key: 'pascha',
+    name: 'Greek Pascha',
+    light: {
+      paper: '#F7FAFE',
+      raised: '#FFFFFF',
+      sunk: '#E5EEF8',
+      ink: '#0F2547',
+      pink: '#B81E28',
+      cobalt: '#0B5ED7',
+      sun: '#DFA41A',
+      kelly: '#1E7E4C',
+      tomato: '#B81E28',
+      correct: '#1E7E4C',
+      present: '#DFA41A',
+      absent: '#7E90A6',
+      shadow: '#0D2140',
+    },
+    dark: {
+      paper: '#0B1628',
+      raised: '#13233D',
+      sunk: '#070F1C',
+      ink: '#F4F8FF',
+      pink: '#FF6B73',
+      cobalt: '#66AEFF',
+      sun: '#F5C742',
+      kelly: '#4CD188',
+      tomato: '#FF6B73',
+      correct: '#3EC27B',
+      present: '#F5C742',
+      absent: '#304361',
+      shadow: '#030812',
+    },
+    css: `
+html.theme-pascha body {
+  background-image:
+    radial-gradient(90% 38% at 50% 0%, hsl(216 90% 48% / 0.16) 0%, transparent 65%),
+    radial-gradient(70% 40% at 88% 92%, hsl(42 82% 52% / 0.14) 0%, transparent 65%);
+}
+html.theme-pascha .home-daily,
+html.theme-pascha .home-top-players,
+html.theme-pascha .home-mode-card {
+  border-radius: 0.75rem 0.75rem 0.35rem 0.35rem;
+  border-top: 5px solid hsl(var(--cobalt));
+  box-shadow: inset 0 2px 0 hsl(var(--sun) / 0.65), 3px 3px 0 var(--shadow-ink);
+}
+html.theme-pascha .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--cobalt) / 0.45), 4px 4px 0 hsl(var(--pink) / 0.35);
+}`,
+  },
+  {
+    key: 'apokries',
+    name: 'Apokries Carnival',
+    light: {
+      paper: '#FCF7F0',
+      raised: '#FFFDF9',
+      sunk: '#F0E4D8',
+      ink: '#241438',
+      pink: '#B81D66',
+      cobalt: '#6B21A8',
+      sun: '#E89B0C',
+      kelly: '#12825A',
+      tomato: '#C83B1E',
+      correct: '#12825A',
+      present: '#E89B0C',
+      absent: '#857894',
+      shadow: '#211033',
+    },
+    dark: {
+      paper: '#170E24',
+      raised: '#221636',
+      sunk: '#0F0818',
+      ink: '#FAF2FF',
+      pink: '#FF6BB5',
+      cobalt: '#C084FC',
+      sun: '#FACC15',
+      kelly: '#3ED69E',
+      tomato: '#FF7B54',
+      correct: '#34C790',
+      present: '#FACC15',
+      absent: '#433359',
+      shadow: '#07030D',
+    },
+    css: `
+html.theme-apokries body {
+  background-image:
+    radial-gradient(circle at 14% 18%, hsl(var(--sun) / 0.28) 0 3px, transparent 4px),
+    radial-gradient(circle at 82% 24%, hsl(var(--pink) / 0.24) 0 3px, transparent 4px),
+    radial-gradient(85% 42% at 50% 0%, hsl(var(--cobalt) / 0.14) 0%, transparent 65%);
+  background-size: 96px 96px, 116px 116px, 100% 100%;
+}
+html.theme-apokries .home-daily,
+html.theme-apokries .home-top-players,
+html.theme-apokries .home-mode-card {
+  border-radius: 0.7rem;
+  box-shadow: inset 0 3px 0 hsl(var(--sun)), 3px 3px 0 hsl(var(--cobalt));
+}
+html.theme-apokries .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--sun)), 4px 4px 0 hsl(var(--pink) / 0.55);
+}`,
+  },
+  {
+    key: 'muertos',
+    name: 'Día de los Muertos',
+    light: {
+      paper: '#FCF6EE',
+      raised: '#FFFBF5',
+      sunk: '#F0E3D1',
+      ink: '#211230',
+      pink: '#B01686',
+      cobalt: '#0B7A8C',
+      sun: '#E87A14',
+      kelly: '#188058',
+      tomato: '#C83424',
+      correct: '#188058',
+      present: '#E87A14',
+      absent: '#85778F',
+      shadow: '#1C0E2B',
+    },
+    dark: {
+      paper: '#140C21',
+      raised: '#1F1333',
+      sunk: '#0C0715',
+      ink: '#FDF4E6',
+      pink: '#FF66CC',
+      cobalt: '#3ED8EB',
+      sun: '#FF9E2C',
+      kelly: '#42D499',
+      tomato: '#FF6B57',
+      correct: '#22A875',
+      present: '#FFB53D',
+      absent: '#3F3054',
+      shadow: '#06030C',
+    },
+    css: `
+html.theme-muertos body {
+  background-image:
+    radial-gradient(85% 40% at 18% 8%, rgba(232, 122, 20, 0.2) 0%, transparent 62%),
+    radial-gradient(80% 42% at 84% 92%, rgba(176, 22, 134, 0.2) 0%, transparent 64%);
+}
+html.theme-muertos .home-daily,
+html.theme-muertos .home-top-players,
+html.theme-muertos .home-mode-card {
+  border-radius: 0.65rem;
+  box-shadow:
+    inset 0 0 0 2px hsl(var(--sun) / 0.55),
+    4px 4px 0 hsl(var(--pink));
+}
+html.theme-muertos .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--sun)), 4px 4px 0 hsl(var(--pink) / 0.65);
+}`,
+  },
+  {
+    key: 'vivamexico',
+    name: 'Viva México',
+    light: {
+      paper: '#FBF7EE',
+      raised: '#FFFDF8',
+      sunk: '#EFE5D1',
+      ink: '#17291E',
+      pink: '#BF1D24',
+      cobalt: '#0C7540',
+      sun: '#E09A14',
+      kelly: '#0C7540',
+      tomato: '#BF1D24',
+      correct: '#0C7540',
+      present: '#E09A14',
+      absent: '#7C877E',
+      shadow: '#132419',
+    },
+    dark: {
+      paper: '#0E1C15',
+      raised: '#162B20',
+      sunk: '#09130E',
+      ink: '#FBF4E4',
+      pink: '#FF6B70',
+      cobalt: '#42D987',
+      sun: '#F5C43D',
+      kelly: '#42D987',
+      tomato: '#FF6B70',
+      correct: '#28AE66',
+      present: '#F5C43D',
+      absent: '#324A3E',
+      shadow: '#040A07',
+    },
+    css: `
+html.theme-vivamexico body {
+  background-image:
+    linear-gradient(180deg, rgba(12, 117, 64, 0.14) 0%, transparent 26%),
+    radial-gradient(80% 40% at 88% 92%, rgba(191, 29, 36, 0.14) 0%, transparent 64%);
+}
+html.theme-vivamexico .home-daily,
+html.theme-vivamexico .home-top-players,
+html.theme-vivamexico .home-mode-card {
+  border-radius: 0.6rem;
+  box-shadow: 3px 3px 0 var(--shadow-ink);
+}
+html.theme-vivamexico .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 6px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, #0C7540 0 33.3%, #FFFDF8 33.3% 66.6%, #BF1D24 66.6% 100%);
+  border-bottom: 1.5px solid hsl(var(--ink) / 0.5);
+}
+html.theme-vivamexico .masthead {
+  text-shadow: 2px 2px 0 #0C7540, 4px 4px 0 #BF1D24;
+}`,
+  },
+  {
+    key: 'americana',
+    name: 'Star-Spangled Kitsch',
+    light: {
+      paper: '#FFF8F0',
+      raised: '#FFFFFF',
+      sunk: '#EFE7DC',
+      ink: '#101F47',
+      pink: '#C41825',
+      cobalt: '#1242A8',
+      sun: '#EAB308',
+      kelly: '#157F52',
+      tomato: '#C41825',
+      correct: '#157F52',
+      present: '#EAB308',
+      absent: '#78849B',
+      shadow: '#0C1736',
+    },
+    dark: {
+      paper: '#0B132B',
+      raised: '#132042',
+      sunk: '#070C1C',
+      ink: '#FFF8EE',
+      pink: '#FF5C6C',
+      cobalt: '#66A8FF',
+      sun: '#FACC15',
+      kelly: '#3ED693',
+      tomato: '#FF5C6C',
+      correct: '#34C484',
+      present: '#FACC15',
+      absent: '#304063',
+      shadow: '#03060F',
+    },
+    css: `
+html.theme-americana body {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(234, 179, 8, 0.22) 0 3px, transparent 4px),
+    radial-gradient(85% 42% at 15% 6%, rgba(18, 66, 168, 0.16) 0%, transparent 62%),
+    radial-gradient(80% 42% at 88% 92%, rgba(196, 24, 37, 0.16) 0%, transparent 62%);
+  background-size: 92px 92px, 100% 100%, 100% 100%;
+}
+html.theme-americana .home-daily,
+html.theme-americana .home-top-players,
+html.theme-americana .home-mode-card {
+  border-radius: 0.75rem;
+  box-shadow:
+    inset 0 0 0 2px rgba(255, 255, 255, 0.72),
+    3px 3px 0 #C41825,
+    6px 6px 0 #1242A8;
+}
+html.dark.theme-americana .home-daily,
+html.dark.theme-americana .home-top-players,
+html.dark.theme-americana .home-mode-card {
+  box-shadow:
+    inset 0 0 0 1.5px rgba(102, 168, 255, 0.4),
+    3px 3px 0 #FF5C6C,
+    6px 6px 0 #1E4FBF;
+}
+html.theme-americana .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 7px;
+  z-index: 2;
+  pointer-events: none;
+  background: repeating-linear-gradient(90deg, #1242A8 0 12px, #FFFFFF 12px 18px, #C41825 18px 30px, #FFFFFF 30px 36px);
+  border-bottom: 1.5px solid hsl(var(--ink) / 0.55);
+}
+html.theme-americana .masthead {
+  text-shadow: 2px 2px 0 #C41825, 4px 4px 0 #1242A8;
+}`,
+  },
+  {
+    key: 'newyear',
+    name: 'Midnight Countdown',
+    light: {
+      paper: '#F9F6EE',
+      raised: '#FFFDF8',
+      sunk: '#ECE5D4',
+      ink: '#171C36',
+      pink: '#8A6105',
+      cobalt: '#2B3E8C',
+      sun: '#DFA616',
+      kelly: '#187E56',
+      tomato: '#C0362C',
+      correct: '#187E56',
+      present: '#DFA616',
+      absent: '#7C8296',
+      shadow: '#111529',
+    },
+    dark: {
+      paper: '#0C0F1D',
+      raised: '#151A30',
+      sunk: '#070912',
+      ink: '#FAF3DF',
+      pink: '#F5C842',
+      cobalt: '#7EA2FF',
+      sun: '#F7D259',
+      kelly: '#45D49B',
+      tomato: '#FF7066',
+      correct: '#39C28B',
+      present: '#F7D259',
+      absent: '#323A54',
+      shadow: '#03040A',
+    },
+    css: `
+html.theme-newyear body {
+  background-image:
+    radial-gradient(circle at 20% 16%, hsl(var(--sun) / 0.35) 0 1.8px, transparent 3px),
+    radial-gradient(circle at 78% 28%, hsl(var(--sun) / 0.28) 0 2.2px, transparent 3.4px),
+    radial-gradient(90% 42% at 50% 0%, hsl(var(--sun) / 0.14) 0%, transparent 65%);
+  background-size: 90px 90px, 128px 128px, 100% 100%;
+}
+html.theme-newyear .home-daily,
+html.theme-newyear .home-top-players,
+html.theme-newyear .home-mode-card {
+  border-radius: 0.4rem;
+  box-shadow: inset 0 0 0 1.5px hsl(var(--sun) / 0.55), 3px 3px 0 var(--shadow-ink);
+}
+html.theme-newyear .masthead {
+  text-shadow: 0 2px 14px hsl(var(--sun) / 0.45), 2px 2px 0 hsl(var(--cobalt) / 0.5);
+}`,
+  },
+  {
+    key: 'valentine',
+    name: 'Sweetheart Press',
+    light: {
+      paper: '#FFF5F8',
+      raised: '#FFFCFD',
+      sunk: '#F7E2E9',
+      ink: '#361322',
+      pink: '#BD1E59',
+      cobalt: '#8C2D7B',
+      sun: '#E59A18',
+      kelly: '#1B8258',
+      tomato: '#C42838',
+      correct: '#1B8258',
+      present: '#E59A18',
+      absent: '#997E8A',
+      shadow: '#300F1D',
+    },
+    dark: {
+      paper: '#1E0D15',
+      raised: '#2C1420',
+      sunk: '#14080E',
+      ink: '#FFF0F5',
+      pink: '#FF75A8',
+      cobalt: '#E08CF0',
+      sun: '#F7C448',
+      kelly: '#48D49B',
+      tomato: '#FF6B78',
+      correct: '#2BB07B',
+      present: '#F7C448',
+      absent: '#4F3340',
+      shadow: '#0A0307',
+    },
+    css: `
+html.theme-valentine body {
+  background-image:
+    radial-gradient(85% 42% at 24% 6%, hsl(var(--pink) / 0.14) 0%, transparent 65%),
+    radial-gradient(85% 42% at 80% 94%, hsl(var(--cobalt) / 0.12) 0%, transparent 65%);
+}
+html.theme-valentine .home-daily,
+html.theme-valentine .home-top-players,
+html.theme-valentine .home-mode-card {
+  border-radius: 1rem;
+  box-shadow: inset 0 0 0 2px hsl(var(--pink) / 0.26), 3px 3px 0 hsl(var(--pink));
+}
+html.theme-valentine .home-mode-icon {
+  border-radius: 999px;
+}
+html.theme-valentine .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--pink) / 0.5);
+}`,
+  },
+  {
+    key: 'lunar',
+    name: 'Lantern Festival',
+    light: {
+      paper: '#FDF6EB',
+      raised: '#FFFBF3',
+      sunk: '#F2E3CB',
+      ink: '#2C1210',
+      pink: '#B81C22',
+      cobalt: '#9A6B08',
+      sun: '#E5A214',
+      kelly: '#187D4C',
+      tomato: '#B81C22',
+      correct: '#187D4C',
+      present: '#E5A214',
+      absent: '#8C7A72',
+      shadow: '#260E0C',
+    },
+    dark: {
+      paper: '#1C0B0B',
+      raised: '#2B1212',
+      sunk: '#120606',
+      ink: '#FDF2DC',
+      pink: '#FF6B6B',
+      cobalt: '#F5C442',
+      sun: '#FAD046',
+      kelly: '#45D18D',
+      tomato: '#FF6B6B',
+      correct: '#39C27F',
+      present: '#FAD046',
+      absent: '#4F3030',
+      shadow: '#090202',
+    },
+    css: `
+html.theme-lunar body {
+  background-image:
+    radial-gradient(80% 38% at 50% 0%, rgba(184, 28, 34, 0.16) 0%, transparent 65%),
+    radial-gradient(70% 40% at 85% 92%, rgba(229, 162, 20, 0.16) 0%, transparent 65%);
+}
+html.theme-lunar .home-daily,
+html.theme-lunar .home-top-players,
+html.theme-lunar .home-mode-card {
+  border-radius: 0.45rem;
+  box-shadow: inset 0 0 0 2px #E5A214, 3px 3px 0 #B81C22;
+}
+html.theme-lunar .masthead {
+  text-shadow: 2px 2px 0 #B81C22, 4px 4px 0 rgba(229, 162, 20, 0.55);
+}`,
+  },
+  {
+    key: 'spring',
+    name: 'Spring Equinox',
+    light: {
+      paper: '#F6FBF4',
+      raised: '#FDFFFC',
+      sunk: '#E5F2E1',
+      ink: '#1A2E22',
+      pink: '#B83B68',
+      cobalt: '#227C54',
+      sun: '#E5A818',
+      kelly: '#227C54',
+      tomato: '#C84232',
+      correct: '#227C54',
+      present: '#E5A818',
+      absent: '#7E9486',
+      shadow: '#16291E',
+    },
+    dark: {
+      paper: '#0E1C15',
+      raised: '#162A20',
+      sunk: '#09120D',
+      ink: '#F2FAF2',
+      pink: '#FF85B3',
+      cobalt: '#52D998',
+      sun: '#F7CC48',
+      kelly: '#52D998',
+      tomato: '#FF786B',
+      correct: '#42C788',
+      present: '#F7CC48',
+      absent: '#324A3E',
+      shadow: '#040A06',
+    },
+    css: `
+html.theme-spring body {
+  background-image:
+    radial-gradient(85% 42% at 20% 8%, rgba(255, 133, 179, 0.16) 0%, transparent 64%),
+    radial-gradient(85% 42% at 84% 92%, rgba(82, 217, 152, 0.16) 0%, transparent 64%);
+}
+html.theme-spring .home-daily,
+html.theme-spring .home-top-players,
+html.theme-spring .home-mode-card {
+  border-radius: 0.9rem;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.72), 3px 3px 0 hsl(var(--kelly) / 0.85);
+}
+html.theme-spring .home-mode-icon {
+  border-radius: 999px;
+}
+html.theme-spring .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--pink) / 0.45);
+}`,
+  },
+  // ── Minecraft / Voxel Craft UI World ─────────────────────────────────────
+  {
+    key: 'minecraft',
+    boldLines: true,
+    name: 'Voxel Craft',
+    light: {
+      paper: '#C6C6C6',
+      raised: '#DCDCDC',
+      sunk: '#A8A8A8',
+      ink: '#1A1A1A',
+      pink: '#2E7D22',
+      cobalt: '#127082',
+      sun: '#DDA210',
+      kelly: '#2E7D22',
+      tomato: '#B82820',
+      correct: '#2E7D22',
+      present: '#DDA210',
+      absent: '#7C7C7C',
+      shadow: '#1A1A1A',
+    },
+    dark: {
+      paper: '#1B1C22',
+      raised: '#272932',
+      sunk: '#121318',
+      ink: '#F2F4F8',
+      pink: '#4CE080',
+      cobalt: '#4CE0F5',
+      sun: '#F7C948',
+      kelly: '#4CE080',
+      tomato: '#FF645A',
+      correct: '#34BF64',
+      present: '#F7C948',
+      absent: '#454854',
+      shadow: '#08090C',
+    },
+    css: `
+html.theme-minecraft body {
+  background-color: hsl(var(--paper));
+  background-image:
+    linear-gradient(90deg, hsl(var(--ink) / 0.05) 1px, transparent 1px),
+    linear-gradient(hsl(var(--ink) / 0.05) 1px, transparent 1px),
+    linear-gradient(180deg, rgba(84, 158, 48, 0.16) 0 18px, rgba(134, 96, 67, 0.12) 18px 34px, transparent 34px);
+  background-size: 16px 16px, 16px 16px, 100% 100%;
+  image-rendering: pixelated;
+}
+html.theme-minecraft .sheet,
+html.theme-minecraft .btn-press,
+html.theme-minecraft .tile,
+html.theme-minecraft .key,
+html.theme-minecraft .home-daily,
+html.theme-minecraft .home-top-players,
+html.theme-minecraft .home-mode-card,
+html.theme-minecraft .home-mode-icon,
+html.theme-minecraft .home-banner {
+  border-radius: 0 !important;
+}
+html.theme-minecraft .sheet {
+  border: 2px solid #1E1E1E;
+  box-shadow:
+    inset 3px 3px 0 #FFFFFF,
+    inset -3px -3px 0 #555555,
+    3px 3px 0 #1A1A1A;
+}
+html.dark.theme-minecraft .sheet {
+  border-color: #0D0E12;
+  box-shadow:
+    inset 3px 3px 0 rgba(255, 255, 255, 0.14),
+    inset -3px -3px 0 rgba(0, 0, 0, 0.65),
+    3px 3px 0 #050608;
+}
+html.theme-minecraft .home-daily,
+html.theme-minecraft .home-top-players,
+html.theme-minecraft .home-mode-card {
+  border: 2px solid #1E1E1E;
+  box-shadow:
+    inset 3px 3px 0 #FFFFFF,
+    inset -3px -3px 0 #555555,
+    3px 3px 0 #1A1A1A;
+}
+html.dark.theme-minecraft .home-daily,
+html.dark.theme-minecraft .home-top-players,
+html.dark.theme-minecraft .home-mode-card {
+  border-color: #0D0E12;
+  box-shadow:
+    inset 3px 3px 0 rgba(255, 255, 255, 0.14),
+    inset -3px -3px 0 rgba(0, 0, 0, 0.68),
+    3px 3px 0 #050608;
+}
+/* Pixel grass-block turf strip along the top of every homepage game button */
+html.theme-minecraft .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 9px;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(90deg, #549E30 0 8px, #448526 8px 16px, #63B33B 16px 24px, #3B781E 24px 32px) top / 100% 6px no-repeat,
+    repeating-linear-gradient(90deg, #866043 0 6px, #448526 6px 12px, #6D4C33 12px 20px, #549E30 20px 26px) bottom / 100% 3px no-repeat;
+  border-bottom: 2px solid #1E1E1E;
+}
+/* Recessed Minecraft inventory-slot square for the mode icon */
+html.theme-minecraft .home-mode-icon {
+  border: 2px solid #1E1E1E;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.45), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
+}
+/* Classic Minecraft stone menu buttons */
+html.theme-minecraft .btn-press {
+  border: 2px solid #1E1E1E;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.42),
+    inset -2px -3px 0 rgba(0, 0, 0, 0.36),
+    2px 2px 0 #1A1A1A;
+  letter-spacing: 0.02em;
+}
+html.theme-minecraft .btn-press:hover:not(:disabled) {
+  box-shadow:
+    inset 0 0 0 2px #FFFFFF,
+    inset -2px -3px 0 rgba(0, 0, 0, 0.35),
+    2px 2px 0 #1A1A1A;
+}
+html.theme-minecraft .btn-press:active:not(:disabled),
+html.theme-minecraft .btn-press[data-pressed='true'] {
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.45), inset -2px -2px 0 rgba(255, 255, 255, 0.25);
+}
+html.theme-minecraft .masthead {
+  letter-spacing: 0.02em;
+  text-shadow: 3px 3px 0 #555555, 6px 6px 0 #2E7D22;
+}
+html.dark.theme-minecraft .masthead {
+  text-shadow: 3px 3px 0 #121318, 6px 6px 0 #2E7D22;
+}`,
+  },
+  // ── Cat Café World ───────────────────────────────────────────────────────
+  {
+    key: 'cat',
+    name: 'Cat Café',
+    light: {
+      paper: '#FFF7F0',
+      raised: '#FFFDFA',
+      sunk: '#F4E4D8',
+      ink: '#2B1D24',
+      pink: '#BD2E64',
+      cobalt: '#B8541A',
+      sun: '#E8A317',
+      kelly: '#1D8054',
+      tomato: '#C4382A',
+      correct: '#1D8054',
+      present: '#E8A317',
+      absent: '#8C8088',
+      shadow: '#26171F',
+    },
+    dark: {
+      paper: '#18121B',
+      raised: '#241B29',
+      sunk: '#100C13',
+      ink: '#FAF0EA',
+      pink: '#FF7EB3',
+      cobalt: '#F79D5C',
+      sun: '#F7C448',
+      kelly: '#4CD495',
+      tomato: '#FF7066',
+      correct: '#30B578',
+      present: '#F7C448',
+      absent: '#433A4A',
+      shadow: '#08050A',
+    },
+    css: `
+html.theme-cat body {
+  background-image:
+    radial-gradient(85% 42% at 18% 6%, hsl(var(--pink) / 0.14) 0%, transparent 64%),
+    radial-gradient(85% 42% at 84% 94%, hsl(var(--cobalt) / 0.13) 0%, transparent 64%);
+}
+html.theme-cat .home-daily,
+html.theme-cat .home-top-players,
+html.theme-cat .home-mode-card {
+  border-radius: 1.05rem;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.72),
+    3px 3px 0 var(--shadow-ink);
+}
+html.dark.theme-cat .home-daily,
+html.dark.theme-cat .home-top-players,
+html.dark.theme-cat .home-mode-card {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 190, 220, 0.22),
+    3px 3px 0 var(--shadow-ink);
+}
+html.theme-cat .home-mode-icon {
+  border-radius: 999px;
+}
+html.theme-cat .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--pink) / 0.48), 4px 4px 0 hsl(var(--sun) / 0.42);
+}`,
+  },
 ];
 
 export const THEME_BY_KEY = new Map(THEMES.map((t) => [t.key, t]));

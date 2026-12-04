@@ -5,6 +5,7 @@
 
 import { THEME_BY_KEY } from '@/lib/themes';
 import type { Counts } from '@/lib/rewards/achievements';
+import type { EventCounts } from '@/lib/rewards/events';
 import type { PatternColors } from '@/lib/rewards/palettes';
 
 /**
@@ -36,6 +37,10 @@ export interface CatalogItem {
   elo?: number;
   /** Unlocks with this achievement. */
   achievement?: string;
+  /** Unlocks during this recurring seasonal holiday event. */
+  event?: string;
+  /** Which stage (1–5) of the seasonal event unlocks this item. */
+  eventStage?: number;
   /** Hidden until owned. */
   secret?: boolean;
   /** Swatch colours for previews. */
@@ -104,6 +109,21 @@ export const CATALOG: CatalogItem[] = [
   themeItem('bauhaus', { level: 16 }),
   themeItem('solarpunk', { price: 240 }),
   themeItem('cassette', { level: 21 }),
+  themeItem('minecraft', { price: 280 }),
+  themeItem('cat', { price: 240 }),
+  // Seasonal Holiday Event themes (earned in their annual seasonal challenge)
+  themeItem('christmas', { event: 'christmas', eventStage: 5 }),
+  themeItem('halloween', { event: 'halloween', eventStage: 5 }),
+  themeItem('summer', { event: 'summer', eventStage: 5 }),
+  themeItem('pascha', { event: 'pascha', eventStage: 5 }),
+  themeItem('apokries', { event: 'apokries', eventStage: 5 }),
+  themeItem('muertos', { event: 'muertos', eventStage: 5 }),
+  themeItem('vivamexico', { event: 'vivamexico', eventStage: 5 }),
+  themeItem('americana', { event: 'americana', eventStage: 5 }),
+  themeItem('newyear', { event: 'newyear', eventStage: 5 }),
+  themeItem('valentine', { event: 'valentine', eventStage: 5 }),
+  themeItem('lunar', { event: 'lunar', eventStage: 5 }),
+  themeItem('spring', { event: 'spring', eventStage: 5 }),
   themeItem('teamo', { secret: true }),
 
   // Profile frames: patterns around your picture (customisable in any two inks once owned).
@@ -148,6 +168,21 @@ export const CATALOG: CatalogItem[] = [
   item('frame', 'bauhaus', 'Weimar 1919', ['#C92A22', '#1D49A8'], { level: 13 }),
   item('frame', 'solarpunk', 'Glasshouse', ['#19824D', '#D99B26'], { price: 180 }),
   item('frame', 'cassette', 'Braun 1978', ['#E05219', '#2A7A68'], { level: 22 }),
+  item('frame', 'minecraft', 'Voxel Helmet', ['#4A9E2B', '#4CE0F5'], { price: 200 }),
+  item('frame', 'cat', 'Cat Ears & Bell', ['#E58F54', '#FFA6C9'], { price: 180 }),
+  // Seasonal Holiday Event frames (hats, masks & festive crests)
+  item('frame', 'christmas', 'Santa Hat & Holly', ['#C62828', '#146B3A'], { event: 'christmas', eventStage: 4 }),
+  item('frame', 'halloween', 'Witch Hat & Bats', ['#E85D04', '#7209B7'], { event: 'halloween', eventStage: 4 }),
+  item('frame', 'summer', 'Hibiscus & Shades', ['#0088C2', '#F26430'], { event: 'summer', eventStage: 4 }),
+  item('frame', 'pascha', 'Lambada & Red Eggs', ['#0B5ED7', '#C82828'], { event: 'pascha', eventStage: 4 }),
+  item('frame', 'apokries', 'Patras Carnival Mask', ['#7B2CBF', '#F59E0B'], { event: 'apokries', eventStage: 4 }),
+  item('frame', 'muertos', 'Cempasúchil Crown', ['#E86A10', '#B5179E'], { event: 'muertos', eventStage: 4 }),
+  item('frame', 'vivamexico', 'Fiesta Sombrero', ['#0C7540', '#CE2029'], { event: 'vivamexico', eventStage: 4 }),
+  item('frame', 'americana', 'Uncle Sam Top Hat', ['#D4202C', '#1445A8'], { event: 'americana', eventStage: 4 }),
+  item('frame', 'newyear', 'Midnight Party Hat', ['#D4A017', '#1B254B'], { event: 'newyear', eventStage: 4 }),
+  item('frame', 'valentine', 'Cupid’s Doily', ['#D92662', '#F285A2'], { event: 'valentine', eventStage: 4 }),
+  item('frame', 'lunar', 'Silk Palace Lanterns', ['#C8232C', '#D99B16'], { event: 'lunar', eventStage: 4 }),
+  item('frame', 'spring', 'Sakura Garland', ['#D95B86', '#2D8A5E'], { event: 'spring', eventStage: 4 }),
   item('frame', 'hearts', 'Love Letter', ['#FF2E88', '#FFC21A'], { secret: true }),
 
   // Tile skins: the letter squares.
@@ -156,6 +191,10 @@ export const CATALOG: CatalogItem[] = [
   item('tiles', 'typewriter', 'Typewriter', ['#2B2B2B', '#EDE6D6'], { price: 180 }),
   item('tiles', 'stencil', 'Stencil', ['#EF4B2F', '#1B2140'], { level: 12 }),
   item('tiles', 'candy', 'Candy', ['#7BE0B5', '#FFD66B', '#C9C3E6'], { price: 220 }),
+  item('tiles', 'minecraft', 'Voxel Blocks', ['#4A9E2B', '#F5C43D', '#6E6E6E'], { price: 200 }),
+  item('tiles', 'cat', 'Kitty Tiles', ['#34B87A', '#F5B436', '#8A859C'], { price: 200 }),
+  item('tiles', 'christmas', 'Holly Ornaments', ['#146B3A', '#E6A817', '#6E7D74'], { event: 'christmas', eventStage: 2 }),
+  item('tiles', 'halloween', 'Potion, Pumpkin & Grave', ['#22C55E', '#E85D04', '#58516A'], { event: 'halloween', eventStage: 2 }),
   item('tiles', 'teamo', 'Te amo', ['#FF2E88', '#FFB3D1'], { secret: true }),
 
   // Keyboard skins.
@@ -185,6 +224,21 @@ export const CATALOG: CatalogItem[] = [
   item('keys', 'bauhaus', 'Weimar 1919', ['#F5F1E6', '#C92A22'], { level: 18 }),
   item('keys', 'solarpunk', 'Glasshouse', ['#F4F7ED', '#19824D'], { price: 160 }),
   item('keys', 'cassette', 'Braun 1978', ['#ECE6D8', '#E05219'], { level: 23 }),
+  item('keys', 'minecraft', 'Voxel Stone', ['#8B8B8B', '#4A9E2B'], { price: 200 }),
+  item('keys', 'cat', 'Toe-Bean Keys', ['#FFF4EE', '#BD2E64'], { price: 160 }),
+  // Seasonal Holiday Event keyboards
+  item('keys', 'christmas', 'Candy Cane Keys', ['#FFFDF8', '#B81D24'], { event: 'christmas', eventStage: 2 }),
+  item('keys', 'halloween', 'Haunted Slab Keys', ['#26173B', '#E85D04'], { event: 'halloween', eventStage: 2 }),
+  item('keys', 'summer', 'Surfboard Keys', ['#DCF4FF', '#0088C2'], { event: 'summer', eventStage: 2 }),
+  item('keys', 'pascha', 'Cycladic Marble', ['#FFFFFF', '#0B5ED7'], { event: 'pascha', eventStage: 2 }),
+  item('keys', 'apokries', 'Carnival Keys', ['#F4E8FF', '#7B2CBF'], { event: 'apokries', eventStage: 2 }),
+  item('keys', 'muertos', 'Ofrenda Keys', ['#26143D', '#FF9E2C'], { event: 'muertos', eventStage: 2 }),
+  item('keys', 'vivamexico', 'Talavera Fiesta', ['#FFFDF8', '#0C7540'], { event: 'vivamexico', eventStage: 2 }),
+  item('keys', 'americana', 'Jukebox Chrome', ['#EBF2FF', '#1242A8'], { event: 'americana', eventStage: 2 }),
+  item('keys', 'newyear', 'Tuxedo Gold', ['#191E36', '#D4A017'], { event: 'newyear', eventStage: 2 }),
+  item('keys', 'valentine', 'Candy Hearts', ['#FCE1EC', '#D92662'], { event: 'valentine', eventStage: 2 }),
+  item('keys', 'lunar', 'Red Lacquer', ['#B81C22', '#E5A214'], { event: 'lunar', eventStage: 2 }),
+  item('keys', 'spring', 'Sakura Porcelain', ['#FCE8F0', '#D95B86'], { event: 'spring', eventStage: 2 }),
   item('keys', 'teamo', 'Te amo', ['#FFE3EE', '#FF2E88'], { secret: true }),
 
   // Board paper: what the game boards are printed on. Drawn in the theme's own inks.
@@ -229,6 +283,21 @@ export const CATALOG: CatalogItem[] = [
   item('paper', 'bauhaus', 'Weimar 1919', [], { level: 16 }),
   item('paper', 'solarpunk', 'Glasshouse', [], { price: 160 }),
   item('paper', 'cassette', 'Braun 1978', [], { level: 20 }),
+  item('paper', 'minecraft', 'Voxel Crafting Grid', [], { price: 180 }),
+  item('paper', 'cat', 'Paw Prints & Yarn', [], { price: 160 }),
+  // Seasonal Holiday Event boards
+  item('paper', 'christmas', 'Snowfall Tartan', [], { event: 'christmas', eventStage: 1 }),
+  item('paper', 'halloween', 'Haunted Cobwebs', [], { event: 'halloween', eventStage: 1 }),
+  item('paper', 'summer', 'Pool Caustics', [], { event: 'summer', eventStage: 1 }),
+  item('paper', 'pascha', 'Aegean Tile', [], { event: 'pascha', eventStage: 1 }),
+  item('paper', 'apokries', 'Carnival Diamonds', [], { event: 'apokries', eventStage: 1 }),
+  item('paper', 'muertos', 'Marigold Ofrenda', [], { event: 'muertos', eventStage: 1 }),
+  item('paper', 'vivamexico', 'Puebla Talavera', [], { event: 'vivamexico', eventStage: 1 }),
+  item('paper', 'americana', 'Diner Checkerboard', [], { event: 'americana', eventStage: 1 }),
+  item('paper', 'newyear', 'Champagne Sunburst', [], { event: 'newyear', eventStage: 1 }),
+  item('paper', 'valentine', 'Love-Note Lace', [], { event: 'valentine', eventStage: 1 }),
+  item('paper', 'lunar', 'Lattice Brocade', [], { event: 'lunar', eventStage: 1 }),
+  item('paper', 'spring', 'Sakura Herbarium', [], { event: 'spring', eventStage: 1 }),
 
   // Name colour: uses the theme's accents, so it stays readable on every theme.
   item('ink', 'plain', 'Ink', []),
@@ -299,6 +368,21 @@ export const CATALOG: CatalogItem[] = [
   item('banner', 'bauhaus', 'Weimar 1919', ['#C92A22', '#1D49A8'], { level: 17 }),
   item('banner', 'solarpunk', 'Glasshouse', ['#19824D', '#E0A426'], { price: 180 }),
   item('banner', 'cassette', 'Braun 1978', ['#E05219', '#2A7A68'], { level: 24 }),
+  item('banner', 'minecraft', 'Overworld Hills', ['#4A9E2B', '#4CE0F5'], { price: 200 }),
+  item('banner', 'cat', 'Cute Kittens', ['#E58F54', '#FFA6C9'], { price: 180 }),
+  // Seasonal Holiday Event banners
+  item('banner', 'christmas', 'North Pole Lights', ['#C62828', '#146B3A'], { event: 'christmas', eventStage: 3 }),
+  item('banner', 'halloween', 'Harvest Moon Haunt', ['#E85D04', '#7209B7'], { event: 'halloween', eventStage: 3 }),
+  item('banner', 'summer', 'Beach Cabana', ['#0088C2', '#F26430'], { event: 'summer', eventStage: 3 }),
+  item('banner', 'pascha', 'Santorini Anastasi', ['#0B5ED7', '#C82828'], { event: 'pascha', eventStage: 3 }),
+  item('banner', 'apokries', 'Clean Monday Kites', ['#7B2CBF', '#F59E0B'], { event: 'apokries', eventStage: 3 }),
+  item('banner', 'muertos', 'Papel Picado', ['#E86A10', '#B5179E'], { event: 'muertos', eventStage: 3 }),
+  item('banner', 'vivamexico', 'Zócalo Fiesta', ['#0C7540', '#CE2029'], { event: 'vivamexico', eventStage: 3 }),
+  item('banner', 'americana', 'Route 66 Fireworks', ['#D4202C', '#1445A8'], { event: 'americana', eventStage: 3 }),
+  item('banner', 'newyear', 'Times Square Drop', ['#D4A017', '#1B254B'], { event: 'newyear', eventStage: 3 }),
+  item('banner', 'valentine', 'Love-Letter Stamps', ['#D92662', '#F285A2'], { event: 'valentine', eventStage: 3 }),
+  item('banner', 'lunar', 'Palace Lanterns', ['#C8232C', '#D99B16'], { event: 'lunar', eventStage: 3 }),
+  item('banner', 'spring', 'Sakura Branch', ['#D95B86', '#2D8A5E'], { event: 'spring', eventStage: 3 }),
   item('banner', 'hearts', 'Love Notes', ['#FF3E8A', '#EF4B2F'], { secret: true }),
 ];
 
@@ -323,7 +407,7 @@ export type Looks = Partial<Pick<Record<Slot, string>, 'frame' | 'ink' | 'title'
 
 export const titleName = (key?: string | null) => (key && key !== 'none' ? CATALOG_BY_ID.get(`title:${key}`)?.name ?? null : null);
 
-export const FREE_ITEMS = CATALOG.filter((i) => !i.level && !i.price && !i.elo && !i.achievement && !i.secret).map((i) => i.id);
+export const FREE_ITEMS = CATALOG.filter((i) => !i.level && !i.price && !i.elo && !i.achievement && !i.secret && !i.event).map((i) => i.id);
 const FREE_SET = new Set(FREE_ITEMS);
 
 /** Owned item keys for a client-only slot (free defaults + anything in `owned`). */
@@ -362,6 +446,8 @@ export interface RewardsState {
   rating: { elo: number; peak: number; games: number; wins: number; losses: number; draws: number } | null;
   counts: Counts;
   achievements: string[];
+  /** Per-season progress for annual holiday events, keyed by `${eventId}:${seasonYear}`. */
+  eventProgress?: Record<string, EventCounts>;
   /** True for developer accounts with every catalog style unlocked automatically. */
   isDev?: boolean;
 }

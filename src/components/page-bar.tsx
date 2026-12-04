@@ -19,6 +19,8 @@ export function PageBar({
   onBack,
   backLabel = 'Back to front page',
   extra,
+  rightSlot,
+  dockSettingsOnly = false,
   alwaysShowTitle = false,
   className,
 }: {
@@ -27,6 +29,10 @@ export function PageBar({
   backLabel?: string;
   /** Small controls after the back button (e.g. refresh). */
   extra?: ReactNode;
+  /** Controls placed on the right side right before the dock. */
+  rightSlot?: ReactNode;
+  /** Hide sound and friends buttons in the dock, keeping only settings. */
+  dockSettingsOnly?: boolean;
   /** Show the title from the start (pages without a big masthead). */
   alwaysShowTitle?: boolean;
   className?: string;
@@ -75,7 +81,8 @@ export function PageBar({
         >
           {title}
         </p>
-        <InlineDock className="shrink-0" />
+        {rightSlot}
+        <InlineDock className="shrink-0" settingsOnly={dockSettingsOnly} />
       </div>
     </div>
   );

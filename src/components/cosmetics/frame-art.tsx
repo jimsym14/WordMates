@@ -1241,6 +1241,317 @@ export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2:
         </g>
       );
 
+    /* ── Seasonal & Holiday Frames (Back) ──────────────────────────────── */
+
+    case 'christmas':
+      return (
+        <g>
+          {/* Lush pine-needle holiday wreath ring */}
+          <circle cx="50" cy="50" r="46" fill={c2} stroke={INK} strokeWidth="2.1" />
+          <circle cx="50" cy="50" r="41" fill="none" stroke="#0C4A26" strokeWidth="4.2" strokeDasharray="3.2 2.4" opacity="0.55" />
+          {/* Candy-cane spiral inner trim */}
+          <circle cx="50" cy="50" r="39.2" fill="none" stroke="#FFFDF8" strokeWidth="2.8" />
+          <circle cx="50" cy="50" r="39.2" fill="none" stroke={c1} strokeWidth="2.8" strokeDasharray="4.5 4.5" />
+          {/* Evergreen pine tufts radiating around the wreath */}
+          {ring(16, 46.8, (x, y, deg, i) => (
+            <path
+              key={i}
+              d="M0 -4.8 L2.2 0 L0 3.2 L-2.2 0 Z"
+              fill={i % 2 === 0 ? c2 : '#268C4E'}
+              stroke={INK}
+              strokeWidth="1"
+              transform={`translate(${x} ${y}) rotate(${deg})`}
+            />
+          ))}
+          {/* Twinkling golden & crimson fairy-light bulbs around the ring */}
+          {ring(12, 45.2, (x, y, _d, i) => (
+            <g key={i} transform={`translate(${x} ${y})`}>
+              <circle r="3.6" fill={i % 3 === 0 ? '#FFE066' : i % 3 === 1 ? c1 : '#66D9FF'} opacity="0.34" />
+              <circle r="2.2" fill={i % 3 === 0 ? '#FFE066' : i % 3 === 1 ? c1 : '#66D9FF'} stroke={INK} strokeWidth="0.9" />
+            </g>
+          ), 15)}
+          {/* Delicate snowflakes peeking off the left & right */}
+          <g stroke="#FFFDF8" strokeWidth="1.2" strokeLinecap="round" opacity="0.9">
+            <path d="M2 36 H8 M5 33 V39 M3 34 L7 38 M7 34 L3 38" />
+            <path d="M92 60 H98 M95 57 V63 M93 58 L97 62 M97 58 L93 62" />
+          </g>
+        </g>
+      );
+
+    case 'halloween':
+      return (
+        <g>
+          {/* Eerie moonlit pumpkin & witching-violet outer aura */}
+          <circle cx="50" cy="50" r="47.5" fill="#1A0E2B" stroke={INK} strokeWidth="2.2" />
+          <circle cx="50" cy="50" r="44.2" fill="none" stroke={c1} strokeWidth="2.6" strokeDasharray="7 3.5" />
+          {/* Spooky radial cobweb threads between the rings */}
+          {ring(12, 46, (x, y, _d, i) => {
+            const [ix, iy] = polar((360 * i) / 12, 36);
+            return <line key={i} x1={ix} y1={iy} x2={x} y2={y} stroke="#E9D8FD" strokeWidth="0.85" opacity="0.52" />;
+          })}
+          <circle cx="50" cy="50" r="42" fill="none" stroke="#E9D8FD" strokeWidth="0.8" opacity="0.45" />
+          <circle cx="50" cy="50" r="39" fill="none" stroke="#E9D8FD" strokeWidth="0.7" opacity="0.38" />
+          {/* Glowing ectoplasm & pumpkin-spark dots */}
+          {ring(8, 46.5, (x, y, _d, i) => (
+            <circle key={i} cx={x} cy={y} r="2.2" fill={i % 2 === 0 ? c1 : c2} stroke={INK} strokeWidth="1" />
+          ), 22.5)}
+        </g>
+      );
+
+    case 'summer':
+      return (
+        <g>
+          {/* Sunburst rays radiating behind the tropical lei */}
+          <path d={starPath(18, 52.5, 43)} fill="#F7C948" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          <circle cx="50" cy="50" r="43.5" fill={c1} stroke={INK} strokeWidth="2" />
+          {/* Turquoise pool ripple inner ring */}
+          <circle cx="50" cy="50" r="39.5" fill="none" stroke="#FFF8EB" strokeWidth="2.2" strokeDasharray="5 3" />
+          {/* Tropical lei flower petals around the rim */}
+          {ring(10, 44.8, (x, y, deg, i) => (
+            <circle
+              key={i}
+              cx={x}
+              cy={y}
+              r="3.4"
+              fill={i % 2 === 0 ? c2 : '#FFDA66'}
+              stroke={INK}
+              strokeWidth="1.1"
+              transform={`rotate(${deg} ${x} ${y})`}
+            />
+          ))}
+        </g>
+      );
+
+    case 'pascha':
+      return (
+        <g>
+          {/* Cycladic Aegean blue halo with crisp white Greek meander dashes */}
+          <circle cx="50" cy="50" r="46.5" fill={c1} stroke={INK} strokeWidth="2.1" />
+          <circle cx="50" cy="50" r="42.5" fill="none" stroke="#FFFFFF" strokeWidth="2.4" strokeDasharray="4.5 2.5" />
+          <circle cx="50" cy="50" r="38.8" fill="none" stroke="#F5C742" strokeWidth="1.6" />
+          {/* Spring olive leaves hugging the left and right arcs */}
+          {[-140, -118, -96, -74, -52, 52, 74, 96, 118, 140].map((deg, i) => {
+            const [x, y] = polar(deg, 45.8);
+            return (
+              <ellipse
+                key={i}
+                cx={x}
+                cy={y}
+                rx="4.2"
+                ry="2.2"
+                fill="#2E8B57"
+                stroke={INK}
+                strokeWidth="1"
+                transform={`rotate(${deg + (deg < 0 ? 28 : -28)} ${x} ${y})`}
+              />
+            );
+          })}
+        </g>
+      );
+
+    case 'apokries':
+      return (
+        <g>
+          {/* Scalloped carnival jester-ruff collar */}
+          <path d={rosettePath(14, 51, 42.5)} fill={c1} stroke={INK} strokeWidth="2" />
+          <circle cx="50" cy="50" r="42.5" fill={c2} stroke={INK} strokeWidth="1.8" />
+          <circle cx="50" cy="50" r="39.2" fill="none" stroke="#FFFDF9" strokeWidth="2" strokeDasharray="3.5 3.5" />
+          {/* Flying confetti diamonds */}
+          {ring(12, 46.5, (x, y, deg, i) => (
+            <rect
+              key={i}
+              x={x - 2.1}
+              y={y - 2.1}
+              width="4.2"
+              height="4.2"
+              fill={i % 3 === 0 ? '#FF4D9E' : i % 3 === 1 ? '#FACC15' : '#38BDF8'}
+              stroke={INK}
+              strokeWidth="0.9"
+              transform={`rotate(${deg + 45} ${x} ${y})`}
+            />
+          ))}
+        </g>
+      );
+
+    case 'muertos':
+      return (
+        <g>
+          {/* Deep fiesta velvet backing */}
+          <circle cx="50" cy="50" r="46" fill="#1F1033" stroke={INK} strokeWidth="2.1" />
+          {/* Lush ring of blooming orange Cempasúchil (marigold) rosettes */}
+          {ring(12, 45.5, (x, y, _d, i) => (
+            <g key={i} transform={`translate(${x} ${y})`}>
+              <path d={rosettePath(7, 5.8, 3.4).replace(/50/g, '0')} fill="none" />
+              <circle r="5.2" fill={i % 2 === 0 ? c1 : '#FF9E2C'} stroke={INK} strokeWidth="1.2" />
+              <circle r="2.6" fill={i % 2 === 0 ? '#FFD166' : c2} />
+            </g>
+          ))}
+          <circle cx="50" cy="50" r="39.2" fill="none" stroke={c2} strokeWidth="2.2" strokeDasharray="3 3" />
+        </g>
+      );
+
+    case 'vivamexico':
+      return (
+        <g>
+          {/* Festive tricolor fiesta ring: emerald, warm cream, crimson */}
+          <circle cx="50" cy="50" r="46.5" fill={c1} stroke={INK} strokeWidth="2.1" />
+          <path d={arcPath(44, 0, 120)} fill="none" stroke={c1} strokeWidth="6" />
+          <path d={arcPath(44, 120, 240)} fill="none" stroke="#FFFDF8" strokeWidth="6" />
+          <path d={arcPath(44, 240, 360)} fill="none" stroke={c2} strokeWidth="6" />
+          <circle cx="50" cy="50" r="47" fill="none" stroke={INK} strokeWidth="1.9" />
+          {/* Golden Talavera scallop studs */}
+          {ring(12, 46.8, (x, y, _d, i) => (
+            <circle key={i} cx={x} cy={y} r="2.2" fill="#F5C43D" stroke={INK} strokeWidth="0.95" />
+          ), 15)}
+        </g>
+      );
+
+    case 'americana':
+      return (
+        <g>
+          {/* Loud 50s retro diner starburst in patriotic gold + neon red */}
+          <path d={starPath(16, 53.5, 42.5)} fill="#FACC15" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+          <circle cx="50" cy="50" r="44.5" fill={c2} stroke={INK} strokeWidth="2.1" />
+          {/* Bold red-and-white striped racing ring */}
+          <circle cx="50" cy="50" r="40.5" fill="none" stroke="#FFFFFF" strokeWidth="3.5" />
+          <circle cx="50" cy="50" r="40.5" fill="none" stroke={c1} strokeWidth="3.5" strokeDasharray="5 5" />
+          {/* Orbiting white stars on the royal blue band */}
+          {ring(10, 44.5, (x, y, deg, i) => (
+            <path
+              key={i}
+              d={starPath(5, 3.1, 1.35, undefined, x, y)}
+              fill="#FFFFFF"
+              stroke={INK}
+              strokeWidth="0.6"
+              transform={`rotate(${deg} ${x} ${y})`}
+            />
+          ))}
+        </g>
+      );
+
+    case 'newyear':
+      return (
+        <g>
+          {/* Art Deco champagne-gold sunburst halo */}
+          <path d={starPath(20, 52, 43.5)} fill={c1} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+          <circle cx="50" cy="50" r="44" fill={c2} stroke={INK} strokeWidth="2.1" />
+          {/* Midnight clockface 12-hour ticks */}
+          {ring(12, 41.2, (x, y, deg, i) => (
+            <line
+              key={i}
+              x1={x}
+              y1={y}
+              x2={polar(deg, i % 3 === 0 ? 44.8 : 43.4)[0]}
+              y2={polar(deg, i % 3 === 0 ? 44.8 : 43.4)[1]}
+              stroke={c1}
+              strokeWidth={i % 3 === 0 ? '2.2' : '1.2'}
+              strokeLinecap="round"
+            />
+          ))}
+        </g>
+      );
+
+    case 'valentine':
+      return (
+        <g>
+          {/* Scalloped vintage lace doily heart ring */}
+          <path d={rosettePath(18, 51, 44.2)} fill="#FFF5F8" stroke={INK} strokeWidth="1.7" />
+          <circle cx="50" cy="50" r="44.2" fill={c1} stroke={INK} strokeWidth="2" />
+          <circle cx="50" cy="50" r="40.2" fill="none" stroke="#FFF5F8" strokeWidth="1.8" strokeDasharray="2.2 2.8" />
+          {/* Cupid's golden arrow piercing diagonally behind */}
+          <g transform="rotate(-35 50 50)">
+            <line x1="-6" y1="50" x2="106" y2="50" stroke="#F5C43D" strokeWidth="3.2" strokeLinecap="round" />
+            <line x1="-6" y1="50" x2="106" y2="50" stroke={INK} strokeWidth="1" opacity="0.55" />
+            <polygon points="108,50 98,44 100,50 98,56" fill={c1} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+            <path d="M-7 45 L1 50 L-7 55 L-3 50 Z" fill="#FFF5F8" stroke={INK} strokeWidth="1.2" />
+          </g>
+        </g>
+      );
+
+    case 'lunar':
+      return (
+        <g>
+          {/* Imperial red lacquer & scalloped golden cloud halo */}
+          <path d={rosettePath(12, 50.5, 43.8)} fill={c2} stroke={INK} strokeWidth="1.7" />
+          <circle cx="50" cy="50" r="44.5" fill={c1} stroke={INK} strokeWidth="2" />
+          <circle cx="50" cy="50" r="40" fill="none" stroke={c2} strokeWidth="2" strokeDasharray="6 3" />
+          {/* Lucky gold coin charms at 4 cardinal points */}
+          {[0, 90, 180, 270].map((deg) => {
+            const [x, y] = polar(deg, 45.2);
+            return (
+              <g key={deg} transform={`translate(${x} ${y})`}>
+                <circle r="4.2" fill={c2} stroke={INK} strokeWidth="1.2" />
+                <rect x="-1.4" y="-1.4" width="2.8" height="2.8" fill={c1} stroke={INK} strokeWidth="0.7" />
+              </g>
+            );
+          })}
+        </g>
+      );
+
+    case 'spring':
+      return (
+        <g>
+          {/* Fresh meadow-green botanical vine ring */}
+          <circle cx="50" cy="50" r="45.2" fill="#E8F6EC" stroke={INK} strokeWidth="2" />
+          <circle cx="50" cy="50" r="42.5" fill="none" stroke={c2} strokeWidth="3.6" />
+          {/* Blooming 5-petal sakura & daisy blossoms around the wreath */}
+          {ring(8, 45, (x, y, _d, i) => (
+            <g key={i} transform={`translate(${x} ${y})`}>
+              {[0, 72, 144, 216, 288].map((a) => {
+                const [px, py] = polar(a, 2.8, 0, 0);
+                return <circle key={a} cx={px} cy={py} r="2.2" fill={i % 2 === 0 ? c1 : '#FFFDF9'} stroke={INK} strokeWidth="0.65" />;
+              })}
+              <circle r="1.7" fill="#FACC15" stroke={INK} strokeWidth="0.6" />
+            </g>
+          ), 22.5)}
+        </g>
+      );
+
+    case 'minecraft':
+      return (
+        <g>
+          {/* Chunky pixelated Minecraft grass-and-stone square bezel */}
+          <rect x="4" y="4" width="92" height="92" fill="#866043" stroke={INK} strokeWidth="2.4" />
+          {/* Top pixel grass turf overhang */}
+          <rect x="4" y="4" width="92" height="20" fill={c1} stroke={INK} strokeWidth="2" />
+          <path d="M4 24 H18 V30 H32 V24 H50 V31 H66 V24 H82 V29 H96" fill={c1} stroke={INK} strokeWidth="1.6" />
+          {/* Pixelated diamond & gold ore flecks in the stone corners */}
+          <rect x="9" y="78" width="6" height="6" fill={c2} stroke={INK} strokeWidth="1.1" />
+          <rect x="15" y="84" width="5" height="5" fill={c2} stroke={INK} strokeWidth="1" />
+          <rect x="82" y="76" width="6" height="6" fill="#F7C948" stroke={INK} strokeWidth="1.1" />
+          <rect x="76" y="83" width="5" height="5" fill="#F7C948" stroke={INK} strokeWidth="1" />
+          {/* Inner recessed inventory-slot frame */}
+          <rect x="11" y="11" width="78" height="78" fill="none" stroke="#FFFFFF" strokeWidth="2" opacity="0.55" />
+          <rect x="13" y="13" width="74" height="74" fill="none" stroke="#373737" strokeWidth="2" opacity="0.65" />
+        </g>
+      );
+
+    case 'cat':
+      return (
+        <g>
+          {/* Soft customizable cat-fur ring */}
+          <circle cx="50" cy="50" r="45.5" fill={c1} stroke={INK} strokeWidth="2.1" />
+          <circle cx="50" cy="50" r="41" fill="none" stroke={c2} strokeWidth="2.4" strokeDasharray="4 4" opacity="0.82" />
+          {/* Cute twitchy whiskers extending gently from left & right cheeks */}
+          <g stroke={INK} strokeWidth="1.7" strokeLinecap="round">
+            <path d="M8 44 L-3 41 M7 50 L-5 50 M8 56 L-3 59" />
+            <path d="M92 44 L103 41 M93 50 L105 50 M92 56 L103 59" />
+          </g>
+          {/* Tiny toe-bean paw prints nestled along the lower sides */}
+          {[-130, 130].map((deg) => {
+            const [x, y] = polar(deg, 45.2);
+            return (
+              <g key={deg} transform={`translate(${x} ${y}) rotate(${deg > 0 ? 25 : -25})`}>
+                <ellipse cy="1.2" rx="3.2" ry="2.4" fill={c2} stroke={INK} strokeWidth="0.9" />
+                <circle cx="-2.6" cy="-2" r="1.25" fill={c2} stroke={INK} strokeWidth="0.7" />
+                <circle cx="0" cy="-2.8" r="1.25" fill={c2} stroke={INK} strokeWidth="0.7" />
+                <circle cx="2.6" cy="-2" r="1.25" fill={c2} stroke={INK} strokeWidth="0.7" />
+              </g>
+            );
+          })}
+        </g>
+      );
+
     default:
       return null;
   }
@@ -1887,6 +2198,405 @@ export function FrameArtFront({ frame, c1, c2 }: { frame: string; c1: string; c2
           {/* Minimal Braun rotary detent micro-dots at 9 & 3 o'clock */}
           <circle cx="9.2" cy="50" r="2.2" fill={c1} stroke={INK} strokeWidth="1.1" />
           <circle cx="90.8" cy="50" r="2.2" fill={INK} />
+        </g>
+      );
+
+    /* ── Seasonal & Holiday Frames (Front: Hats, Masks & Charms!) ──────── */
+
+    case 'christmas':
+      return (
+        <g>
+          {/* Jaunty, super-festive Santa Hat perched right on top of the portrait! */}
+          <g transform="translate(50 11) rotate(9)">
+            {/* Main plush crimson hat body curving to the right */}
+            <path
+              d="M-25 8 C-23 -12 -6 -25 11 -21 C22 -19 29 -10 31 0 C25 -3 19 -5 14 -2 C10 1 13 6 19 8 Z"
+              fill={c1}
+              stroke={INK}
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            {/* Soft highlight curve along the crown of the Santa hat */}
+            <path
+              d="M-16 1 C-13 -11 -2 -18 11 -16"
+              fill="none"
+              stroke="#FFFFFF"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              opacity="0.45"
+            />
+            {/* Fluffy scalloped white fur brim hugging the forehead */}
+            <path
+              d="M-27 8 C-28 2 -21 0 -17 3 C-13 -1 -5 -1 -1 2 C4 -1 12 -1 16 3 C21 0 27 3 26 8 C26 13 19 15 14 13 C9 15 2 15 -2 13 C-7 15 -14 15 -18 13 C-23 14 -27 12 -27 8 Z"
+              fill="#FFFDF8"
+              stroke={INK}
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {/* Bouncy white fur pom-pom at the drooping tip */}
+            <circle cx="32.5" cy="1.5" r="6.2" fill="#FFFDF8" stroke={INK} strokeWidth="2" />
+            <circle cx="31" cy="-0.3" r="2" fill="#FFFFFF" opacity="0.85" />
+          </g>
+
+          {/* Holly leaves & bright crimson berry cluster at 6 o'clock */}
+          <g transform="translate(50 90)">
+            <path
+              d="M-1 0 C-7 -6 -15 -5 -18 1 C-13 2 -11 6 -7 6 C-4 5 -2 3 -1 0 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M1 0 C7 -6 15 -5 18 1 C13 2 11 6 7 6 C4 5 2 3 1 0 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <circle cx="-3.4" cy="1.8" r="3.1" fill={c1} stroke={INK} strokeWidth="1.3" />
+            <circle cx="3.4" cy="1.8" r="3.1" fill={c1} stroke={INK} strokeWidth="1.3" />
+            <circle cx="0" cy="-1.4" r="3.2" fill={c1} stroke={INK} strokeWidth="1.3" />
+            <circle cx="-0.9" cy="-2.4" r="0.9" fill="#FFFFFF" opacity="0.85" />
+          </g>
+        </g>
+      );
+
+    case 'halloween':
+      return (
+        <g>
+          {/* Dramatic crooked Witch Hat perched jauntily over the top! */}
+          <g transform="translate(50 11) rotate(-8)">
+            {/* Sweeping curved brim */}
+            <ellipse cx="0" cy="8.5" rx="34" ry="7.8" fill="#1D1030" stroke={INK} strokeWidth="2.1" />
+            <path d="M-26 9.5 Q0 14.5 26 9.5" fill="none" stroke={c2} strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+            {/* Tall crooked pointed spire */}
+            <path
+              d="M-19 7 L-10 -15 L2 -28 L16 -21 L8 -13 L19 7 Z"
+              fill="#261540"
+              stroke={INK}
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            {/* Festive pumpkin-orange hatband + golden buckle */}
+            <path d="M-17.8 2.5 Q0 7.2 17.8 2.5 L19 7.2 Q0 11.8 -19 7.2 Z" fill={c1} stroke={INK} strokeWidth="1.5" />
+            <rect x="-4.8" y="2.8" width="9.6" height="6.8" rx="1.4" fill="#FBBF24" stroke={INK} strokeWidth="1.5" />
+            <rect x="-2" y="4.8" width="4" height="2.8" rx="0.6" fill="#261540" />
+          </g>
+
+          {/* Swooping little bat silhouette on the right rim */}
+          <g transform="translate(91 34) rotate(18)">
+            <path
+              d="M0 0 C-3 -4 -8 -4 -10 1 C-7 1 -5 3 -4 5 C-2 3 -1 3 0 4 C1 3 2 3 4 5 C5 3 7 1 10 1 C8 -4 3 -4 0 0 Z"
+              fill="#170C26"
+              stroke={c1}
+              strokeWidth="0.9"
+              strokeLinejoin="round"
+            />
+          </g>
+
+          {/* Glowing grinning mini Jack-o'-lantern charm at 6 o'clock */}
+          <g transform="translate(50 90)">
+            <rect x="-1.6" y="-10" width="3.2" height="4.2" rx="1" fill="#247A3C" stroke={INK} strokeWidth="1.1" />
+            <ellipse cx="0" cy="0" rx="10.5" ry="8.2" fill={c1} stroke={INK} strokeWidth="1.8" />
+            <ellipse cx="0" cy="0" rx="5.2" ry="8" fill="none" stroke={INK} strokeWidth="0.9" opacity="0.35" />
+            {/* Glowing carved triangular eyes & toothy grin */}
+            <polygon points="-5.2,-1.2 -2.2,-3.2 -2.2,0.5" fill="#FFF3B0" />
+            <polygon points="5.2,-1.2 2.2,-3.2 2.2,0.5" fill="#FFF3B0" />
+            <path d="M-5.5 2.4 L-3 4.4 L-1.2 2.8 L0 4.6 L1.2 2.8 L3 4.4 L5.5 2.4 L3.5 5.4 L-3.5 5.4 Z" fill="#FFF3B0" />
+          </g>
+        </g>
+      );
+
+    case 'summer':
+      return (
+        <g>
+          {/* Perched retro beach sunglasses on top */}
+          <g transform="translate(50 14)">
+            <path d="M-21 -1 Q-11 -6 -3 -1 L3 -1 Q11 -6 21 -1" fill="none" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+            <path d="M-21 -1 C-21 6 -15 9 -10 9 C-5 9 -3 5 -3 -1 Z" fill="#102C42" stroke={c2} strokeWidth="2.1" />
+            <path d="M3 -1 C3 5 5 9 10 9 C15 9 21 6 21 -1 Z" fill="#102C42" stroke={c2} strokeWidth="2.1" />
+            <line x1="-17" y1="2" x2="-12" y2="5.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+            <line x1="7" y1="2" x2="12" y2="5.5" stroke="#FFFFFF" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+          </g>
+          {/* Hibiscus blossom charm at 5 o'clock */}
+          <g transform="translate(80 80)">
+            {[0, 72, 144, 216, 288].map((a) => {
+              const [px, py] = polar(a, 5.2, 0, 0);
+              return <circle key={a} cx={px} cy={py} r="4.2" fill={c2} stroke={INK} strokeWidth="1.2" />;
+            })}
+            <circle r="2.8" fill="#FACC15" stroke={INK} strokeWidth="1.1" />
+          </g>
+        </g>
+      );
+
+    case 'pascha':
+      return (
+        <g>
+          {/* Glowing Easter Lambada candle flame crowning 12 o'clock */}
+          <g transform="translate(50 6)">
+            <circle cx="0" cy="-3" r="9" fill="#FFE066" opacity="0.32" />
+            <path d="M0 -12 C5 -6 5 1 0 3 C-5 1 -5 -6 0 -12 Z" fill="#F59E0B" stroke={INK} strokeWidth="1.4" />
+            <path d="M0 -7.5 C2.5 -4 2.5 0 0 1.5 C-2.5 0 -2.5 -4 0 -7.5 Z" fill="#FFFBEB" />
+            <rect x="-3.4" y="3" width="6.8" height="8" rx="1.5" fill="#FFFDF8" stroke={INK} strokeWidth="1.5" />
+            <path d="M-3.4 6 L3.4 8.2" stroke={c1} strokeWidth="1.6" />
+          </g>
+          {/* Twin painted crimson Greek Easter eggs (Kokkina Avga) at 6 o'clock */}
+          <g transform="translate(50 90)">
+            <ellipse cx="-6.2" cy="0.8" rx="5.5" ry="7.2" fill={c2} stroke={INK} strokeWidth="1.6" transform="rotate(-18 -6.2 0.8)" />
+            <ellipse cx="6.2" cy="0.8" rx="5.5" ry="7.2" fill={c2} stroke={INK} strokeWidth="1.6" transform="rotate(18 6.2 0.8)" />
+            <circle cx="-7.5" cy="-1.8" r="1.4" fill="#FFFFFF" opacity="0.65" />
+            <circle cx="4.8" cy="-1.8" r="1.4" fill="#FFFFFF" opacity="0.65" />
+          </g>
+        </g>
+      );
+
+    case 'apokries':
+      return (
+        <g>
+          {/* Ornate Patras Carnival Masquerade Mask crowning the top */}
+          <g transform="translate(50 13)">
+            <path
+              d="M-24 2 C-20 -7 -8 -7 0 -2 C8 -7 20 -7 24 2 C19 8 10 9 4 5 L0 2 L-4 5 C-10 9 -19 8 -24 2 Z"
+              fill={c1}
+              stroke={INK}
+              strokeWidth="1.8"
+              strokeLinejoin="round"
+            />
+            <ellipse cx="-10" cy="1" rx="4.5" ry="2.6" fill="#FFFDF9" stroke={INK} strokeWidth="1.2" />
+            <ellipse cx="10" cy="1" rx="4.5" ry="2.6" fill="#FFFDF9" stroke={INK} strokeWidth="1.2" />
+            <path d={SPARKLE} fill={c2} stroke={INK} strokeWidth="0.9" transform="translate(0 -5.5) scale(1.1)" />
+          </g>
+          {/* Colorful hexagonal Clean Monday Kite (Chartaetos) charm */}
+          <g transform="translate(83 80) rotate(16)">
+            <polygon points="0,-9 7,-3 5,6 -5,6 -7,-3" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M0 -9 V6 M-7 -3 L7 -3" stroke={INK} strokeWidth="1" opacity="0.65" />
+            <path d="M0 6 Q4 12 -1 16" fill="none" stroke="#FF4D9E" strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        </g>
+      );
+
+    case 'muertos':
+      return (
+        <g>
+          {/* Triple blooming marigold & folk calavera crest at 12 o'clock */}
+          <g transform="translate(50 10)">
+            <circle cx="-13" cy="3" r="6.5" fill={c1} stroke={INK} strokeWidth="1.5" />
+            <circle cx="-13" cy="3" r="3" fill="#FFD166" />
+            <circle cx="13" cy="3" r="6.5" fill={c1} stroke={INK} strokeWidth="1.5" />
+            <circle cx="13" cy="3" r="3" fill="#FFD166" />
+            <circle cx="0" cy="-1" r="8" fill="#FF9E2C" stroke={INK} strokeWidth="1.7" />
+            <circle cx="0" cy="-1" r="4" fill={c2} stroke={INK} strokeWidth="1.1" />
+            <circle cx="0" cy="-1" r="1.6" fill="#FFF8EB" />
+          </g>
+          {/* Twin glowing altar candles flanking 7 & 5 o'clock */}
+          {[-26, 26].map((dx, i) => (
+            <g key={i} transform={`translate(${50 + dx} 80)`}>
+              <path d="M0 -10 C2.6 -6.5 2.6 -3 0 -2 C-2.6 -3 -2.6 -6.5 0 -10 Z" fill="#FACC15" stroke={INK} strokeWidth="0.9" />
+              <rect x="-3" y="-2" width="6" height="9" rx="1.2" fill="#FFF8EB" stroke={INK} strokeWidth="1.3" />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'vivamexico':
+      return (
+        <g>
+          {/* Festive Embroidered Sombrero perched right on top! */}
+          <g transform="translate(50 12) rotate(-5)">
+            {/* Wide curved upturned sombrero brim */}
+            <path
+              d="M-34 5 C-28 14 28 14 34 5 C35 0 26 2 18 4 L-18 4 C-26 2 -35 0 -34 5 Z"
+              fill="#E8B954"
+              stroke={INK}
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {/* Tall rounded sombrero crown */}
+            <path
+              d="M-15 4 C-14 -14 -7 -20 0 -20 C7 -20 14 -14 15 4 Z"
+              fill="#D9A03B"
+              stroke={INK}
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+            {/* Tricolor fiesta hatband & embroidered zigzag */}
+            <path d="M-14.5 0 H14.5" stroke={c2} strokeWidth="3.5" />
+            <path d="M-25 8 L-18 5 L-11 8.5 L-4 5 L3 8.5 L10 5 L17 8.5 L24 5" fill="none" stroke={c1} strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
+            {/* Dangling pom-pom tassels */}
+            <circle cx="-26" cy="11.5" r="2.2" fill={c1} stroke={INK} strokeWidth="0.9" />
+            <circle cx="0" cy="13" r="2.2" fill="#FFFDF8" stroke={INK} strokeWidth="0.9" />
+            <circle cx="26" cy="11.5" r="2.2" fill={c2} stroke={INK} strokeWidth="0.9" />
+          </g>
+        </g>
+      );
+
+    case 'americana':
+      return (
+        <g>
+          {/* Tall Kitsch Uncle Sam Stars-and-Stripes Top Hat perched on top! */}
+          <g transform="translate(50 9) rotate(7)">
+            {/* Red-and-white striped cylindrical crown */}
+            <path d="M-16 6 L-19 -20 Q0 -24 19 -20 L16 6 Z" fill="#FFFFFF" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+            <path d="M-12 -21 L-10 6 M-4 -22 L-3 6 M4 -22 L3 6 M12 -21 L10 6" stroke={c1} strokeWidth="3.6" />
+            <path d="M-16 6 L-19 -20 Q0 -24 19 -20 L16 6 Z" fill="none" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+            {/* Star-spangled cobalt hatband */}
+            <rect x="-16.8" y="-2" width="33.6" height="8" rx="1" fill={c2} stroke={INK} strokeWidth="1.6" />
+            {[-10, 0, 10].map((sx) => (
+              <path key={sx} d={starPath(5, 2.8, 1.2, undefined, sx, 2)} fill="#FFFFFF" />
+            ))}
+            {/* Wide curved top-hat brim */}
+            <ellipse cx="0" cy="7.5" rx="28" ry="5.5" fill={c2} stroke={INK} strokeWidth="2" />
+          </g>
+          {/* Neon chrome starburst badge at 6 o'clock */}
+          <g transform="translate(50 90)">
+            <path d={starPath(5, 8.8, 4.2, undefined, 0, 0)} fill="#FACC15" stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+            <path d={starPath(5, 4.2, 2, undefined, 0, 0)} fill={c1} />
+          </g>
+        </g>
+      );
+
+    case 'newyear':
+      return (
+        <g>
+          {/* Sparkling Midnight Countdown Party Crown / Top Hat */}
+          <g transform="translate(50 10) rotate(-6)">
+            <path d="M-16 7 L-18 -16 Q0 -20 18 -16 L16 7 Z" fill={c2} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+            <rect x="-16.5" y="0" width="33" height="6.5" fill={c1} stroke={INK} strokeWidth="1.5" />
+            <ellipse cx="0" cy="7.5" rx="25" ry="5" fill={c2} stroke={INK} strokeWidth="1.9" />
+            <path d={SPARKLE} fill="#FFFDF8" stroke={INK} strokeWidth="0.9" transform="translate(0 -9) scale(1.25)" />
+          </g>
+          {/* Bursting champagne sparkles */}
+          <path d={SPARKLE} fill={c1} stroke={INK} strokeWidth="0.9" transform="translate(88 26) scale(1.3)" />
+          <path d={SPARKLE} fill="#FFFDF8" stroke={INK} strokeWidth="0.9" transform="translate(12 72) scale(1.1)" />
+        </g>
+      );
+
+    case 'valentine':
+      return (
+        <g>
+          {/* Plump double candy-heart crest at 6 o'clock */}
+          <g transform="translate(50 86)">
+            <path d={HEART} fill={c2} stroke={INK} strokeWidth="1.5" transform="translate(-8 -2) rotate(-18) scale(1.15)" />
+            <path d={HEART} fill={c1} stroke={INK} strokeWidth="1.6" transform="translate(4 -3) rotate(12) scale(1.3)" />
+          </g>
+          <path d={SPARKLE} fill="#FFF5F8" stroke={INK} strokeWidth="0.9" transform="translate(84 20) scale(1.15)" />
+        </g>
+      );
+
+    case 'lunar':
+      return (
+        <g>
+          {/* Twin glowing red silk palace lanterns hanging at 10 & 2 o'clock */}
+          {[-34, 34].map((dx, i) => (
+            <g key={i} transform={`translate(${50 + dx} 24)`}>
+              <line x1="0" y1="-10" x2="0" y2="-5" stroke={c2} strokeWidth="1.6" />
+              <rect x="-3.5" y="-5" width="7" height="2.4" rx="0.8" fill={c2} stroke={INK} strokeWidth="1" />
+              <ellipse cx="0" cy="2" rx="6.5" ry="5.8" fill={c1} stroke={INK} strokeWidth="1.5" />
+              <ellipse cx="0" cy="2" rx="3" ry="5.6" fill="none" stroke={c2} strokeWidth="0.9" />
+              <rect x="-3" y="7.5" width="6" height="2.2" rx="0.8" fill={c2} stroke={INK} strokeWidth="1" />
+              <line x1="0" y1="9.7" x2="0" y2="15" stroke={c2} strokeWidth="1.8" strokeLinecap="round" />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'spring':
+      return (
+        <g>
+          {/* Pair of delicate fluttering spring butterflies on the upper right & lower left */}
+          <g transform="translate(84 22) rotate(22)">
+            <ellipse cx="-4" cy="-2" rx="4.5" ry="3.2" fill={c1} stroke={INK} strokeWidth="1.1" transform="rotate(-24 -4 -2)" />
+            <ellipse cx="4" cy="-2" rx="4.5" ry="3.2" fill={c1} stroke={INK} strokeWidth="1.1" transform="rotate(24 4 -2)" />
+            <ellipse cx="-3" cy="3" rx="3.2" ry="2.4" fill="#FACC15" stroke={INK} strokeWidth="1" />
+            <ellipse cx="3" cy="3" rx="3.2" ry="2.4" fill="#FACC15" stroke={INK} strokeWidth="1" />
+            <line x1="0" y1="-4" x2="0" y2="5" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+          <g transform="translate(16 78) rotate(-28) scale(0.85)">
+            <ellipse cx="-4" cy="-2" rx="4.5" ry="3.2" fill="#FFFDF9" stroke={INK} strokeWidth="1.2" transform="rotate(-24 -4 -2)" />
+            <ellipse cx="4" cy="-2" rx="4.5" ry="3.2" fill="#FFFDF9" stroke={INK} strokeWidth="1.2" transform="rotate(24 4 -2)" />
+            <line x1="0" y1="-4" x2="0" y2="5" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+          </g>
+        </g>
+      );
+
+    case 'minecraft':
+      return (
+        <g>
+          {/* Pixelated Diamond Helmet crest resting on top of the portrait! */}
+          <g transform="translate(50 11)">
+            <path
+              d="M-24 6 V-12 H-18 V-18 H18 V-12 H24 V6 H14 V-4 H-14 V6 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="2.1"
+              strokeLinejoin="miter"
+            />
+            {/* Pixel sheen blocks on the diamond helmet */}
+            <rect x="-15" y="-15" width="9" height="4" fill="#FFFFFF" opacity="0.6" />
+            <rect x="-15" y="-11" width="4" height="5" fill="#FFFFFF" opacity="0.4" />
+            <rect x="11" y="-11" width="6" height="14" fill="#0B5A6B" opacity="0.35" />
+          </g>
+          {/* Classic 8-bit red pixel heart at 6 o'clock */}
+          <g transform="translate(50 90)">
+            <path
+              d="M-8 -5 H-2 V-2 H2 V-5 H8 V2 H5 V5 H2 V8 H-2 V5 H-5 V2 H-8 Z"
+              fill="#E52521"
+              stroke={INK}
+              strokeWidth="1.5"
+              strokeLinejoin="miter"
+            />
+            <rect x="-5.5" y="-3" width="2.5" height="2.5" fill="#FFFFFF" opacity="0.8" />
+          </g>
+        </g>
+      );
+
+    case 'cat':
+      return (
+        <g>
+          {/* Left fluffy customizable Cat Ear perched on top-left */}
+          <g transform="translate(26 17) rotate(-22)">
+            <path
+              d="M-12 10 C-12 -4 -5 -16 0 -20 C6 -16 12 -4 12 10 Q0 6 -12 10 Z"
+              fill={c1}
+              stroke={INK}
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M-6.8 6.8 C-6.4 -2 -2.6 -10 0 -13 C2.8 -10 6.4 -2 6.8 6.8 Q0 4.2 -6.8 6.8 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+          </g>
+          {/* Right fluffy customizable Cat Ear perched on top-right */}
+          <g transform="translate(74 17) rotate(22)">
+            <path
+              d="M-12 10 C-12 -4 -6 -16 0 -20 C5 -16 12 -4 12 10 Q0 6 -12 10 Z"
+              fill={c1}
+              stroke={INK}
+              strokeWidth="2.1"
+              strokeLinejoin="round"
+            />
+            <path
+              d="M-6.8 6.8 C-6.4 -2 -2.8 -10 0 -13 C2.6 -10 6.4 -2 6.8 6.8 Q0 4.2 -6.8 6.8 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.2"
+              strokeLinejoin="round"
+            />
+          </g>
+          {/* Cute ribbon bow & golden jingle bell collar at 6 o'clock */}
+          <g transform="translate(50 90)">
+            <path d="M-11 -2 L-2 1 L-11 5 Z" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+            <path d="M11 -2 L2 1 L11 5 Z" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+            <circle cx="0" cy="2.5" r="4.8" fill="#F7C448" stroke={INK} strokeWidth="1.6" />
+            <path d="M-3.4 3.4 H3.4" stroke={INK} strokeWidth="1.1" strokeLinecap="round" />
+            <circle cx="0" cy="3.8" r="1.1" fill={INK} />
+            <circle cx="-1.6" cy="0.6" r="1.1" fill="#FFFFFF" opacity="0.8" />
+          </g>
         </g>
       );
 

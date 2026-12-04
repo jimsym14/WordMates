@@ -6,6 +6,7 @@ import type { ChatMediaPayload, ChatMessageReplyPayload } from '@/types/chat';
 import { cn } from '@/lib/utils';
 
 export const STICKER_DELETED_EVENT = 'wm:sticker-deleted';
+export const STICKER_SAVED_EVENT = 'wm:sticker-saved';
 
 /**
  * Cute, non-aggressive Riso-print placeholder shown when a user removes a

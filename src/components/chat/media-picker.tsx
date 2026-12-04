@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Loader2, Plus, Scissors, Search, Sparkles, Sticker, Trash2, X } from 'lucide-react';
 
-import { STICKER_DELETED_EVENT } from '@/components/chat/chat-media';
+import { STICKER_DELETED_EVENT, STICKER_SAVED_EVENT } from '@/components/chat/chat-media';
 import { StickerCutterModal } from '@/components/chat/sticker-cutter-modal';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
@@ -291,6 +291,23 @@ export function MediaPicker({
     return () => {
       active = false;
     };
+  }, []);
+
+  // Keep the open sticker sheet in sync when stickers are saved or replaced from a chat message.
+  useEffect(() => {
+    const onSaved = (event: Event) => {
+      const detail = (event as CustomEvent<{ sticker?: SavedSticker; removedIds?: string[] }>).detail;
+      const removed = new Set(detail?.removedIds ?? []);
+      const added = detail?.sticker;
+      if (!added && removed.size === 0) return;
+      setStickers((prev) => {
+        const filtered = removed.size > 0 ? prev.filter((item) => !removed.has(item.id)) : prev;
+        if (!added || filtered.some((item) => item.id === added.id)) return filtered;
+        return [added, ...filtered];
+      });
+    };
+    window.addEventListener(STICKER_SAVED_EVENT, onSaved);
+    return () => window.removeEventListener(STICKER_SAVED_EVENT, onSaved);
   }, []);
 
   // Debounce GIF search input to respect GIPHY quota

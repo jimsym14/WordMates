@@ -145,6 +145,21 @@ export const DEFAULT_FRAME_COLORS: Record<string, [string, string]> = {
   bauhaus: ['#C92A22', '#1D49A8'],
   solarpunk: ['#19824D', '#D99B26'],
   cassette: ['#E05219', '#2A7A68'],
+  minecraft: ['#4A9E2B', '#4CE0F5'],
+  cat: ['#E58F54', '#FFA6C9'],
+  // Seasonal holiday frames
+  christmas: ['#C62828', '#146B3A'],
+  halloween: ['#E85D04', '#7209B7'],
+  summer: ['#0088C2', '#F26430'],
+  pascha: ['#0B5ED7', '#C82828'],
+  apokries: ['#7B2CBF', '#F59E0B'],
+  muertos: ['#E86A10', '#B5179E'],
+  vivamexico: ['#0C7540', '#CE2029'],
+  americana: ['#D4202C', '#1445A8'],
+  newyear: ['#D4A017', '#1B254B'],
+  valentine: ['#D92662', '#F285A2'],
+  lunar: ['#C8232C', '#D99B16'],
+  spring: ['#D95B86', '#2D8A5E'],
 };
 
 /**
@@ -196,6 +211,21 @@ export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
   bauhaus: ['#C92A22', '#1D49A8'],
   solarpunk: ['#19824D', '#E0A426'],
   cassette: ['#E05219', '#2A7A68'],
+  minecraft: ['#4A9E2B', '#4CE0F5'],
+  cat: ['#E58F54', '#FFA6C9'],
+  // Seasonal holiday banners
+  christmas: ['#C62828', '#146B3A'],
+  halloween: ['#E85D04', '#7209B7'],
+  summer: ['#0088C2', '#F26430'],
+  pascha: ['#0B5ED7', '#C82828'],
+  apokries: ['#7B2CBF', '#F59E0B'],
+  muertos: ['#E86A10', '#B5179E'],
+  vivamexico: ['#0C7540', '#CE2029'],
+  americana: ['#D4202C', '#1445A8'],
+  newyear: ['#D4A017', '#1B254B'],
+  valentine: ['#D92662', '#F285A2'],
+  lunar: ['#C8232C', '#D99B16'],
+  spring: ['#D95B86', '#2D8A5E'],
 };
 
 /** Resolve active CSS colours for a banner or frame. Banners always stay theme-independent. */

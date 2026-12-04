@@ -85,15 +85,23 @@ function CornerDock({ hidden }: { hidden: boolean }) {
 }
 
 /** Sound, friends and settings inside a page's own header (home banner, page bar). */
-export function InlineDock({ className }: { className?: string }) {
+export function InlineDock({ className, settingsOnly = false }: { className?: string; settingsOnly?: boolean }) {
   const ctx = useContext(Ctx);
   const claim = ctx?.claim;
   useLayoutEffect(() => claim?.(), [claim]);
-  return <DockControls className={className} />;
+  return <DockControls className={className} settingsOnly={settingsOnly} />;
 }
 
-/** Sound, friends and settings. */
-function DockControls({ className, style }: { className?: string; style?: CSSProperties }) {
+/** Sound, friends and settings (or settings only on focused pages like Styles). */
+function DockControls({
+  className,
+  style,
+  settingsOnly = false,
+}: {
+  className?: string;
+  style?: CSSProperties;
+  settingsOnly?: boolean;
+}) {
   const ctx = useContext(Ctx);
   const game = ctx?.game ?? null;
   const pathname = usePathname() ?? '/';
@@ -110,31 +118,35 @@ function DockControls({ className, style }: { className?: string; style?: CSSPro
 
   return (
     <nav aria-label="Quick controls" className={cn('flex items-center gap-1.5', className)} style={style}>
-      <DockButton
-        label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
-        pressed={!isMuted}
-        onClick={() => {
-          const next = !isMuted;
-          setIsMuted(next);
-          if (!next) playSound('pop_tap');
-        }}
-      >
-        {isMuted ? <VolumeX className="h-[1.1rem] w-[1.1rem]" /> : <Volume2 className="h-[1.1rem] w-[1.1rem]" />}
-      </DockButton>
-      <DockButton
-        label={unread ? `Friends and chats, ${unread} unread` : 'Friends and chats'}
-        onClick={() => {
-          playSound('pop_tap');
-          openFriendsModal();
-        }}
-      >
-        <Users className="h-[1.1rem] w-[1.1rem]" />
-        {unread > 0 && (
-          <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-[0.62rem] font-bold text-on-pink animate-bump">
-            {unread > 99 ? '99+' : unread}
-          </span>
-        )}
-      </DockButton>
+      {!settingsOnly && (
+        <>
+          <DockButton
+            label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
+            pressed={!isMuted}
+            onClick={() => {
+              const next = !isMuted;
+              setIsMuted(next);
+              if (!next) playSound('pop_tap');
+            }}
+          >
+            {isMuted ? <VolumeX className="h-[1.1rem] w-[1.1rem]" /> : <Volume2 className="h-[1.1rem] w-[1.1rem]" />}
+          </DockButton>
+          <DockButton
+            label={unread ? `Friends and chats, ${unread} unread` : 'Friends and chats'}
+            onClick={() => {
+              playSound('pop_tap');
+              openFriendsModal();
+            }}
+          >
+            <Users className="h-[1.1rem] w-[1.1rem]" />
+            {unread > 0 && (
+              <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-[0.62rem] font-bold text-on-pink animate-bump">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </DockButton>
+        </>
+      )}
       <DockButton label={game ? 'Game settings' : 'Settings'} onClick={onSettings} current={!game && pathname === '/settings'}>
         <Settings className="h-[1.1rem] w-[1.1rem]" />
       </DockButton>

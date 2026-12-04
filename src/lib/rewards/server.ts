@@ -24,6 +24,12 @@ import {
 import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
 import { eloDelta, START_RATING } from '@/lib/ranked/elo';
 import { ACHIEVEMENT_BY_ID, applyCounts, earnedFrom, EMPTY_COUNTS, type Counts } from '@/lib/rewards/achievements';
+import {
+  applyEventCounts,
+  getActiveSeasonalEvents,
+  stageProgress,
+  type EventCounts,
+} from '@/lib/rewards/events';
 import { openSolved, type OpenQ } from '@/lib/play/modes';
 import { asksSolved, type AskAnswer } from '@/lib/play/engine';
 
@@ -48,6 +54,7 @@ type RewardsDoc = {
   speedClaims?: { day: string; count: number };
   counts?: Partial<Counts>;
   achievements?: string[];
+  eventProgress?: Record<string, EventCounts>;
 };
 
 type RatingDoc = {
@@ -144,6 +151,7 @@ function toState(r: RewardsDoc, rating: RatingDoc | null, isDev = false): Reward
       : null,
     counts: { ...EMPTY_COUNTS, ...(r.counts ?? {}) },
     achievements,
+    eventProgress: r.eventProgress ?? {},
     ...(isDev ? { isDev: true } : {}),
   };
 }
@@ -166,7 +174,9 @@ async function grant(
   meta: Record<string, unknown>,
   extra?: (doc: RewardsDoc) => Partial<RewardsDoc>,
   /** Counter changes from this claim; new achievements follow from them. */
-  delta?: Partial<Counts>
+  delta?: Partial<Counts>,
+  /** Seasonal event counter changes applied to every currently active holiday event. */
+  eventDelta?: Partial<EventCounts>
 ): Promise<ClaimResult> {
   const rewardsRef = adminDb.collection(REWARDS).doc(uid);
   const claimRef = adminDb.collection(CLAIMS).doc(claimId);
@@ -194,15 +204,43 @@ async function grant(
     levelBonus += levelUpCoins(lvl);
   }
   const achievementBonus = achieved.reduce((sum, id) => sum + (ACHIEVEMENT_BY_ID.get(id)?.coins ?? 0), 0);
-  const totalCoins = amount.coins + levelBonus + achievementBonus;
+
+  // Advance any currently active annual seasonal holiday events & unlock cleared stage rewards.
+  const nextEventProgress: Record<string, EventCounts> = { ...(current.eventProgress ?? {}) };
+  const nextOwned = [...(current.owned ?? [])];
+  let eventBonus = 0;
+  if (eventDelta) {
+    const activeEvents = getActiveSeasonalEvents();
+    for (const { event, status } of activeEvents) {
+      const updatedCounts = applyEventCounts(nextEventProgress[status.seasonKey], eventDelta);
+      nextEventProgress[status.seasonKey] = updatedCounts;
+      for (const stage of event.stages) {
+        if (stageProgress(stage, updatedCounts).done) {
+          const rewardsToGrant = stage.bonusRewardId ? [stage.rewardId, stage.bonusRewardId] : [stage.rewardId];
+          let grantedNew = false;
+          for (const rid of rewardsToGrant) {
+            if (!nextOwned.includes(rid)) {
+              nextOwned.push(rid);
+              grantedNew = true;
+            }
+          }
+          if (grantedNew) eventBonus += stage.coins;
+        }
+      }
+    }
+  }
+
+  const totalCoins = amount.coins + levelBonus + achievementBonus + eventBonus;
 
   const next: RewardsDoc = {
     ...current,
     xp: nextXp,
     coins: (current.coins ?? 0) + totalCoins,
+    owned: nextOwned,
     ...(extra ? extra(current) : {}),
     counts,
     achievements: [...had, ...achieved],
+    eventProgress: nextEventProgress,
   };
   tx.set(rewardsRef, { ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   tx.set(claimRef, {
@@ -212,6 +250,7 @@ async function grant(
     baseCoins: amount.coins,
     levelBonus,
     achievementBonus,
+    eventBonus,
     ...meta,
     createdAt: FieldValue.serverTimestamp(),
   });
@@ -268,12 +307,27 @@ export async function claimGame(uid: string, gameId: string): Promise<ClaimResul
       coins += won ? 8 : 3;
     }
     const versus = g.gameType === 'multiplayer' && !coop;
-    return grant(tx, uid, `${uid}_game_${gameId}`, { xp, coins }, { source: 'game', gameId, won }, undefined, {
-      games: 1,
-      wins: won ? 1 : 0,
-      versusWins: versus && won ? 1 : 0,
-      coop: coop ? 1 : 0,
-    });
+    return grant(
+      tx,
+      uid,
+      `${uid}_game_${gameId}`,
+      { xp, coins },
+      { source: 'game', gameId, won },
+      undefined,
+      {
+        games: 1,
+        wins: won ? 1 : 0,
+        versusWins: versus && won ? 1 : 0,
+        coop: coop ? 1 : 0,
+      },
+      {
+        games: 1,
+        wins: won ? 1 : 0,
+        cleanWins: won && tries > 0 && tries <= 4 ? 1 : 0,
+        multiWins: (versus || coop) && won ? 1 : 0,
+        sharpWins: g.ranked && won ? 1 : 0,
+      }
+    );
   });
 }
 
@@ -293,10 +347,24 @@ export async function claimDaily(uid: string, date: string): Promise<ClaimResult
     const spare = Math.max(0, 6 - (entry.guesses ?? 6));
     const xp = won ? 45 + spare * 6 + streak : 15;
     const coins = won ? 18 + Math.min(12, Math.floor(streak / 2)) : 6;
-    return grant(tx, uid, `${uid}_daily_${date}`, { xp, coins }, { source: 'daily', date, won }, undefined, {
-      daily: won ? 1 : 0,
-      streak: p?.daily?.streak ?? 0,
-    });
+    return grant(
+      tx,
+      uid,
+      `${uid}_daily_${date}`,
+      { xp, coins },
+      { source: 'daily', date, won },
+      undefined,
+      {
+        daily: won ? 1 : 0,
+        streak: p?.daily?.streak ?? 0,
+      },
+      {
+        games: 1,
+        wins: won ? 1 : 0,
+        daily: won ? 1 : 0,
+        cleanWins: won && (entry.guesses ?? 6) <= 4 ? 1 : 0,
+      }
+    );
   });
 }
 
@@ -304,7 +372,7 @@ export async function claimDaily(uid: string, date: string): Promise<ClaimResult
 export async function claimSpeed(uid: string, runId: string, solved: number, best: number, minutes = 2): Promise<ClaimResult> {
   if (!/^[a-z0-9-]{8,64}$/i.test(runId)) throw new ApiError(400, 'Bad run id');
   // Longer clocks are easier: count the run as if it were played on two minutes.
-  const mins = Math.max(1, Math.min(4, Math.round(minutes)));
+  const mins = Math.max(1, Math.min(7, Number.isFinite(minutes) ? minutes : 2));
   const words = Math.max(0, Math.min(25, Math.floor((solved * 2) / mins)));
   const xp = Math.min(90, 10 + words * 7 + Math.min(10, Math.floor(best)) * 2);
   const coins = Math.min(28, 3 + words * 2);
@@ -321,7 +389,8 @@ export async function claimSpeed(uid: string, runId: string, solved: number, bes
       { xp: Math.round(xp * factor), coins: Math.round(coins * factor) },
       { source: 'speed', solved: words, best },
       () => ({ speedClaims: { day, count: used + 1 } }),
-      { speedBest: words }
+      { speedBest: words },
+      { games: 1, wins: words >= 5 ? 1 : 0, speedBest: words, speedTotal: words }
     );
   });
 }
@@ -374,16 +443,34 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
     const log = d.log?.[coopKey] ?? [];
     const qa = d.qa?.[uid] ?? [];
     const solvedIn = open ? (openSolved(qa) ? qa.length : 0) : asks && asksSolved(log) ? log.length : 0;
-    return grant(tx, uid, `${uid}_play_${playId}`, { xp, coins }, { source: 'play', playId, won }, undefined, {
-      words: 1,
-      wordWins: won ? 1 : 0,
-      sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
-      coop: coop ? 1 : 0,
-      longest: words.reduce((m, w) => Math.max(m, w.length), 0),
-      mindReader: !open && solvedIn ? solvedIn : 0,
-      openSolved: open && solvedIn ? 1 : 0,
-      speedBest: speedWordsNorm,
-    });
+    const longestWord = words.reduce((m, w) => Math.max(m, w.length), 0);
+    return grant(
+      tx,
+      uid,
+      `${uid}_play_${playId}`,
+      { xp, coins },
+      { source: 'play', playId, won },
+      undefined,
+      {
+        words: 1,
+        wordWins: won ? 1 : 0,
+        sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
+        coop: coop ? 1 : 0,
+        longest: longestWord,
+        mindReader: !open && solvedIn ? solvedIn : 0,
+        openSolved: open && solvedIn ? 1 : 0,
+        speedBest: speedWordsNorm,
+      },
+      {
+        games: 1,
+        wins: won || coop ? 1 : 0,
+        multiWins: (versus && won) || coop ? 1 : 0,
+        sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
+        longest: longestWord,
+        speedBest: speedWordsNorm,
+        speedTotal: speedWordsNorm,
+      }
+    );
   });
 }
 

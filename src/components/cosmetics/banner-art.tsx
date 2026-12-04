@@ -2162,6 +2162,585 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
         </svg>
       );
 
+    /* ── Seasonal Holiday & Voxel Craft Banners ─────────────────────────── */
+
+    case 'christmas':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-xmas-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0E261C" />
+              <stop offset="65%" stopColor="#143D2B" />
+              <stop offset="100%" stopColor="#1D593C" />
+            </linearGradient>
+            <pattern id={`${id}-xmas-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Snowy pine tree silhouettes along the bottom */}
+              <path d="M18 72 L29 44 L40 72 Z M23 55 L29 40 L35 55 Z" fill={c2} stroke={INK} strokeWidth="0.9" />
+              <path d="M25 46 L29 40 L33 46 Z" fill="#FFFDF8" />
+              <path d="M88 72 L102 38 L116 72 Z M94 52 L102 32 L110 52 Z" fill={c2} stroke={INK} strokeWidth="0.9" />
+              <path d="M97 40 L102 32 L107 40 Z" fill="#FFFDF8" />
+              {/* Draped string of glowing fairy lights across the top */}
+              <path d="M0 10 Q36 28 72 10 Q108 28 144 10" fill="none" stroke="#0A1A12" strokeWidth="1.6" />
+              {[
+                { x: 18, y: 17, col: '#FFE066' },
+                { x: 36, y: 20, col: c1 },
+                { x: 54, y: 17, col: '#66D9FF' },
+                { x: 90, y: 17, col: '#FFE066' },
+                { x: 108, y: 20, col: c1 },
+                { x: 126, y: 17, col: '#5EEAD4' },
+              ].map((b, i) => (
+                <g key={i} transform={`translate(${b.x} ${b.y})`}>
+                  <circle r="6" fill={b.col} opacity="0.28" />
+                  <ellipse cy="2.6" rx="2.6" ry="3.8" fill={b.col} stroke={INK} strokeWidth="0.8" />
+                </g>
+              ))}
+              {/* Gentle falling snowflakes & golden Bethlehem star */}
+              <g stroke="#FFFDF8" strokeWidth="1" strokeLinecap="round" opacity="0.85">
+                <path d="M56 42 H64 M60 38 V46 M57 39 L63 45 M63 39 L57 45" />
+                <path d="M128 34 H134 M131 31 V37" />
+              </g>
+              <circle cx="14" cy="36" r="1.4" fill="#FFFDF8" opacity="0.7" />
+              <circle cx="74" cy="32" r="1.8" fill="#FFE066" />
+              <circle cx="136" cy="54" r="1.5" fill="#FFFDF8" opacity="0.65" />
+            </pattern>
+            <pattern id={`${id}-xmas-cane`} width="24" height="6" patternUnits="userSpaceOnUse">
+              <rect width="24" height="6" fill="#FFFDF8" />
+              <path d="M0 6 L6 0 H14 L8 6 Z" fill={c1} />
+              <path d="M16 6 L22 0 H24 V6 Z" fill={c2} />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-xmas-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-xmas-pat)`} />
+          <rect x="0" y="0" width="100%" height="5" fill={`url(#${id}-xmas-cane)`} />
+          <rect x="0" y="calc(100% - 5px)" width="100%" height="5" fill={`url(#${id}-xmas-cane)`} />
+        </svg>
+      );
+
+    case 'halloween':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-hal-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#140A24" />
+              <stop offset="55%" stopColor="#261142" />
+              <stop offset="100%" stopColor="#3B1940" />
+            </linearGradient>
+            <pattern id={`${id}-hal-pat`} width="160" height="72" patternUnits="userSpaceOnUse">
+              {/* Glowing full harvest moon */}
+              <circle cx="122" cy="24" r="17" fill="#FFF1B8" opacity="0.22" />
+              <circle cx="122" cy="24" r="12" fill="#FFE28A" stroke={INK} strokeWidth="0.9" />
+              {/* Spooky corner spiderweb */}
+              <g stroke="#E9D8FD" strokeWidth="0.7" opacity="0.35" fill="none">
+                <path d="M0 0 L28 12 M0 0 L18 26 M0 0 L6 30" />
+                <path d="M10 4 Q8 10 3 12 M18 8 Q14 17 5 20 M26 11 Q20 24 6 28" />
+              </g>
+              {/* Swooping bats across the harvest moon */}
+              <path d="M104 20 C102 17 98 17 96 20 C99 20 101 21 104 23 C107 21 109 20 112 20 C110 17 106 17 104 20 Z" fill="#12081F" />
+              <path d="M52 16 C49 12 44 12 42 16 C46 16 49 18 52 20 C55 18 58 16 62 16 C60 12 55 12 52 16 Z" fill="#12081F" />
+              {/* Crooked gravestone & glowing jack-o'-lantern along the foggy hill */}
+              <path d="M0 72 Q40 58 80 66 Q120 56 160 66 V72 Z" fill="#12081F" />
+              <path d="M22 66 V50 C22 44 34 44 34 50 V66 Z" fill="#4B445C" stroke="#12081F" strokeWidth="1.2" />
+              <path d="M28 49 V58 M25 53 H31" stroke="#12081F" strokeWidth="1" opacity="0.55" />
+              {/* Glowing carved pumpkin */}
+              <g transform="translate(76 61)">
+                <rect x="-1.4" y="-9.5" width="2.8" height="3.5" fill="#2B8A3E" />
+                <ellipse rx="9.5" ry="7.2" fill={c1} stroke="#12081F" strokeWidth="1.2" />
+                <polygon points="-4.5,-1 -2,-2.8 -2,0.5" fill="#FFF3B0" />
+                <polygon points="4.5,-1 2,-2.8 2,0.5" fill="#FFF3B0" />
+                <path d="M-4.8 2.2 L-2.4 3.8 L0 2.4 L2.4 3.8 L4.8 2.2 L3 4.6 L-3 4.6 Z" fill="#FFF3B0" />
+              </g>
+              {/* Bubbling green potion glow orb */}
+              <circle cx="142" cy="56" r="4" fill="#4ADE80" opacity="0.32" />
+              <circle cx="142" cy="56" r="2" fill="#4ADE80" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-hal-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-hal-pat)`} />
+        </svg>
+      );
+
+    case 'summer':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-sum-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#2BB9E8" />
+              <stop offset="62%" stopColor="#6CE0F5" />
+              <stop offset="100%" stopColor={c1} />
+            </linearGradient>
+            <pattern id={`${id}-sum-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Striped cabana awning scallops across the top */}
+              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+                <path
+                  key={i}
+                  d={`M${i * 18} 0 H${(i + 1) * 18} V12 A9 6 0 0 1 ${i * 18} 12 Z`}
+                  fill={i % 2 === 0 ? c2 : '#FFFDF8'}
+                  stroke={INK}
+                  strokeWidth="0.8"
+                />
+              ))}
+              {/* Radiant golden sun */}
+              <circle cx="116" cy="34" r="13" fill="#FAD046" opacity="0.3" />
+              <circle cx="116" cy="34" r="8.5" fill="#FAD046" stroke={INK} strokeWidth="0.9" />
+              {/* Sparkling pool wave bands */}
+              <path d="M0 54 Q18 48 36 54 T72 54 T108 54 T144 54 V72 H0 Z" fill={c1} opacity="0.85" />
+              <path d="M0 60 Q18 55 36 60 T72 60 T108 60 T144 60" fill="none" stroke="#FFFFFF" strokeWidth="1.6" opacity="0.65" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-sum-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-sum-pat)`} />
+        </svg>
+      );
+
+    case 'pascha':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-pas-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0A3A8C" />
+              <stop offset="65%" stopColor={c1} />
+              <stop offset="100%" stopColor="#4895EF" />
+            </linearGradient>
+            <pattern id={`${id}-pas-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Santorini whitewashed blue-dome chapel silhouette */}
+              <rect x="86" y="42" width="38" height="30" fill="#FFFFFF" stroke={INK} strokeWidth="1" />
+              <path d="M90 42 A15 15 0 0 1 120 42 Z" fill={c1} stroke={INK} strokeWidth="1" />
+              <path d="M105 20 V27 M102 23 H108" stroke="#F5C742" strokeWidth="1.6" strokeLinecap="round" />
+              <path d="M99 54 A6 7 0 0 1 111 54 V72 H99 Z" fill={c1} opacity="0.85" />
+              {/* Golden Anastasi fireworks & candle sparkles */}
+              {[
+                { x: 34, y: 24 },
+                { x: 66, y: 18 },
+              ].map((fw, i) => (
+                <g key={i} transform={`translate(${fw.x} ${fw.y})`} stroke="#FFE066" strokeWidth="1.1" strokeLinecap="round">
+                  <line x1="-8" y1="0" x2="8" y2="0" />
+                  <line x1="0" y1="-8" x2="0" y2="8" />
+                  <line x1="-6" y1="-6" x2="6" y2="6" />
+                  <line x1="-6" y1="6" x2="6" y2="-6" />
+                </g>
+              ))}
+              {/* Crimson Kokkina Avga egg accent + Greek meander fret along bottom */}
+              <ellipse cx="44" cy="58" rx="5.5" ry="7" fill={c2} stroke={INK} strokeWidth="1" />
+              <path d="M0 67 H12 V63 H6 V65 H10 M18 67 H30 V63 H24 V65 H28 M126 67 H138 V63 H132 V65 H136" fill="none" stroke="#FFFFFF" strokeWidth="1.4" opacity="0.8" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-pas-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-pas-pat)`} />
+        </svg>
+      );
+
+    case 'apokries':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-apo-sky`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="55%" stopColor="#9D4EDD" />
+              <stop offset="100%" stopColor="#D63384" />
+            </linearGradient>
+            <pattern id={`${id}-apo-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Soaring hexagonal Clean Monday Kites (Chartaetos) with ribbon tails */}
+              <g transform="translate(36 28) rotate(-14)">
+                <polygon points="0,-13 11,-4 8,10 -8,10 -11,-4" fill={c2} stroke={INK} strokeWidth="1.1" />
+                <path d="M0 -13 V10 M-11 -4 L11 -4" stroke={INK} strokeWidth="0.9" />
+                <path d="M0 10 Q10 22 4 36" fill="none" stroke="#FFFDF9" strokeWidth="1.4" strokeDasharray="3 3" />
+              </g>
+              <g transform="translate(110 24) rotate(12) scale(0.85)">
+                <polygon points="0,-13 11,-4 8,10 -8,10 -11,-4" fill="#38BDF8" stroke={INK} strokeWidth="1.1" />
+                <path d="M0 -13 V10 M-11 -4 L11 -4" stroke={INK} strokeWidth="0.9" />
+                <path d="M0 10 Q-8 24 -2 36" fill="none" stroke={c2} strokeWidth="1.4" strokeDasharray="3 3" />
+              </g>
+              {/* Carnival confetti streamers */}
+              <path d="M0 54 Q24 44 48 56 T96 52 T144 58" fill="none" stroke={c2} strokeWidth="2.2" opacity="0.8" />
+              <circle cx="72" cy="18" r="2.6" fill="#FACC15" />
+              <circle cx="82" cy="40" r="2.2" fill="#38BDF8" />
+              <circle cx="18" cy="48" r="2.4" fill="#FF6BB5" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-apo-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-apo-pat)`} />
+        </svg>
+      );
+
+    case 'muertos':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-mue-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#1B0E2E" />
+              <stop offset="100%" stopColor="#321452" />
+            </linearGradient>
+            <pattern id={`${id}-mue-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* String of colorful Mexican Papel Picado cut-paper banners across top */}
+              <path d="M0 4 Q72 16 144 4" fill="none" stroke="#FFF8EB" strokeWidth="1.2" />
+              {[
+                { x: 6, col: c1 },
+                { x: 42, col: c2 },
+                { x: 78, col: '#14B8C4' },
+                { x: 114, col: '#FACC15' },
+              ].map((p, i) => (
+                <g key={i} transform={`translate(${p.x} 8)`}>
+                  <path d="M0 0 H26 V22 Q20 27 13 22 Q6 27 0 22 Z" fill={p.col} stroke={INK} strokeWidth="0.9" />
+                  <circle cx="13" cy="11" r="4.2" fill="#1B0E2E" opacity="0.65" />
+                  <circle cx="13" cy="11" r="1.8" fill="#FFF8EB" />
+                </g>
+              ))}
+              {/* Blooming marigold rosettes & glowing altar candles along bottom */}
+              {[24, 72, 120].map((cx, i) => (
+                <g key={i} transform={`translate(${cx} 56)`}>
+                  <circle r="7.5" fill={c1} stroke={INK} strokeWidth="0.9" />
+                  <circle r="3.8" fill="#FFD166" />
+                </g>
+              ))}
+              <circle cx="48" cy="48" r="2.2" fill="#FACC15" />
+              <circle cx="96" cy="48" r="2.2" fill="#FACC15" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-mue-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-mue-pat)`} />
+        </svg>
+      );
+
+    case 'vivamexico':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-vm-bg`} x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="34%" stopColor={c1} />
+              <stop offset="34%" stopColor="#FFFDF8" />
+              <stop offset="66%" stopColor="#FFFDF8" />
+              <stop offset="66%" stopColor={c2} />
+              <stop offset="100%" stopColor={c2} />
+            </linearGradient>
+            <pattern id={`${id}-vm-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Festive tricolor bunting triangles */}
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <polygon
+                  key={i}
+                  points={`${i * 24},0 ${(i + 1) * 24},0 ${i * 24 + 12},15`}
+                  fill={i % 3 === 0 ? c1 : i % 3 === 1 ? '#F5C43D' : c2}
+                  stroke={INK}
+                  strokeWidth="0.8"
+                />
+              ))}
+              {/* Hanging festive star piñata in the center */}
+              <g transform="translate(72 42)">
+                <line x1="0" y1="-28" x2="0" y2="-11" stroke={INK} strokeWidth="1" />
+                <polygon points="0,-13 4,-4 13,-4 6,2 9,11 0,6 -9,11 -6,2 -13,-4 -4,-4" fill="#F5C43D" stroke={INK} strokeWidth="1" />
+                <circle r="5.5" fill={c2} stroke={INK} strokeWidth="0.9" />
+              </g>
+              {/* Bursting golden fireworks */}
+              <g transform="translate(24 44)" stroke="#F5C43D" strokeWidth="1.2" strokeLinecap="round">
+                <line x1="-8" y1="0" x2="8" y2="0" />
+                <line x1="0" y1="-8" x2="0" y2="8" />
+                <line x1="-5" y1="-5" x2="5" y2="5" />
+                <line x1="-5" y1="5" x2="5" y2="-5" />
+              </g>
+              <g transform="translate(120 44)" stroke="#FFFDF8" strokeWidth="1.2" strokeLinecap="round">
+                <line x1="-8" y1="0" x2="8" y2="0" />
+                <line x1="0" y1="-8" x2="0" y2="8" />
+                <line x1="-5" y1="-5" x2="5" y2="5" />
+                <line x1="-5" y1="5" x2="5" y2="-5" />
+              </g>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-vm-bg)`} opacity="0.92" />
+          <rect width="100%" height="100%" fill={`url(#${id}-vm-pat)`} />
+        </svg>
+      );
+
+    case 'americana':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <pattern id={`${id}-usa-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Bold 50s retro diner red-and-white stripes */}
+              <rect width="144" height="72" fill="#FFFFFF" />
+              <rect y="0" width="144" height="12" fill={c1} />
+              <rect y="24" width="144" height="12" fill={c1} />
+              <rect y="48" width="144" height="12" fill={c1} />
+              {/* Star-spangled cobalt canton & neon diner starburst */}
+              <rect width="62" height="38" fill={c2} stroke={INK} strokeWidth="1" />
+              {[
+                [12, 10], [31, 10], [50, 10],
+                [21, 20], [41, 20],
+                [12, 30], [31, 30], [50, 30],
+              ].map(([x, y], i) => (
+                <circle key={i} cx={x} cy={y} r="2.2" fill="#FFFFFF" />
+              ))}
+              {/* Loud kitsch gold 4th-of-July firework burst */}
+              <g transform="translate(106 34)">
+                <polygon
+                  points="0,-16 4,-5 16,-5 6,2 10,14 0,7 -10,14 -6,2 -16,-5 -4,-5"
+                  fill="#FACC15"
+                  stroke={INK}
+                  strokeWidth="1.2"
+                />
+                <circle r="4.5" fill={c2} />
+              </g>
+              {/* Retro 50s diner black-and-white checkerboard floor strip */}
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (
+                <rect key={i} x={i * 12} y="62" width="12" height="10" fill={i % 2 === 0 ? INK : '#FFFFFF'} />
+              ))}
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-usa-pat)`} />
+        </svg>
+      );
+
+    case 'newyear':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-ny-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#090C1A" />
+              <stop offset="100%" stopColor={c2} />
+            </linearGradient>
+            <pattern id={`${id}-ny-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Art Deco sunburst rays */}
+              <g stroke={c1} strokeWidth="0.9" opacity="0.32">
+                <line x1="72" y1="72" x2="0" y2="0" />
+                <line x1="72" y1="72" x2="36" y2="0" />
+                <line x1="72" y1="72" x2="72" y2="0" />
+                <line x1="72" y1="72" x2="108" y2="0" />
+                <line x1="72" y1="72" x2="144" y2="0" />
+              </g>
+              {/* Glowing midnight crystal ball drop */}
+              <line x1="72" y1="0" x2="72" y2="20" stroke={c1} strokeWidth="1.8" />
+              <circle cx="72" cy="30" r="13" fill={c1} opacity="0.24" />
+              <circle cx="72" cy="30" r="9" fill={c1} stroke="#FFFDF8" strokeWidth="1.1" />
+              {/* Champagne fireworks & falling gold confetti */}
+              <g transform="translate(26 24)" stroke="#FFFDF8" strokeWidth="1.1" strokeLinecap="round">
+                <line x1="-9" y1="0" x2="9" y2="0" />
+                <line x1="0" y1="-9" x2="0" y2="9" />
+                <line x1="-6" y1="-6" x2="6" y2="6" />
+                <line x1="-6" y1="6" x2="6" y2="-6" />
+              </g>
+              <g transform="translate(118 22)" stroke={c1} strokeWidth="1.2" strokeLinecap="round">
+                <line x1="-9" y1="0" x2="9" y2="0" />
+                <line x1="0" y1="-9" x2="0" y2="9" />
+                <line x1="-6" y1="-6" x2="6" y2="6" />
+                <line x1="-6" y1="6" x2="6" y2="-6" />
+              </g>
+              <rect x="44" y="52" width="4" height="4" fill={c1} transform="rotate(24 46 54)" />
+              <rect x="102" y="48" width="4" height="4" fill="#FFFDF8" transform="rotate(-18 104 50)" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-ny-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-ny-pat)`} />
+        </svg>
+      );
+
+    case 'valentine':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <pattern id={`${id}-val-pat`} width="96" height="72" patternUnits="userSpaceOnUse">
+              <rect width="96" height="72" fill={softC2} />
+              {/* Scalloped lace border along top & bottom */}
+              {[0, 1, 2, 3, 4, 5].map((i) => (
+                <circle key={i} cx={i * 16 + 8} cy="2" r="7" fill="#FFFDF9" stroke={c1} strokeWidth="0.9" />
+              ))}
+              {/* Floating vintage letterpress hearts & love-note stamp */}
+              <path d="M24 32 C20 26 14 30 18 36 L24 42 L30 36 C34 30 28 26 24 32 Z" fill={c1} stroke={INK} strokeWidth="1" />
+              <path d="M72 24 C69 20 65 23 68 27 L72 31 L76 27 C79 23 75 20 72 24 Z" fill={c2} stroke={INK} strokeWidth="0.9" />
+              <g transform="translate(64 46) rotate(-8)">
+                <rect x="-12" y="-8" width="24" height="16" rx="2" fill="#FFFDF9" stroke={INK} strokeWidth="1" />
+                <path d="M-12 -8 L0 1 L12 -8" fill="none" stroke={c1} strokeWidth="1.2" />
+                <circle cy="1" r="2.2" fill={c1} />
+              </g>
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-val-pat)`} />
+        </svg>
+      );
+
+    case 'lunar':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-lun-bg`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#8E1117" />
+              <stop offset="100%" stopColor={c1} />
+            </linearGradient>
+            <pattern id={`${id}-lun-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Auspicious golden clouds */}
+              <path d="M10 56 Q18 46 28 52 Q36 44 46 52 Q54 48 60 56 Z" fill={c2} opacity="0.3" />
+              <path d="M88 58 Q98 48 108 54 Q118 46 128 54 Q136 50 142 58 Z" fill={c2} opacity="0.3" />
+              {/* Strung palace silk lanterns with gold tassels */}
+              <path d="M0 10 Q72 20 144 10" fill="none" stroke={c2} strokeWidth="1.3" />
+              {[36, 108].map((lx, i) => (
+                <g key={i} transform={`translate(${lx} 28)`}>
+                  <line x1="0" y1="-15" x2="0" y2="-9" stroke={c2} strokeWidth="1.4" />
+                  <rect x="-5" y="-9" width="10" height="3" fill={c2} stroke={INK} strokeWidth="0.8" />
+                  <ellipse rx="11" ry="9" fill={c1} stroke={c2} strokeWidth="1.5" />
+                  <ellipse rx="5" ry="9" fill="none" stroke={c2} strokeWidth="0.9" />
+                  <rect x="-4" y="8" width="8" height="3" fill={c2} stroke={INK} strokeWidth="0.8" />
+                  <line x1="0" y1="11" x2="0" y2="20" stroke={c2} strokeWidth="2" strokeLinecap="round" />
+                </g>
+              ))}
+              {/* Golden coin sparkle */}
+              <circle cx="72" cy="36" r="5" fill={c2} stroke={INK} strokeWidth="0.9" />
+              <rect x="70" y="34" width="4" height="4" fill={c1} />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-lun-bg)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-lun-pat)`} />
+        </svg>
+      );
+
+    case 'spring':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-spr-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#FCE7F0" />
+              <stop offset="100%" stopColor="#E4F5E8" />
+            </linearGradient>
+            <pattern id={`${id}-spr-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Sweeping sakura branch with 5-petal blossoms */}
+              <path d="M0 16 Q48 8 92 26 Q118 36 144 22" fill="none" stroke="#5C3D2E" strokeWidth="2.4" strokeLinecap="round" />
+              {[
+                [24, 14], [56, 16], [88, 25], [122, 27],
+              ].map(([bx, by], i) => (
+                <g key={i} transform={`translate(${bx} ${by})`}>
+                  <circle cx="-4" cy="-2" r="3.4" fill={c1} opacity="0.85" />
+                  <circle cx="4" cy="-2" r="3.4" fill={c1} opacity="0.85" />
+                  <circle cx="0" cy="-5" r="3.4" fill="#FFFDF9" />
+                  <circle cx="-2.5" cy="3.5" r="3.4" fill="#FFFDF9" />
+                  <circle cx="2.5" cy="3.5" r="3.4" fill={c1} opacity="0.85" />
+                  <circle r="2" fill="#FACC15" />
+                </g>
+              ))}
+              {/* Drifting petals & meadow tufts */}
+              <ellipse cx="42" cy="48" rx="3.8" ry="2.2" fill={c1} opacity="0.7" transform="rotate(28 42 48)" />
+              <ellipse cx="106" cy="54" rx="3.4" ry="2" fill={c1} opacity="0.7" transform="rotate(-20 106 54)" />
+              <path d="M0 72 Q36 58 72 68 Q108 58 144 68 V72 Z" fill={c2} opacity="0.45" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-spr-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-spr-pat)`} />
+        </svg>
+      );
+
+    case 'minecraft':
+      return (
+        <svg className="h-full w-full" style={{ imageRendering: 'pixelated' }} aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-mc-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#6BA8FF" />
+              <stop offset="100%" stopColor="#B8DBFF" />
+            </linearGradient>
+            <pattern id={`${id}-mc-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
+              {/* Blocky white pixel clouds & square yellow sun */}
+              <rect x="14" y="10" width="28" height="8" fill="#FFFFFF" opacity="0.9" />
+              <rect x="20" y="6" width="16" height="4" fill="#FFFFFF" opacity="0.9" />
+              <rect x="116" y="8" width="14" height="14" fill="#FFF3A1" stroke="#F5C43D" strokeWidth="2" />
+              {/* Pixelated Oak Tree */}
+              <rect x="94" y="34" width="8" height="18" fill="#6D4C33" />
+              <rect x="82" y="18" width="32" height="16" fill="#2E7D22" />
+              <rect x="88" y="12" width="20" height="8" fill="#449930" />
+              {/* Stepped green grass hills */}
+              <rect x="0" y="48" width="144" height="8" fill={c1} />
+              <rect x="44" y="42" width="36" height="8" fill="#549E30" />
+              {/* Dirt & underground stone with diamond ore pixels */}
+              <rect x="0" y="56" width="144" height="16" fill="#866043" />
+              <rect x="0" y="64" width="144" height="8" fill="#6E6E6E" />
+              <rect x="22" y="65" width="5" height="5" fill={c2} />
+              <rect x="28" y="67" width="4" height="4" fill={c2} />
+              <rect x="112" y="65" width="5" height="5" fill="#F7C948" />
+              {/* Crisp subtle 8px voxel grid */}
+              <path d="M0 48 H144 M0 56 H144 M0 64 H144" stroke="#1E1E1E" strokeWidth="0.9" opacity="0.35" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-mc-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-mc-pat)`} />
+        </svg>
+      );
+
+    case 'cat':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <pattern id={`${id}-cat-pat`} width="160" height="72" patternUnits="userSpaceOnUse">
+              <rect width="160" height="72" fill={softC2} />
+              {/* Soft subtle polka cushions in background */}
+              <circle cx="16" cy="14" r="3" fill={paleC1} opacity="0.55" />
+              <circle cx="96" cy="14" r="2.8" fill={paleC2} opacity="0.7" />
+              <circle cx="146" cy="54" r="3.2" fill={paleC1} opacity="0.5" />
+
+              {/* Kitten 1: Peeking round-cheeked tabby kitten (recolours cleanly with c1 & c2!) */}
+              <g transform="translate(36 45)">
+                {/* Pointy ears */}
+                <polygon points="-15,-7 -13,-22 -3,-13" fill={c1} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
+                <polygon points="-13,-9 -12,-18 -6,-13" fill={c2} />
+                <polygon points="15,-7 13,-22 3,-13" fill={c1} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
+                <polygon points="13,-9 12,-18 6,-13" fill={c2} />
+                {/* Plump kitten head */}
+                <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" fill={c1} stroke={INK} strokeWidth="1.3" />
+                {/* Forehead tabby markings in c2 */}
+                <path d="M-3 -14.5 V-10 M0 -15 V-9.5 M3 -14.5 V-10" stroke={deepC1} strokeWidth="1.4" strokeLinecap="round" opacity="0.65" />
+                {/* Bright shiny eyes */}
+                <circle cx="-6" cy="-3" r="2.1" fill={INK} />
+                <circle cx="-6.6" cy="-3.7" r="0.75" fill="#FFFFFF" />
+                <circle cx="6" cy="-3" r="2.1" fill={INK} />
+                <circle cx="5.4" cy="-3.7" r="0.75" fill="#FFFFFF" />
+                {/* Rosy cheeks, tiny nose & :3 smile */}
+                <ellipse cx="-10" cy="0.5" rx="2.6" ry="1.4" fill={c2} opacity="0.8" />
+                <ellipse cx="10" cy="0.5" rx="2.6" ry="1.4" fill={c2} opacity="0.8" />
+                <polygon points="-1.8,-0.5 1.8,-0.5 0,1.4" fill={c2} stroke={INK} strokeWidth="0.6" />
+                <path d="M-3.5 2.4 Q-1.8 4.4 0 2.2 Q1.8 4.4 3.5 2.4" fill="none" stroke={INK} strokeWidth="1.1" strokeLinecap="round" />
+                {/* Cute whiskers */}
+                <path d="M-13 -1 L-21 -3 M-13 2 L-21 3 M13 -1 L21 -3 M13 2 L21 3" stroke={INK} strokeWidth="0.95" strokeLinecap="round" opacity="0.75" />
+                {/* Two tiny front paws resting on bottom edge */}
+                <ellipse cx="-8" cy="11" rx="4.2" ry="3" fill={PAPER} stroke={INK} strokeWidth="1.1" />
+                <ellipse cx="8" cy="11" rx="4.2" ry="3" fill={PAPER} stroke={INK} strokeWidth="1.1" />
+              </g>
+
+              {/* Kitten 2: Cozy sleepy cream-and-c2 kitten with curly tail & happy ^ ^ eyes */}
+              <g transform="translate(116 48)">
+                {/* Curled loaf body + tail */}
+                <path d="M16 4 C25 2 27 -9 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={c1} strokeWidth="3.6" strokeLinecap="round" />
+                <path d="M16 4 C25 2 27 -9 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={INK} strokeWidth="1" strokeLinecap="round" opacity="0.5" />
+                <ellipse cx="4" cy="4" rx="16" ry="10.5" fill={PAPER} stroke={INK} strokeWidth="1.25" />
+                {/* Calico spot on back */}
+                <ellipse cx="9" cy="1" rx="6.5" ry="4.5" fill={c2} opacity="0.88" />
+                {/* Head tucked left */}
+                <g transform="translate(-8 -4)">
+                  <polygon points="-10,-5 -9,-16 -2,-9" fill={PAPER} stroke={INK} strokeWidth="1.15" strokeLinejoin="round" />
+                  <polygon points="-8.5,-6.5 -8,-13 -3.8,-8.5" fill={c2} />
+                  <polygon points="10,-5 9,-16 2,-9" fill={c1} stroke={INK} strokeWidth="1.15" strokeLinejoin="round" />
+                  <polygon points="8.5,-6.5 8,-13 3.8,-8.5" fill={c2} />
+                  <ellipse cx="0" cy="-1" rx="11.5" ry="9.5" fill={PAPER} stroke={INK} strokeWidth="1.2" />
+                  <path d="M3 -10 A11 9.5 0 0 1 11 -2 L3 -2 Z" fill={c1} opacity="0.9" />
+                  {/* Happy closed sleepy eyes ^ ^ */}
+                  <path d="M-6.5 -1 Q-4.5 -3.5 -2.5 -1 M2.5 -1 Q4.5 -3.5 6.5 -1" fill="none" stroke={INK} strokeWidth="1.2" strokeLinecap="round" />
+                  <circle cx="0" cy="1.2" r="1.2" fill={c2} />
+                </g>
+              </g>
+
+              {/* Rolling ball of yarn + floating toe-bean paw print */}
+              <g transform="translate(76 22)">
+                <circle r="7.5" fill={c2} stroke={INK} strokeWidth="1.15" />
+                <path d="M-6 -2 Q0 2 6 -3 M-5 3 Q1 -1 5 4 M-2 -7 Q2 0 -2 7" fill="none" stroke={PAPER} strokeWidth="0.95" opacity="0.78" />
+                <path d="M6 4 Q12 8 15 5" fill="none" stroke={c2} strokeWidth="1.4" strokeLinecap="round" />
+              </g>
+              {/* Cute paw print stamp */}
+              <g transform="translate(76 54) rotate(-14)">
+                <ellipse cy="1.5" rx="3.4" ry="2.5" fill={c1} opacity="0.85" />
+                <circle cx="-3" cy="-2" r="1.4" fill={c1} opacity="0.85" />
+                <circle cx="0" cy="-3" r="1.4" fill={c1} opacity="0.85" />
+                <circle cx="3" cy="-2" r="1.4" fill={c1} opacity="0.85" />
+              </g>
+              {/* Tiny heart above sleeping kitty */}
+              <path d="M126 16 C124.2 13.5 121.2 15.2 123 18 L126 21 L129 18 C130.8 15.2 127.8 13.5 126 16 Z" fill={c1} opacity="0.85" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-cat-pat)`} />
+        </svg>
+      );
+
     default:
       return <div className="h-full w-full" style={{ background: c1 }} />;
   }

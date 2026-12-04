@@ -880,7 +880,7 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
     invitee: d.style === 'pvp' || d.style === 'coop' ? other : null,
     wordForThem,
     variant: d.variant,
-    speed: d.speed ? { min: d.speed.min, letters: d.speed.letters } : null,
+    speed: d.speed ? { min: d.speed.min, letters: d.speed.letters, ...(d.speed.difficulty ? { difficulty: d.speed.difficulty } : {}) } : null,
   });
   await ref.update({ rematchId: newId });
   return newId;

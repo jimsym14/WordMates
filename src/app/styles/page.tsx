@@ -12,9 +12,11 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { ItemPreview, requirement } from '@/components/market/item-preview';
 import { InkStudioDialog } from '@/components/market/ink-studio';
 import { PackCard } from '@/components/market/pack-card';
+import { SeasonalEventsPanel } from '@/components/market/seasonal-events-panel';
 import { RandomStylesControl } from '@/components/cosmetics/random-styles-control';
 import { useToast } from '@/hooks/use-toast';
 import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, isLocalSlot, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { getActiveSeasonalEvents, SEASONAL_EVENTS } from '@/lib/rewards/events';
 import { evaluatePack, PACKS } from '@/lib/rewards/packs';
 import { isCustomizableItem, type PatternColors } from '@/lib/rewards/palettes';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
@@ -34,7 +36,7 @@ import { cn } from '@/lib/utils';
  */
 
 type Room = 'locker' | 'market';
-type Shelf = 'packs' | Slot | 'achievements';
+type Shelf = 'packs' | 'events' | Slot | 'achievements';
 const SLOTS: { id: Slot; label: string }[] = [
   { id: 'theme', label: 'Themes' },
   { id: 'frame', label: 'Frames' },
@@ -45,12 +47,9 @@ const SLOTS: { id: Slot; label: string }[] = [
   { id: 'keys', label: 'Keyboard' },
   { id: 'paper', label: 'Board' },
 ];
-const ROOMS = [
-  { href: 'locker', label: 'Locker', Icon: Shirt },
-  { href: 'market', label: 'Market', Icon: Store },
-];
-/** Items with no price, level, rating or achievement bar are everyone's from the start. */
-const isFree = (i: { price?: number; level?: number; elo?: number; achievement?: string }) => !i.price && !i.level && !i.elo && !i.achievement;
+/** Items with no price, level, rating, achievement or seasonal event are everyone's from the start. */
+const isFree = (i: { price?: number; level?: number; elo?: number; achievement?: string; event?: string }) =>
+  !i.price && !i.level && !i.elo && !i.achievement && !i.event;
 
 type Filter = 'all' | 'buy' | 'locked';
 const FILTERS: { id: Filter; label: string }[] = [
@@ -219,8 +218,18 @@ function Styles() {
 
   const lp = state ? levelProgress(state.xp) : null;
   const earned = state?.achievements.length ?? 0;
-  const shelves: { id: Shelf; label: string; n?: number }[] = [
+  const activeEvents = useMemo(() => getActiveSeasonalEvents(), []);
+  const hasLiveEvent = activeEvents.length > 0;
+  const rooms = useMemo(
+    () => [
+      { href: 'locker', label: 'Locker', Icon: Shirt, accent: 'kelly' as const },
+      { href: 'market', label: 'Market', Icon: Store, accent: 'pink' as const, badge: hasLiveEvent ? 'Event' : undefined },
+    ],
+    [hasLiveEvent]
+  );
+  const shelves: { id: Shelf; label: string; n?: number; live?: boolean }[] = [
     { id: 'packs', label: 'Packs', n: roomPacks.length },
+    { id: 'events', label: 'Events', n: SEASONAL_EVENTS.length, live: hasLiveEvent },
     ...SLOTS.map((s) => ({ ...s, n: counts[s.id] ?? 0 })),
     ...(room === 'locker' ? [{ id: 'achievements' as Shelf, label: 'Trophies', n: earned }] : []),
   ];
@@ -246,16 +255,57 @@ function Styles() {
     [buy, customize, equip, toast]
   );
 
-  const nextRoom: Room = room === 'locker' ? 'market' : 'locker';
-  const NextRoomIcon = nextRoom === 'market' ? Store : Shirt;
   const isDark = mounted && resolvedTheme === 'dark';
+  const roomTitle = room === 'locker' ? 'Locker' : 'Market';
+  const roomTagline = room === 'locker' ? 'Your owned styles & packs' : 'Shop styles & seasonal holiday events';
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
       <PageBar
-        title="Styles"
-        extra={
+        title={roomTitle}
+        dockSettingsOnly
+        rightSlot={
           <div className="flex shrink-0 items-center gap-1.5">
+            {showTopRoomToggle && (
+              <div
+                role="navigation"
+                aria-label="Switch between Locker and Market"
+                className="animate-press-in inline-flex h-9 items-center rounded-full border-2 border-ink bg-card p-0.5 shadow-print-sm"
+              >
+                <button
+                  type="button"
+                  aria-current={room === 'locker' ? 'page' : undefined}
+                  onClick={() => {
+                    if (room === 'locker') return;
+                    playSound('click_pallo');
+                    goRoom('locker');
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition-colors',
+                    room === 'locker' ? 'bg-kelly text-on-kelly' : 'text-ink-soft hover:text-ink'
+                  )}
+                >
+                  <Shirt className="h-3.5 w-3.5 shrink-0" />
+                  <span>Locker</span>
+                </button>
+                <button
+                  type="button"
+                  aria-current={room === 'market' ? 'page' : undefined}
+                  onClick={() => {
+                    if (room === 'market') return;
+                    playSound('click_pallo');
+                    goRoom('market');
+                  }}
+                  className={cn(
+                    'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition-colors',
+                    room === 'market' ? 'bg-pink text-on-pink' : 'text-ink-soft hover:text-ink'
+                  )}
+                >
+                  <Store className="h-3.5 w-3.5 shrink-0" />
+                  <span>Market</span>
+                </button>
+              </div>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -265,40 +315,29 @@ function Styles() {
               }}
               aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
               title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="btn-press h-8 w-8 shrink-0 rounded-full bg-card text-xs text-ink [--press:2px] sm:w-auto sm:gap-1.5 sm:px-2.5"
+              className="btn-press h-10 w-10 shrink-0 bg-card px-0 text-xs text-ink [--press:3px] sm:w-auto sm:gap-1.5 sm:px-3"
             >
               {isDark ? (
-                <Sun className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--sun-text))]" />
+                <Sun className="h-4 w-4 shrink-0 text-[hsl(var(--sun-text))]" />
               ) : (
-                <Moon className="h-3.5 w-3.5 shrink-0 text-cobalt" />
+                <Moon className="h-4 w-4 shrink-0 text-cobalt" />
               )}
               <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
             </button>
-            {showTopRoomToggle && (
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('click_pallo');
-                  goRoom(nextRoom);
-                }}
-                aria-label={`Switch to ${nextRoom === 'market' ? 'Market' : 'Locker'}`}
-                className={cn(
-                  'btn-press animate-press-in h-8 shrink-0 gap-1.5 rounded-full px-2.5 text-xs [--press:2px]',
-                  nextRoom === 'market' ? 'bg-pink text-on-pink' : 'bg-kelly text-on-kelly'
-                )}
-              >
-                <NextRoomIcon className="h-3.5 w-3.5 shrink-0" />
-                <span>{nextRoom === 'market' ? 'Market' : 'Locker'}</span>
-              </button>
-            )}
           </div>
         }
       />
       <div className="rule-thick" />
-      <h1 className="masthead py-2 text-center text-[clamp(2.6rem,11vw,4.6rem)]">Styles</h1>
+      <header className="py-2.5 text-center">
+        <div className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-3 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-[0.12em] text-ink shadow-print-sm">
+          <span className={cn('h-2 w-2 rounded-full', room === 'locker' ? 'bg-kelly' : 'bg-pink')} aria-hidden />
+          <span>{roomTagline}</span>
+        </div>
+        <h1 className="masthead mt-1 text-[clamp(2.5rem,10vw,4.3rem)] leading-[0.95]">{roomTitle}</h1>
+      </header>
       <div className="rule-double" />
       <div ref={roomSwitchRef}>
-        <SectionSwitch className="mt-3" pages={ROOMS} value={room} onChange={(r) => goRoom(r)} />
+        <SectionSwitch className="mt-3" pages={rooms} value={room} onChange={(r) => goRoom(r)} />
       </div>
 
       {/* Mirror: stays pinned while scrolling on both phones and desktop so Hold-to-try is always visible */}
@@ -399,6 +438,7 @@ function Styles() {
             }}
             className={cn('relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 font-display text-base font-bold sm:px-3 sm:text-lg', slot === s.id ? 'text-ink' : 'text-ink-soft hover:text-ink')}
           >
+            {s.live && <span className="live-dot h-2 w-2 shrink-0" aria-hidden />}
             {s.label}
             <span className={cn('numeral rounded-full px-1.5 text-[11px] leading-5', slot === s.id ? (room === 'locker' ? 'bg-kelly text-on-kelly' : 'bg-pink text-on-pink') : 'bg-ink/[0.07]')}>{s.n}</span>
             <span className={cn('absolute inset-x-2 bottom-0 h-[4px] origin-left rounded-full transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.5,.5,1)]', room === 'locker' ? 'bg-kelly' : 'bg-pink', slot === s.id ? 'scale-x-100' : 'scale-x-0')} />
@@ -428,7 +468,7 @@ function Styles() {
         </p>
       )}
 
-      {room === 'market' && (
+      {room === 'market' && slot !== 'events' && (
         <div className="-mx-4 mt-3 flex touch-pan-x flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-4 scrollbar-none sm:mx-0 sm:px-0" role="radiogroup" aria-label="Show">
           {FILTERS.map((f) => (
             <button
@@ -447,6 +487,8 @@ function Styles() {
 
       {slot === 'achievements' ? (
         <Achievements />
+      ) : slot === 'events' ? (
+        <SeasonalEventsPanel tryDisabled={Boolean(customizing)} onTryPack={handleTryPackChange} />
       ) : slot === 'packs' ? (
         roomPacks.length === 0 ? (
           <div className="mx-auto mt-10 max-w-xs pb-12 text-center">
