@@ -5,6 +5,8 @@ import { BarChart3, Globe, LogIn, LogOut, Settings, UserPlus, Volume2, VolumeX, 
 import { useRouter } from 'next/navigation';
 
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { ProfileFrame } from '@/components/profile-frame';
+import { useRewards } from '@/components/rewards-provider';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
 import { useFirebase } from '@/components/firebase-provider';
@@ -34,6 +36,7 @@ type UserMenuProps = {
 export function UserMenu({ className, variant = 'chip', onOpen }: UserMenuProps) {
   const router = useRouter();
   const { user, profile, signOut, savePreferences } = useFirebase();
+  const rewards = useRewards();
   const [language, setLanguage] = useLocalStorage<UserLanguage>('wordmates-lang', 'EN');
   const { openFriendsModal } = useFriendsModal();
   const { volume, isMuted, hapticsEnabled, setVolume, setIsMuted, setHapticsEnabled, playSound, triggerHaptic } = useSound();
@@ -84,6 +87,7 @@ export function UserMenu({ className, variant = 'chip', onOpen }: UserMenuProps)
 
   const username = profile?.username ?? 'Player';
   const statusLabel = guest ? 'Guest' : 'Signed in';
+  const hasFrame = Boolean(rewards.equipped?.frame && rewards.equipped.frame !== 'none');
 
   const itemClass =
     'flex w-full items-center gap-3 rounded-md px-2.5 py-2.5 text-[0.95rem] font-semibold transition-colors hover:bg-ink/[0.06] active:bg-ink/[0.1]';
@@ -103,15 +107,19 @@ export function UserMenu({ className, variant = 'chip', onOpen }: UserMenuProps)
         aria-haspopup="menu"
         className={cn(
           variant === 'icon'
-            ? 'grid place-items-center rounded-full border-2 border-ink p-0 transition-transform active:scale-95'
+            ? cn('grid place-items-center rounded-full p-0 transition-transform active:scale-95', !hasFrame && 'border-2 border-ink')
             : 'flex items-center gap-3 rounded-md border-2 border-ink px-3 py-2 text-left',
           className
         )}
       >
-        <Avatar className={variant === 'icon' ? 'h-full w-full' : 'h-9 w-9'}>
-          <AvatarImage src={profile?.photoURL || undefined} alt={username} referrerPolicy="no-referrer" />
-          <AvatarFallback className="bg-sun font-display font-bold text-on-sun">{initials(username)}</AvatarFallback>
-        </Avatar>
+        {variant === 'icon' && hasFrame ? (
+          <ProfileFrame name={username} src={profile?.photoURL} frame={rewards.equipped?.frame} colors={rewards.frameColors} size={44} tone="card" />
+        ) : (
+          <Avatar className={variant === 'icon' ? 'h-full w-full' : 'h-9 w-9'}>
+            <AvatarImage src={profile?.photoURL || undefined} alt={username} referrerPolicy="no-referrer" />
+            <AvatarFallback className="bg-sun font-display font-bold text-on-sun">{initials(username)}</AvatarFallback>
+          </Avatar>
+        )}
         {variant === 'chip' ? (
           <span className="leading-tight">
             <span className="kicker block text-xs">{statusLabel}</span>

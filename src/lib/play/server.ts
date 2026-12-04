@@ -122,6 +122,22 @@ function openSecret(raw: unknown) {
   return s;
 }
 
+const PLAY_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+function makePlayCode(len = 6): string {
+  let out = '';
+  for (let i = 0; i < len; i++) out += PLAY_CODE_CHARS[randomInt(PLAY_CODE_CHARS.length)];
+  return out;
+}
+
+async function createPlayRef() {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const ref = adminDb.collection(PLAYS).doc(makePlayCode());
+    const snap = await ref.get();
+    if (!snap.exists) return ref;
+  }
+  return adminDb.collection(PLAYS).doc();
+}
+
 export async function createPlay(
   user: RequestUser,
   input: {
@@ -184,7 +200,7 @@ export async function createPlay(
     }
   }
 
-  const ref = adminDb.collection(PLAYS).doc();
+  const ref = await createPlayRef();
   await ref.set(doc);
 
   if (doc.invitee && doc.invitee !== user.uid) {
@@ -233,6 +249,30 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
     }
     tx.update(ref, patch);
   });
+}
+
+export async function leavePlay(user: RequestUser, id: string): Promise<{ deleted: boolean }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let deleted = false;
+  await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) {
+      deleted = true;
+      return;
+    }
+    const d = snap.data() as PlayDoc;
+    if (!d.players.includes(user.uid)) return;
+    const remaining = d.players.filter((p) => p !== user.uid);
+    if (remaining.length === 0 && d.status !== 'done') {
+      tx.delete(ref);
+      deleted = true;
+      return;
+    }
+    if (d.status === 'open') {
+      tx.update(ref, { players: remaining });
+    }
+  });
+  return { deleted };
 }
 
 /* ── playing ──────────────────────────────────────────────────────────── */

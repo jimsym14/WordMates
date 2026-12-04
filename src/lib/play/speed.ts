@@ -9,7 +9,7 @@ import { getAnswers } from '@/lib/words/answers';
 
 import { rng } from './engine';
 
-export type SpeedLetters = 4 | 5 | 6 | 'mix';
+export type SpeedLetters = 3 | 4 | 5 | 6 | 'mix';
 export interface SpeedSetup {
   /** Minutes on the clock before bonuses. */
   min: number;
@@ -24,7 +24,7 @@ export const SPEED_RULES = [
   'Most words solved wins. A tie goes to fewer guesses.',
 ];
 
-export const isSpeedLetters = (v: unknown): v is SpeedLetters => v === 4 || v === 5 || v === 6 || v === 'mix';
+export const isSpeedLetters = (v: unknown): v is SpeedLetters => v === 3 || v === 4 || v === 5 || v === 6 || v === 'mix';
 export const cleanSpeedSetup = (v: unknown): SpeedSetup => {
   const o = (v ?? {}) as Partial<SpeedSetup>;
   return {
@@ -54,7 +54,7 @@ export function speedWords(seed: string, letters: SpeedLetters, n: number): stri
   const used = new Set(list);
   for (let i = list.length; i < n; i++) {
     const r = rng(`speed:${seed}:${i}`);
-    const len = letters === 'mix' ? 4 + Math.floor(r() * 3) : letters;
+    const len = letters === 'mix' ? 3 + Math.floor(r() * 4) : letters;
     const pool = getAnswers(len);
     let w = pool[Math.floor(r() * pool.length)];
     for (let k = 0; k < 40 && used.has(w); k++) w = pool[Math.floor(r() * pool.length)];

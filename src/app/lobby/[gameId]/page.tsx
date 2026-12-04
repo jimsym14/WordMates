@@ -4,8 +4,8 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { ArrowLeft, Check, Copy, Crown, Handshake, KeyRound, Lock, Share2, Swords, Unlock, WifiOff } from 'lucide-react';
-import { arrayUnion, deleteDoc, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
+import { Crown, Handshake, Lock, LogOut, Swords, Unlock, WifiOff } from 'lucide-react';
+import { arrayRemove, arrayUnion, deleteDoc, doc, onSnapshot, runTransaction, updateDoc } from 'firebase/firestore';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -23,7 +23,8 @@ import { readLobbyPasscode, rememberLobbyPasscode } from '@/lib/lobby-passcode';
 import { isGuestProfile } from '@/types/user';
 import { runWithFirestoreRetry } from '@/lib/firestore-retry';
 import { useGamePresence } from '@/hooks/use-game-presence';
-import { useActiveGameMarker } from '@/lib/active-game';
+import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
+import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
 
 const LOBBY_GRACE_MINUTES = 2;
 const WAITING_FOR_PLAYER_MINUTES = 10;
@@ -124,12 +125,12 @@ export default function LobbyPage() {
 
   const [game, setGame] = useState<GameDocument | null>(null);
   const [loading, setLoading] = useState(true);
+  const [isLeaving, setIsLeaving] = useState(false);
+  const leavingRef = useRef(false);
   useActiveGameMarker(
-    game && userId && game.players?.includes(userId) ? { kind: 'game', id: gameId, label: game.ranked ? 'a ranked lobby' : game.multiplayerMode === 'co-op' ? 'a co-op lobby' : 'your lobby' } : null,
+    !isLeaving && game && userId && game.players?.includes(userId) ? { kind: 'game', id: gameId, label: game.ranked ? 'a ranked lobby' : game.multiplayerMode === 'co-op' ? 'a co-op lobby' : 'your lobby' } : null,
     game?.status === 'completed'
   );
-  const [isCopied, setIsCopied] = useState(false);
-  const [isPasscodeCopied, setIsPasscodeCopied] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [passcodeInput, setPasscodeInput] = useState('');
   const [passcodeError, setPasscodeError] = useState<string | null>(null);
@@ -210,6 +211,7 @@ export default function LobbyPage() {
     };
 
     const unregisterPresence = async () => {
+      if (leavingRef.current) return;
       try {
         await runTransaction(db, async (transaction) => {
           const snapshot = await transaction.get(gameRef);
@@ -255,8 +257,10 @@ export default function LobbyPage() {
       gameRef,
       async (docSnap) => {
         if (!docSnap.exists()) {
-          toast({ variant: 'destructive', title: 'Game not found', description: 'The lobby may have expired.' });
-          router.push('/');
+          if (!leavingRef.current) {
+            toast({ variant: 'destructive', title: 'Game not found', description: 'The lobby may have expired.' });
+            router.push('/');
+          }
           return;
         }
 
@@ -475,20 +479,40 @@ export default function LobbyPage() {
     }
     try {
       await navigator.clipboard.writeText(inviteLink);
-      setIsCopied(true);
       playSound('pop_tap');
       toast({ title: 'Link copied', description: 'Share it with a friend.' });
-      window.setTimeout(() => setIsCopied(false), 2000);
     } catch (error) {
       console.error('Failed to copy invite link', error);
       toast({ variant: 'destructive', title: 'Copy failed', description: 'Try copying manually.' });
     }
-  }, [inviteLink, toast]);
+  }, [inviteLink, playSound, toast]);
 
-  const handleReturnHome = useCallback(() => {
+  const handleReturnHome = useCallback(async () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setIsLeaving(true);
     playSound('quick_pop');
+    forgetActiveGame(gameId);
+
+    if (db && game && userId && game.status === 'waiting' && (game.players ?? []).includes(userId)) {
+      const gameRef = doc(db, 'games', gameId);
+      const others = (game.players ?? []).filter((p) => p !== userId);
+      try {
+        if (others.length === 0) {
+          await deleteDoc(gameRef);
+        } else {
+          await updateDoc(gameRef, {
+            players: arrayRemove(userId),
+            activePlayers: arrayRemove(userId),
+          });
+        }
+      } catch (error) {
+        console.error('Failed to leave lobby cleanly', error);
+      }
+    }
+
     router.push('/');
-  }, [router, playSound]);
+  }, [db, game, gameId, playSound, router, userId]);
 
   const searchParams = useSearchParams();
   const urlPasscode = searchParams?.get('passcode');
@@ -547,28 +571,10 @@ export default function LobbyPage() {
   const { getPlayerName } = usePlayerNames({ db, playerIds: trackedPlayerIds });
 
   const isPrivateLobby = (game?.visibility ?? 'public') === 'private';
-  const passcodeDisplayValue = isPrivateLobby ? rememberedPasscode : null;
+  const passcodeDisplayValue = isPrivateLobby ? (rememberedPasscode ?? game?.passcode ?? null) : null;
   const hasPassRequirement = isPrivateLobby && (game?.hasPasscode ?? false) && Boolean(game?.passcodeHash);
   const cachedPasscodeMatch = Boolean(hasPassRequirement && game?.passcodeHash && cachedAccessHash === game?.passcodeHash);
   const showPasscodeGate = Boolean(hasPassRequirement && !isLobbyPlayer && !cachedPasscodeMatch);
-
-  const handleCopyPasscode = useCallback(async () => {
-    if (!passcodeDisplayValue) return;
-    if (typeof navigator === 'undefined' || !navigator.clipboard) {
-      toast({ variant: 'destructive', title: 'Clipboard unavailable', description: 'Enter it manually instead.' });
-      return;
-    }
-    try {
-      await navigator.clipboard.writeText(passcodeDisplayValue);
-      setIsPasscodeCopied(true);
-      playSound('pop_tap');
-      toast({ title: 'Passcode copied', description: 'Share it securely.' });
-      window.setTimeout(() => setIsPasscodeCopied(false), 2000);
-    } catch (error) {
-      console.error('Failed to copy passcode', error);
-      toast({ variant: 'destructive', title: 'Copy failed', description: 'Enter it manually instead.' });
-    }
-  }, [passcodeDisplayValue, toast]);
 
   if (loading || !game) {
     return <LoadingState />;
@@ -780,39 +786,12 @@ export default function LobbyPage() {
             </ul>
           </section>
 
-          <section className="space-y-5">
-            <div className="sheet sheet-pop p-4">
-              <h2 className="font-display text-xl font-bold italic">Invite someone</h2>
-              {isPrivateLobby && passcodeDisplayValue && (
-                <button
-                  type="button"
-                  onClick={() => void handleCopyPasscode()}
-                  className="group mt-3 block w-full"
-                  aria-label={`Copy passcode ${passcodeDisplayValue}`}
-                >
-                  <span className="flex justify-center gap-1.5">
-                    {passcodeDisplayValue.split('').map((ch, i) => (
-                      <span key={i} className="tile min-w-0 max-w-12 flex-1 text-2xl transition-transform group-active:translate-y-px" data-filled="true">
-                        {ch}
-                      </span>
-                    ))}
-                  </span>
-                  <span className="mt-2 flex items-center justify-center gap-1.5 text-xs font-bold text-ink-soft">
-                    {isPasscodeCopied ? <Check className="h-3.5 w-3.5 text-kelly" /> : <KeyRound className="h-3.5 w-3.5" />}
-                    {isPasscodeCopied ? 'Copied' : 'Tap to copy code'}
-                  </span>
-                </button>
-              )}
-              <div className="mt-3 grid grid-cols-2 gap-2">
-                <Button type="button" onClick={() => void shareInvite()}>
-                  <Share2 className="h-4 w-4" /> Share
-                </Button>
-                <Button type="button" variant="outline" onClick={() => void copyToClipboard()}>
-                  {isCopied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                  {isCopied ? 'Copied' : 'Copy link'}
-                </Button>
-              </div>
-            </div>
+          <section className="space-y-4">
+            <LobbyInviteBar
+              code={passcodeDisplayValue || gameId}
+              url={inviteLink}
+              isPrivate={isPrivateLobby}
+            />
 
             <div>
               <h2 className="font-display text-xl font-bold italic">Rules</h2>
@@ -828,6 +807,16 @@ export default function LobbyPage() {
                 {inactivityCountdown ? `Closes in ${inactivityCountdown} if nobody joins.` : `Closes after ${WAITING_FOR_PLAYER_MINUTES} idle minutes.`}
               </p>
             </div>
+
+            <button
+              type="button"
+              disabled={isLeaving}
+              onClick={() => void handleReturnHome()}
+              className="inline-flex h-11 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato disabled:opacity-50"
+            >
+              <LogOut className="h-4 w-4" />
+              {isLeaving ? 'Leaving…' : 'Leave lobby'}
+            </button>
           </section>
         </div>
       </div>

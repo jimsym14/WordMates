@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { Check, Copy, Crown, Home, Info, RotateCcw, Swords, Zap } from 'lucide-react';
+import { Crown, Home, Info, LogOut, RotateCcw, Swords, Zap } from 'lucide-react';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
@@ -24,6 +24,7 @@ import { cn } from '@/lib/utils';
 
 import { howToSteps } from './how-to';
 import { DemoGuess, ModeInfoPanel } from './mode-kit';
+import { LobbyInviteBar } from './lobby-invite-bar';
 import { PairRecord } from './pair-record';
 import { speedClockLabel, speedLettersLabel } from './speed-kit';
 import type { usePlay, PlayView } from './use-play';
@@ -88,8 +89,8 @@ export function SpeedVersus({
     else if (view.status === 'done') body = <Results view={view} me={me} spectator />;
     else body = <Notice title="This race is full" body="Both seats are taken." />;
   } else if (view.status === 'done') body = <Results view={view} me={me} />;
-  else if (view.finishedAt[me]) body = <Waiting view={view} me={me} other={other} live={live} here={other ? Boolean(here[other]) : false} />;
-  else body = <Ready view={view} me={me} other={other} live={live} act={act} />;
+  else if (view.finishedAt[me]) body = <Waiting view={view} me={me} other={other} live={live} here={other ? Boolean(here[other]) : false} onLeave={onLeave} />;
+  else body = <Ready view={view} me={me} other={other} live={live} act={act} onLeave={onLeave} />;
 
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
@@ -162,34 +163,9 @@ function Notice({ title, body }: { title: string; body: string }) {
   );
 }
 
-function InvitePanel({ view, title, body }: { view: SpeedView; title: string; body: string }) {
-  const { playSound } = useSound();
-  const [copied, setCopied] = useState(false);
+function InvitePanel({ view }: { view: SpeedView }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
-  const copy = async () => {
-    playSound('pop_tap');
-    try {
-      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'WordMates', url });
-      else await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      /* dismissed */
-    }
-  };
-  return (
-    <section className="sheet w-full p-5 text-center">
-      <p className="font-display text-2xl font-extrabold">{title}</p>
-      <p className="mt-1 text-ink-soft">{body}</p>
-      <div className="mt-4 flex items-center gap-2 rounded-md border-2 border-dashed border-ink/50 bg-paper-sunk px-3 py-2 text-left">
-        <span className="min-w-0 flex-1 truncate font-mono text-sm">{url.replace(/^https?:\/\//, '')}</span>
-        <button type="button" onClick={() => void copy()} className="btn-press h-9 shrink-0 bg-cobalt px-3 text-sm text-on-cobalt [--press:2px]">
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy link'}
-        </button>
-      </div>
-      {view.invitee && <p className="mt-3 text-sm text-ink-soft">Invite sent. It’s in their notifications too.</p>}
-    </section>
-  );
+  return <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />;
 }
 
 /** The race card: clock, letters, and the rules in one line each. */
@@ -222,7 +198,7 @@ function RaceCard({ view, onInfo }: { view: SpeedView; onInfo: () => void }) {
         <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
           {[
             ['Clock', `${view.speed.min}:00`, 'bg-sun text-on-sun -rotate-1'],
-            ['Letters', view.speed.letters === 'mix' ? '4–6' : String(view.speed.letters), 'bg-card rotate-1'],
+            ['Letters', view.speed.letters === 'mix' ? '3–6' : String(view.speed.letters), 'bg-card rotate-1'],
             ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
           ].map(([k, v, tone]) => (
             <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2.5 shadow-print-sm', tone)}>
@@ -286,7 +262,7 @@ function InfoOverlay({ open, onClose }: { open: boolean; onClose: () => void }) 
   );
 }
 
-function Ready({ view, me, other, live, act }: { view: SpeedView; me: string; other: string | null; live: Live | null; act: Play['act'] }) {
+function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: string; other: string | null; live: Live | null; act: Play['act']; onLeave: () => void }) {
   const { playSound, playCue } = useSound();
   const [count, setCount] = useState<number | null>(null);
   const [info, setInfo] = useState(false);
@@ -318,8 +294,8 @@ function Ready({ view, me, other, live, act }: { view: SpeedView; me: string; ot
   }, [count, act, playCue, me, view.id]);
 
   return (
-    <section className="mx-auto mt-5 w-full max-w-md space-y-5 pb-8">
-      {view.status === 'open' && <InvitePanel view={view} title="Send this to your friend" body="Race now if you like. They get the same words when they open it." />}
+    <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
+      {view.status === 'open' && <InvitePanel view={view} />}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
       <RaceCard
         view={view}
@@ -331,9 +307,20 @@ function Ready({ view, me, other, live, act }: { view: SpeedView; me: string; ot
       <p className="text-center text-sm font-semibold text-ink-soft" aria-live="polite">
         {rivalLine(view, other, live, now)}
       </p>
-      <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-14 w-full bg-tomato text-lg text-on-tomato [--press:4px]">
-        Start the clock
-      </button>
+      <div className="space-y-2.5">
+        <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-14 w-full bg-tomato text-lg text-on-tomato [--press:4px]">
+          Start the clock
+        </button>
+        <button
+          type="button"
+          onClick={onLeave}
+          disabled={count !== null}
+          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+        >
+          <LogOut className="h-4 w-4" />
+          Leave lobby
+        </button>
+      </div>
       <InfoOverlay open={info} onClose={() => setInfo(false)} />
       {count !== null && (
         <div className="no-pan fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ink/70" aria-live="assertive">
@@ -575,7 +562,7 @@ function Running({
 
 /* ── after ────────────────────────────────────────────────────────────── */
 
-function Waiting({ view, me, other, live, here }: { view: SpeedView; me: string; other: string | null; live: Live | null; here: boolean }) {
+function Waiting({ view, me, other, live, here, onLeave }: { view: SpeedView; me: string; other: string | null; live: Live | null; here: boolean; onLeave: () => void }) {
   const now = useNow(1000);
   const n = speedSolved(view.speed.log[me] ?? []);
   return (
@@ -588,7 +575,15 @@ function Waiting({ view, me, other, live, here }: { view: SpeedView; me: string;
       <p className="font-semibold text-ink-soft" aria-live="polite">
         {other && !view.startedAt[other] ? `${view.names[other]} hasn’t started. ${here ? 'They’re on the page.' : 'You’ll see both scores here.'}` : rivalLine(view, other, live, now)}
       </p>
-      {!other && <InvitePanel view={view} title="Still need a racer" body="Send them the link." />}
+      {!other && <InvitePanel view={view} />}
+      <button
+        type="button"
+        onClick={onLeave}
+        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+      >
+        <LogOut className="h-4 w-4" />
+        Leave lobby
+      </button>
     </section>
   );
 }
@@ -639,17 +634,22 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
     }
   };
 
-  const side = (p: string | null, d: number) => (
-    <div className="min-w-0 animate-press-in" style={{ '--d': `${d}ms` } as CSSProperties}>
-      {p && <ProfileFrame uid={p} name={name(p)} size={64} tone={d ? 'cobalt' : 'pink'} className="mb-1.5" />}
-      <p className="truncate font-display text-lg font-bold">{p ? <PlayerName uid={p} name={name(p)} /> : ''}</p>
-      <p className="numeral flex items-center justify-center gap-1 text-5xl font-black">
-        {r?.winner === p && <Crown className="h-6 w-6 fill-sun text-ink" aria-label="Winner" />}
-        {score(p)}
-      </p>
-      <p className="text-sm text-ink-soft">{speedTries(logOf(p))} guesses</p>
-    </div>
-  );
+  const side = (p: string | null, d: number) => {
+    const label = p ? name(p) : '';
+    return (
+      <div className="min-w-0 animate-press-in" style={{ '--d': `${d}ms` } as CSSProperties}>
+        {p && <ProfileFrame uid={p} name={label} size={64} tone={d ? 'cobalt' : 'pink'} className="mb-1.5" />}
+        <p className={cn('truncate font-display font-bold', label.length > 13 ? 'text-sm sm:text-base' : 'text-base sm:text-lg')}>
+          {p ? <PlayerName uid={p} name={label} /> : ''}
+        </p>
+        <p className="numeral flex items-center justify-center gap-1 text-[clamp(2.25rem,10vw,3rem)] font-black leading-tight">
+          {r?.winner === p && <Crown className="h-6 w-6 fill-sun text-ink" aria-label="Winner" />}
+          {score(p)}
+        </p>
+        <p className="text-sm text-ink-soft">{speedTries(logOf(p))} guesses</p>
+      </div>
+    );
+  };
 
   return (
     <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">

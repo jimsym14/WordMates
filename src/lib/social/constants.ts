@@ -4,6 +4,11 @@ export const CHATS_COLLECTION = 'chats';
 export const CHAT_MESSAGES_SUBCOLLECTION = 'messages';
 export const CHAT_MEMBERSHIPS_COLLECTION = 'chat_memberships';
 export const NOTIFICATIONS_COLLECTION = 'notifications';
+export const USER_STICKERS_COLLECTION = 'user_stickers';
+
+export const MAX_USER_STICKERS = 16;
+export const MAX_STICKER_DATA_URL_CHARS = 96_000;
+
 
 export const FRIEND_REQUEST_STATUSES = ['pending', 'accepted', 'declined', 'cancelled'] as const;
 export type FriendRequestStatus = (typeof FRIEND_REQUEST_STATUSES)[number];

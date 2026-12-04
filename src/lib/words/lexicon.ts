@@ -14,7 +14,7 @@ export function loadLexicon(length: number): Promise<Set<string> | null> {
   const pending = inflight.get(length);
   if (pending) return pending;
 
-  const task = fetch(`/words/valid-${length}.txt`, { cache: 'force-cache' })
+  const task = fetch(`/words/valid-${length}.txt?v=2`, { cache: 'force-cache' })
     .then((res) => (res.ok ? res.text() : Promise.reject(new Error(String(res.status)))))
     .then((text) => {
       const set = new Set(text.split('\n').map((w) => w.trim()).filter(Boolean));

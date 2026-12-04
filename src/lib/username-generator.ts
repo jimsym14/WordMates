@@ -69,5 +69,5 @@ export const generateGuestHandle = () => {
   const prefix = prefixes[Math.floor(Math.random() * prefixes.length)];
   const suffix = suffixes[Math.floor(Math.random() * suffixes.length)];
   const ending = endings[Math.floor(Math.random() * endings.length)];
-  return `${prefix}${suffix}${ending}`;
+  return `${prefix}${suffix}${ending}`.slice(0, 20);
 };

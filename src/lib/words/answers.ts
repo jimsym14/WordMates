@@ -1,3 +1,4 @@
+import answers3 from '@/data/words/answers-3.json';
 import answers4 from '@/data/words/answers-4.json';
 import answers5 from '@/data/words/answers-5.json';
 import answers6 from '@/data/words/answers-6.json';
@@ -9,16 +10,17 @@ import answers6 from '@/data/words/answers-6.json';
  * dictionaries in `valid-*.json` / `public/words/valid-*.txt`.
  */
 const ANSWERS: Record<number, readonly string[]> = {
+  3: answers3 as string[],
   4: answers4 as string[],
   5: answers5 as string[],
   6: answers6 as string[],
 };
 
-export const SUPPORTED_LENGTHS = [4, 5, 6] as const;
+export const SUPPORTED_LENGTHS = [3, 4, 5, 6] as const;
 
 export function clampWordLength(length: unknown): number {
   const n = typeof length === 'number' && Number.isFinite(length) ? Math.round(length) : 5;
-  return Math.max(4, Math.min(6, n));
+  return Math.max(3, Math.min(6, n));
 }
 
 export function getAnswers(length: number): readonly string[] {

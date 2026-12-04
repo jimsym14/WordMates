@@ -195,7 +195,7 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
           );
         })}
       </div>
-      <p className="text-xs text-ink-soft">Hold a block and slide it. Green rows are words.</p>
+      <p className="text-xs text-ink-soft">Hold a block and slide it. Green words count across or down.</p>
       <FoundList words={found} team={team} className="mt-2 max-w-md" />
     </div>
   );

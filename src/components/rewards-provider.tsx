@@ -7,16 +7,20 @@ import { useFx } from '@/components/fx/fx-provider';
 import { useSound } from '@/components/sound-provider';
 import { socialGet, socialPost } from '@/lib/social-client';
 import { CATALOG_BY_ID, DEFAULT_EQUIPPED, type ClaimResult, type RewardsState, type Slot } from '@/lib/rewards/catalog';
+import { normalizeCustomColorsMap, normalizePatternColors, type PatternColors } from '@/lib/rewards/palettes';
 import { isGuestProfile } from '@/types/user';
 import { forgetLooks } from '@/components/cosmetics/use-looks';
 
 /**
  * Client side of rewards: holds the server's balance, applies equipped cosmetics
  * to <html> (theme-*, tiles-*, keys-*), and turns claims into on-screen moments.
- * Equipped cosmetics are cached locally so the right theme paints before sign-in resolves.
+ * Equipped cosmetics and custom pattern colours are cached locally so the right
+ * look paints before sign-in resolves.
  */
 
 const CACHE_KEY = 'wm-equipped';
+const COLORS_CACHE_KEY = 'wm-custom-colors';
+const EMPTY_COLORS: Record<string, PatternColors> = {};
 // Slots that change the whole page are classes on <html>; the rest (frame, ink,
 // title, banner) are drawn per player wherever that player appears.
 const SLOT_PREFIX: Partial<Record<Slot, string>> = { theme: 'theme-', tiles: 'tiles-', keys: 'keys-', paper: 'paper-' };
@@ -40,6 +44,12 @@ interface RewardsContextValue {
   state: RewardsState | null;
   /** What you wear: the server's answer, or the last one cached on this device while it loads. */
   equipped: Record<Slot, string> | null;
+  /** Custom ink pairs keyed by item id (`banner:*`, `frame:*`). */
+  customColors: Record<string, PatternColors>;
+  /** Active custom inks for your equipped frame (or null for default theme inks). */
+  frameColors: PatternColors | null;
+  /** Active custom inks for your equipped banner (or null for default theme inks). */
+  bannerColors: PatternColors | null;
   loading: boolean;
   available: boolean;
   refresh: () => Promise<void>;
@@ -47,6 +57,8 @@ interface RewardsContextValue {
   claim: (input: ClaimInput, opts?: { silent?: boolean }) => Promise<ClaimResult | null>;
   buy: (itemId: string) => Promise<void>;
   equip: (itemId: string) => Promise<void>;
+  /** Save (or reset with null) custom two-ink colours for an owned banner or frame. */
+  customize: (itemId: string, colors: PatternColors | null) => Promise<void>;
   redeem: (code: string) => Promise<string[]>;
   /** Try an item on without owning it (reverts on `preview(null)`). */
   preview: (itemId: string | null) => void;
@@ -68,6 +80,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
 
   // Paint the cached look immediately, and keep it for headers until the server answers.
   const [cachedEquipped, setCachedEquipped] = useState<Record<Slot, string> | null>(null);
+  const [cachedColors, setCachedColors] = useState<Record<string, PatternColors>>({});
   useEffect(() => {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) ?? 'null');
@@ -76,15 +89,24 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
         applyEquipped(full);
         setCachedEquipped(full);
       }
+      const colors = JSON.parse(localStorage.getItem(COLORS_CACHE_KEY) ?? 'null');
+      if (colors) setCachedColors(normalizeCustomColorsMap(colors));
     } catch {
       /* ignore */
     }
   }, []);
 
   const commit = useCallback((next: RewardsState) => {
-    setState(next);
-    applyEquipped(next.equipped);
-    localStorage.setItem(CACHE_KEY, JSON.stringify(next.equipped));
+    const cleanColors = normalizeCustomColorsMap(next.customColors);
+    const normalized: RewardsState = { ...next, customColors: cleanColors };
+    setState(normalized);
+    applyEquipped(normalized.equipped);
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(normalized.equipped));
+      localStorage.setItem(COLORS_CACHE_KEY, JSON.stringify(cleanColors));
+    } catch {
+      /* ignore */
+    }
   }, []);
 
   const refresh = useCallback(async () => {
@@ -147,7 +169,29 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       try {
         const { state: next } = await socialPost<{ state: RewardsState }>('/api/rewards/equip', { item: itemId });
         commit(next);
-        if (user) forgetLooks(user.uid); // your name colour/title shows fresh everywhere
+        if (user) forgetLooks(user.uid); // your look shows fresh everywhere
+      } catch (e) {
+        if (prev) commit(prev);
+        throw e;
+      }
+    },
+    [commit, user]
+  );
+
+  const customize = useCallback(
+    async (itemId: string, colors: PatternColors | null) => {
+      const prev = stateRef.current;
+      const norm = colors ? normalizePatternColors(colors) : null;
+      if (prev) {
+        const nextColors = { ...prev.customColors };
+        if (norm) nextColors[itemId] = norm;
+        else delete nextColors[itemId];
+        commit({ ...prev, customColors: nextColors });
+      }
+      try {
+        const { state: next } = await socialPost<{ state: RewardsState }>('/api/rewards/customize', { item: itemId, colors: norm });
+        commit(next);
+        if (user) forgetLooks(user.uid);
       } catch (e) {
         if (prev) commit(prev);
         throw e;
@@ -177,9 +221,13 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const equipped = state?.equipped ?? (available || !profile ? cachedEquipped : null);
+  const customColors = state?.customColors ?? (available || !profile ? cachedColors : EMPTY_COLORS);
+  const frameColors = equipped ? (customColors[`frame:${equipped.frame}`] ?? null) : null;
+  const bannerColors = equipped ? (customColors[`banner:${equipped.banner}`] ?? null) : null;
+
   const value = useMemo(
-    () => ({ state, equipped, loading, available, refresh, claim, buy, equip, redeem, preview }),
-    [state, equipped, loading, available, refresh, claim, buy, equip, redeem, preview]
+    () => ({ state, equipped, customColors, frameColors, bannerColors, loading, available, refresh, claim, buy, equip, customize, redeem, preview }),
+    [state, equipped, customColors, frameColors, bannerColors, loading, available, refresh, claim, buy, equip, customize, redeem, preview]
   );
 
   return <RewardsContext.Provider value={value}>{children}</RewardsContext.Provider>;

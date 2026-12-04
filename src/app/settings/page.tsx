@@ -29,7 +29,7 @@ import {
   FormMessage,
 } from '@/components/ui/form';
 import { useToast } from '@/hooks/use-toast';
-import { isUsernameAvailable, sanitizeUsername, upsertProfile } from '@/lib/profiles';
+import { isUsernameAvailable, isUsernameValid, sanitizeUsername, upsertProfile } from '@/lib/profiles';
 import { DEFAULT_PREFERENCES, isGuestProfile } from '@/types/user';
 import { PageBar } from '@/components/page-bar';
 import { PingsSection } from '@/components/settings-pings';
@@ -45,7 +45,10 @@ const settingsSchema = z
     username: z
       .string()
       .min(3, 'Pick something at least 3 characters long')
-      .max(20, 'Keep it under 20 characters'),
+      .max(20, 'Keep it to 20 characters or fewer')
+      .refine((value) => isUsernameValid(value), {
+        message: 'Use letters, numbers, dots, dashes, or underscores',
+      }),
     email: z.string().email('Enter a valid email').transform((value) => value.trim()),
     newPassword: passwordField,
     confirmPassword: passwordField,
@@ -190,7 +193,7 @@ export default function SettingsPage() {
         <aside className="lg:sticky lg:top-6 lg:self-start">
           <section className="sheet relative overflow-hidden p-5 text-center">
             <div className="mx-auto w-fit animate-[tile-boing_700ms_cubic-bezier(.3,1.5,.5,1)_200ms_both]">
-              <AvatarEditor name={profile?.username} frame={st?.equipped?.frame} src={profile?.photoURL} size={104} disabled={!profile || isGuestProfile(profile)} />
+              <AvatarEditor name={profile?.username} frame={st?.equipped?.frame} colors={rewards.frameColors} src={profile?.photoURL} size={104} disabled={!profile || isGuestProfile(profile)} />
             </div>
             <p className="mt-3 truncate font-display text-2xl font-extrabold">{profile?.username ?? '—'}</p>
             <div className="mt-3 flex items-center justify-between text-sm">
@@ -325,7 +328,7 @@ export default function SettingsPage() {
                 <FormItem>
                   <FormLabel>Username</FormLabel>
                   <FormControl>
-                    <Input {...field} className={input} />
+                    <Input {...field} maxLength={20} className={input} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

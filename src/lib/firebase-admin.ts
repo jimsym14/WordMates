@@ -1,5 +1,6 @@
 import { cert, getApp, getApps, initializeApp, type ServiceAccount } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
+import { getDatabase, type Database } from 'firebase-admin/database';
 import { getFirestore } from 'firebase-admin/firestore';
 
 const useEmulators = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';
@@ -40,6 +41,13 @@ const resolveProjectId = () => {
   return process.env.FIREBASE_ADMIN_PROJECT_ID ?? process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID;
 };
 
+const resolveDatabaseUrl = () => {
+  const raw = process.env.FIREBASE_DATABASE_URL ?? process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL;
+  if (!raw) return undefined;
+  const cleaned = raw.trim().replace(/^['"`]+|[,'"`]+$/g, '').replace(/\s+/g, '');
+  return cleaned || undefined;
+};
+
 const initAdminApp = () => {
   if (getApps().length) {
     return getApp();
@@ -50,9 +58,11 @@ const initAdminApp = () => {
     throw new Error('Missing Firebase project ID for admin SDK');
   }
 
+  const databaseURL = resolveDatabaseUrl();
+
   if (useEmulators) {
     ensureFirestoreEmulator();
-    return initializeApp({ projectId });
+    return initializeApp({ projectId, ...(databaseURL ? { databaseURL } : {}) });
   }
 
   const serviceAccount = readServiceAccount();
@@ -65,6 +75,7 @@ const initAdminApp = () => {
   return initializeApp({
     credential: cert(serviceAccount),
     projectId: serviceAccount.projectId ?? projectId,
+    ...(databaseURL ? { databaseURL } : {}),
   });
 };
 
@@ -72,4 +83,13 @@ const adminApp = initAdminApp();
 const adminAuth = getAuth(adminApp);
 const adminDb = getFirestore(adminApp);
 
-export { adminApp, adminAuth, adminDb };
+let adminRtdb: Database | null = null;
+try {
+  if (resolveDatabaseUrl()) {
+    adminRtdb = getDatabase(adminApp);
+  }
+} catch (error) {
+  console.warn('Firebase Admin RTDB unavailable:', error);
+}
+
+export { adminApp, adminAuth, adminDb, adminRtdb };

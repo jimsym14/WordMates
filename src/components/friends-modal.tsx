@@ -431,7 +431,7 @@ function FriendRow({
   return (
     <li className="group flex items-center gap-1 rounded-md pr-1 hover:bg-ink/[0.04]">
       <button type="button" onClick={onChat} className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left">
-        <ProfileFrame uid={f.userId} name={nameOf(f)} frame={frame} size={44} online={online} />
+        <ProfileFrame uid={f.userId} name={nameOf(f)} frame={frame} colors={f.cosmetics?.frameColors} size={44} online={online} />
         <span className="min-w-0 flex-1">
           <span className="flex items-center gap-2">
             <span className={cn('truncate font-semibold', unread && 'font-extrabold')}>{nameOf(f)}</span>
@@ -553,7 +553,7 @@ function ChatView({
       subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{activityLabel(friend.activity, presence)}</span>}
       avatar={
         <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
-          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
+          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} colors={friend.cosmetics?.frameColors} size={38} online={online} />
         </button>
       }
       // The dialog's close button sits top right: keep Play clear of it.

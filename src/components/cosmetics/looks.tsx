@@ -2,13 +2,15 @@
 
 import type { ReactNode } from 'react';
 
+import { BannerArt } from '@/components/cosmetics/banner-art';
 import { titleName } from '@/lib/rewards/catalog';
+import { resolvePatternColors, type PatternColors } from '@/lib/rewards/palettes';
 import { cn } from '@/lib/utils';
 
 /**
- * How a player looks to others: name colour, title and banner. All three are
- * drawn from the current theme's inks (see globals.css), so any combination
- * stays readable and in palette on every theme, light or dark.
+ * How a player looks to others: name colour, title and banner. Name ink and
+ * title draw from the active theme; banners render their crisp pattern in the
+ * player's chosen two-ink colours (or theme defaults when uncustomised).
  */
 
 export function NameInk({ ink, children, className }: { ink?: string | null; children: ReactNode; className?: string }) {
@@ -21,6 +23,26 @@ export function TitleLine({ title, className }: { title?: string | null; classNa
   return <span className={cn('block text-[0.72rem] font-semibold italic leading-tight text-ink-soft', className)}>{t}</span>;
 }
 
-export function Banner({ banner, className, children }: { banner?: string | null; className?: string; children?: ReactNode }) {
-  return <div className={cn('banner', `banner-${banner && banner !== 'none' ? banner : 'plain'}`, className)}>{children}</div>;
+export function Banner({
+  banner,
+  colors,
+  className,
+  children,
+}: {
+  banner?: string | null;
+  /** Custom two-ink palette for this banner; omit for theme-aware defaults. */
+  colors?: PatternColors | null;
+  className?: string;
+  children?: ReactNode;
+}) {
+  const pattern = banner && banner !== 'none' ? banner : 'plain';
+  const { c1, c2 } = resolvePatternColors('banner', pattern, colors);
+  return (
+    <div className={cn('banner', className)}>
+      <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
+        <BannerArt pattern={pattern} c1={c1} c2={c2} />
+      </span>
+      {children}
+    </div>
+  );
 }

@@ -4,40 +4,46 @@ import { NextResponse } from 'next/server';
 import { adminDb } from '@/lib/firebase-admin';
 
 /**
- * API endpoint to get the count of users who have solved today's daily puzzle
+ * API endpoint to get the count of users who have solved today's daily puzzle.
+ * Reads the atomic counter written by /api/stats/record-solve (dailyStats/{date}),
+ * falling back to scanning profiles with daily.history[date].result === 'won'.
  */
-export async function GET() {
+export async function GET(request: Request) {
     try {
-        // Get today's date in YYYY-MM-DD format (UTC)
-        const today = new Date();
-        const todayStr = today.toISOString().split('T')[0];
-
-        // Query profiles where dailyHistory[today].solved === true
-        // Since Firestore doesn't support querying nested map fields easily,
-        // we query all profiles with recent daily activity and filter client-side
-        const profilesSnapshot = await adminDb
-            .collection('profiles')
-            .where('dailyStreak', '>', 0)
-            .limit(1000)
-            .get();
+        const { searchParams } = new URL(request.url);
+        const rawDate = searchParams.get('date');
+        const dateStr = rawDate && /^\d{4}-\d{2}-\d{2}$/.test(rawDate)
+            ? rawDate
+            : new Date().toISOString().split('T')[0];
 
         let solvedCount = 0;
 
-        profilesSnapshot.docs.forEach((doc) => {
-            const data = doc.data();
-            const dailyHistory = data.dailyHistory;
+        const statsSnap = await adminDb.collection('dailyStats').doc(dateStr).get();
+        if (statsSnap.exists) {
+            const count = statsSnap.data()?.solverCount;
+            if (typeof count === 'number' && Number.isFinite(count) && count > 0) {
+                solvedCount = count;
+            }
+        }
 
-            if (dailyHistory && typeof dailyHistory === 'object') {
-                const todayEntry = dailyHistory[todayStr];
-                if (todayEntry && todayEntry.solved === true) {
+        if (solvedCount === 0) {
+            const profilesSnapshot = await adminDb
+                .collection('profiles')
+                .where('daily.lastSolvedDate', '==', dateStr)
+                .limit(1000)
+                .get();
+
+            profilesSnapshot.docs.forEach((doc) => {
+                const entry = doc.data()?.daily?.history?.[dateStr];
+                if (entry && (entry.result === 'won' || entry.solved === true)) {
                     solvedCount += 1;
                 }
-            }
-        });
+            });
+        }
 
         return NextResponse.json(
-            { count: solvedCount, date: todayStr },
-            { headers: { 'Cache-Control': 'public, max-age=60' } }
+            { count: solvedCount, date: dateStr },
+            { headers: { 'Cache-Control': 'no-store' } }
         );
     } catch (error) {
         console.error('Failed to fetch daily solver count', error);

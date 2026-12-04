@@ -1,3 +1,5 @@
+import type { PatternColors } from '@/lib/rewards/palettes';
+
 export type FriendActivityMode = 'solo' | 'pvp' | 'coop';
 
 export type FriendActivityState =
@@ -30,7 +32,13 @@ export type FriendSummary = {
   photoURL?: string | null;
   lastInteractionAt?: string | null;
   activity?: FriendActivityState | null;
-  cosmetics?: { frame?: string; theme?: string } | null;
+  cosmetics?: {
+    frame?: string;
+    frameColors?: PatternColors | null;
+    banner?: string;
+    bannerColors?: PatternColors | null;
+    theme?: string;
+  } | null;
 };
 
 export type FriendRequestStatus = 'pending' | 'accepted' | 'declined' | 'cancelled';

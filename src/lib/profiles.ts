@@ -47,11 +47,11 @@ export type ProfileInput = {
 export async function upsertProfile(db: Firestore, uid: string, payload: ProfileInput) {
   const profileRef = doc(collection(db, PROFILES_COLLECTION), uid);
   const now = serverTimestamp();
-  const cleanUsername = sanitizeUsername(payload.username);
+  const cleanUsername = sanitizeUsername(payload.username).slice(0, 20);
   const toSave: UserProfile = {
     uid,
     username: cleanUsername,
-    usernameLower: usernameToLower(payload.username),
+    usernameLower: cleanUsername.toLowerCase(),
     authProvider: payload.authProvider,
     email: payload.email ?? null,
     // Left out means "keep the picture"; only an explicit value (or null) writes it.

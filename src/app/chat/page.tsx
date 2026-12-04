@@ -128,8 +128,9 @@ function ChatScreen() {
   };
 
   return (
-    // An open conversation on a phone sits above the tab bar (z-40), so its composer is always reachable.
-    <div className={cn('fixed inset-x-0 flex justify-center overflow-hidden bg-paper sm:z-30 sm:px-4 sm:py-4', active ? 'z-[60]' : 'z-30')} style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
+    // An open conversation on a phone sits above the tab bar (z-40), so its composer is always reachable,
+    // while staying below Radix dialogs (z-50+) so profile cards and game modals always open on top.
+    <div className={cn('fixed inset-x-0 flex justify-center overflow-hidden bg-paper sm:z-30 sm:px-4 sm:py-4', active ? 'z-[45]' : 'z-30')} style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
       <div className="flex h-full min-h-0 w-full max-w-5xl overflow-hidden bg-paper sm:rounded-xl sm:border-2 sm:border-ink sm:shadow-print">
         {/* Conversation list */}
         <section className={cn('flex min-h-0 w-full flex-col sm:w-[21rem] sm:shrink-0 sm:border-r-2 sm:border-ink', active && 'max-sm:hidden')} aria-label="Conversations">
@@ -222,7 +223,7 @@ function ChatScreen() {
         <section
           className={cn(
             'min-h-0 min-w-0 flex-1 overflow-hidden sm:h-full',
-            active ? 'max-sm:fixed max-sm:inset-x-0 max-sm:top-[var(--app-top,0px)] max-sm:z-50 max-sm:h-[var(--app-h,100dvh)] max-sm:bg-paper' : 'max-sm:hidden'
+            active ? 'max-sm:fixed max-sm:inset-x-0 max-sm:top-[var(--app-top,0px)] max-sm:z-[45] max-sm:h-[var(--app-h,100dvh)] max-sm:bg-paper' : 'max-sm:hidden'
           )}
           aria-label="Conversation"
         >
@@ -265,7 +266,7 @@ function Row({ f, p, preview, unread, me, active, onOpen }: { f: FriendSummary; 
         aria-current={active ? 'true' : undefined}
         className={cn('flex w-full items-center gap-3 rounded-lg px-2.5 py-2.5 text-left transition-colors', active ? 'bg-cobalt/15' : 'hover:bg-ink/[0.05] active:bg-ink/[0.08]')}
       >
-        <ProfileFrame uid={f.userId} name={nameOf(f)} frame={f.cosmetics?.frame} size={48} online={online} />
+        <ProfileFrame uid={f.userId} name={nameOf(f)} frame={f.cosmetics?.frame} colors={f.cosmetics?.frameColors} size={48} online={online} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className={cn('min-w-0 flex-1 truncate', unread ? 'font-extrabold' : 'font-semibold')}>{nameOf(f)}</span>
@@ -303,7 +304,7 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
       subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{online ? (friend.activity?.kind === 'playing' ? 'In a game' : 'Online') : lastSeenLabel(presence?.lastSeen ?? null)}</span>}
       avatar={
         <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
-          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} size={38} online={online} />
+          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} colors={friend.cosmetics?.frameColors} size={38} online={online} />
         </button>
       }
       actions={
@@ -323,7 +324,7 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
       onJoinLink={(href) => router.push(href)}
       emptyState={
         <div className="flex flex-col items-center py-12 text-center">
-          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} size={64} />
+          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} colors={friend.cosmetics?.frameColors} size={64} />
           <p className="mt-3 font-display text-xl font-extrabold">Say hi to {name}</p>
           <p className="text-sm text-ink-soft">Or tap Play to start something.</p>
         </div>

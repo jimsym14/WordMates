@@ -3,16 +3,27 @@
 import { useEffect, useState } from 'react';
 
 import { socialGet } from '@/lib/social-client';
+import type { PatternColors } from '@/lib/rewards/palettes';
 
-export type PlayerLooks = { photo?: string | null; frame: string; ink: string; title: string; banner: string; paper?: string };
+export type PlayerLooks = {
+  photo?: string | null;
+  frame: string;
+  frameColors?: PatternColors | null;
+  ink: string;
+  title: string;
+  banner: string;
+  bannerColors?: PatternColors | null;
+  paper?: string;
+};
 
 /**
- * Shared, batched lookup of how players look. Every name on screen asks here;
- * requests made in the same tick go out as one call, and answers are cached
- * for a few minutes so names don't flicker between screens.
+ * Shared, batched lookup of how players look. Every name, avatar and banner on
+ * screen asks here; requests made in the same tick go out as one call, and
+ * answers are cached for a few minutes so nothing flickers between screens.
  */
 const cache = new Map<string, { at: number; v: PlayerLooks }>();
 const waiting = new Map<string, ((v: PlayerLooks | null) => void)[]>();
+const subscribers = new Map<string, Set<() => void>>();
 let timer: number | null = null;
 const TTL = 3 * 60_000;
 
@@ -40,20 +51,37 @@ function flush() {
     });
 }
 
-/** Forget a player's cached look (after you change your own). */
-export const forgetLooks = (uid: string) => cache.delete(uid);
+/** Forget a player's cached look and tell any live views of that player to refetch. */
+export const forgetLooks = (uid: string) => {
+  cache.delete(uid);
+  subscribers.get(uid)?.forEach((fn) => fn());
+};
 
 export function useLooks(uid: string | null | undefined) {
   // Remember whose answer this is, so a seat that changes hands never wears the last player's face.
   const [held, setHeld] = useState<{ id: string; v: PlayerLooks | null } | null>(null);
+  const [rev, setRev] = useState(0);
   const looks = !uid ? null : held?.id === uid ? held.v : cache.get(uid)?.v ?? null;
+
+  useEffect(() => {
+    if (!uid || uid === 'bot') return;
+    const ping = () => setRev((n) => n + 1);
+    let set = subscribers.get(uid);
+    if (!set) {
+      set = new Set();
+      subscribers.set(uid, set);
+    }
+    set.add(ping);
+    return () => {
+      set?.delete(ping);
+      if (set?.size === 0) subscribers.delete(uid);
+    };
+  }, [uid]);
+
   useEffect(() => {
     if (!uid || uid === 'bot') return;
     const hit = cache.get(uid);
-    if (hit && Date.now() - hit.at < TTL) {
-      setHeld({ id: uid, v: hit.v });
-      return;
-    }
+    if (hit && Date.now() - hit.at < TTL) return;
     let live = true;
     const list = waiting.get(uid) ?? [];
     list.push((v) => live && setHeld({ id: uid, v }));
@@ -62,7 +90,7 @@ export function useLooks(uid: string | null | undefined) {
     return () => {
       live = false;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [uid]);
+  }, [uid, rev]);
+
   return looks;
 }

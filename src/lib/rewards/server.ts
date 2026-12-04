@@ -14,6 +14,12 @@ import {
   type RewardsState,
   type Slot,
 } from '@/lib/rewards/catalog';
+import {
+  isCustomizableItem,
+  normalizeCustomColorsMap,
+  normalizePatternColors,
+  type PatternColors,
+} from '@/lib/rewards/palettes';
 import { eloDelta, START_RATING } from '@/lib/ranked/elo';
 import { ACHIEVEMENT_BY_ID, applyCounts, earnedFrom, EMPTY_COUNTS, type Counts } from '@/lib/rewards/achievements';
 import { openSolved, type OpenQ } from '@/lib/play/modes';
@@ -36,6 +42,7 @@ type RewardsDoc = {
   coins?: number;
   owned?: string[];
   equipped?: Partial<Record<Slot, string>>;
+  customColors?: Record<string, PatternColors>;
   speedClaims?: { day: string; count: number };
   counts?: Partial<Counts>;
   achievements?: string[];
@@ -67,6 +74,14 @@ function unlockedBy(level: number, peak: number, achievements: string[]) {
   ).map((i) => i.id);
 }
 
+function publicCosmetics(equipped: Record<Slot, string>, customColors: Record<string, PatternColors>) {
+  return {
+    ...equipped,
+    frameColors: customColors[`frame:${equipped.frame}`] ?? null,
+    bannerColors: customColors[`banner:${equipped.banner}`] ?? null,
+  };
+}
+
 function toState(r: RewardsDoc, rating: RatingDoc | null): RewardsState {
   const xp = r.xp ?? 0;
   const level = levelForXp(xp);
@@ -76,12 +91,14 @@ function toState(r: RewardsDoc, rating: RatingDoc | null): RewardsState {
   (Object.keys(equipped) as Slot[]).forEach((slot) => {
     if (!owned.includes(`${slot}:${equipped[slot]}`)) equipped[slot] = DEFAULT_EQUIPPED[slot];
   });
+  const customColors = normalizeCustomColorsMap(r.customColors);
   return {
     xp,
     coins: r.coins ?? 0,
     level,
     owned,
     equipped,
+    customColors,
     rating: rating
       ? { elo: rating.elo, peak: rating.peak, games: rating.games, wins: rating.wins, losses: rating.losses, draws: rating.draws }
       : null,
@@ -314,10 +331,43 @@ export async function equipItem(uid: string, itemId: string): Promise<RewardsSta
   const equipped = { ...state.equipped, [item.slot]: item.key };
   const batch = adminDb.batch();
   batch.set(adminDb.collection(REWARDS).doc(uid), { equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  // Mirror to the public profile so friends see your frame.
-  batch.set(adminDb.collection('profiles').doc(uid), { cosmetics: equipped }, { merge: true });
+  // Mirror to the public profile so every player sees your frame, banner and custom inks.
+  batch.set(adminDb.collection('profiles').doc(uid), { cosmetics: publicCosmetics(equipped, state.customColors) }, { merge: true });
   await batch.commit();
   return { ...state, equipped };
+}
+
+export async function customizeItem(uid: string, itemId: string, colors: PatternColors | null): Promise<RewardsState> {
+  const item = CATALOG_BY_ID.get(itemId);
+  if (!item) throw new ApiError(400, 'Unknown item');
+  if (!isCustomizableItem(item.slot, item.key)) throw new ApiError(400, 'That item cannot be recoloured');
+  const normalized = colors === null ? null : normalizePatternColors(colors);
+  if (colors !== null && !normalized) throw new ApiError(400, 'Pick two valid hex colours');
+
+  return adminDb.runTransaction(async (tx) => {
+    const rewardsRef = adminDb.collection(REWARDS).doc(uid);
+    const ratingRef = adminDb.collection(RATINGS).doc(uid);
+    const [rSnap, ratingSnap] = await Promise.all([tx.get(rewardsRef), tx.get(ratingRef)]);
+    const r = (rSnap.data() as RewardsDoc) ?? {};
+    const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
+    const state = toState(r, rating);
+    if (!state.owned.includes(itemId)) throw new ApiError(403, 'Unlock it first');
+
+    const nextColors = { ...state.customColors };
+    if (normalized) nextColors[itemId] = normalized;
+    else delete nextColors[itemId];
+
+    const nextDoc: RewardsDoc = { ...r, customColors: nextColors };
+    tx.set(rewardsRef, { ...nextDoc, updatedAt: FieldValue.serverTimestamp() });
+    if (state.equipped[item.slot] === item.key) {
+      tx.set(
+        adminDb.collection('profiles').doc(uid),
+        { cosmetics: publicCosmetics(state.equipped, nextColors) },
+        { merge: true }
+      );
+    }
+    return toState(nextDoc, rating);
+  });
 }
 
 export async function redeemCode(uid: string, code: string): Promise<{ state: RewardsState; unlocked: string[] }> {
@@ -332,8 +382,9 @@ export async function redeemCode(uid: string, code: string): Promise<{ state: Re
     const first = items[0];
     const item = CATALOG_BY_ID.get(first)!;
     const equipped = { ...DEFAULT_EQUIPPED, ...(r.equipped ?? {}), [item.slot]: item.key };
+    const customColors = normalizeCustomColorsMap(r.customColors);
     tx.set(ref, { owned, equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    tx.set(adminDb.collection('profiles').doc(uid), { cosmetics: equipped }, { merge: true });
+    tx.set(adminDb.collection('profiles').doc(uid), { cosmetics: publicCosmetics(equipped, customColors) }, { merge: true });
     const newly = items.filter((id) => !(r.owned ?? []).includes(id));
     return { state: toState({ ...r, owned, equipped }, rating), unlocked: newly.map((id) => CATALOG_BY_ID.get(id)?.name ?? id) };
   });

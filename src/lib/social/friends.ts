@@ -212,7 +212,7 @@ export const listFriends = async (userId: string): Promise<FriendSummary[]> => {
         photoURL: profile?.photoURL ?? null,
         lastInteractionAt: record.lastInteractionAt ? record.lastInteractionAt.toDate().toISOString() : null,
         activity,
-        cosmetics: (profile as { cosmetics?: { frame?: string } } | null)?.cosmetics ?? null,
+        cosmetics: (profile as { cosmetics?: FriendSummary['cosmetics'] } | null)?.cosmetics ?? null,
       } satisfies FriendSummary;
     })
   );

@@ -6,7 +6,7 @@ import { useRealtime } from '@/components/realtime-provider';
 import { useFirebase } from '@/components/firebase-provider';
 import { useToast } from '@/hooks/use-toast';
 import type { ChatContextDescriptor } from '@/types/social';
-import type { ChatMessagePayload } from '@/types/chat';
+import type { ChatMediaPayload, ChatMessagePayload } from '@/types/chat';
 import { socialPost } from '@/lib/social-client';
 import { useChatTyping } from '@/hooks/use-chat-typing';
 
@@ -305,7 +305,8 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
                 return {
                     id: doc.id,
                     senderId: data.senderId,
-                    text: data.text,
+                    text: typeof data.text === 'string' ? data.text : '',
+                    media: data.media ?? null,
                     sentAt,
                     isSystem: data.system,
                     clientMessageId: data.clientMessageId,
@@ -401,16 +402,21 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
         }
     }, [socket, connected, chatId, userId, messages]);
 
-    const sendMessage = useCallback(async (text: string, options?: { replyTo?: ChatMessage | null }) => {
+    const sendMessage = useCallback(async (text: string, options?: { replyTo?: ChatMessage | null; media?: ChatMediaPayload | null }) => {
         if (!chatId || !userId) return;
         const trimmed = text.trim();
-        if (!trimmed) return;
+        const media = options?.media ?? null;
+        if (!trimmed && !media) return;
         const clientMessageId = generateClientMessageId();
+        const replyPreviewText = options?.replyTo
+            ? (options.replyTo.text?.trim() || (options.replyTo.media?.kind === 'gif' ? 'GIF' : options.replyTo.media?.kind === 'sticker' ? 'Sticker' : ''))
+            : '';
         const optimisticMessage: ChatMessage = {
             id: clientMessageId,
             clientMessageId,
             senderId: userId,
             text: trimmed,
+            media,
             sentAt: new Date().toISOString(),
             pending: true,
             failed: false,
@@ -418,7 +424,7 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
                 ? {
                     id: options.replyTo.id,
                     senderId: options.replyTo.senderId,
-                    text: options.replyTo.text,
+                    text: replyPreviewText,
                 }
                 : undefined,
         };
@@ -428,6 +434,7 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
             await socialPost('/api/chats/message', {
                 chatId,
                 text: trimmed,
+                media: media ?? undefined,
                 replyToMessageId: options?.replyTo?.id,
                 clientMessageId,
             });
@@ -500,6 +507,8 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
         }
     }, [chatId, userId, toast, refreshMessages]);
 
+    const isTemporary = context.scope !== 'friend';
+
     return {
         ready: status === 'ready',
         status,
@@ -509,6 +518,8 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
         sending,
         error,
         chatId,
+        isTemporary,
+        scope: context.scope,
         membership,
         refreshMessages,
         typingUsers,

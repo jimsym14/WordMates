@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, RotateCcw, Send, Share2, Target, X } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, LogOut, RotateCcw, Send, Target, X } from 'lucide-react';
 
 import { InlineDock } from '@/components/dock/corner-dock';
 import { ProfileFrame } from '@/components/profile-frame';
@@ -27,6 +27,7 @@ import {
   type OpenQ,
 } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
+import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
 import type { PlayView } from '@/components/play/use-play';
 
 import { DicePair, dieInk, inkKey, type DieInk } from './dice';
@@ -186,7 +187,7 @@ export function AnythingRoom({
       >
         <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-end gap-2.5 px-3 py-4">
           {!other ? (
-            <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} />
+            <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} onLeave={onLeave} />
           ) : (
             items.map((it) => <StreamItem key={it.key} item={it} me={me} asker={asker} inks={inks} name={name} />)
           )}
@@ -260,7 +261,7 @@ function Seat({
     <div className={cn('flex min-w-0 items-center gap-2.5', right && 'flex-row-reverse text-right')}>
       <span className={cn('relative shrink-0 rounded-full', turn && 'seat-turn')} style={{ '--ring': ink.die } as CSSProperties}>
         <span className="block rounded-full p-[3px]" style={{ background: ink.die }}>
-          <ProfileFrame uid={uid} name={name} frame={looks?.frame} size={42} online={here} />
+          <ProfileFrame uid={uid} name={name} frame={looks?.frame} colors={looks?.frameColors} size={42} online={here} />
         </span>
         {role && (
           <span
@@ -670,27 +671,14 @@ function HowStrip() {
   );
 }
 
-function LobbyStage({ view, me, ink, looks }: { view: PlayView; me: string; ink: DieInk; looks: PlayerLooks | null }) {
-  const { playSound } = useSound();
-  const [copied, setCopied] = useState(false);
+function LobbyStage({ view, me, ink, looks, onLeave }: { view: PlayView; me: string; ink: DieInk; looks: PlayerLooks | null; onLeave: () => void }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
-  const share = async () => {
-    playSound('pop_tap');
-    try {
-      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'Anything, on WordMates', url });
-      else await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1600);
-    } catch {
-      /* dismissed */
-    }
-  };
   return (
-    <div className="mx-auto my-auto w-full max-w-md py-2">
-      <div className="relative flex items-center justify-center gap-5 py-4">
+    <div className="mx-auto my-auto w-full max-w-md space-y-4 py-2">
+      <div className="relative flex items-center justify-center gap-5 py-3">
         <span className="flex flex-col items-center gap-1.5">
           <span className="rounded-full p-1" style={{ background: ink.die }}>
-            <ProfileFrame uid={me} name={view.names[me] ?? 'You'} frame={looks?.frame} size={72} online />
+            <ProfileFrame uid={me} name={view.names[me] ?? 'You'} frame={looks?.frame} colors={looks?.frameColors} size={72} online />
           </span>
           <span className="text-sm font-bold">You</span>
         </span>
@@ -700,14 +688,16 @@ function LobbyStage({ view, me, ink, looks }: { view: PlayView; me: string; ink:
           <span className="text-sm font-bold text-ink-soft">{view.invitee ? 'Invited' : 'Empty seat'}</span>
         </span>
       </div>
-      <p className="text-center font-display text-2xl font-black">{view.invitee ? 'Your invite is out' : 'Pull up a chair'}</p>
-      <p className="mt-0.5 text-center text-sm text-ink-soft">{view.invitee ? 'It’s in their notifications. Or send the link.' : 'Send the link to whoever you want across the table.'}</p>
-      <button type="button" onClick={() => void share()} className="btn-press mx-auto mt-3 flex h-11 w-full max-w-xs bg-cobalt text-sm text-on-cobalt [--press:3px]">
-        {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />} {copied ? 'Link copied' : 'Share the table'}
+      <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />
+      <HowStrip />
+      <button
+        type="button"
+        onClick={onLeave}
+        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+      >
+        <LogOut className="h-4 w-4" />
+        Leave lobby
       </button>
-      <div className="mt-5">
-        <HowStrip />
-      </div>
     </div>
   );
 }
@@ -743,7 +733,7 @@ function JoinStage({ view, act, onLeave }: { view: PlayView; act: Act; onLeave: 
       <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
         <div className="flex items-center justify-center gap-5">
           <span className="flex flex-col items-center gap-1.5">
-            <ProfileFrame uid={view.createdBy} name={host} frame={hostLooks?.frame} size={76} online />
+            <ProfileFrame uid={view.createdBy} name={host} frame={hostLooks?.frame} colors={hostLooks?.frameColors} size={76} online />
             <span className="max-w-[8rem] truncate text-sm font-bold">
               <NameInk ink={hostLooks?.ink}>{host}</NameInk>
             </span>

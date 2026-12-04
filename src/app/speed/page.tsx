@@ -21,7 +21,7 @@ import { HowToList, SpeedLettersPicker, SpeedStats, readSpeedBest, saveSpeedBest
 
 /**
  * Speed Edition: solve as many words as you can before the clock runs out.
- * The clock (1–4 minutes) sets the difficulty; words are 4, 5 or 6 letters, or a mix.
+ * The clock (1–4 minutes) sets the difficulty; words are 3, 4, 5 or 6 letters, or a mix.
  * Every solve adds time; solves in a row build a streak that raises the pitch,
  * the glow and the size of every effect.
  */
@@ -32,7 +32,7 @@ type Phase = 'ready' | 'countdown' | 'running' | 'over';
 
 const bonusMs = (tries: number) => Math.max(5, 16 - (tries - 1) * 2) * 1000;
 
-const lengthFor = (letters: SpeedLetters) => (letters === 'mix' ? 4 + Math.floor(Math.random() * 3) : letters);
+const lengthFor = (letters: SpeedLetters) => (letters === 'mix' ? 3 + Math.floor(Math.random() * 4) : letters);
 
 function pickWord(used: Set<string>, length: number) {
   const pool = getAnswers(length);

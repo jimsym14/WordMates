@@ -595,7 +595,7 @@ export default function LoginPage() {
                       <FormItem>
                         <FormLabel className="font-semibold">{copy.labels.identifier}</FormLabel>
                         <FormControl>
-                          <Input {...f} autoComplete="username" autoCapitalize="none" className={field} />
+                          <Input {...f} maxLength={20} autoComplete="username" autoCapitalize="none" className={field} />
                         </FormControl>
                         <FormMessage />
                       </FormItem>
@@ -633,7 +633,7 @@ export default function LoginPage() {
                       <FormItem>
                         <FormLabel className="font-semibold">{copy.labels.username}</FormLabel>
                         <FormControl>
-                          <Input {...f} autoComplete="username" autoCapitalize="none" className={field} />
+                          <Input {...f} maxLength={20} autoComplete="username" autoCapitalize="none" className={field} />
                         </FormControl>
                         {copy.helper.username && <p className="text-xs text-ink-soft">{copy.helper.username}</p>}
                         <FormMessage />
@@ -698,6 +698,7 @@ export default function LoginPage() {
                 <div className="flex gap-2">
                   <Input
                     id="guest-handle"
+                    maxLength={20}
                     value={guestName}
                     onChange={(event) => {
                       setGuestName(event.target.value);
@@ -752,7 +753,7 @@ export default function LoginPage() {
                     <FormLabel className="font-semibold">Username</FormLabel>
                     <FormControl>
                       <div className="flex gap-2">
-                        <Input {...f} {...NO_AUTOFILL} name="wm-new-handle" className={cn(field, 'flex-1')} />
+                        <Input {...f} {...NO_AUTOFILL} maxLength={20} name="wm-new-handle" className={cn(field, 'flex-1')} />
                         <Button type="button" variant="secondary" onClick={() => usernameForm.setValue('username', generateGuestHandle())}>
                           {copy.dialog.shuffle}
                         </Button>

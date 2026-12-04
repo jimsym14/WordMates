@@ -55,7 +55,7 @@ export const storeGuestSessionProfile = (payload: {
   username: string;
   avatarSeed?: string;
 }) => {
-  const trimmed = payload.username.trim();
+  const trimmed = payload.username.trim().slice(0, 20);
   const existing = readGuestSession();
   const nextData: GuestSessionData = {
     uid: payload.uid,

@@ -100,7 +100,7 @@ export function FriendPicker({
                 )}
               >
                 <span className="relative">
-                  <ProfileFrame name={name} src={f.photoURL} frame={f.cosmetics?.frame} size={46} online={on} />
+                  <ProfileFrame name={name} src={f.photoURL} frame={f.cosmetics?.frame} colors={f.cosmetics?.frameColors} size={46} online={on} />
                   {sel && (
                     <span className="absolute -right-1 -top-1 grid h-5 w-5 animate-stamp-in place-items-center rounded-full border-2 border-ink bg-paper text-ink">
                       <Check className="h-3 w-3" strokeWidth={3.5} />

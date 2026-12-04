@@ -34,7 +34,7 @@ export const SPEED_CLOCKS = [
   { min: 4, label: 'Easy' },
 ] as const;
 
-/** 4, 5 or 6 letters every word, or 'mix': each word picks one of them. */
+/** 3, 4, 5 or 6 letters every word, or 'mix': each word picks one of them. */
 export type { SpeedLetters };
 export interface SpeedSettings {
   min: number;
@@ -58,7 +58,7 @@ function parseSettings(raw: string): SpeedSettings {
   try {
     const v = JSON.parse(raw) as Partial<SpeedSettings>;
     const min = SPEED_CLOCKS.some((c) => c.min === v.min) ? (v.min as number) : 3;
-    const letters: SpeedLetters = v.letters === 4 || v.letters === 5 || v.letters === 6 || v.letters === 'mix' ? v.letters : 5;
+    const letters: SpeedLetters = v.letters === 3 || v.letters === 4 || v.letters === 5 || v.letters === 6 || v.letters === 'mix' ? v.letters : 5;
     return { min, letters };
   } catch {
     return { min: 3, letters: 5 };
@@ -80,7 +80,7 @@ export function useSpeedSettings(): [SpeedSettings, (next: Partial<SpeedSettings
 }
 
 export const speedClockLabel = (min: number) => SPEED_CLOCKS.find((c) => c.min === min)?.label ?? '';
-export const speedLettersLabel = (l: SpeedLetters) => (l === 'mix' ? '4–6 letters' : `${l} letters`);
+export const speedLettersLabel = (l: SpeedLetters) => (l === 'mix' ? '3–6 letters' : `${l} letters`);
 
 /** Bests are kept per clock and word length: a four-minute run isn't a two-minute one. */
 const bestKey = (s: SpeedSettings) => (s.min === 2 && s.letters === 5 ? SPEED_BEST_KEY : `${SPEED_BEST_KEY}:${s.min}:${s.letters}`);
@@ -188,6 +188,7 @@ function Wind({ dir, onClick, disabled }: { dir: -1 | 1; onClick: () => void; di
 export function SpeedLettersPicker({ value, onChange, className }: { value: SpeedLetters; onChange: (l: SpeedLetters) => void; className?: string }) {
   const { playSound, triggerHaptic } = useSound();
   const options: { v: SpeedLetters; label: ReactNode }[] = [
+    { v: 3, label: '3' },
     { v: 4, label: '4' },
     { v: 5, label: '5' },
     { v: 6, label: '6' },
@@ -196,7 +197,7 @@ export function SpeedLettersPicker({ value, onChange, className }: { value: Spee
   return (
     <div className={cn('flex items-center gap-3', className)}>
       <span className="text-sm font-bold">Letters</span>
-      <div className="grid flex-1 grid-cols-4 gap-1.5" role="radiogroup" aria-label="Letters per word">
+      <div className="grid flex-1 grid-cols-5 gap-1.5" role="radiogroup" aria-label="Letters per word">
         {options.map((o) => {
           const on = value === o.v;
           return (
@@ -205,7 +206,7 @@ export function SpeedLettersPicker({ value, onChange, className }: { value: Spee
               type="button"
               role="radio"
               aria-checked={on}
-              title={o.v === 'mix' ? 'Mixed: 4 to 6, a new length each word' : `${o.v} letters`}
+              title={o.v === 'mix' ? 'Mixed: 3 to 6, a new length each word' : `${o.v} letters`}
               onClick={() => {
                 if (on) return;
                 playSound('click_pallo');

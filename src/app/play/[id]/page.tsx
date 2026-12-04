@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import { Bot, Check, Copy, Handshake, Info, RotateCcw, Swords, User, Users } from 'lucide-react';
+import { Bot, Handshake, Info, LogOut, RotateCcw, Swords, User, Users } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -15,7 +15,8 @@ import { SpliceBoard } from '@/components/play/splice-board';
 import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
 import { AnythingRoom } from '@/components/play/duel/anything-room';
-import { useActiveGameMarker } from '@/lib/active-game';
+import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
+import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
@@ -43,7 +44,29 @@ export default function PlayPage() {
   const view = useMemo(() => (rawView ? withReadableNames(rawView, userId, profile?.username) : rawView), [rawView, userId, profile?.username]);
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
-  const leave = useCallback(() => router.push('/'), [router]);
+  const leavingRef = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+
+  const leave = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setLeaving(true);
+    forgetActiveGame(id);
+    const shouldDeleteOrLeave = Boolean(
+      view &&
+        userId &&
+        view.players.includes(userId) &&
+        view.status !== 'done' &&
+        (view.status === 'open' || view.players.length <= 1)
+    );
+    if (shouldDeleteOrLeave) {
+      void socialPost(`/api/play/${encodeURIComponent(id)}`, { action: 'leave' })
+        .catch(() => undefined)
+        .finally(() => router.push('/'));
+    } else {
+      router.push('/');
+    }
+  }, [id, router, userId, view]);
   const name = view ? playGameName(view.game) : '';
   const dock = useMemo(
     () =>
@@ -58,7 +81,7 @@ export default function PlayPage() {
     [view, name, leave],
   );
   useGameDock(dock);
-  const seated = Boolean(view && userId && view.players.includes(userId) && view.style !== 'solo' && view.style !== 'bot');
+  const seated = Boolean(!leaving && view && userId && view.players.includes(userId) && view.style !== 'solo' && view.style !== 'bot');
   useActiveGameMarker(seated && view && name ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : name } : null, view?.status === 'done');
 
   // Speed against a friend: its own screens, same live channel.
@@ -102,7 +125,7 @@ export default function PlayPage() {
         </div>
       )}
       {!view && !error && <div className="mx-auto mt-20 h-10 w-10 animate-spin rounded-full border-4 border-ink/20 border-t-ink" aria-label="Loading" />}
-      {view && userId && <Game view={view} me={userId} act={act} sendWord={sendWord} ask={ask} here={here} />}
+      {view && userId && <Game view={view} me={userId} act={act} sendWord={sendWord} ask={ask} here={here} onLeave={leave} />}
     </div>
   );
 }
@@ -125,14 +148,15 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
   if (view.style === 'solo') return undefined;
   const seat = (p: string): BannerPlayer => {
     const name = view.names[p] ?? 'Player';
+    const wordCount = view.counts[p] ?? 0;
     return {
       id: p,
       uid: p,
       label: name,
-      name: <PlayerName uid={p} name={name} className="!whitespace-normal text-left decoration-1" />,
+      name: <PlayerName uid={p} name={name} className="decoration-1" />,
       here: p === me ? true : Boolean(here[p]),
       // Word games in progress: how many each has found, right on their seat.
-      clock: view.game !== 'asks' && view.status !== 'done' && view.startedAt[p] ? `${view.counts[p] ?? 0} words` : null,
+      clock: view.game !== 'asks' && view.status !== 'done' && view.startedAt[p] ? `${wordCount} ${wordCount === 1 ? 'word' : 'words'}` : null,
     };
   };
   const seated = view.players.includes(me) ? [me, ...view.players.filter((p) => p !== me)] : view.players;
@@ -163,6 +187,7 @@ function Game({
   sendWord,
   ask,
   here,
+  onLeave,
 }: {
   view: PlayView;
   me: string;
@@ -170,6 +195,7 @@ function Game({
   sendWord: ReturnType<typeof usePlay>['sendWord'];
   ask: ReturnType<typeof usePlay>['ask'];
   here: Record<string, boolean>;
+  onLeave: () => void;
 }) {
   const def = WORD_GAME_BY_ID.get(view.game)!;
   const board = useMemo(() => makeBoard(view.game as WordGameId, view.seed), [view.game, view.seed]);
@@ -189,17 +215,26 @@ function Game({
   if (view.status === 'done') return <Results view={view} me={me} board={board} dict={dict} act={act} />;
   if (view.waitingForWord)
     return (
-      <InvitePanel
-        view={view}
-        title="Waiting for your friend"
-        body={view.variant === 'open' ? 'They write something for you to find when they join.' : 'They pick the word you have to find when they join.'}
-      />
+      <section className="mx-auto mt-6 w-full max-w-md space-y-4 text-center">
+        <InvitePanel view={view} />
+        <p className="text-sm text-ink-soft">
+          {view.variant === 'open' ? 'Waiting for your friend to write something for you to find.' : 'Waiting for your friend to pick your word.'}
+        </p>
+        <button
+          type="button"
+          onClick={onLeave}
+          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+        >
+          <LogOut className="h-4 w-4" />
+          Leave lobby
+        </button>
+      </section>
     );
   // In an open round you keep answering their questions after you finish your own.
   if (view.variant === 'open') return <OpenPlaying view={view} me={me} other={other} act={act} here={here} />;
-  if (view.finishedAt[me]) return <Waiting view={view} me={me} other={other} here={other ? here[other] : false} />;
+  if (view.finishedAt[me]) return <Waiting view={view} me={me} other={other} here={other ? here[other] : false} onLeave={onLeave} />;
   const otherHere = other ? Boolean(here[other]) : undefined;
-  if (!view.startedAt[me] && view.game !== 'asks') return <Ready view={view} me={me} other={other} act={act} here={otherHere} />;
+  if (!view.startedAt[me] && view.game !== 'asks') return <Ready view={view} me={me} other={other} act={act} here={otherHere} onLeave={onLeave} />;
 
   return <Playing view={view} me={me} board={board} dict={dict} act={act} sendWord={sendWord} ask={ask} social={social} def={def} otherHere={otherHere} />;
 }
@@ -219,34 +254,8 @@ function shareUrl(id: string) {
   return typeof window === 'undefined' ? `/play/${id}` : `${window.location.origin}/play/${id}`;
 }
 
-function InvitePanel({ view, title, body }: { view: PlayView; title: string; body: string }) {
-  const { playSound } = useSound();
-  const [copied, setCopied] = useState(false);
-  const url = shareUrl(view.id);
-  const copy = async () => {
-    playSound('pop_tap');
-    try {
-      if (navigator.share && /Mobi/.test(navigator.userAgent)) await navigator.share({ title: 'WordMates', url });
-      else await navigator.clipboard.writeText(url);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      /* dismissed */
-    }
-  };
-  return (
-    <section className="sheet mx-auto mt-6 w-full max-w-md p-5 text-center">
-      <p className="font-display text-2xl font-extrabold">{title}</p>
-      <p className="mt-1 text-ink-soft">{body}</p>
-      <div className="mt-4 flex items-center gap-2 rounded-md border-2 border-dashed border-ink/50 bg-paper-sunk px-3 py-2 text-left">
-        <span className="min-w-0 flex-1 truncate font-mono text-sm">{url.replace(/^https?:\/\//, '')}</span>
-        <button type="button" onClick={() => void copy()} className="btn-press h-9 shrink-0 bg-cobalt px-3 text-sm text-on-cobalt [--press:2px]">
-          {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />} {copied ? 'Copied' : 'Copy link'}
-        </button>
-      </div>
-      {view.invitee && <p className="mt-3 text-sm text-ink-soft">Invite sent. It’s in their notifications too.</p>}
-    </section>
-  );
+function InvitePanel({ view }: { view: PlayView }) {
+  return <LobbyInviteBar code={view.id} url={shareUrl(view.id)} isPrivate={Boolean(view.invitee)} className="w-full" />;
 }
 
 function JoinCard({ view, act }: { view: PlayView; act: ReturnType<typeof usePlay>['act'] }) {
@@ -327,7 +336,7 @@ function JoinCard({ view, act }: { view: PlayView; act: ReturnType<typeof usePla
   );
 }
 
-function Ready({ view, me, other, act, here }: { view: PlayView; me: string; other: string | null; act: ReturnType<typeof usePlay>['act']; here?: boolean }) {
+function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: string; other: string | null; act: ReturnType<typeof usePlay>['act']; here?: boolean; onLeave: () => void }) {
   const def = WORD_GAME_BY_ID.get(view.game)!;
   const { playSound, playCue } = useSound();
   const [count, setCount] = useState<number | null>(null);
@@ -353,14 +362,8 @@ function Ready({ view, me, other, act, here }: { view: PlayView; me: string; oth
   }, [count, act, playCue]);
 
   return (
-    <section className="mx-auto mt-6 w-full max-w-md space-y-5">
-      {view.status === 'open' && view.style !== 'solo' && (
-        <InvitePanel
-          view={view}
-          title="Send this to your friend"
-          body={view.style === 'pvp' ? 'You can play your round now; they play theirs when they open it.' : 'Words either of you find count for the team.'}
-        />
-      )}
+    <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
+      {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} />}
       {other && (view.style === 'pvp' || view.style === 'coop') && (
         <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
       )}
@@ -389,9 +392,22 @@ function Ready({ view, me, other, act, here }: { view: PlayView; me: string; oth
           <ModeInfoPanel open onClose={() => setInfo(false)} accent={accent} title={def.name} steps={howToSteps(howId)} />
         </div>
       )}
-      <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-14 w-full text-lg [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
-        Start the clock
-      </button>
+      <div className="space-y-2.5">
+        <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-14 w-full text-lg [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
+          Start the clock
+        </button>
+        {view.style !== 'solo' && (
+          <button
+            type="button"
+            onClick={onLeave}
+            disabled={count !== null}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+          >
+            <LogOut className="h-4 w-4" />
+            Leave lobby
+          </button>
+        )}
+      </div>
       {count !== null && (
         <div className="no-pan fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ink/70" aria-live="assertive">
           <span key={count} className="numeral animate-stamp-in text-[9rem] font-black leading-none text-paper drop-shadow-[6px_6px_0_hsl(var(--pink))]">
@@ -597,9 +613,7 @@ function OpenPlaying({
   };
   return (
     <div className="mt-4 pb-10">
-      {view.status === 'open' && (
-        <InvitePanel view={view} title="Send this to your friend" body="They write something for you to find, then you both start asking." />
-      )}
+      {view.status === 'open' && <div className="mb-4"><InvitePanel view={view} /></div>}
       <OpenAsksBoard
         me={me}
         other={other}
@@ -622,7 +636,7 @@ function OpenPlaying({
 
 /* ── after play ───────────────────────────────────────────────────────── */
 
-function Waiting({ view, me, other, here }: { view: PlayView; me: string; other: string | null; here?: boolean }) {
+function Waiting({ view, me, other, here, onLeave }: { view: PlayView; me: string; other: string | null; here?: boolean; onLeave: () => void }) {
   const score = view.game === 'asks' ? null : scoreOf(view.words[me] ?? []);
   return (
     <section className="mx-auto mt-8 w-full max-w-md space-y-5 text-center">
@@ -640,7 +654,15 @@ function Waiting({ view, me, other, here }: { view: PlayView; me: string; other:
             : `Waiting for ${view.names[other]} to play. You’ll see both scores here.`
           : 'Waiting for your friend to open the link.'}
       </p>
-      {!other && <InvitePanel view={view} title="Still need a player" body="Send them the link." />}
+      {!other && <InvitePanel view={view} />}
+      <button
+        type="button"
+        onClick={onLeave}
+        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+      >
+        <LogOut className="h-4 w-4" />
+        Leave lobby
+      </button>
     </section>
   );
 }
@@ -735,19 +757,23 @@ function Results({
       </div>
 
       {/* Score line */}
-      <div className={cn('grid items-end gap-3 text-center', right && view.style !== 'coop' ? 'grid-cols-[1fr_auto_1fr]' : 'grid-cols-1')}>
-        <div className="animate-press-in">
-          <p className="truncate font-display text-lg font-bold">{view.style === 'coop' ? 'You two' : nameOf(left)}</p>
-          <p className="numeral text-5xl font-black">{scoreFor(left).toLocaleString()}</p>
-          <p className="text-sm text-ink-soft">{isAsks ? askLine(view, left) : `${mine.length} words`}</p>
+      <div className={cn('grid items-end gap-2 text-center sm:gap-3', right && view.style !== 'coop' ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : 'grid-cols-1')}>
+        <div className="min-w-0 animate-press-in">
+          <p className={cn('truncate font-display font-bold', (view.style === 'coop' ? 'You two' : nameOf(left)).length > 13 ? 'text-sm sm:text-base' : 'text-base sm:text-lg')}>
+            {view.style === 'coop' ? 'You two' : nameOf(left)}
+          </p>
+          <p className="numeral text-[clamp(2.1rem,9.5vw,3rem)] font-black leading-tight">{scoreFor(left).toLocaleString()}</p>
+          <p className="text-sm text-ink-soft">{isAsks ? askLine(view, left) : `${mine.length} ${mine.length === 1 ? 'word' : 'words'}`}</p>
         </div>
         {right && view.style !== 'coop' && (
           <>
-            <span className="pb-6 font-display text-xl font-black text-ink-soft">vs</span>
-            <div className="animate-press-in" style={{ '--d': '120ms' } as CSSProperties}>
-              <p className="truncate font-display text-lg font-bold">{right === BOT_ID ? 'Bot' : <PlayerName uid={right} name={nameOf(right)} />}</p>
-              <p className="numeral text-5xl font-black">{scoreFor(right).toLocaleString()}</p>
-              <p className="text-sm text-ink-soft">{isAsks ? askLine(view, right) : `${theirs.length} words`}</p>
+            <span className="pb-6 font-display text-lg font-black text-ink-soft sm:text-xl">vs</span>
+            <div className="min-w-0 animate-press-in" style={{ '--d': '120ms' } as CSSProperties}>
+              <p className={cn('truncate font-display font-bold', nameOf(right).length > 13 ? 'text-sm sm:text-base' : 'text-base sm:text-lg')}>
+                {right === BOT_ID ? 'Bot' : <PlayerName uid={right} name={nameOf(right)} />}
+              </p>
+              <p className="numeral text-[clamp(2.1rem,9.5vw,3rem)] font-black leading-tight">{scoreFor(right).toLocaleString()}</p>
+              <p className="text-sm text-ink-soft">{isAsks ? askLine(view, right) : `${theirs.length} ${theirs.length === 1 ? 'word' : 'words'}`}</p>
             </div>
           </>
         )}

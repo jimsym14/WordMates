@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { useLooks } from '@/components/cosmetics/use-looks';
 import { ACHIEVEMENT_BY_ID } from '@/lib/rewards/achievements';
+import type { PatternColors } from '@/lib/rewards/palettes';
 
 interface PublicProfile {
   uid: string;
@@ -27,9 +28,11 @@ interface PublicProfile {
   photoURL: string | null;
   guest: boolean;
   frame: string;
+  frameColors?: PatternColors | null;
   ink: string;
   title: string;
   banner: string;
+  bannerColors?: PatternColors | null;
   achievements: string[];
   level: number;
   rating: { elo: number; games: number; wins: number } | null;
@@ -149,11 +152,11 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
         close();
       }}
     >
-      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-sm gap-0 overflow-hidden p-0">
-        <Banner banner={p?.banner} className="h-24 border-b-2 border-ink" />
+      <DialogContent overlayClassName="z-[85]" className="z-[85] w-[calc(100vw-1.5rem)] max-w-sm gap-0 overflow-hidden p-0">
+        <Banner banner={p?.banner} colors={p?.bannerColors} className="h-24 border-b-2 border-ink" />
         <div className="-mt-12 flex flex-col items-center px-5 pb-5 text-center">
           <div className="animate-[tile-boing_620ms_cubic-bezier(.3,1.5,.5,1)_both] rounded-full bg-paper">
-            <ProfileFrame name={name} src={p?.photoURL} frame={p?.frame} size={96} />
+            <ProfileFrame name={name} src={p?.photoURL} frame={p?.frame} colors={p?.frameColors} size={96} />
           </div>
           <DialogHeader className="mt-2 space-y-0">
             <DialogTitle className="font-display text-2xl font-extrabold">

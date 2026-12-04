@@ -2,15 +2,17 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Check, Coins, Eye, Lock, Shirt, Store } from 'lucide-react';
+import { Check, Coins, Eye, Lock, Palette, Shirt, Store } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { ItemPreview, requirement } from '@/components/market/item-preview';
+import { InkStudio } from '@/components/market/ink-studio';
 import { useToast } from '@/hooks/use-toast';
 import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { isCustomizableItem, type PatternColors } from '@/lib/rewards/palettes';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
 import { KeyboardMirror } from '@/components/cosmetics/keyboard-mirror';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
@@ -21,9 +23,10 @@ import { cn } from '@/lib/utils';
 
 /**
  * Styles: two rooms under one roof.
- *  - Locker: what you own, ready to wear, plus the trophies you've earned
+ *  - Locker: what you own, ready to wear and recolour, plus the trophies you've earned
  *  - Market: what you don't have yet, for coins or for playing
- * Hold "Try" on anything to see it on the whole app; let go and it goes back.
+ * Frames and banners are owned for their patterns and can be painted in any
+ * two-ink combination in the Ink Studio, synced across all users.
  */
 
 type Room = 'locker' | 'market';
@@ -65,17 +68,23 @@ function Styles() {
   const params = useSearchParams();
   const room: Room = params?.get('tab') === 'market' ? 'market' : 'locker';
   const { profile } = useFirebase();
-  const { state, equipped, available, preview } = useRewards();
+  const { state, equipped, customColors, available, preview, customize } = useRewards();
   const { playSound } = useSound();
   const [slot, setSlot] = useState<Shelf>('theme');
   const [filter, setFilter] = useState<Filter>('all');
   const [trying, setTrying] = useState<CatalogItem | null>(null);
+  // Tapped Market/Locker pattern pinned into the Mirror & Ink Studio so players can test colours freely.
+  const [pinned, setPinned] = useState<CatalogItem | null>(null);
+  // Live unsaved colour draft per item id (undefined = use saved colours; null = theme default).
+  const [drafts, setDrafts] = useState<Record<string, PatternColors | null | undefined>>({});
 
+  const mirrorRef = useRef<HTMLElement>(null);
   // Never leave a tried-on item applied after leaving the page.
   useEffect(() => () => preview(null), [preview]);
 
   const goRoom = useCallback(
     (r: string, shelf?: Shelf) => {
+      setPinned(null);
       if (shelf) setSlot(shelf);
       else if (r === 'market') setSlot((s) => (s === 'achievements' ? 'theme' : s));
       router.replace(r === 'market' ? '/styles?tab=market' : '/styles', { scroll: false });
@@ -100,8 +109,18 @@ function Styles() {
     [visible, slot, inRoom, room, filter]
   );
 
-  const wearing = (s: Slot) => (trying?.slot === s ? trying.key : equipped?.[s]);
-  const frame = wearing('frame');
+  const activePinned = pinned && pinned.slot === slot ? pinned : null;
+  const activeOverride = trying ?? activePinned;
+  const wearing = (s: Slot) => (activeOverride?.slot === s ? activeOverride.key : equipped?.[s] ?? DEFAULT_EQUIPPED[s]);
+  const frameKey = wearing('frame');
+  const bannerKey = wearing('banner');
+
+  const colorsFor = (s: 'frame' | 'banner', key: string): PatternColors | null => {
+    const id = `${s}:${key}`;
+    if (drafts[id] !== undefined) return drafts[id] ?? null;
+    return customColors[id] ?? null;
+  };
+
   const lp = state ? levelProgress(state.xp) : null;
   const earned = state?.achievements.length ?? 0;
   const shelves: { id: Shelf; label: string; n?: number }[] = [
@@ -109,6 +128,12 @@ function Styles() {
     ...(room === 'locker' ? [{ id: 'achievements' as Shelf, label: 'Trophies', n: earned }] : []),
   ];
   const shelfLabel = shelves.find((s) => s.id === slot)?.label.toLowerCase() ?? 'items';
+
+  // Ink Studio is active whenever you're browsing Frames or Banners.
+  const studioSlot: 'frame' | 'banner' | null = slot === 'frame' || slot === 'banner' ? slot : null;
+  const studioKey = studioSlot === 'frame' ? frameKey : studioSlot === 'banner' ? bannerKey : null;
+  const studioItem = studioSlot && studioKey ? CATALOG_BY_ID.get(`${studioSlot}:${studioKey}`) ?? null : null;
+  const studioOwned = studioItem ? isOwned(studioItem) : false;
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
@@ -119,10 +144,20 @@ function Styles() {
       <SectionSwitch className="mt-3" pages={ROOMS} value={room} onChange={(r) => goRoom(r)} />
 
       {/* Mirror: you, wearing what's equipped or being tried */}
-      <section className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
-        <Banner banner={wearing('banner')} className="flex items-center gap-3 border-b-2 border-ink p-3 sm:gap-4 sm:p-4">
-          <span className="relative shrink-0 rounded-full bg-paper">
-            <ProfileFrame name={profile?.username} src={profile?.photoURL} frame={frame} size={64} />
+      <section ref={mirrorRef} className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
+        <Banner
+          banner={bannerKey}
+          colors={colorsFor('banner', bannerKey)}
+          className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4"
+        >
+          <span className="relative shrink-0 rounded-full bg-paper/90 p-0.5">
+            <ProfileFrame
+              name={profile?.username}
+              src={profile?.photoURL}
+              frame={frameKey}
+              colors={colorsFor('frame', frameKey)}
+              size={72}
+            />
           </span>
           <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-1.5 shadow-print-sm sm:max-w-md">
             <p className="truncate font-display text-xl font-extrabold leading-tight">
@@ -144,16 +179,30 @@ function Styles() {
             <span className="sr-only">coins</span>
           </div>
         </Banner>
-        <div className="board-paper flex flex-col items-center gap-3 px-3 py-3 sm:flex-row sm:justify-between sm:gap-6 sm:px-4" aria-hidden>
-          <span className="flex gap-1.5">
-            {['W', 'O', 'R', 'D', 'S'].map((ch, i) => (
-              <span key={i} className="tile w-9 text-lg sm:w-12 sm:text-2xl" data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}>
-                {ch}
-              </span>
-            ))}
-          </span>
-          <KeyboardMirror className="w-full max-w-md" />
-        </div>
+
+        {studioSlot && studioKey ? (
+          <InkStudio
+            slot={studioSlot}
+            itemKey={studioKey}
+            savedColors={customColors[`${studioSlot}:${studioKey}`] ?? null}
+            draftColors={drafts[`${studioSlot}:${studioKey}`]}
+            onDraftChange={(next) => setDrafts((d) => ({ ...d, [`${studioSlot}:${studioKey}`]: next }))}
+            onCommit={customize}
+            canSave={available}
+            owned={studioOwned}
+          />
+        ) : (
+          <div className="board-paper flex flex-col items-center gap-3 border-t-2 border-ink px-3 py-3 sm:flex-row sm:justify-between sm:gap-6 sm:px-4" aria-hidden>
+            <span className="flex gap-1.5">
+              {['W', 'O', 'R', 'D', 'S'].map((ch, i) => (
+                <span key={i} className="tile w-9 text-lg sm:w-12 sm:text-2xl" data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}>
+                  {ch}
+                </span>
+              ))}
+            </span>
+            <KeyboardMirror className="w-full max-w-md" />
+          </div>
+        )}
       </section>
 
       {!available && <p className="mt-4 rounded-md border-2 border-dashed border-ink/40 p-3 text-sm text-ink-soft">Make an account to keep what you unlock. You can still try everything.</p>}
@@ -168,6 +217,7 @@ function Styles() {
             aria-selected={slot === s.id}
             onClick={() => {
               playSound('click_pallo');
+              setPinned(null);
               setSlot(s.id);
             }}
             className={cn('relative flex h-11 shrink-0 items-center gap-1.5 px-2.5 font-display text-base font-bold sm:px-3 sm:text-lg', slot === s.id ? 'text-ink' : 'text-ink-soft hover:text-ink')}
@@ -178,6 +228,16 @@ function Styles() {
           </button>
         ))}
       </div>
+
+      {studioSlot && (
+        <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ink-soft">
+          <Palette className="h-3.5 w-3.5 shrink-0 text-pink" />
+          {room === 'market'
+            ? `Buying a ${studioSlot} unlocks its pattern — tap any card to test custom ink colours in the studio above.`
+            : `Every ${studioSlot} pattern can be painted in its own two inks above — saved automatically for all players to see.`}
+        </p>
+      )}
+
       {room === 'market' && (
         <div className="-mx-4 mt-3 flex touch-pan-x flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-4 scrollbar-none sm:mx-0 sm:px-0" role="radiogroup" aria-label="Show">
           {FILTERS.map((f) => (
@@ -220,7 +280,32 @@ function Styles() {
       ) : (
         <ul key={`${room}-${slot}-${filter}`} className="mt-4 grid grid-cols-2 gap-3 pb-12 sm:grid-cols-3 lg:grid-cols-4">
           {items.map((item, i) => (
-            <MarketCard key={item.id} item={item} index={i} onTry={setTrying} />
+            <MarketCard
+              key={item.id}
+              item={item}
+              index={i}
+              cardColors={
+                drafts[item.id] !== undefined
+                  ? drafts[item.id] ?? null
+                  : isOwned(item)
+                    ? customColors[item.id] ?? null
+                    : null
+              }
+              pinned={activePinned?.id === item.id}
+              onPin={() => {
+                playSound('pop_tap');
+                setPinned((cur) => {
+                  const next = cur?.id === item.id ? null : item;
+                  if (next && mirrorRef.current) {
+                    const rect = mirrorRef.current.getBoundingClientRect();
+                    if (rect.top < 0) mirrorRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+                  }
+                  return next;
+                });
+              }}
+              onClearPin={() => setPinned((cur) => (cur?.id === item.id ? null : cur))}
+              onTry={setTrying}
+            />
           ))}
         </ul>
       )}
@@ -269,8 +354,24 @@ function Achievements() {
   );
 }
 
-function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; onTry: (i: CatalogItem | null) => void }) {
-  const { state, equipped, available, equip, buy, preview } = useRewards();
+function MarketCard({
+  item,
+  index,
+  cardColors,
+  pinned,
+  onPin,
+  onClearPin,
+  onTry,
+}: {
+  item: CatalogItem;
+  index: number;
+  cardColors: PatternColors | null;
+  pinned: boolean;
+  onPin: () => void;
+  onClearPin: () => void;
+  onTry: (i: CatalogItem | null) => void;
+}) {
+  const { state, equipped, available, equip, buy, preview, customize } = useRewards();
   const { playSound, triggerHaptic } = useSound();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -280,6 +381,7 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
   // Before an account (or the server) says otherwise, the defaults are what's on.
   const worn = (equipped ?? DEFAULT_EQUIPPED)[item.slot] === item.key;
   const affordable = (state?.coins ?? 0) >= (item.price ?? Infinity);
+  const customizable = isCustomizableItem(item.slot, item.key);
   const holdTimer = useRef<number | null>(null);
 
   const startTry = useCallback(() => {
@@ -310,6 +412,11 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
     try {
       if (!owned) await buy(item.id);
       await equip(item.id);
+      // If the user already tested custom colours on this pattern before buying it, keep them!
+      if (!owned && cardColors) {
+        await customize(item.id, cardColors).catch(() => {});
+      }
+      onClearPin();
       playSound('success_green');
     } catch (e) {
       toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Couldn’t update' });
@@ -333,8 +440,8 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
     <li className="animate-press-in" style={{ '--d': `${Math.min(index, 12) * 40}ms` } as CSSProperties}>
       <div
         className={cn(
-          'relative flex h-full min-h-[15.5rem] flex-col rounded-md border-2 border-ink bg-card p-3 transition-[transform,box-shadow] duration-150',
-          worn ? 'shadow-[4px_4px_0_hsl(var(--kelly))]' : 'shadow-print-sm',
+          'relative flex h-full min-h-[16rem] flex-col rounded-md border-2 border-ink bg-card p-3 transition-[transform,box-shadow] duration-150',
+          worn ? 'shadow-[4px_4px_0_hsl(var(--kelly))]' : pinned ? 'shadow-[4px_4px_0_hsl(var(--cobalt))]' : 'shadow-print-sm',
           held && 'scale-[1.03] shadow-[6px_6px_0_hsl(var(--pink))]'
         )}
       >
@@ -343,12 +450,42 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
             <Check className="h-3 w-3" /> Wearing
           </span>
         )}
-        <div className="grid h-24 place-items-center rounded border border-ink/15 bg-paper-sunk/60 px-2">
-          <ItemPreview item={item} size={64} />
+        {!worn && pinned && (
+          <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-cobalt px-2 py-0.5 text-xs font-bold text-on-cobalt animate-stamp-in">
+            <Palette className="h-3 w-3" /> Painting
+          </span>
+        )}
+        <button
+          type="button"
+          onClick={() => {
+            if (customizable) onPin();
+          }}
+          disabled={!customizable}
+          aria-label={customizable ? `Preview and paint ${item.name}` : undefined}
+          className={cn(
+            'grid h-24 w-full place-items-center rounded border border-ink/15 bg-paper-sunk/60 px-2 transition-colors',
+            customizable && 'cursor-pointer hover:border-ink/50 hover:bg-paper-sunk'
+          )}
+        >
+          <ItemPreview item={item} size={74} colors={cardColors} />
+        </button>
+        <div className="mt-2.5 flex items-start justify-between gap-1">
+          <p className="font-display text-lg font-bold leading-tight">{item.name}</p>
+          {customizable && cardColors && (
+            <span
+              className="ink-swatch mt-1 h-4 w-4 shrink-0 rounded-full border-[1.5px] border-ink"
+              style={{ background: `linear-gradient(135deg, ${cardColors.primary} 50%, ${cardColors.secondary} 50%)` }}
+              title="Custom inks saved"
+              aria-label="Custom inks saved"
+            />
+          )}
         </div>
-        <p className="mt-2.5 font-display text-lg font-bold leading-tight">{item.name}</p>
         <p className="text-xs text-ink-soft">
-          {owned ? 'Yours' : item.price ? (affordable ? `${item.price} coins` : `${item.price} coins, you have ${state?.coins ?? 0}`) : (
+          {owned ? (
+            customizable ? 'Yours · customisable' : 'Yours'
+          ) : item.price ? (
+            affordable ? `${item.price} coins · pattern` : `${item.price} coins, you have ${state?.coins ?? 0}`
+          ) : (
             <span className="inline-flex items-center gap-1">
               <Lock className="h-3 w-3" /> {requirement(item)}
             </span>
@@ -356,8 +493,21 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
         </p>
 
         <div className="mt-auto grid gap-1.5 pt-3">
-          {/* Nothing to try on what you already have on. */}
-          {!worn && (
+          {/* For customisable patterns (frames/banners), let players tap to try & paint inks right in the studio. */}
+          {!worn && customizable ? (
+            <button
+              type="button"
+              onClick={onPin}
+              className={cn(
+                'relative h-10 rounded-md border-2 border-ink text-sm font-bold transition-colors',
+                pinned ? 'bg-cobalt text-on-cobalt' : 'bg-paper hover:bg-ink/[0.05]'
+              )}
+            >
+              <span className="inline-flex items-center gap-1.5">
+                <Palette className="h-4 w-4" /> {pinned ? 'Painting above' : 'Try & paint'}
+              </span>
+            </button>
+          ) : !worn ? (
             <button
               type="button"
               onPointerDown={(e) => {
@@ -387,7 +537,7 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
                 <Eye className="h-4 w-4" /> {held ? 'Trying' : 'Hold to try'}
               </span>
             </button>
-          )}
+          ) : null}
           {action ? (
             <button
               type="button"
@@ -399,7 +549,9 @@ function MarketCard({ item, index, onTry }: { item: CatalogItem; index: number; 
               {busy ? 'One moment…' : action}
             </button>
           ) : (
-            <span className="grid h-10 place-items-center text-center text-xs leading-tight text-ink-soft">{worn ? 'On now' : available ? 'Keep playing to unlock' : 'Make an account to unlock'}</span>
+            <span className="grid h-10 place-items-center text-center text-xs leading-tight text-ink-soft">
+              {worn ? (customizable ? 'On now · paint above' : 'On now') : available ? 'Keep playing to unlock' : 'Make an account to unlock'}
+            </span>
           )}
         </div>
       </div>

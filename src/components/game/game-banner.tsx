@@ -203,6 +203,7 @@ function FaceOff({ a, b, together }: { a: BannerPlayer; b: BannerPlayer; togethe
 
 function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
   const looks = useLooks(p.bot || p.pending ? null : p.uid);
+  const nameRef = useFitText<HTMLSpanElement>(p.label ?? (typeof p.name === 'string' ? p.name : p.id), { minPx: 10.5 });
   const right = side === 'right';
   const sub = p.clock ?? (!p.pending && p.here === false ? 'Away' : null);
   return (
@@ -215,7 +216,7 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
     >
       {!p.pending && (
         <span aria-hidden className="absolute inset-0">
-          <Banner banner={looks?.banner} className="h-full w-full" />
+          <Banner banner={looks?.banner} colors={looks?.bannerColors} className="h-full w-full" />
         </span>
       )}
       {/* Fade the banner out under the name so any banner stays readable. */}
@@ -231,12 +232,13 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
         ) : p.pending ? (
           <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full border-2 border-dashed border-ink/40 font-display text-lg text-ink-soft">?</span>
         ) : (
-          <ProfileFrame uid={p.uid} name={p.label} frame={looks?.frame} size={36} tone={right ? 'cobalt' : 'pink'} online={p.here} />
+          <ProfileFrame uid={p.uid} name={p.label} frame={looks?.frame} colors={looks?.frameColors} size={36} tone={right ? 'cobalt' : 'pink'} online={p.here} />
         )}
         <div className={cn('flex min-w-0 flex-1 flex-col', right ? 'items-end' : 'items-start')}>
           <span
+            ref={nameRef}
             className={cn(
-              'line-clamp-2 max-w-full leading-[1.1] [overflow-wrap:anywhere]',
+              'block w-full truncate leading-tight',
               p.pending ? 'text-sm font-semibold text-ink-soft' : 'font-display text-[0.95rem] font-extrabold'
             )}
           >
@@ -259,17 +261,23 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
   );
 }
 
-/** Shrinks a one-line heading until it fits its box (down to 60%), instead of cutting it off. */
-function useFitText<T extends HTMLElement>(dep: unknown) {
+/** Shrinks a one-line heading or name until it fits its box (down to minScale/minPx); anything still longer truncates cleanly. */
+function useFitText<T extends HTMLElement>(dep: unknown, opts?: { minScale?: number; minPx?: number }) {
   const ref = useRef<T>(null);
+  const minScale = opts?.minScale ?? 0.6;
+  const minPx = opts?.minPx;
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el) return;
     const fit = () => {
       el.style.fontSize = '';
       const base = parseFloat(getComputedStyle(el).fontSize);
-      if (el.scrollWidth > el.clientWidth + 1) {
-        const size = Math.max(base * 0.6, (base * el.clientWidth) / el.scrollWidth - 0.5);
+      const inner = el.querySelector<HTMLElement>('button');
+      const needed = Math.max(el.scrollWidth, inner?.scrollWidth ?? 0);
+      const avail = el.clientWidth;
+      if (avail > 0 && needed > avail + 1) {
+        const floor = minPx != null ? Math.min(base, minPx) : base * minScale;
+        const size = Math.max(floor, (base * avail) / needed - 0.5);
         el.style.fontSize = `${size}px`;
       }
     };
@@ -278,6 +286,6 @@ function useFitText<T extends HTMLElement>(dep: unknown) {
     ro.observe(el);
     document.fonts?.ready.then(fit).catch(() => {});
     return () => ro.disconnect();
-  }, [dep]);
+  }, [dep, minScale, minPx]);
   return ref;
 }

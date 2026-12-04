@@ -1,18 +1,27 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, Copy, MoreHorizontal, Reply, Send, Swords, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Copy, MoreHorizontal, Reply, Send, SmilePlus, X } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import type { ChatMessage, useChatRoom } from '@/hooks/use-chat-room';
+import { ChatMediaBubble } from '@/components/chat/chat-media';
+import { MediaPicker } from '@/components/chat/media-picker';
 import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
 import { PairProvider, RivalryStrip } from '@/components/chat/rivalry';
 import { useLooks } from '@/components/cosmetics/use-looks';
 import { NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { ModeArt, MODE_META } from '@/components/play/mode-meta';
+import { socialPost } from '@/lib/social-client';
+import {
+  compressStickerBlob,
+  compressStickerUrl,
+  extractStickerFromClipboard,
+} from '@/lib/sticker-image';
+import type { ChatMediaPayload } from '@/types/chat';
 import { cn } from '@/lib/utils';
 
 /**
@@ -86,10 +95,11 @@ export function ChatThread({
   const { playSound } = useSound();
   const { toast } = useToast();
   const { keyboardOpen } = useVisualViewport();
-  const { status, messages, sendMessage, sendReaction, typingUsers, sendTyping, markMessagesRead, readReceipts, membership, error } = room;
+  const { status, chatId, isTemporary, messages, sendMessage, sendReaction, typingUsers, sendTyping, markMessagesRead, readReceipts, membership, error } = room;
   const [text, setText] = useState('');
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
+  const [mediaOpen, setMediaOpen] = useState(false);
   const [below, setBelow] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
@@ -175,6 +185,60 @@ export function ChatThread({
       await sendMessage(t, { replyTo: r });
     } catch (e) {
       toast({ variant: 'destructive', title: 'Message not sent', description: e instanceof Error ? e.message : 'Try again.' });
+    }
+  };
+
+  const sendMedia = async (media: ChatMediaPayload) => {
+    if (disabled || status !== 'ready') return;
+    const r = replyTo;
+    setReplyTo(null);
+    setMediaOpen(false);
+    stick.current = true;
+    sendTyping?.(false);
+    try {
+      await sendMessage('', { replyTo: r, media });
+    } catch (e) {
+      toast({ variant: 'destructive', title: 'Not sent', description: e instanceof Error ? e.message : 'Try again.' });
+    }
+  };
+
+  // In temporary game/lobby chats, pasting a sticker image directly into the
+  // composer sends it right away as a match-only ephemeral sticker.
+  const handleComposerPaste = async (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    if (!isTemporary || !chatId || disabled || status !== 'ready') return;
+    const extracted = extractStickerFromClipboard(e.clipboardData);
+    if (!extracted) return;
+    e.preventDefault();
+    try {
+      const compressed =
+        extracted.kind === 'blob'
+          ? await compressStickerBlob(extracted.blob)
+          : await compressStickerUrl(extracted.src);
+      const res = await socialPost<{
+        sticker: { id: string; url: string; width: number; height: number; ephemeral: true };
+      }>('/api/stickers/ephemeral', {
+        chatId,
+        image: compressed.dataUrl,
+        width: compressed.width,
+        height: compressed.height,
+      });
+      if (res.sticker) {
+        playSound('pop_tap');
+        await sendMedia({
+          kind: 'sticker',
+          stickerId: res.sticker.id,
+          url: res.sticker.url,
+          ephemeral: true,
+          width: res.sticker.width,
+          height: res.sticker.height,
+        });
+      }
+    } catch (err) {
+      toast({
+        variant: 'destructive',
+        title: 'Sticker not sent',
+        description: err instanceof Error ? err.message : 'Try again.',
+      });
     }
   };
 
@@ -323,24 +387,53 @@ export function ChatThread({
           <Reply className="h-4 w-4 shrink-0 text-ink-soft" />
           <span className="min-w-0 flex-1 truncate">
             <span className="font-semibold">{nameOf(replyTo.senderId)}: </span>
-            <span className="text-ink-soft">{replyTo.text}</span>
+            <span className="text-ink-soft">
+              {replyTo.text || (replyTo.media?.kind === 'gif' ? 'GIF' : replyTo.media?.kind === 'sticker' ? 'Sticker' : '')}
+            </span>
           </span>
           <button type="button" onClick={() => setReplyTo(null)} onPointerDown={(e) => e.preventDefault()} className="grid h-8 w-8 place-items-center rounded hover:bg-ink/10" aria-label="Cancel reply">
             <X className="h-4 w-4" />
           </button>
         </div>
       )}
+      {mediaOpen && status === 'ready' && !disabled && (
+        <MediaPicker
+          chatId={chatId}
+          isTemporary={isTemporary}
+          onSelectMedia={sendMedia}
+          onClose={() => setMediaOpen(false)}
+        />
+      )}
       <form
         className={cn(
           'flex shrink-0 items-end gap-2 px-2.5 pt-2',
           keyboardOpen ? 'pb-2' : 'pb-[max(env(safe-area-inset-bottom),0.6rem)]',
-          !replyTo && 'border-t-2 border-ink'
+          !replyTo && !mediaOpen && 'border-t-2 border-ink',
+          mediaOpen && 'border-t-2 border-ink'
         )}
         onSubmit={(e) => {
           e.preventDefault();
           void send();
         }}
       >
+        <button
+          type="button"
+          disabled={status !== 'ready' || disabled}
+          onClick={() => {
+            const next = !mediaOpen;
+            setMediaOpen(next);
+            if (next) inputRef.current?.blur();
+            playSound('tap');
+          }}
+          aria-label={mediaOpen ? 'Close stickers and GIFs' : 'Stickers and GIFs'}
+          aria-expanded={mediaOpen}
+          className={cn(
+            'btn-press h-11 w-11 shrink-0 rounded-full [--press:2px] disabled:opacity-40',
+            mediaOpen ? 'bg-sun text-on-sun' : 'bg-card text-ink'
+          )}
+        >
+          <SmilePlus className="h-5 w-5" />
+        </button>
         <textarea
           ref={inputRef}
           value={text}
@@ -349,14 +442,20 @@ export function ChatThread({
             sendTyping?.(e.target.value.length > 0);
             resize(e.target);
           }}
+          onPaste={(e) => {
+            void handleComposerPaste(e);
+          }}
           onKeyDown={(e) => {
             // Enter sends on keyboards with a real Enter; phones use the Send key.
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && window.matchMedia('(pointer: fine)').matches) {
               e.preventDefault();
               void send();
+            } else if (e.key === 'Escape' && mediaOpen) {
+              setMediaOpen(false);
             } else if (e.key === 'Escape' && replyTo) setReplyTo(null);
           }}
           onFocus={() => {
+            setMediaOpen(false);
             // Once the keyboard has finished opening, show the latest message.
             if (stick.current) window.setTimeout(() => toBottom(), 280);
           }}
@@ -449,7 +548,20 @@ function Bubble({
   const go = (href: string) => (onJoinLink ? onJoinLink(href) : (window.location.href = href));
 
   let body: ReactNode;
-  if (play)
+  if (m.media)
+    body = (
+      <ChatMediaBubble
+        media={m.media}
+        caption={textStr || undefined}
+        mine={mine}
+        pending={m.pending}
+        failed={m.failed}
+        replyTo={m.replyTo}
+        nameOf={nameOf}
+        onJumpTo={onJumpTo}
+      />
+    );
+  else if (play)
     body = (
       <div className="my-1.5 max-w-full">
         <PlayChatCard id={play[1]} mine={mine} onOpen={go} />
@@ -554,7 +666,7 @@ function Bubble({
           <button type="button" role="menuitem" onClick={onReply} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Reply">
             <Reply className="h-4 w-4" />
           </button>
-          {!play && !lobby && (
+          {!play && !lobby && Boolean(textStr) && (
             <button type="button" role="menuitem" onClick={onCopy} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Copy">
               <Copy className="h-4 w-4" />
             </button>

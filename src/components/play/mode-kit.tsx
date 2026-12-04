@@ -375,13 +375,13 @@ export function DemoTrophy({ children }: { children: ReactNode }) {
 
 /* ── Pickers ───────────────────────────────────────────────────────────── */
 
-/** Word length as three rows of blank tiles: you can see how long the word is. */
+/** Word length as rows of blank tiles: you can see how long the word is. */
 export function LetterCountPicker({ value, onChange, accent }: { value: number; onChange: (n: number) => void; accent: Accent }) {
   const { playSound, triggerHaptic } = useSound();
   const a = ACCENT[accent];
   return (
-    <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Letters per word">
-      {[4, 5, 6].map((n) => {
+    <div className="grid grid-cols-4 gap-1.5" role="radiogroup" aria-label="Letters per word">
+      {[3, 4, 5, 6].map((n) => {
         const on = value === n;
         return (
           <button
@@ -405,7 +405,7 @@ export function LetterCountPicker({ value, onChange, accent }: { value: number; 
               {Array.from({ length: n }, (_, i) => (
                 <span
                   key={i}
-                  className={cn('h-3.5 w-3 rounded-[2px] border-[1.5px] transition-transform', on ? 'border-current bg-paper/25' : 'border-ink/50')}
+                  className={cn('h-3 w-2.5 rounded-[2px] border-[1.5px] transition-transform', on ? 'border-current bg-paper/25' : 'border-ink/50')}
                   style={on ? ({ animation: `tile-boing 360ms ease-out ${i * 40}ms both` } as CSSProperties) : undefined}
                 />
               ))}

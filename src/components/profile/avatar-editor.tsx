@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Slider } from '@/components/ui/slider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { forgetLooks } from '@/components/cosmetics/use-looks';
+import type { PatternColors } from '@/lib/rewards/palettes';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
@@ -24,6 +25,7 @@ const VIEW = 220; // crop circle on screen, px
 export function AvatarEditor({
   name,
   frame,
+  colors,
   src,
   size = 104,
   disabled,
@@ -31,6 +33,7 @@ export function AvatarEditor({
 }: {
   name?: string | null;
   frame?: string;
+  colors?: PatternColors | null;
   src?: string | null;
   size?: number;
   disabled?: boolean;
@@ -156,7 +159,7 @@ export function AvatarEditor({
           if (!disabled) open(e.dataTransfer.files?.[0]);
         }}
       >
-        <ProfileFrame name={name} frame={frame} src={current} size={size} />
+        <ProfileFrame name={name} frame={frame} colors={colors} src={current} size={size} />
         {!disabled && (
           <button
             type="button"
@@ -237,7 +240,7 @@ export function AvatarEditor({
                 </div>
                 {/* Your frame, drawn over the picture as it will appear */}
                 <div className="pointer-events-none absolute inset-0">
-                  <ProfileFrame name="" frame={frame} size={outer} className="opacity-90 [&>span:last-child]:invisible" />
+                  <ProfileFrame name="" frame={frame} colors={colors} size={outer} className="opacity-90 [&>span:last-child]:invisible" />
                 </div>
               </div>
               <div className="flex w-full items-center gap-3">

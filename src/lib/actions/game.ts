@@ -3,6 +3,7 @@
 import { createHash } from 'crypto';
 import type { FirebaseOptions } from 'firebase/app';
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
+import { expireEphemeralStickersForChat } from '@/lib/social/ephemeral-stickers';
 import { getRandomSolutions, getRandomWord, normalizeWord } from '@/lib/words.server';
 
 // A simple random ID generator
@@ -166,7 +167,7 @@ export async function createGame(
     const gameId = generateGameId();
 
     const wordLength = typeof gameSettings.wordLength === 'number' ? gameSettings.wordLength : 5;
-    const normalizedLength = Math.max(4, Math.min(6, wordLength));
+    const normalizedLength = Math.max(3, Math.min(6, wordLength));
     const roundsSetting = typeof gameSettings.roundsSetting === 'number' ? gameSettings.roundsSetting : 1;
     const maxWins = Math.ceil(roundsSetting / 2);
     const maxDraws = roundsSetting;
@@ -361,6 +362,10 @@ export async function advanceGameRound(
       winnerId: matchWinnerId, // Set overarching winner
       completionMessage: null
     });
+    void Promise.all([
+      expireEphemeralStickersForChat(`game_${gameId}`),
+      expireEphemeralStickersForChat(`lobby_${gameId}`),
+    ]).catch(() => {});
     return { success: true, isMatchOver: true };
   }
 
@@ -491,6 +496,10 @@ export async function toggleEndVote(
       completionMessage: 'Draw agreed',
       endedBy: 'vote'
     });
+    void Promise.all([
+      expireEphemeralStickersForChat(`game_${gameId}`),
+      expireEphemeralStickersForChat(`lobby_${gameId}`),
+    ]).catch(() => {});
     return { success: true, isMatchOver: true, cancelled: true };
   } else {
     await gameRef.update({
@@ -537,6 +546,10 @@ export async function surrenderMatch(
     completionMessage: 'Conceded',
     endedBy: userId
   });
+  void Promise.all([
+    expireEphemeralStickersForChat(`game_${gameId}`),
+    expireEphemeralStickersForChat(`lobby_${gameId}`),
+  ]).catch(() => {});
 
   return { success: true, isMatchOver: true };
 }

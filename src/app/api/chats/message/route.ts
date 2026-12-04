@@ -19,6 +19,7 @@ export async function POST(request: NextRequest) {
         ? replyToRaw.messageId
         : undefined;
     const clientMessageId = typeof body.clientMessageId === 'string' ? body.clientMessageId : undefined;
+    const media = typeof body.media === 'object' && body.media !== null ? body.media : undefined;
 
     if (!chatId) {
       throw new ApiError(400, 'Missing chatId', { code: 'invalid_request' });
@@ -28,6 +29,7 @@ export async function POST(request: NextRequest) {
       isGuest: user.isGuest,
       replyToMessageId,
       clientMessageId,
+      media,
     });
 
     return NextResponse.json({ message: result });

@@ -123,9 +123,10 @@ export default function FrontPage() {
           <div className="flex min-w-0 flex-1 py-3 lg:py-2 short:py-1.5">
             <Banner
               banner={rewards.equipped?.banner}
+              colors={rewards.bannerColors}
               className="flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
             >
-              <UserMenu variant="icon" className="relative h-10 w-10 shrink-0" />
+              <UserMenu variant="icon" className="relative h-11 w-11 shrink-0" />
               <div className="relative min-w-0 rounded-md border-[1.5px] border-ink bg-paper/95 px-2.5 py-1 leading-tight">
                 <p className="truncate font-semibold">
                   <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>

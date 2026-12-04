@@ -16,7 +16,69 @@ import { ApiError } from './errors';
 import { enqueueNotification } from './notifications';
 import type { ChatRecord } from './types';
 import { uniqueIds } from './utils';
-import type { ChatMessagePayload } from '@/types/chat';
+import type { ChatMediaPayload, ChatMessagePayload } from '@/types/chat';
+
+const GIPHY_MEDIA_URL = /^https:\/\/media\d*\.giphy\.com\/media\/[^\s]+$/i;
+const STICKER_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
+
+const clampDim = (value: unknown, fallback: number) => {
+  const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
+  return Math.max(32, Math.min(2000, n));
+};
+
+const normalizeStoredMedia = (value: unknown): ChatMediaPayload | null => {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (raw.kind === 'gif' && typeof raw.url === 'string' && GIPHY_MEDIA_URL.test(raw.url)) {
+    const previewUrl =
+      typeof raw.previewUrl === 'string' && GIPHY_MEDIA_URL.test(raw.previewUrl)
+        ? raw.previewUrl
+        : undefined;
+    return {
+      kind: 'gif',
+      url: raw.url,
+      ...(previewUrl ? { previewUrl } : {}),
+      width: clampDim(raw.width, 320),
+      height: clampDim(raw.height, 240),
+      ...(typeof raw.alt === 'string' && raw.alt.trim() ? { alt: raw.alt.trim().slice(0, 200) } : {}),
+      ...(typeof raw.giphyId === 'string' && raw.giphyId.trim() ? { giphyId: raw.giphyId.trim().slice(0, 64) } : {}),
+    };
+  }
+  if (raw.kind === 'sticker' && typeof raw.stickerId === 'string' && STICKER_ID_PATTERN.test(raw.stickerId)) {
+    const ephemeral = Boolean(raw.ephemeral);
+    const expectedUrl = ephemeral
+      ? `/api/stickers/ephemeral/${raw.stickerId}`
+      : `/api/stickers/${raw.stickerId}`;
+    return {
+      kind: 'sticker',
+      stickerId: raw.stickerId,
+      url: expectedUrl,
+      ...(ephemeral ? { ephemeral: true } : {}),
+      width: clampDim(raw.width, 256),
+      height: clampDim(raw.height, 256),
+    };
+  }
+  return null;
+};
+
+const validateIncomingMedia = (value: unknown, chatType: ChatType): ChatMediaPayload | null => {
+  if (value === null || typeof value === 'undefined') return null;
+  const normalized = normalizeStoredMedia(value);
+  if (!normalized) {
+    throw new ApiError(400, 'Invalid media attachment', { code: 'invalid_media' });
+  }
+  if (normalized.kind === 'sticker' && normalized.ephemeral && chatType !== 'temporary') {
+    throw new ApiError(400, 'Temporary stickers are only allowed in game or lobby chats', {
+      code: 'ephemeral_only_temporary',
+    });
+  }
+  return normalized;
+};
+
+const mediaSummaryLabel = (media?: ChatMediaPayload | null) => {
+  if (!media) return '';
+  return media.kind === 'gif' ? 'GIF' : 'Sticker';
+};
 
 const GAMES_COLLECTION = 'games';
 
@@ -72,10 +134,12 @@ export const listChatMessages = async (
     .map((docSnapshot) => {
       const data = docSnapshot.data() ?? {};
       const sentAt = data.sentAt instanceof Timestamp ? data.sentAt.toDate().toISOString() : null;
+      const media = normalizeStoredMedia(data.media ?? null);
       return {
         id: docSnapshot.id,
         senderId: typeof data.senderId === 'string' ? data.senderId : '',
         text: typeof data.text === 'string' ? data.text : '',
+        ...(media ? { media } : {}),
         sentAt,
         isSystem: Boolean(data.system),
         replyTo: mapReplyPayload(data.replyTo ?? null),
@@ -273,7 +337,12 @@ export const sendChatMessage = async (
   chatId: string,
   senderId: string,
   text: string,
-  options: { isGuest: boolean; replyToMessageId?: string; clientMessageId?: string | null }
+  options: {
+    isGuest: boolean;
+    replyToMessageId?: string;
+    clientMessageId?: string | null;
+    media?: unknown;
+  }
 ) => {
   const chat = await loadChatRecord(chatId);
   if (!chat) {
@@ -289,7 +358,8 @@ export const sendChatMessage = async (
   }
 
   const trimmed = text.trim();
-  if (!trimmed) {
+  const media = validateIncomingMedia(options.media, chat.type);
+  if (!trimmed && !media) {
     throw new ApiError(400, 'Message required', { code: 'empty_message' });
   }
   if (trimmed.length > MAX_CHAT_MESSAGE_LENGTH) {
@@ -305,10 +375,14 @@ export const sendChatMessage = async (
       throw new ApiError(404, 'Message to reply to not found', { code: 'reply_target_missing' });
     }
     const replyData = replySnapshot.data() ?? {};
+    const replyText =
+      typeof replyData.text === 'string' && replyData.text.trim()
+        ? replyData.text.slice(0, 200)
+        : mediaSummaryLabel(normalizeStoredMedia(replyData.media ?? null));
     replyPayload = {
       messageId: replySnapshot.id,
       senderId: typeof replyData.senderId === 'string' ? (replyData.senderId as string) : '',
-      text: typeof replyData.text === 'string' ? (replyData.text as string).slice(0, 200) : '',
+      text: replyText,
     };
   }
 
@@ -320,11 +394,16 @@ export const sendChatMessage = async (
     system: false,
     clientMessageId: options.clientMessageId ?? null,
   };
+  if (media) {
+    payload.media = media;
+  }
   if (replyPayload) {
     payload.replyTo = replyPayload;
   }
 
   const newMessageRef = await messagesRef.add(payload);
+
+  const previewText = (trimmed || mediaSummaryLabel(media)).slice(0, 140);
 
   // Update chat metadata
   await adminDb
@@ -332,7 +411,7 @@ export const sendChatMessage = async (
     .doc(chatId)
     .update({
       lastMessageAt: now,
-      lastMessageText: String(payload.text ?? '').slice(0, 140),
+      lastMessageText: previewText,
       lastSenderId: senderId,
       [`readReceipts.${senderId}`]: now,
     });
@@ -356,6 +435,7 @@ export const sendChatMessage = async (
     id: newMessageRef.id,
     senderId,
     text: trimmed,
+    ...(media ? { media } : {}),
     sentAt: now.toDate().toISOString(),
     isSystem: false,
     clientMessageId: options.clientMessageId ?? null,

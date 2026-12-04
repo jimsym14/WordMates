@@ -5,6 +5,7 @@
 
 import { THEME_BY_KEY } from '@/lib/themes';
 import type { Counts } from '@/lib/rewards/achievements';
+import type { PatternColors } from '@/lib/rewards/palettes';
 
 /**
  * theme  – page colours            frame  – ring around your picture
@@ -65,14 +66,27 @@ export const CATALOG: CatalogItem[] = [
   themeItem('mono', { level: 20 }),
   themeItem('teamo', { secret: true }),
 
-  // Profile frames: the ring around your initials.
+  // Profile frames: patterns around your picture (customisable in any two inks once owned).
   item('frame', 'none', 'Plain', ['#1B2140']),
-  item('frame', 'postmark', 'Postmark', ['#2F5BFF'], { level: 2 }),
-  item('frame', 'halftone', 'Halftone', ['#FF3E8A'], { price: 150 }),
-  item('frame', 'laurel', 'Laurel', ['#12A065'], { level: 8 }),
-  item('frame', 'sunburst', 'Sunburst', ['#FFC21A'], { level: 15 }),
-  item('frame', 'champion', 'Champion', ['#C9971A', '#1B2140'], { elo: 1600 }),
-  item('frame', 'hearts', 'Hearts', ['#FF2E88'], { secret: true }),
+  item('frame', 'postmark', 'Airmail Postmark', ['#2F5BFF', '#EF4B2F'], { level: 2 }),
+  item('frame', 'stamp', 'Postage Stamp', ['#2F5BFF', '#FF3E8A'], { price: 140 }),
+  item('frame', 'halftone', 'Riso Pop', ['#FF3E8A', '#FFC21A'], { price: 150 }),
+  item('frame', 'typewriter', 'Keycap Ring', ['#1B2140', '#FFC21A'], { level: 5 }),
+  item('frame', 'wax-seal', 'Wax Seal', ['#EF4B2F', '#FFC21A'], { price: 180 }),
+  item('frame', 'laurel', 'Editor’s Laurel', ['#12A065', '#FFC21A'], { level: 8 }),
+  item('frame', 'tile-rack', 'Letter Tiles', ['#12A065', '#FFC21A'], { price: 200 }),
+  item('frame', 'origami', 'Folded Star', ['#FF3E8A', '#2F5BFF'], { level: 11 }),
+  item('frame', 'comic-pow', 'Comic Burst', ['#FFC21A', '#FF3E8A'], { price: 220 }),
+  item('frame', 'celestial', 'Almanac Moon', ['#2F5BFF', '#FFC21A'], { level: 14 }),
+  item('frame', 'sunburst', 'Morning Edition', ['#FFC21A', '#EF4B2F'], { level: 15 }),
+  item('frame', 'vinyl', 'Press Record', ['#1B2140', '#FF3E8A'], { price: 240 }),
+  item('frame', 'ticket', 'Front Row', ['#EF4B2F', '#FFC21A'], { level: 18 }),
+  item('frame', 'botanical', 'Pressed Flowers', ['#FF3E8A', '#12A065'], { price: 260 }),
+  item('frame', 'arcade', 'Pixel Bezel', ['#2F5BFF', '#12A065'], { price: 280 }),
+  item('frame', 'ribbon-award', 'Blue Ribbon', ['#2F5BFF', '#FFC21A'], { level: 22 }),
+  item('frame', 'collage', 'Torn Zine', ['#FF3E8A', '#FFC21A'], { price: 320 }),
+  item('frame', 'champion', 'Press Crown', ['#D4A017', '#FF3E8A'], { elo: 1600 }),
+  item('frame', 'hearts', 'Love Letter', ['#FF2E88', '#FFC21A'], { secret: true }),
 
   // Tile skins: the letter squares.
   item('tiles', 'classic', 'Riso', ['#12A065', '#FFC21A', '#1B2140']),
@@ -124,14 +138,28 @@ export const CATALOG: CatalogItem[] = [
   item('title', 'mind-reader', 'Mind reader', [], { achievement: 'mind-reader' }),
   item('title', 'quick-draw', 'Quick draw', [], { achievement: 'quick' }),
 
-  // Banners: behind you on your profile card.
-  item('banner', 'none', 'Plain', []),
-  item('banner', 'halftone', 'Halftone', [], { level: 3 }),
-  item('banner', 'awning', 'Awning', [], { price: 150 }),
-  item('banner', 'rules', 'Column rules', [], { level: 9 }),
-  item('banner', 'confetti', 'Confetti', [], { price: 220 }),
-  item('banner', 'sunrise', 'Sunrise', [], { level: 16 }),
-  item('banner', 'hearts', 'Hearts', [], { secret: true }),
+  // Banners: patterns behind you on your header & profile card (customisable in any two inks once owned).
+  item('banner', 'none', 'Plain Press', ['#FFC21A', '#1B2140']),
+  item('banner', 'halftone', 'Halftone Screen', ['#FF3E8A', '#FFC21A'], { level: 3 }),
+  item('banner', 'checker', 'Tilt Check', ['#2F5BFF', '#FBF9F3'], { price: 120 }),
+  item('banner', 'crossword', 'Crossword Grid', ['#FBF9F3', '#FFC21A'], { level: 4 }),
+  item('banner', 'awning', 'Awning Stripes', ['#FF3E8A', '#FBF9F3'], { price: 150 }),
+  item('banner', 'waves', 'Woodcut Waves', ['#2F5BFF', '#FFC21A'], { price: 160 }),
+  item('banner', 'marquee', 'Ticket Marquee', ['#EF4B2F', '#FFC21A'], { level: 6 }),
+  item('banner', 'stamps', 'Airmail Border', ['#EF4B2F', '#2F5BFF'], { price: 180 }),
+  item('banner', 'rules', 'Column Rules', ['#E3DFD3', '#2F5BFF'], { level: 9 }),
+  item('banner', 'zigzag', 'Chevron Press', ['#FF3E8A', '#2F5BFF'], { price: 200 }),
+  item('banner', 'tiles', 'Scattered Tiles', ['#12A065', '#FFC21A'], { level: 11 }),
+  item('banner', 'confetti', 'Press Confetti', ['#FF3E8A', '#2F5BFF'], { price: 220 }),
+  item('banner', 'terrazzo', 'Paper Cutouts', ['#EF4B2F', '#12A065'], { price: 230 }),
+  item('banner', 'starfield', 'Almanac Sky', ['#1B2140', '#FFC21A'], { level: 13 }),
+  item('banner', 'argyle', 'Argyle Knit', ['#12A065', '#FF3E8A'], { price: 250 }),
+  item('banner', 'sunrise', 'Morning Burst', ['#FFC21A', '#FF3E8A'], { level: 16 }),
+  item('banner', 'arcade', 'Pixel Weave', ['#FF3E8A', '#2F5BFF'], { price: 270 }),
+  item('banner', 'topography', 'Ink Contours', ['#2F5BFF', '#12A065'], { level: 19 }),
+  item('banner', 'botanical', 'Press Florals', ['#12A065', '#FFC21A'], { price: 290 }),
+  item('banner', 'prism', 'Diamond Prism', ['#FFC21A', '#2F5BFF'], { elo: 1550 }),
+  item('banner', 'hearts', 'Love Notes', ['#FF3E8A', '#EF4B2F'], { secret: true }),
 ];
 
 export const CATALOG_BY_ID = new Map(CATALOG.map((i) => [i.id, i]));
@@ -148,7 +176,10 @@ export const DEFAULT_EQUIPPED: Record<Slot, string> = {
 };
 
 /** What other players see of you: carried on your public profile. */
-export type Looks = Partial<Pick<Record<Slot, string>, 'frame' | 'ink' | 'title' | 'banner'>>;
+export type Looks = Partial<Pick<Record<Slot, string>, 'frame' | 'ink' | 'title' | 'banner'>> & {
+  frameColors?: PatternColors | null;
+  bannerColors?: PatternColors | null;
+};
 
 export const titleName = (key?: string | null) => (key && key !== 'none' ? CATALOG_BY_ID.get(`title:${key}`)?.name ?? null : null);
 
@@ -176,6 +207,8 @@ export interface RewardsState {
   level: number;
   owned: string[];
   equipped: Record<Slot, string>;
+  /** Saved two-ink custom colours keyed by item id (`banner:*`, `frame:*`). */
+  customColors: Record<string, PatternColors>;
   rating: { elo: number; peak: number; games: number; wins: number; losses: number; draws: number } | null;
   counts: Counts;
   achievements: string[];

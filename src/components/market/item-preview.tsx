@@ -2,6 +2,7 @@
 
 import { ProfileFrame } from '@/components/profile-frame';
 import type { CatalogItem } from '@/lib/rewards/catalog';
+import type { PatternColors } from '@/lib/rewards/palettes';
 import { cn } from '@/lib/utils';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
 import { ACHIEVEMENT_BY_ID } from '@/lib/rewards/achievements';
@@ -14,9 +15,17 @@ export function requirement(item: CatalogItem) {
   return '';
 }
 
-export function ItemPreview({ item, size = 56 }: { item: CatalogItem; size?: number }) {
-  if (item.slot === 'frame') return <ProfileFrame name="WM" frame={item.key} size={size} />;
-  if (item.slot === 'banner') return <Banner banner={item.key} className="h-16 w-full rounded-md border-2 border-ink" />;
+export function ItemPreview({
+  item,
+  size = 56,
+  colors,
+}: {
+  item: CatalogItem;
+  size?: number;
+  colors?: PatternColors | null;
+}) {
+  if (item.slot === 'frame') return <ProfileFrame name="WM" frame={item.key} colors={colors} size={size} />;
+  if (item.slot === 'banner') return <Banner banner={item.key} colors={colors} className="h-16 w-full rounded-md border-2 border-ink" />;
   if (item.slot === 'ink')
     return (
       <span className="font-display text-2xl font-black">

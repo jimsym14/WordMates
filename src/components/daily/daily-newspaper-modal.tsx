@@ -141,18 +141,18 @@ export function DailyNewspaperModal({
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen || solvers !== null) return;
+    if (!isOpen) return;
     let cancelled = false;
-    fetch('/api/stats/daily-solvers')
+    fetch(`/api/stats/daily-solvers?date=${encodeURIComponent(dailyDate)}`, { cache: 'no-store' })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data) setSolvers(typeof data.count === 'number' ? data.count : null);
+        if (!cancelled && data && typeof data.count === 'number') setSolvers(data.count);
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [isOpen, solvers]);
+  }, [isOpen, dailyDate, result, solveRank]);
 
   // Re-arm the spin for the next time it opens.
   useEffect(() => {
@@ -190,7 +190,23 @@ export function DailyNewspaperModal({
     const name = (profile?.username || user?.displayName || 'player').replace(/[^a-zA-Z0-9_-]/g, '_').toLowerCase();
     const filename = `wordmates-${name}-${dailyDate}.png`;
     try {
-      const blob = await toBlob(paperRef.current, { cacheBust: true, pixelRatio: 3 });
+      const shareOptions = {
+        cacheBust: true,
+        pixelRatio: 3,
+        backgroundColor: '#f4ebd7',
+        style: {
+          clipPath: 'none',
+          backgroundColor: '#f4ebd7',
+          color: '#192038',
+        },
+        filter: (node: HTMLElement) => {
+          if (!(node instanceof HTMLElement)) return true;
+          if (node.dataset.shareHide === 'true') return false;
+          if (node.dataset.shareHideCollapsed === 'true' && window.innerWidth < 640) return false;
+          return true;
+        },
+      };
+      const blob = await toBlob(paperRef.current, shareOptions);
       if (!blob) throw new Error('Could not print the image');
       const file = new File([blob], filename, { type: 'image/png' });
       if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
@@ -216,6 +232,10 @@ export function DailyNewspaperModal({
   };
 
   const nextMilestone = MILESTONES.find((m) => streak < m.at) ?? null;
+  const displayedSolvers =
+    solvers != null || solveRank != null || won
+      ? Math.max(solvers ?? 0, solveRank ?? 0, won ? 1 : 0)
+      : null;
 
   const inProgress = !result && Boolean(savedGuesses?.length);
 
@@ -272,7 +292,7 @@ export function DailyNewspaperModal({
               <>
                 <div className="relative">
                   <h2
-                    className="ink-bleed mt-5 font-display text-[2.2rem] font-extrabold leading-[1.02] animate-press-in"
+                    className="ink-bleed mt-5 pr-28 font-display text-[2rem] font-extrabold leading-[1.05] animate-press-in sm:text-[2.2rem]"
                     style={{ '--d': '620ms' } as CSSProperties}
                   >
                     {won ? (tries ? `Solved in ${tries}/6` : 'Solved') : 'Missed'}
@@ -313,7 +333,7 @@ export function DailyNewspaperModal({
                     <p className="mt-1 text-sm text-ink-soft">day streak</p>
                   </div>
                   <div className="animate-press-in" style={{ '--d': '1300ms' } as CSSProperties}>
-                    <p className="numeral ink-bleed text-4xl font-extrabold leading-none">{solvers != null ? solvers.toLocaleString() : '—'}</p>
+                    <p className="numeral ink-bleed text-4xl font-extrabold leading-none">{displayedSolvers != null ? displayedSolvers.toLocaleString() : '—'}</p>
                     <p className="mt-1 text-sm text-ink-soft">solved today</p>
                   </div>
                 </div>
@@ -342,9 +362,13 @@ export function DailyNewspaperModal({
                 )}
 
                 {/* Phones: the definition folds away so the share ticket stays on screen */}
-                <div className="mt-5 border-t border-ink/25 pt-3 sm:pt-4">
+                <div
+                  data-share-hide-collapsed={defOpen ? undefined : 'true'}
+                  className="mt-5 border-t border-ink/25 pt-3 sm:pt-4"
+                >
                   <button
                     type="button"
+                    data-share-hide="true"
                     onClick={() => setDefOpen((o) => !o)}
                     aria-expanded={defOpen}
                     className="flex w-full items-center justify-between font-display text-sm font-bold italic sm:hidden"

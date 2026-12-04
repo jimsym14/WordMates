@@ -1,4 +1,5 @@
 import { randomInt } from 'crypto';
+import valid3 from '@/data/words/valid-3.json';
 import valid4 from '@/data/words/valid-4.json';
 import valid5 from '@/data/words/valid-5.json';
 import valid6 from '@/data/words/valid-6.json';
@@ -6,7 +7,7 @@ import { clampWordLength, getAnswers, normalizeWord } from '@/lib/words/answers'
 
 export { normalizeWord } from '@/lib/words/answers';
 
-const RAW_VALID: Record<number, string[]> = { 4: valid4, 5: valid5, 6: valid6 };
+const RAW_VALID: Record<number, string[]> = { 3: valid3, 4: valid4, 5: valid5, 6: valid6 };
 const validSets = new Map<number, Set<string>>();
 
 function getValidSet(length: number): Set<string> {

@@ -1040,7 +1040,7 @@ export default function GamePage() {
                   label: formatPlayerLabel(pid),
                   name:
                     players.length === 2 ? (
-                      <PlayerName uid={pid} name={formatPlayerLabel(pid)} className="!whitespace-normal text-left decoration-1" />
+                      <PlayerName uid={pid} name={formatPlayerLabel(pid)} className="decoration-1" />
                     ) : pid === userId ? (
                       'You'
                     ) : (

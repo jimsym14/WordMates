@@ -113,3 +113,5 @@ export const socialPost = <T>(path: string, body?: unknown) =>
     method: 'POST',
     body: typeof body === 'undefined' ? undefined : JSON.stringify(body),
   });
+
+export const socialDelete = <T>(path: string) => socialRequest<T>(path, { method: 'DELETE' });
