@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { requireRequestUser } from '@/lib/social/auth';
 import { ApiError, handleApiError } from '@/lib/social/errors';
-import { answerOpen, askOpen, askQuestion, duelAgree, duelMethod, duelNext, duelRoll, duelSecret, finishPlay, joinPlay, leavePlay, readPlay, rematch, speedStep, startPlay, submitWord } from '@/lib/play/server';
+import { answerOpen, askOpen, askQuestion, duelAgree, duelMethod, duelNext, duelRoll, duelSecret, finishPlay, joinPlay, leavePlay, markPlayPresence, readPlay, rematch, speedStep, startPlay, submitWord } from '@/lib/play/server';
 import { parseAsk } from '@/lib/play/engine';
 
 export const dynamic = 'force-dynamic';
@@ -29,6 +29,10 @@ export async function POST(request: NextRequest, { params }: Ctx) {
     switch (body.action) {
       case 'leave':
         return NextResponse.json(await leavePlay(user, id));
+      case 'here':
+        return NextResponse.json(await markPlayPresence(user, id, true));
+      case 'away':
+        return NextResponse.json(await markPlayPresence(user, id, false));
       case 'join':
         await joinPlay(user, id, wordForThem);
         break;

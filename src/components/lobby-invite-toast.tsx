@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Handshake, Play, Swords, X } from 'lucide-react';
-import { doc, getDoc } from 'firebase/firestore';
+import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 
 import { cn } from '@/lib/utils';
@@ -32,29 +32,83 @@ export function LobbyInviteToast() {
   const [busy, setBusy] = useState(false);
   const lastSeenId = useRef<string | null>(null);
   const pathname = usePathname() ?? '/';
-  const [rejoin, setRejoin] = useState<(ActiveGame & { href: string }) | null>(null);
-  const checked = useRef(false);
+  const [rejoin, setRejoin] = useState<(ActiveGame & { href: string; closesAt?: number | null }) | null>(null);
+  const [watchClose, setWatchClose] = useState<{ kind: 'play' | 'game'; id: string; at: number } | null>(null);
 
-  // Once per visit: are you still seated somewhere? Check with the server before asking.
+  // Whenever you are away from your last seated game, check if it is still live
+  // (or close it automatically if everyone has been absent past the grace timer).
   useEffect(() => {
-    if (!user || !db || checked.current) return;
-    checked.current = true;
+    if (!user || !db) return;
     const g = readActiveGame();
-    if (!g || isSnoozed(g.id)) return;
+    if (!g) {
+      setRejoin(null);
+      setWatchClose(null);
+      return;
+    }
     const onIt = pathname.includes(`/${g.id}`);
-    if (onIt) return;
+    if (onIt) {
+      setRejoin(null);
+      setWatchClose(null);
+      return;
+    }
+    const snoozed = isSnoozed(g.id);
     let live = true;
     (async () => {
       try {
         if (g.kind === 'play') {
-          const v = await socialGet<{ status: string; players: string[] }>(`/api/play/${g.id}`);
-          if (v.status === 'done' || !v.players.includes(user.uid)) return forgetActiveGame(g.id);
-          if (live) setRejoin({ ...g, href: `/play/${g.id}` });
+          const v = await socialGet<{ status: string; players: string[]; absentClosesAt?: number | null }>(`/api/play/${g.id}`);
+          if (v.status === 'done' || !v.players.includes(user.uid)) {
+            forgetActiveGame(g.id);
+            if (live) {
+              setRejoin(null);
+              setWatchClose(null);
+            }
+            return;
+          }
+          const closesAt = typeof v.absentClosesAt === 'number' ? v.absentClosesAt : null;
+          if (live) {
+            setWatchClose(closesAt ? { kind: 'play', id: g.id, at: closesAt } : null);
+            if (!snoozed) setRejoin({ ...g, href: `/play/${g.id}`, closesAt });
+          }
         } else {
-          const snap = await getDoc(doc(db, 'games', g.id));
-          const d = snap.data() as { status?: string; players?: string[] } | undefined;
-          if (!d || d.status === 'completed' || !d.players?.includes(user.uid)) return forgetActiveGame(g.id);
-          if (live) setRejoin({ ...g, href: d.status === 'waiting' ? `/lobby/${g.id}` : `/game/${g.id}` });
+          const gameRef = doc(db, 'games', g.id);
+          const snap = await getDoc(gameRef);
+          const d = snap.data() as
+            | { status?: string; players?: string[]; activePlayers?: string[]; lobbyClosesAt?: string | null }
+            | undefined;
+          if (!d || d.status === 'completed' || !d.players?.includes(user.uid)) {
+            forgetActiveGame(g.id);
+            if (live) {
+              setRejoin(null);
+              setWatchClose(null);
+            }
+            return;
+          }
+          const closesAt = d.lobbyClosesAt ? new Date(d.lobbyClosesAt).getTime() : null;
+          const allAbsent = (d.activePlayers ?? []).length === 0;
+          if (closesAt && !Number.isNaN(closesAt) && allAbsent && Date.now() >= closesAt) {
+            await updateDoc(gameRef, {
+              status: 'completed',
+              completedAt: new Date().toISOString(),
+              completionMessage: 'Match closed after everyone left.',
+              lobbyClosesAt: null,
+              turnDeadline: null,
+              matchDeadline: null,
+            }).catch(() => undefined);
+            forgetActiveGame(g.id);
+            if (live) {
+              setRejoin(null);
+              setWatchClose(null);
+            }
+            return;
+          }
+          if (live) {
+            const validClose = closesAt && !Number.isNaN(closesAt) ? closesAt : null;
+            setWatchClose(validClose ? { kind: 'game', id: g.id, at: validClose } : null);
+            if (!snoozed) {
+              setRejoin({ ...g, href: d.status === 'waiting' ? `/lobby/${g.id}` : `/game/${g.id}`, closesAt: validClose });
+            }
+          }
         }
       } catch {
         /* gone or offline: say nothing */
@@ -64,6 +118,54 @@ export function LobbyInviteToast() {
       live = false;
     };
   }, [user, db, pathname]);
+
+  // Enforce the all-absent close deadline even while the player stays on the front page / menus.
+  useEffect(() => {
+    if (!watchClose || !db || !user) return;
+    const delay = Math.max(0, watchClose.at - Date.now()) + 350;
+    const timer = window.setTimeout(async () => {
+      if (pathname.includes(`/${watchClose.id}`)) return;
+      try {
+        if (watchClose.kind === 'play') {
+          const v = await socialGet<{ status: string }>(`/api/play/${watchClose.id}`);
+          if (v.status === 'done') {
+            forgetActiveGame(watchClose.id);
+            setRejoin((cur) => (cur?.id === watchClose.id ? null : cur));
+            setWatchClose(null);
+          }
+        } else {
+          const gameRef = doc(db, 'games', watchClose.id);
+          const snap = await getDoc(gameRef);
+          const d = snap.data() as
+            | { status?: string; activePlayers?: string[]; lobbyClosesAt?: string | null }
+            | undefined;
+          const closesAt = d?.lobbyClosesAt ? new Date(d.lobbyClosesAt).getTime() : null;
+          if (
+            !d ||
+            d.status === 'completed' ||
+            (closesAt && !Number.isNaN(closesAt) && (d.activePlayers ?? []).length === 0 && Date.now() >= closesAt)
+          ) {
+            if (d && d.status !== 'completed') {
+              await updateDoc(gameRef, {
+                status: 'completed',
+                completedAt: new Date().toISOString(),
+                completionMessage: 'Match closed after everyone left.',
+                lobbyClosesAt: null,
+                turnDeadline: null,
+                matchDeadline: null,
+              }).catch(() => undefined);
+            }
+            forgetActiveGame(watchClose.id);
+            setRejoin((cur) => (cur?.id === watchClose.id ? null : cur));
+            setWatchClose(null);
+          }
+        }
+      } catch {
+        /* ignore */
+      }
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [watchClose, db, user, pathname]);
 
   // Walking into the game yourself answers the question.
   useEffect(() => {

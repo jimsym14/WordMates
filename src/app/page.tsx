@@ -116,7 +116,7 @@ export default function FrontPage() {
 
   return (
     // Desktop: the whole front page fits the window, no scrolling. Phones scroll, with the tab bar below.
-    <div className="relative min-h-[100dvh] pb-safe">
+    <div className="home-page relative min-h-[100dvh] pb-safe">
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:pb-6 xl:max-w-[76rem] short:pb-3">
         {/* Top bar: reader, social, theme */}
         <div className="flex items-center gap-2 pt-safe">
@@ -124,7 +124,7 @@ export default function FrontPage() {
             <Banner
               banner={rewards.equipped?.banner}
               colors={rewards.bannerColors}
-              className="flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
+              className="home-banner flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
             >
               <UserMenu
                 variant="icon"
@@ -155,7 +155,7 @@ export default function FrontPage() {
         </div>
 
         {/* Masthead */}
-        <header className="pt-2 text-center lg:pt-0">
+        <header className="home-masthead pt-2 text-center lg:pt-0">
           <div className="rule-thick" />
           <div className="flex items-center justify-between gap-3 py-1.5 text-[0.78rem] text-ink-soft">
             <span className="font-display italic">No. {edition}</span>
@@ -173,7 +173,7 @@ export default function FrontPage() {
         <main className="mt-5 grid gap-6 lg:mt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-5 short:mt-3 short:gap-y-3">
           {/* Daily Word, with your week and streak: first on phones, top-right on desktop */}
           <section className="min-w-0 lg:col-start-2 lg:row-start-1" aria-labelledby="daily-heading">
-            <div className="sheet daily-paper relative overflow-hidden p-5 short:p-4">
+            <div className="sheet daily-paper home-daily relative overflow-hidden p-5 short:p-4">
               <span className="halftone idle-drift pointer-events-none absolute -right-7 -top-7 h-28 w-28 rounded-full opacity-55" aria-hidden />
 
               {/* Printed edition folio bar */}
@@ -271,7 +271,7 @@ export default function FrontPage() {
             </ul>
 
             {/* Word games: solo, against the bot, a friend, or together */}
-            <h3 className="mt-7 flex shrink-0 items-baseline justify-between border-b border-ink/25 pb-1.5 lg:mt-4 short:mt-3">
+            <h3 className="home-section-head mt-7 flex shrink-0 items-baseline justify-between border-b border-ink/25 pb-1.5 lg:mt-4 short:mt-3">
               <span className="font-display text-xl font-bold italic">More games</span>
               <span className="text-xs text-ink-soft">Pick your poison</span>
             </h3>
@@ -301,6 +301,7 @@ export default function FrontPage() {
           {/* Today's and this month's leaders */}
           <aside className="min-w-0 lg:col-start-2 lg:row-start-2 lg:flex lg:flex-col">
             <TopPlayers
+              className="home-top-players"
               today={stats?.todayTop ?? []}
               month={stats?.monthTop ?? []}
               solvedToday={stats?.wordsSolvedToday ?? null}
@@ -370,16 +371,16 @@ function ModeCard({
         type="button"
         onClick={onClick}
         className={cn(
-          'group sheet relative flex h-full w-full flex-col items-stretch justify-between text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none',
+          'group sheet board-paper home-mode-card relative flex h-full w-full flex-col items-stretch justify-between overflow-hidden text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none',
           compact ? 'gap-3 p-3.5 sm:p-4 short:gap-2 short:p-3' : 'gap-4 p-4 sm:gap-5 sm:p-5 lg:gap-3.5 lg:p-4 short:gap-2.5 short:p-3.5',
           wideOnPhone && 'max-sm:flex-row max-sm:items-center'
         )}
         style={{ '--tilt': `${tilt}deg` } as CSSProperties}
       >
-        <span className="flex items-start justify-between">
+        <span className="relative z-10 flex items-start justify-between">
           <span
             className={cn(
-              'grid shrink-0 place-items-center rounded-md border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
+              'home-mode-icon grid shrink-0 place-items-center rounded-md border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
               compact ? 'h-10 w-10 short:h-9 short:w-9' : 'h-12 w-12 sm:h-14 sm:w-14 lg:h-12 lg:w-12 short:h-11 short:w-11',
               ACCENTS[accent]
             )}
@@ -390,8 +391,8 @@ function ModeCard({
           </span>
           <ArrowRight className={cn('mt-1 h-5 w-5 shrink-0 transition-transform duration-150 group-hover:translate-x-1', wideOnPhone && 'max-sm:hidden')} />
         </span>
-        {art && <span className="hidden min-h-0 items-center lg:flex">{art}</span>}
-        <span className={cn('min-w-0', wideOnPhone && 'max-sm:flex-1')}>
+        {art && <span className="relative z-10 hidden min-h-0 items-center lg:flex">{art}</span>}
+        <span className={cn('relative z-10 min-w-0', wideOnPhone && 'max-sm:flex-1')}>
           <span
             className={cn(
               'block font-display font-extrabold leading-[1.05] break-words hyphens-auto',
@@ -400,9 +401,9 @@ function ModeCard({
           >
             {title}
           </span>
-          <span className={cn('mt-1 block truncate leading-snug text-ink-soft', compact ? 'text-[0.84rem]' : 'text-[0.9rem]')}>{body}</span>
+          <span className={cn('home-mode-body mt-1 block truncate leading-snug text-ink-soft', compact ? 'text-[0.84rem]' : 'text-[0.9rem]')}>{body}</span>
         </span>
-        {wideOnPhone && <ArrowRight className="h-5 w-5 shrink-0 sm:hidden" />}
+        {wideOnPhone && <ArrowRight className="relative z-10 h-5 w-5 shrink-0 sm:hidden" />}
       </button>
     </li>
   );

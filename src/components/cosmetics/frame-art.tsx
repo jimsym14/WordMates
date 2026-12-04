@@ -676,30 +676,113 @@ export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2:
         </g>
       );
 
+    case 'win98':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-w98-bar`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="100%" stopColor={c2} />
+            </linearGradient>
+          </defs>
+          {/* Razor-sharp 0px square Windows 98 drop shadow & battleship-grey chrome */}
+          <rect x="6" y="6" width="91" height="91" fill="#000000" opacity="0.85" />
+          <rect x="3.5" y="3.5" width="91" height="91" fill="#C0C0C0" stroke="#000000" strokeWidth="1.8" />
+          {/* Iconic 3D outset highlight (top/left white, bottom/right dark grey) */}
+          <path d="M5.5 92.5 V5.5 H92.5" fill="none" stroke="#FFFFFF" strokeWidth="2" />
+          <path d="M92.5 5.5 V92.5 H5.5" fill="none" stroke="#808080" strokeWidth="2" />
+          {/* Classic navy-to-teal gradient titlebar */}
+          <rect x="7" y="7" width="84" height="14.5" fill={`url(#${uid}-w98-bar)`} />
+          {/* Sunken grey interior frame */}
+          <rect x="7.5" y="23.5" width="83" height="67" fill="#DFDFDF" stroke="#808080" strokeWidth="1.2" />
+          <circle cx="50" cy="54" r="37" fill={PAPER} stroke={c2} strokeWidth="1.8" />
+        </g>
+      );
+
     case 'luna':
       return (
         <g>
           <defs>
+            <linearGradient id={`${uid}-luna-chrome`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#6BB0FF" />
+              <stop offset="18%" stopColor={c1} />
+              <stop offset="85%" stopColor={c1} />
+              <stop offset="100%" stopColor={INK} />
+            </linearGradient>
             <linearGradient id={`${uid}-luna-bar`} x1="0%" y1="0%" x2="0%" y2="100%">
-              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.6" />
               <stop offset="28%" stopColor={c1} stopOpacity="0" />
-              <stop offset="100%" stopColor={INK} stopOpacity="0.22" />
+              <stop offset="100%" stopColor={INK} stopOpacity="0.28" />
             </linearGradient>
           </defs>
           {/* Sculpted 2001 Windows XP drop shadow */}
-          <rect x="6.5" y="5.5" width="90" height="92" rx="9.5" fill={INK} opacity="0.85" />
-          {/* Warm beveled silver-cream window chrome body */}
-          <rect x="4.5" y="3.5" width="91" height="92" rx="9.5" fill={PAPER} stroke={INK} strokeWidth="1.9" />
-          {/* Inner beveled chrome side/bottom frame trim */}
-          <rect x="8.2" y="21" width="83.6" height="70.8" rx="5.5" fill={PAPER} stroke={c2} strokeWidth="2.4" />
-          <rect x="10.4" y="23.2" width="79.2" height="66.4" rx="4" fill="none" stroke={INK} strokeWidth="1" opacity="0.35" />
-          {/* Signature curved Luna XP royal-blue title header cap */}
-          <path d="M4.5 13 Q4.5 3.5 14 3.5 H86 Q95.5 3.5 95.5 13 V23.5 H4.5 Z" fill={c1} stroke={INK} strokeWidth="1.9" />
-          <path d="M4.5 13 Q4.5 3.5 14 3.5 H86 Q95.5 3.5 95.5 13 V23.5 H4.5 Z" fill={`url(#${uid}-luna-bar)`} />
-          {/* Crisp top header specular highlight strip */}
-          <line x1="12" y1="6.8" x2="88" y2="6.8" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" opacity="0.72" />
-          {/* Subtle portrait well ring */}
-          <circle cx="50" cy="50" r="39.5" fill={PAPER} stroke={c1} strokeWidth="1.5" opacity="0.7" />
+          <rect x="6.5" y="5.5" width="90" height="92" rx="10" fill={INK} opacity="0.82" />
+          {/* Outer royal-blue XP Luna sculpted window frame */}
+          <rect x="4" y="3" width="92" height="93" rx="10" fill={`url(#${uid}-luna-chrome)`} stroke={INK} strokeWidth="1.8" />
+          {/* Warm #ECE9D8 XP dialog interior */}
+          <rect x="8.5" y="22" width="83" height="69.5" rx="4.5" fill="#ECE9D8" stroke="#FFFFFF" strokeWidth="1.2" />
+          {/* Glossy curved Luna titlebar overlay + specular strip */}
+          <path d="M4 13 Q4 3 14 3 H86 Q96 3 96 13 V22.5 H4 Z" fill={c1} stroke={INK} strokeWidth="1.8" />
+          <path d="M4 13 Q4 3 14 3 H86 Q96 3 96 13 V22.5 H4 Z" fill={`url(#${uid}-luna-bar)`} />
+          <line x1="12" y1="6.4" x2="88" y2="6.4" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.78" />
+          {/* Bliss meadow ring framing the portrait */}
+          <circle cx="50" cy="54" r="38" fill={PAPER} stroke={c2} strokeWidth="2" />
+        </g>
+      );
+
+    case 'vista':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-vista-ring`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor="#0D1D2B" />
+              <stop offset="48%" stopColor="#1B3A4E" />
+              <stop offset="100%" stopColor="#07121A" />
+            </linearGradient>
+            <linearGradient id={`${uid}-vista-aur`} x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="55%" stopColor={c2} />
+              <stop offset="100%" stopColor={c1} />
+            </linearGradient>
+            <linearGradient id={`${uid}-vista-shine`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.62" />
+              <stop offset="50%" stopColor="#FFFFFF" stopOpacity="0.14" />
+              <stop offset="51%" stopColor="#000000" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Soft aurora outer glow */}
+          <circle cx="50" cy="50" r="51" fill={c1} opacity="0.22" />
+          {/* Smoky obsidian Aero Glass bezel */}
+          <circle cx="50" cy="50" r="48.2" fill={`url(#${uid}-vista-ring)`} stroke="#7AE8FF" strokeWidth="1.5" />
+          {/* Luminous Aurora Borealis crescent hugging lower bezel */}
+          <path d={arcPath(43.5, 115, 245)} fill="none" stroke={`url(#${uid}-vista-aur)`} strokeWidth="5.2" strokeLinecap="round" opacity="0.9" />
+          {/* Crisp 50% glass horizon reflection */}
+          <path d="M5 49 A45 45 0 0 1 95 49 Z" fill={`url(#${uid}-vista-shine)`} />
+          {/* Inner icy glass rim */}
+          <circle cx="50" cy="50" r="39.2" fill={PAPER} stroke="#A8F0FF" strokeWidth="1.4" />
+        </g>
+      );
+
+    case 'win7':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-w7-glass`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="52%" stopColor={c2} />
+              <stop offset="100%" stopColor={c1} />
+            </linearGradient>
+          </defs>
+          {/* Soft sky-glass luminous drop glow */}
+          <rect x="4" y="4" width="92" height="92" rx="15" fill={c2} opacity="0.25" />
+          {/* Rounded crystal Windows 7 Aero Glass window bezel */}
+          <rect x="4.5" y="4.5" width="91" height="91" rx="14" fill={`url(#${uid}-w7-glass)`} stroke={INK} strokeWidth="1.6" />
+          {/* Signature 45° diagonal frosted Aero Glass reflection bands */}
+          <path d="M18 5.5 H42 L14 94.5 H5.5 V54 Z" fill="#FFFFFF" opacity="0.34" />
+          <path d="M50 5.5 H62 L32 94.5 H20 Z" fill="#FFFFFF" opacity="0.2" />
+          {/* Double white crystal specular inner border */}
+          <rect x="7" y="7" width="86" height="86" rx="11.5" fill="none" stroke="#FFFFFF" strokeWidth="1.8" opacity="0.82" />
+          <circle cx="50" cy="52" r="38.5" fill={PAPER} stroke="#FFFFFF" strokeWidth="1.6" />
         </g>
       );
 
@@ -1372,31 +1455,95 @@ export function FrameArtFront({ frame, c1, c2 }: { frame: string; c1: string; c2
         </g>
       );
 
+    case 'win98':
+      return (
+        <g>
+          {/* Classic 4-pane 98 window icon on top-left */}
+          <g transform="translate(10.5 10.5)">
+            <rect x="0" y="0" width="3.5" height="3.5" fill="#C02020" />
+            <rect x="4" y="0" width="3.5" height="3.5" fill="#008040" />
+            <rect x="0" y="4" width="3.5" height="3.5" fill="#000080" />
+            <rect x="4" y="4" width="3.5" height="3.5" fill="#E8B818" />
+          </g>
+          {/* Razor-sharp square beveled _ □ × caption buttons */}
+          {[67, 75.5, 84].map((x) => (
+            <g key={x} transform={`translate(${x} 10.5)`}>
+              <rect x="-3.5" y="-3.5" width="7" height="7" fill="#C0C0C0" stroke="#000000" strokeWidth="1" />
+              <path d="M-2.7 2.7 V-2.7 H2.7" fill="none" stroke="#FFFFFF" strokeWidth="0.9" />
+            </g>
+          ))}
+          <line x1="65.2" y1="12" x2="68.8" y2="12" stroke="#000000" strokeWidth="1.2" />
+          <rect x="73.8" y="8.8" width="3.4" height="3.4" fill="none" stroke="#000000" strokeWidth="1" />
+          <path d="M82.4 8.9 L85.6 12.1 M85.6 8.9 L82.4 12.1" stroke="#000000" strokeWidth="1.2" />
+        </g>
+      );
+
     case 'luna':
       return (
         <g>
-          {/* Mini XP application icon pip at top-left of title bar */}
-          <g transform="translate(15 13.5)">
-            <rect x="-4" y="-3.5" width="8" height="7" rx="1.4" fill={c2} stroke={INK} strokeWidth="1.2" />
-            <rect x="-2.4" y="-1.8" width="4.8" height="2" fill={PAPER} />
+          {/* Classic 4-pane waving XP icon at top-left of title bar */}
+          <g transform="translate(12 9.5)">
+            <rect x="0" y="0.4" width="3.6" height="3.6" rx="0.6" fill="#F25022" />
+            <rect x="4.2" y="0" width="3.6" height="3.6" rx="0.6" fill="#7FBA00" />
+            <rect x="0" y="4.5" width="3.6" height="3.6" rx="0.6" fill="#00A4EF" />
+            <rect x="4.2" y="4.2" width="3.6" height="3.6" rx="0.6" fill="#FFB900" />
           </g>
-          {/* Iconic 2001 XP minimize, maximize, close window caption pips */}
-          <g transform="translate(69 13.5)">
-            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c1} stroke={PAPER} strokeWidth="1.1" />
-            <line x1="-1.8" y1="1.3" x2="1.8" y2="1.3" stroke={PAPER} strokeWidth="1.3" strokeLinecap="round" />
+          {/* Iconic 2001 XP minimize, maximize, fiery-red close window caption pips */}
+          <g transform="translate(69 13)">
+            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c1} stroke="#FFFFFF" strokeWidth="1.1" />
+            <line x1="-1.8" y1="1.3" x2="1.8" y2="1.3" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
           </g>
-          <g transform="translate(77.5 13.5)">
-            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c1} stroke={PAPER} strokeWidth="1.1" />
-            <rect x="-1.7" y="-1.7" width="3.4" height="3.4" fill="none" stroke={PAPER} strokeWidth="1.1" />
+          <g transform="translate(77.5 13)">
+            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c1} stroke="#FFFFFF" strokeWidth="1.1" />
+            <rect x="-1.7" y="-1.7" width="3.4" height="3.4" fill="none" stroke="#FFFFFF" strokeWidth="1.1" />
           </g>
-          <g transform="translate(86 13.5)">
-            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c2} stroke={PAPER} strokeWidth="1.1" />
-            <path d="M-1.5 -1.5 L1.5 1.5 M1.5 -1.5 L-1.5 1.5" stroke={PAPER} strokeWidth="1.25" strokeLinecap="round" />
+          <g transform="translate(86 13)">
+            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill="#E14626" stroke="#FFFFFF" strokeWidth="1.1" />
+            <path d="M-1.5 -1.5 L1.5 1.5 M1.5 -1.5 L-1.5 1.5" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
           </g>
-          {/* Crisp bottom-right XP resize-grip diagonal pips */}
-          <g stroke={INK} strokeWidth="1.2" strokeLinecap="round" opacity="0.55">
-            <line x1="83.5" y1="90" x2="90" y2="83.5" />
-            <line x1="87" y1="90" x2="90" y2="87" />
+          {/* Glossy green Start orb pill accent at bottom-left */}
+          <g transform="translate(17 85)">
+            <rect x="-10" y="-5" width="20" height="10" rx="5" fill={c2} stroke={INK} strokeWidth="1.3" />
+            <line x1="-6" y1="-2.2" x2="6" y2="-2.2" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" opacity="0.72" />
+            <circle cx="-4.5" cy="0.3" r="1.8" fill="#FFFFFF" opacity="0.9" />
+          </g>
+        </g>
+      );
+
+    case 'vista':
+      return (
+        <g>
+          {/* Crisp top-left Aero Glass specular arc */}
+          <path d={arcPath(43.2, -72, 16)} fill="none" stroke="#FFFFFF" strokeWidth="2.8" strokeLinecap="round" opacity="0.85" />
+          {/* Glowing Vista pearl orb at bottom-left */}
+          <g transform="translate(17 81)">
+            <circle r="7.5" fill="#0B1E2E" stroke="#7AE8FF" strokeWidth="1.4" />
+            <path d="M-5.5 -1 A5.5 5.5 0 0 1 5.5 -1 Z" fill="#FFFFFF" opacity="0.45" />
+            <circle cx="0" cy="1.8" r="3" fill={c2} opacity="0.88" />
+          </g>
+          {/* Mini glowing ruby Vista glass close pill at top-right */}
+          <g transform="translate(81 17)">
+            <rect x="-6.5" y="-4" width="13" height="8" rx="2.2" fill="#D93632" stroke="#FFFFFF" strokeWidth="1" />
+            <path d="M-2 -1.8 L2 1.8 M2 -1.8 L-2 1.8" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+        </g>
+      );
+
+    case 'win7':
+      return (
+        <g>
+          {/* Glowing Windows 7 crystal glass caption bar at top-right */}
+          <g transform="translate(72 13)">
+            <rect x="-13" y="-4" width="10" height="7.5" rx="1.8" fill="#FFFFFF" fillOpacity="0.38" stroke="#FFFFFF" strokeWidth="0.9" />
+            <line x1="-10" y1="1.2" x2="-6" y2="1.2" stroke={INK} strokeWidth="1.1" />
+            <rect x="-1.5" y="-4" width="15" height="7.5" rx="1.8" fill="#D93F36" stroke="#FFFFFF" strokeWidth="0.9" />
+            <path d="M4 -1.6 L8 1.6 M8 -1.6 L4 1.6" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" />
+          </g>
+          {/* Sparkling crystal orb at bottom-left */}
+          <g transform="translate(16 84)">
+            <circle r="6.8" fill={c1} stroke="#FFFFFF" strokeWidth="1.4" />
+            <circle cx="-2" cy="-2" r="2.2" fill="#FFFFFF" opacity="0.88" />
+            <path d={arcPath(4.8, 120, 215)} fill="none" stroke={c2} strokeWidth="1.5" strokeLinecap="round" />
           </g>
         </g>
       );

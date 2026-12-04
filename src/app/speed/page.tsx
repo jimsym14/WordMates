@@ -16,6 +16,7 @@ import { scoreGuess, type GuessResult } from '@/lib/wordle';
 import { cn } from '@/lib/utils';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
+import { GiveUpButton } from '@/components/play/leave-solo-dialog';
 import { howToSteps } from '@/components/play/how-to';
 import { HowToList, SpeedLettersPicker, SpeedStats, readSpeedBest, saveSpeedBest, speedLettersLabel, useSpeedBest, useSpeedSettings, type SpeedLetters } from '@/components/play/speed-kit';
 
@@ -259,6 +260,7 @@ export default function SpeedPage() {
         title="Speed"
         onBack={() => router.push('/')}
         mode={{ icon: User, label: 'Solo', detail: speedLettersLabel(active.letters) }}
+        extra={phase === 'running' ? <GiveUpButton onGiveUp={() => setPhase('over')} /> : null}
       >
         {live && (
           <>

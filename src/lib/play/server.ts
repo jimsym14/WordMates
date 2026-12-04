@@ -53,6 +53,7 @@ import { recordPair } from './pairs.server';
 
 export const PLAYS = 'plays';
 const GRACE_MS = 5000;
+const ABSENCE_GRACE_MS = 2 * 60 * 1000;
 const TEAM = 'team';
 
 // Firestore update maps with dotted paths.
@@ -67,6 +68,10 @@ export interface PlayDoc {
   bot: BotLevel | null;
   createdBy: string;
   players: string[];
+  /** Players currently viewing this game; when empty, absentClosesAt starts ticking. */
+  activePlayers?: string[];
+  /** Epoch ms when the game automatically closes if all players remain absent. */
+  absentClosesAt?: number | null;
   names: Record<string, string>;
   invitee: string | null;
   status: 'open' | 'live' | 'done';
@@ -166,6 +171,8 @@ export async function createPlay(
     bot: style === 'bot' ? input.bot ?? 'steady' : null,
     createdBy: user.uid,
     players: [user.uid],
+    activePlayers: [user.uid],
+    absentClosesAt: null,
     names: { [user.uid]: nameOf(user) },
     invitee: style === 'pvp' || style === 'coop' ? input.invitee ?? null : null,
     status: style === 'solo' || style === 'bot' ? 'live' : 'open',
@@ -231,6 +238,8 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
     if (d.invitee && d.invitee !== user.uid) throw new ApiError(403, 'This invite is for someone else', { code: 'not_invited' });
     const patch: Patch = {
       players: [...d.players, user.uid],
+      activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+      absentClosesAt: null,
       [`names.${user.uid}`]: nameOf(user),
       status: 'live',
     };
@@ -269,10 +278,70 @@ export async function leavePlay(user: RequestUser, id: string): Promise<{ delete
       return;
     }
     if (d.status === 'open') {
-      tx.update(ref, { players: remaining });
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      tx.update(ref, {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+      });
     }
   });
   return { deleted };
+}
+
+/**
+ * Track whether a seated player is currently present in the game.
+ * Whenever every player is absent, a short grace timer starts; if nobody returns
+ * before `absentClosesAt`, the game closes automatically.
+ */
+export async function markPlayPresence(
+  user: RequestUser,
+  id: string,
+  present: boolean
+): Promise<{ ok: boolean; absentClosesAt: number | null; closed: boolean }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let absentClosesAt: number | null = null;
+  let closed = false;
+  let shouldSweep = false;
+
+  await adminDb.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    if (!snap.exists) {
+      closed = true;
+      return;
+    }
+    const d = snap.data() as PlayDoc;
+    if (d.status === 'done') {
+      closed = true;
+      return;
+    }
+    if (!d.players.includes(user.uid)) return;
+
+    const now = Date.now();
+    const curActive = Array.isArray(d.activePlayers) ? d.activePlayers.filter((p) => d.players.includes(p)) : [];
+
+    if (present) {
+      // Do not revive a game whose all-absent grace window already expired.
+      if (d.absentClosesAt && now >= d.absentClosesAt && curActive.length === 0) {
+        shouldSweep = true;
+        return;
+      }
+      const nextActive = Array.from(new Set([...curActive, user.uid]));
+      absentClosesAt = null;
+      tx.update(ref, { activePlayers: nextActive, absentClosesAt: null });
+    } else {
+      const nextActive = curActive.filter((p) => p !== user.uid);
+      absentClosesAt = nextActive.length === 0 ? now + ABSENCE_GRACE_MS : null;
+      tx.update(ref, { activePlayers: nextActive, absentClosesAt });
+    }
+  });
+
+  if (shouldSweep) {
+    const fresh = (await ref.get()).data() as PlayDoc | undefined;
+    if (fresh && (await sweepAbsence(id, fresh))) closed = true;
+  }
+
+  return { ok: true, absentClosesAt, closed };
 }
 
 /* ── playing ──────────────────────────────────────────────────────────── */
@@ -602,6 +671,30 @@ export async function duelNext(user: RequestUser, id: string, raw: unknown) {
   });
 }
 
+/** Close out a game once every player has been absent past the grace window. */
+async function sweepAbsence(id: string, d: PlayDoc) {
+  if (d.status === 'done' || !d.absentClosesAt) return false;
+  const active = Array.isArray(d.activePlayers) ? d.activePlayers.filter((p) => d.players.includes(p)) : [];
+  if (active.length > 0) {
+    await adminDb.collection(PLAYS).doc(id).update({ absentClosesAt: null });
+    return false;
+  }
+  if (Date.now() < d.absentClosesAt) return false;
+
+  const ref = adminDb.collection(PLAYS).doc(id);
+  if (d.status === 'open') {
+    await ref.update({ status: 'done', absentClosesAt: null });
+    return true;
+  }
+  const patch: Patch = { absentClosesAt: null };
+  for (const p of d.players) {
+    if (!d.finishedAt[p]) patch[`finishedAt.${p}`] = d.absentClosesAt;
+  }
+  await ref.update(patch);
+  await maybeFinalize(id);
+  return true;
+}
+
 /** Close out anyone whose clock ran out without saying so (closed tab, lost signal). */
 async function sweepClocks(id: string, d: PlayDoc) {
   const secs = secondsOf(d.game);
@@ -704,6 +797,9 @@ async function maybeFinalize(id: string) {
 /** What a given reader may see: no secrets, and no rival words until you're finished. */
 export async function readPlay(uid: string, id: string) {
   let { d } = await load(id);
+  if (d.status !== 'done' && (await sweepAbsence(id, d))) {
+    d = (await load(id)).d;
+  }
   if (d.status === 'live' && (await sweepClocks(id, d))) {
     await maybeFinalize(id);
     d = (await load(id)).d;
@@ -749,6 +845,7 @@ export async function readPlay(uid: string, id: string) {
     names: d.names,
     invitee: d.invitee,
     status: d.status,
+    absentClosesAt: d.absentClosesAt ?? null,
     createdAt: d.createdAt,
     startedAt: d.startedAt,
     finishedAt: d.finishedAt,

@@ -34,9 +34,12 @@ export const PACKS: StylePack[] = [
     items: ['theme:classic', 'banner:none', 'frame:none', 'paper:plain', 'keys:classic', 'tiles:classic', 'ink:plain'],
   },
 
-  // 18 studied aesthetic worlds (Theme + Banner + Frame + Board + Keyboard)
+  // Studied aesthetic worlds (Theme + Banner + Frame + Board + Keyboard)
   aestheticPack('aero', 'Frutiger Aero', 'Glossy sky glass, aqua caustics & crystal keys.'),
-  aestheticPack('luna', 'Luna XP', '2001 royal titlebar chrome, warm dialog bevels & Bliss green.'),
+  aestheticPack('win98', 'Windows 98', 'Battleship grey 3D bevels, classic navy titlebars & teal desktop.'),
+  aestheticPack('luna', 'Windows XP', 'Glossy royal Luna chrome, rolling Bliss hills & Start green.'),
+  aestheticPack('vista', 'Windows Vista', 'Obsidian Aero Glass, glowing emerald-teal Aurora & glossy orbs.'),
+  aestheticPack('win7', 'Windows 7', 'Crystal sky frosted glass, diagonal light streaks & luminous chrome.'),
   aestheticPack('heian', 'Heian Court', 'Kasane layered court silk, gilded Kikkō & gold leaf.'),
   aestheticPack('samurai', 'Edo Bushido', 'Urushi lacquerware, Odoshi silk lacing & iron Tsuba.'),
   aestheticPack('matrix', 'Phosphor Grid', 'Obsidian CRT terminal, phosphor rain & glowing scanlines.'),

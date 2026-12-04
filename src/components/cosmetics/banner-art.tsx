@@ -620,6 +620,72 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
         </div>
       );
 
+    case 'win98':
+      return (
+        <div
+          className="relative h-full w-full overflow-hidden"
+          style={{
+            backgroundColor: c2,
+            boxShadow: 'inset 2px 2px 0 #FFFFFF, inset -2px -2px 0 #404040',
+          }}
+        >
+          <svg className="h-full w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden>
+            <defs>
+              <pattern id={`${id}-w98-dither`} width="4" height="4" patternUnits="userSpaceOnUse">
+                <rect x="0" y="0" width="2" height="2" fill="#FFFFFF" opacity="0.06" />
+                <rect x="2" y="2" width="2" height="2" fill="#000000" opacity="0.08" />
+              </pattern>
+              <linearGradient id={`${id}-w98-title`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor={c1} />
+                <stop offset="65%" stopColor={midMix} />
+                <stop offset="100%" stopColor={paleC1} />
+              </linearGradient>
+            </defs>
+            {/* Classic Win98 teal desktop + dither */}
+            <rect width="400" height="120" fill={c2} />
+            <rect width="400" height="120" fill={`url(#${id}-w98-dither)`} />
+            {/* Classic battleship-grey 3D beveled dialog frame inset */}
+            <rect x="6" y="5" width="388" height="96" fill="#C0C0C0" stroke="#000000" strokeWidth="1.5" />
+            <path d="M7.5 100 V6.5 H393" fill="none" stroke="#FFFFFF" strokeWidth="1.5" />
+            <path d="M393 6.5 V100 H7.5" fill="none" stroke="#808080" strokeWidth="1.5" />
+            {/* Classic inner sunken work area */}
+            <rect x="11" y="26" width="378" height="70" fill="#DFDFDF" />
+            <path d="M11 96 V26 H389" fill="none" stroke="#808080" strokeWidth="1.2" />
+            <path d="M389 26 V96 H11" fill="none" stroke="#FFFFFF" strokeWidth="1.2" />
+            {/* Subtle retro pixel grid inside work area */}
+            <line x1="11" y1="49" x2="389" y2="49" stroke="#C0C0C0" strokeWidth="1" />
+            <line x1="11" y1="73" x2="389" y2="73" stroke="#C0C0C0" strokeWidth="1" />
+            {/* Classic Win98 navy-to-sky gradient titlebar */}
+            <rect x="9.5" y="8.5" width="381" height="15" fill={`url(#${id}-w98-title)`} />
+            {/* Bottom classic grey taskbar */}
+            <rect x="0" y="104" width="400" height="16" fill="#C0C0C0" />
+            <line x1="0" y1="104.5" x2="400" y2="104.5" stroke="#FFFFFF" strokeWidth="1.2" />
+            {/* Tiny beveled Start button */}
+            <rect x="4" y="107" width="34" height="11" fill="#C0C0C0" stroke="#000000" strokeWidth="0.9" />
+            <path d="M4.8 117.2 V107.8 H37.2" fill="none" stroke="#FFFFFF" strokeWidth="1" />
+            <rect x="7" y="109.5" width="3" height="3" fill="#C02020" />
+            <rect x="10.5" y="109.5" width="3" height="3" fill="#008040" />
+            <rect x="7" y="113" width="3" height="2.5" fill="#000080" />
+            <rect x="10.5" y="113" width="3" height="2.5" fill="#E8B818" />
+            <rect x="16" y="111.5" width="17" height="2.5" fill="#000000" opacity="0.72" />
+          </svg>
+          {/* Pixel-sharp beveled 98 caption buttons */}
+          <svg className="absolute right-[13px] top-[10px] h-[11px] w-[39px]" viewBox="0 0 39 11" aria-hidden>
+            {[0, 13, 26].map((x) => (
+              <g key={x} transform={`translate(${x} 0)`}>
+                <rect x="0.5" y="0.5" width="11" height="10" fill="#C0C0C0" stroke="#000000" strokeWidth="1" />
+                <path d="M1.2 9.8 V1.2 H10.8" fill="none" stroke="#FFFFFF" strokeWidth="1" />
+                <path d="M10.8 1.2 V9.8 H1.2" fill="none" stroke="#808080" strokeWidth="1" />
+              </g>
+            ))}
+            <rect x="3" y="7.2" width="5.5" height="1.6" fill="#000000" />
+            <rect x="16" y="2.5" width="6" height="5.5" fill="none" stroke="#000000" strokeWidth="1.2" />
+            <line x1="16" y1="3.4" x2="22" y2="3.4" stroke="#000000" strokeWidth="1.6" />
+            <path d="M29.2 3 L34.8 8 M34.8 3 L29.2 8" stroke="#000000" strokeWidth="1.5" />
+          </svg>
+        </div>
+      );
+
     case 'luna':
       return (
         <div
@@ -629,17 +695,13 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
             boxShadow: `inset 0 0 0 2px ${c1}`,
           }}
         >
-          {/* Bliss-inspired horizon & warm XP dialog field */}
-          <svg
-            className="h-full w-full"
-            viewBox="0 0 400 120"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
+          {/* Redesigned 2001 Windows XP Bliss sky, cumulus clouds, rolling hills & Luna taskbar */}
+          <svg className="h-full w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden>
             <defs>
               <linearGradient id={`${id}-luna-sky`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={paleC1} />
-                <stop offset="56%" stopColor="#F4F6F9" />
+                <stop offset="0%" stopColor={c1} stopOpacity="0.88" />
+                <stop offset="42%" stopColor={paleC1} />
+                <stop offset="72%" stopColor="#E6F4FF" />
                 <stop offset="100%" stopColor="#ECE9D8" />
               </linearGradient>
               <linearGradient id={`${id}-luna-hill1`} x1="0" y1="0" x2="0" y2="1">
@@ -650,98 +712,200 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
                 <stop offset="0%" stopColor={c2} />
                 <stop offset="100%" stopColor={deepC2} />
               </linearGradient>
+              <linearGradient id={`${id}-luna-task`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={paleC1} />
+                <stop offset="22%" stopColor={c1} />
+                <stop offset="100%" stopColor={deepC1} />
+              </linearGradient>
+              <linearGradient id={`${id}-luna-start`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={paleC2} />
+                <stop offset="45%" stopColor={c2} />
+                <stop offset="100%" stopColor={deepC2} />
+              </linearGradient>
             </defs>
             <rect width="400" height="120" fill={`url(#${id}-luna-sky)`} />
-            {/* Soft sunlit cumulus wisps */}
-            <path
-              d="M35 50 Q55 34 86 42 Q108 32 132 45 Q148 44 156 54 H26 Z"
-              fill="#FFFFFF"
-              opacity="0.72"
-            />
-            <path
-              d="M242 46 Q268 32 298 40 Q320 30 348 44 Q366 44 374 52 H232 Z"
-              fill="#FFFFFF"
-              opacity="0.58"
-            />
-            {/* Distant rolling hill */}
-            <path
-              d="M-10 88 Q115 56 235 80 T410 66 V122 H-10 Z"
-              fill={`url(#${id}-luna-hill1)`}
-              opacity="0.78"
-            />
-            {/* Foreground Bliss-inspired hill curve */}
-            <path
-              d="M-10 96 Q95 62 210 92 T410 78 V122 H-10 Z"
-              fill={`url(#${id}-luna-hill2)`}
-            />
-            {/* Sunlit crest highlight */}
-            <path
-              d="M-10 96 Q95 62 210 92 T410 78"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="1.2"
-              strokeOpacity="0.45"
-            />
-            {/* Subtle warm dialog inner bevel line */}
-            <rect
-              x="2.5"
-              y="18.5"
-              width="395"
-              height="99"
-              fill="none"
-              stroke="#FFFFFF"
-              strokeWidth="1"
-              strokeOpacity="0.7"
-            />
+            {/* Sunlit Bliss cumulus clouds */}
+            <path d="M24 54 Q40 34 68 41 Q88 26 116 38 Q138 35 150 48 Q162 49 166 56 H16 Z" fill="#FFFFFF" opacity="0.86" />
+            <path d="M226 48 Q248 30 278 38 Q304 24 334 39 Q356 36 372 49 H214 Z" fill="#FFFFFF" opacity="0.76" />
+            <ellipse cx="192" cy="40" rx="22" ry="6" fill="#FFFFFF" opacity="0.5" />
+            {/* Distant rolling Bliss meadow */}
+            <path d="M-10 86 Q105 52 225 76 T410 62 V114 H-10 Z" fill={`url(#${id}-luna-hill1)`} opacity="0.88" />
+            {/* Foreground lush Bliss hill */}
+            <path d="M-10 95 Q92 60 208 88 T410 74 V114 H-10 Z" fill={`url(#${id}-luna-hill2)`} />
+            <path d="M-10 95 Q92 60 208 88 T410 74" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeOpacity="0.55" />
+            {/* Iconic XP taskbar + curved green Start pill peeking along bottom */}
+            <rect x="0" y="107" width="400" height="13" fill={`url(#${id}-luna-task)`} />
+            <line x1="0" y1="107.6" x2="400" y2="107.6" stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.65" />
+            <path d="M0 107 H46 Q54 113.5 46 120 H0 Z" fill={`url(#${id}-luna-start)`} />
+            <path d="M0 107.8 H45.5" stroke="#FFFFFF" strokeWidth="1" strokeOpacity="0.7" />
+            <circle cx="11" cy="113.5" r="3" fill="#FFFFFF" opacity="0.88" />
+            <rect x="17" y="112" width="21" height="3" rx="1.5" fill="#FFFFFF" opacity="0.8" />
           </svg>
-          {/* Authentic 2001 Luna glossy titlebar strip */}
+          {/* Authentic glossy Luna XP rounded blue titlebar */}
           <svg className="absolute inset-x-0 top-0 h-[18px] w-full" aria-hidden>
             <defs>
               <linearGradient id={`${id}-luna-bar`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor={paleC1} />
-                <stop offset="14%" stopColor={c1} />
-                <stop offset="52%" stopColor={c1} />
-                <stop offset="86%" stopColor={deepC1} />
+                <stop offset="0%" stopColor="#6BB0FF" />
+                <stop offset="16%" stopColor={c1} />
+                <stop offset="56%" stopColor={c1} />
+                <stop offset="88%" stopColor={deepC1} />
                 <stop offset="100%" stopColor={c1} />
               </linearGradient>
             </defs>
             <rect width="100%" height="18" fill={`url(#${id}-luna-bar)`} />
-            {/* 1px white specular top highlight */}
-            <rect x="0" y="1" width="100%" height="1" fill="#FFFFFF" opacity="0.62" />
-            <rect x="0" y="17" width="100%" height="1" fill={INK} opacity="0.35" />
-            {/* Tiny crisp window icon & titlebar pill on left */}
-            <rect x="6" y="4.5" width="9" height="9" rx="1.5" fill={PAPER} stroke={INK} strokeWidth="0.8" />
-            <rect x="7.5" y="6" width="6" height="2" fill={c2} />
-            <rect x="20" y="7" width="44" height="4" rx="2" fill="#FFFFFF" opacity="0.48" />
+            <rect x="0" y="1" width="100%" height="1.5" fill="#FFFFFF" opacity="0.65" />
+            <rect x="0" y="17" width="100%" height="1" fill={INK} opacity="0.4" />
+            {/* Classic 4-pane waving XP emblem */}
+            <g transform="translate(6 4)">
+              <rect x="0" y="0.5" width="4" height="4" rx="0.6" fill="#F25022" />
+              <rect x="4.8" y="0" width="4" height="4" rx="0.6" fill="#7FBA00" />
+              <rect x="0" y="5.2" width="4" height="4" rx="0.6" fill="#00A4EF" />
+              <rect x="4.8" y="4.8" width="4" height="4" rx="0.6" fill="#FFB900" />
+            </g>
+            <rect x="20" y="7" width="46" height="4" rx="2" fill="#FFFFFF" opacity="0.55" />
           </svg>
-          {/* Crisp pixel-accurate Minimize / Maximize / Close caption buttons */}
-          <svg
-            className="absolute right-[5px] top-[3px] h-[12px] w-[42px]"
-            viewBox="0 0 42 12"
-            aria-hidden
-          >
+          {/* Glossy XP Minimize / Maximize / Fiery-Red Close caption buttons */}
+          <svg className="absolute right-[5px] top-[3px] h-[12px] w-[42px]" viewBox="0 0 42 12" aria-hidden>
             <defs>
               <linearGradient id={`${id}-luna-btn`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.48" />
-                <stop offset="50%" stopColor={c1} stopOpacity="0.92" />
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.58" />
+                <stop offset="48%" stopColor={c1} stopOpacity="0.95" />
                 <stop offset="100%" stopColor={deepC1} />
               </linearGradient>
               <linearGradient id={`${id}-luna-close`} x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#F58D78" />
-                <stop offset="45%" stopColor="#DA462A" />
-                <stop offset="100%" stopColor="#AD2512" />
+                <stop offset="0%" stopColor="#FF9E8A" />
+                <stop offset="45%" stopColor="#E14626" />
+                <stop offset="100%" stopColor="#A6210C" />
               </linearGradient>
             </defs>
-            {/* Minimize */}
-            <rect x="0.5" y="0.5" width="11" height="11" rx="2" fill={`url(#${id}-luna-btn)`} stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.85" />
-            <rect x="3" y="8" width="5" height="1.5" fill="#FFFFFF" />
-            {/* Maximize */}
-            <rect x="15.5" y="0.5" width="11" height="11" rx="2" fill={`url(#${id}-luna-btn)`} stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.85" />
+            <rect x="0.5" y="0.5" width="11" height="11" rx="2.2" fill={`url(#${id}-luna-btn)`} stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.9" />
+            <rect x="3" y="8" width="5" height="1.6" fill="#FFFFFF" />
+            <rect x="15.5" y="0.5" width="11" height="11" rx="2.2" fill={`url(#${id}-luna-btn)`} stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.9" />
             <rect x="18" y="3" width="6" height="6" fill="none" stroke="#FFFFFF" strokeWidth="1.2" />
             <rect x="18" y="3" width="6" height="1.6" fill="#FFFFFF" />
-            {/* Close */}
-            <rect x="30.5" y="0.5" width="11" height="11" rx="2" fill={`url(#${id}-luna-close)`} stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.9" />
-            <path d="M33.5 3.5 L38.5 8.5 M38.5 3.5 L33.5 8.5" stroke="#FFFFFF" strokeWidth="1.4" strokeLinecap="round" />
+            <rect x="30.5" y="0.5" width="11" height="11" rx="2.2" fill={`url(#${id}-luna-close)`} stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.95" />
+            <path d="M33.5 3.5 L38.5 8.5 M38.5 3.5 L33.5 8.5" stroke="#FFFFFF" strokeWidth="1.5" strokeLinecap="round" />
+          </svg>
+        </div>
+      );
+
+    case 'vista':
+      return (
+        <div
+          className="relative h-full w-full overflow-hidden"
+          style={{
+            backgroundColor: '#07121A',
+            boxShadow: 'inset 0 1px 0 rgba(210, 248, 255, 0.55), inset 0 0 0 1.5px rgba(80, 210, 235, 0.4)',
+          }}
+        >
+          {/* Windows Vista smoky obsidian sky & luminous Aurora Borealis silk waves */}
+          <svg className="h-full w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden>
+            <defs>
+              <linearGradient id={`${id}-vista-bg`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#061019" />
+                <stop offset="48%" stopColor="#0C2434" />
+                <stop offset="100%" stopColor="#051318" />
+              </linearGradient>
+              <linearGradient id={`${id}-vista-aur1`} x1="0" y1="0" x2="1" y2="0">
+                <stop offset="0%" stopColor={c1} stopOpacity="0.08" />
+                <stop offset="32%" stopColor={c1} stopOpacity="0.82" />
+                <stop offset="68%" stopColor={c2} stopOpacity="0.72" />
+                <stop offset="100%" stopColor={c2} stopOpacity="0.06" />
+              </linearGradient>
+              <linearGradient id={`${id}-vista-aur2`} x1="0" y1="1" x2="1" y2="0">
+                <stop offset="0%" stopColor={c2} stopOpacity="0.1" />
+                <stop offset="45%" stopColor={c2} stopOpacity="0.65" />
+                <stop offset="82%" stopColor={c1} stopOpacity="0.55" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.08" />
+              </linearGradient>
+              <linearGradient id={`${id}-vista-glass`} x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.34" />
+                <stop offset="48%" stopColor="#FFFFFF" stopOpacity="0.08" />
+                <stop offset="50%" stopColor="#000000" stopOpacity="0.22" />
+                <stop offset="100%" stopColor="#000000" stopOpacity="0.05" />
+              </linearGradient>
+            </defs>
+            <rect width="400" height="120" fill={`url(#${id}-vista-bg)`} />
+            {/* Sweeping Aurora Borealis curtains */}
+            <path d="M-20 96 C60 44, 155 18, 255 56 C320 80, 365 44, 420 26 L420 72 C345 104, 245 110, 155 78 C75 50, 20 82, -20 116 Z" fill={`url(#${id}-vista-aur1)`} />
+            <path d="M-20 66 C85 96, 175 26, 285 44 C345 54, 380 30, 420 12 L420 44 C360 72, 290 80, 210 62 C135 45, 55 96, -20 88 Z" fill={`url(#${id}-vista-aur2)`} />
+            {/* Razor luminous ribbon crest */}
+            <path d="M-10 88 C70 40, 165 24, 260 56 C325 78, 370 44, 415 24" fill="none" stroke="#FFFFFF" strokeWidth="1.4" strokeOpacity="0.55" />
+            {/* Crisp Vista 50% smoky glass specular reflection */}
+            <rect width="400" height="58" fill={`url(#${id}-vista-glass)`} />
+            {/* Luminous pearl light motes */}
+            <circle cx="88" cy="36" r="2.2" fill="#FFFFFF" opacity="0.65" />
+            <circle cx="294" cy="28" r="1.8" fill="#FFFFFF" opacity="0.55" />
+            <circle cx="222" cy="76" r="2.6" fill={c2} opacity="0.7" />
+          </svg>
+          {/* Smoky obsidian Vista Aero Glass top chrome + glowing caption cluster */}
+          <svg className="absolute inset-x-0 top-0 h-[16px] w-full" aria-hidden>
+            <rect width="100%" height="16" fill="#060D14" opacity="0.68" />
+            <rect x="0" y="0" width="100%" height="7" fill="#FFFFFF" opacity="0.18" />
+            <rect x="0" y="15" width="100%" height="1" fill="#A0EEFF" opacity="0.38" />
+          </svg>
+          <svg className="absolute right-[6px] top-[2px] h-[11px] w-[44px]" viewBox="0 0 44 11" aria-hidden>
+            <rect x="0.5" y="0.5" width="12" height="9.5" rx="2" fill="#183044" fillOpacity="0.78" stroke="#FFFFFF" strokeWidth="0.75" strokeOpacity="0.55" />
+            <rect x="4" y="6.8" width="5" height="1.3" fill="#FFFFFF" opacity="0.9" />
+            <rect x="13.5" y="0.5" width="12" height="9.5" rx="2" fill="#183044" fillOpacity="0.78" stroke="#FFFFFF" strokeWidth="0.75" strokeOpacity="0.55" />
+            <rect x="16.8" y="2.8" width="5.4" height="4.8" fill="none" stroke="#FFFFFF" strokeWidth="1.1" opacity="0.9" />
+            <rect x="26.5" y="0.5" width="17" height="9.5" rx="2" fill="#CC2E2B" fillOpacity="0.9" stroke="#FFFFFF" strokeWidth="0.8" strokeOpacity="0.8" />
+            <path d="M32.5 3 L37.5 7.5 M37.5 3 L32.5 7.5" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
+          </svg>
+        </div>
+      );
+
+    case 'win7':
+      return (
+        <div
+          className="relative h-full w-full overflow-hidden"
+          style={{
+            backgroundColor: '#C8E6FA',
+            boxShadow: 'inset 0 0 0 1.5px rgba(255, 255, 255, 0.85)',
+          }}
+        >
+          {/* Windows 7 Aero Crystal Sky, glowing Harmony light ribbons & 45° diagonal glass streaks */}
+          <svg className="h-full w-full" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden>
+            <defs>
+              <linearGradient id={`${id}-w7-sky`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor={c1} />
+                <stop offset="48%" stopColor={midMix} />
+                <stop offset="100%" stopColor={c2} />
+              </linearGradient>
+              <radialGradient id={`${id}-w7-glow`} cx="52%" cy="32%" r="58%">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.65" />
+                <stop offset="55%" stopColor={paleC2} stopOpacity="0.22" />
+                <stop offset="100%" stopColor={c1} stopOpacity="0" />
+              </radialGradient>
+              <linearGradient id={`${id}-w7-streak`} x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0%" stopColor="#FFFFFF" stopOpacity="0.48" />
+                <stop offset="100%" stopColor="#FFFFFF" stopOpacity="0.06" />
+              </linearGradient>
+            </defs>
+            <rect width="400" height="120" fill={`url(#${id}-w7-sky)`} />
+            <rect width="400" height="120" fill={`url(#${id}-w7-glow)`} />
+            {/* Signature Windows 7 flowing sunlit light ribbons */}
+            <path d="M-20 84 Q95 28 210 66 T420 34" fill="none" stroke="#FFFFFF" strokeWidth="9" strokeOpacity="0.24" strokeLinecap="round" />
+            <path d="M-20 96 Q115 44 235 78 T420 52" fill="none" stroke="#FFFFFF" strokeWidth="3.5" strokeOpacity="0.5" strokeLinecap="round" />
+            <path d="M-10 42 Q125 84 260 32 T415 62" fill="none" stroke={paleC2} strokeWidth="2.2" strokeOpacity="0.55" />
+            {/* Signature 45° frosted Aero Glass diagonal reflection bands */}
+            <polygon points="48,0 112,0 52,120 -12,120" fill={`url(#${id}-w7-streak)`} />
+            <polygon points="132,0 156,0 96,120 72,120" fill="#FFFFFF" opacity="0.22" />
+            <polygon points="274,0 322,0 262,120 214,120" fill={`url(#${id}-w7-streak)`} opacity="0.7" />
+            {/* Translucent Windows 7 Superbar glass strip along bottom */}
+            <rect x="0" y="106" width="400" height="14" fill="#0B223B" opacity="0.34" />
+            <line x1="0" y1="106.6" x2="400" y2="106.6" stroke="#FFFFFF" strokeWidth="1" strokeOpacity="0.72" />
+            <circle cx="14" cy="113" r="5" fill={c1} stroke="#FFFFFF" strokeWidth="1.2" />
+            <circle cx="12.5" cy="111.5" r="1.8" fill="#FFFFFF" opacity="0.82" />
+          </svg>
+          {/* Frosted crystal Aero top strip + glass caption cluster */}
+          <svg className="absolute right-[6px] top-[3px] h-[11px] w-[44px]" viewBox="0 0 44 11" aria-hidden>
+            <rect x="0.5" y="0.5" width="12" height="9.5" rx="2.2" fill="#FFFFFF" fillOpacity="0.32" stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.85" />
+            <rect x="4" y="6.8" width="5" height="1.3" fill="#0B223B" />
+            <rect x="13.5" y="0.5" width="12" height="9.5" rx="2.2" fill="#FFFFFF" fillOpacity="0.32" stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.85" />
+            <rect x="16.8" y="2.8" width="5.4" height="4.8" fill="none" stroke="#0B223B" strokeWidth="1.1" />
+            <rect x="26.5" y="0.5" width="17" height="9.5" rx="2.2" fill="#D93F36" fillOpacity="0.92" stroke="#FFFFFF" strokeWidth="0.9" strokeOpacity="0.92" />
+            <path d="M32.5 3 L37.5 7.5 M37.5 3 L32.5 7.5" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" />
           </svg>
         </div>
       );

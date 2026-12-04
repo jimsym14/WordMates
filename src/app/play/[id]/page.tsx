@@ -16,6 +16,7 @@ import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
 import { AnythingRoom } from '@/components/play/duel/anything-room';
 import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
+import { GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dialog';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
@@ -29,7 +30,7 @@ import { ASKS_VARIANTS, BOT_LEVELS, openSolved, playGameName, STYLE_LABEL, WORD_
 import { SPEED_RULES } from '@/lib/play/speed';
 import { SpeedVersus } from '@/components/play/speed-versus';
 import { cn } from '@/lib/utils';
-import { socialPost } from '@/lib/social-client';
+import { socialPost, socialRequest } from '@/lib/social-client';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { ACCENT, DemoBubbles, DemoRack, DemoSplice, DemoTrail, ModeInfoPanel } from '@/components/play/mode-kit';
 import { howToSteps, type HowToId } from '@/components/play/how-to';
@@ -45,12 +46,50 @@ export default function PlayPage() {
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
   const leavingRef = useRef(false);
+  const givingUpRef = useRef(false);
   const [leaving, setLeaving] = useState(false);
+  const [givingUp, setGivingUp] = useState(false);
+  const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+
+  const isSoloOrBot = Boolean(view && (view.style === 'solo' || view.style === 'bot'));
+  const isSeatedLive = Boolean(view && userId && view.players.includes(userId) && view.status !== 'done');
+
+  // Register presence on the play doc so all-absent games close after the grace window.
+  useEffect(() => {
+    if (!id || !isSeatedLive) return;
+    let alive = true;
+    void socialPost<{ closed?: boolean }>(`/api/play/${encodeURIComponent(id)}`, { action: 'here' })
+      .then((res) => {
+        if (alive && res?.closed) {
+          forgetActiveGame(id);
+        }
+      })
+      .catch(() => undefined);
+
+    const markAway = () => {
+      if (givingUpRef.current) return;
+      void socialRequest(`/api/play/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        body: JSON.stringify({ action: 'away' }),
+        keepalive: true,
+      }).catch(() => undefined);
+    };
+
+    window.addEventListener('pagehide', markAway);
+    return () => {
+      alive = false;
+      window.removeEventListener('pagehide', markAway);
+      markAway();
+    };
+  }, [id, isSeatedLive]);
 
   const leave = useCallback(() => {
     if (leavingRef.current) return;
     leavingRef.current = true;
+    givingUpRef.current = true;
+    setGivingUp(true);
     setLeaving(true);
+    setLeaveDialogOpen(false);
     forgetActiveGame(id);
     const shouldDeleteOrLeave = Boolean(
       view &&
@@ -66,7 +105,41 @@ export default function PlayPage() {
     } else {
       router.push('/');
     }
-  }, [id, router, userId, view]);
+  }, [id, router, userId, view, setLeaveDialogOpen]);
+
+  const stepAway = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    setLeaving(true);
+    setLeaveDialogOpen(false);
+    // Keep ActiveGame remembered and start the short absence timer on the server.
+    void socialRequest(`/api/play/${encodeURIComponent(id)}`, {
+      method: 'POST',
+      body: JSON.stringify({ action: 'away' }),
+      keepalive: true,
+    })
+      .catch(() => undefined)
+      .finally(() => router.push('/'));
+  };
+
+  const handleBack = () => {
+    if (isSoloOrBot && isSeatedLive) {
+      setLeaveDialogOpen(true);
+      return;
+    }
+    if (view && view.status === 'live' && view.players.length >= 2 && userId && view.players.includes(userId)) {
+      stepAway();
+      return;
+    }
+    leave();
+  };
+
+  const giveUpInPlace = useCallback(() => {
+    if (!view || !isSeatedLive) return;
+    forgetActiveGame(id);
+    void act('finish').catch(() => undefined);
+  }, [act, id, isSeatedLive, view]);
+
   const name = view ? playGameName(view.game) : '';
   const dock = useMemo(
     () =>
@@ -74,14 +147,14 @@ export default function PlayPage() {
         ? {
             title: `${name}, ${view.variant === 'open' ? 'anything' : STYLE_LABEL[view.style].toLowerCase()}`,
             rules: rulesFor(view),
-            leaveLabel: 'Leave game',
-            onLeave: leave,
+            leaveLabel: isSoloOrBot && isSeatedLive ? 'Give up' : 'Leave game',
+            onLeave: isSoloOrBot && isSeatedLive ? giveUpInPlace : leave,
           }
         : null,
-    [view, name, leave],
+    [view, name, isSoloOrBot, isSeatedLive, giveUpInPlace, leave],
   );
   useGameDock(dock);
-  const seated = Boolean(!leaving && view && userId && view.players.includes(userId) && view.style !== 'solo' && view.style !== 'bot');
+  const seated = Boolean(!givingUp && view && userId && view.players.includes(userId));
   useActiveGameMarker(seated && view && name ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : name } : null, view?.status === 'done');
 
   // Speed against a friend: its own screens, same live channel.
@@ -110,10 +183,15 @@ export default function PlayPage() {
       <GameBanner
         className="px-0"
         title={def?.name ?? ' '}
-        onBack={leave}
+        onBack={handleBack}
         mode={view ? { icon: STYLE_ICON[view.style], label: STYLE_LABEL[view.style], detail: modeDetail(view, def?.seconds) } : undefined}
         players={view && userId ? bannerPlayers(view, userId, here) : undefined}
         together={view?.style === 'coop'}
+        extra={
+          isSoloOrBot && isSeatedLive ? (
+            <GiveUpButton onGiveUp={giveUpInPlace} />
+          ) : null
+        }
       />
 
       {error && !view && (
@@ -126,6 +204,15 @@ export default function PlayPage() {
       )}
       {!view && !error && <div className="mx-auto mt-20 h-10 w-10 animate-spin rounded-full border-4 border-ink/20 border-t-ink" aria-label="Loading" />}
       {view && userId && <Game view={view} me={userId} act={act} sendWord={sendWord} ask={ask} here={here} onLeave={leave} />}
+
+      <LeaveSoloDialog
+        open={leaveDialogOpen}
+        onOpenChange={setLeaveDialogOpen}
+        onComeBack={stepAway}
+        onGiveUp={leave}
+        busy={leaving}
+        hasClock={Boolean(def?.seconds)}
+      />
     </div>
   );
 }

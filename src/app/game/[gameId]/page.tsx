@@ -28,7 +28,8 @@ import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
 import { PrintScroll } from '@/components/print-scroll';
 import { ChatDock } from '@/components/chat-dock';
 import { useGameDock } from '@/components/dock/corner-dock';
-import { useActiveGameMarker } from '@/lib/active-game';
+import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
+import { ABSENCE_GRACE_MINUTES, GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dialog';
 import { PlayerName } from '@/components/profile/player-name';
 import { isGuestProfile } from '@/types/user';
 import type { ChatAvailability, ChatContextDescriptor } from '@/types/social';
@@ -124,6 +125,9 @@ export default function GamePage() {
   const [missingPlayerNames, setMissingPlayerNames] = useState<string[]>([]);
   const [disconnectCountdown, setDisconnectCountdown] = useState<number | null>(null);
   const [isEndMatchDialogOpen, setIsEndMatchDialogOpen] = useState(false);
+  const [leaveSoloOpen, setLeaveSoloOpen] = useState(false);
+  const [leavingSolo, setLeavingSolo] = useState(false);
+  const givingUpRef = useRef(false);
   const [showVoteAnnouncement, setShowVoteAnnouncement] = useState(false);
   const [showBonusPopup, setShowBonusPopup] = useState(false);
   const [showTiebreaker, setShowTiebreaker] = useState(false);
@@ -248,21 +252,62 @@ export default function GamePage() {
     void updateDoc(doc(db, 'games', gameId), { [`playerAliases.${userId}`]: profile.username });
   }, [db, game?.playerAliases, game?.players, gameId, profile?.username, userId]);
 
-  // ── Presence on the match doc ──
+  // ── Presence on the match doc (with automatic 2-minute absence close when everyone leaves) ──
   useEffect(() => {
     if (!db || !userId || !gameId || !isPlayer) return;
     const gameDoc = doc(db, 'games', gameId);
     const register = () =>
       runWithFirestoreRetry(() =>
-        updateDoc(gameDoc, { activePlayers: arrayUnion(userId), lobbyClosesAt: null, lastActivityAt: new Date().toISOString() })
+        runTransaction(db, async (tx) => {
+          const snap = await tx.get(gameDoc);
+          if (!snap.exists()) return;
+          const data = snap.data() as GameDocument;
+          const nowIso = new Date().toISOString();
+          const curActive = (data.activePlayers ?? []).filter(Boolean);
+          // If everyone left and the short grace window already elapsed, close instead of reviving.
+          if (
+            data.status === 'in_progress' &&
+            curActive.length === 0 &&
+            data.lobbyClosesAt &&
+            Date.now() >= new Date(data.lobbyClosesAt).getTime()
+          ) {
+            tx.update(gameDoc, {
+              status: 'completed',
+              completedAt: nowIso,
+              completionMessage: 'Match closed after everyone left.',
+              lobbyClosesAt: null,
+              turnDeadline: null,
+              matchDeadline: null,
+            });
+            return;
+          }
+          const nextActive = Array.from(new Set([...curActive, userId]));
+          tx.update(gameDoc, { activePlayers: nextActive, lobbyClosesAt: null, lastActivityAt: nowIso });
+        })
       ).catch((e) => console.error('Failed to register presence', e));
-    const unregister = () =>
-      runWithFirestoreRetry(() => updateDoc(gameDoc, { activePlayers: arrayRemove(userId) })).catch(() => {});
+
+    const unregister = () => {
+      if (givingUpRef.current) return;
+      void runWithFirestoreRetry(() =>
+        runTransaction(db, async (tx) => {
+          const snap = await tx.get(gameDoc);
+          if (!snap.exists()) return;
+          const data = snap.data() as GameDocument;
+          const filtered = (data.activePlayers ?? []).filter((id) => id && id !== userId);
+          const patch: Partial<GameDocument> & Record<string, unknown> = { activePlayers: filtered };
+          if (filtered.length === 0 && data.status === 'in_progress') {
+            patch.lobbyClosesAt = addMinutesIso(new Date().toISOString(), ABSENCE_GRACE_MINUTES);
+          }
+          tx.update(gameDoc, patch);
+        })
+      ).catch(() => {});
+    };
+
     void register();
     window.addEventListener('beforeunload', unregister);
     return () => {
       window.removeEventListener('beforeunload', unregister);
-      void unregister();
+      unregister();
     };
   }, [db, gameId, isPlayer, userId]);
 
@@ -765,18 +810,66 @@ export default function GamePage() {
 
   const handleSoloEnd = useCallback(async () => {
     if (!db || !gameId || !userId) return;
+    givingUpRef.current = true;
+    forgetActiveGame(gameId);
     try {
       await updateDoc(doc(db, 'games', gameId), {
         status: 'completed',
-        completionMessage: 'Ended early',
+        completionMessage: 'Gave up',
         completedAt: new Date().toISOString(),
         endedBy: userId,
         winnerId: null,
+        lobbyClosesAt: null,
+        activePlayers: arrayRemove(userId),
       });
     } catch (e) {
+      givingUpRef.current = false;
       console.warn('Failed to end solo game', e);
     }
   }, [db, gameId, userId]);
+
+  const handleBackArrow = useCallback(() => {
+    if (game?.gameType === 'solo' && game.status === 'in_progress' && isPlayer) {
+      setLeaveSoloOpen(true);
+      return;
+    }
+    router.push('/');
+  }, [game?.gameType, game?.status, isPlayer, router]);
+
+  const handleSoloComeBack = useCallback(async () => {
+    if (leavingSolo) return;
+    setLeavingSolo(true);
+    if (db && gameId && userId) {
+      try {
+        const gameDoc = doc(db, 'games', gameId);
+        await runWithFirestoreRetry(() =>
+          runTransaction(db, async (tx) => {
+            const snap = await tx.get(gameDoc);
+            if (!snap.exists()) return;
+            const data = snap.data() as GameDocument;
+            const filtered = (data.activePlayers ?? []).filter((id) => id && id !== userId);
+            const patch: Partial<GameDocument> & Record<string, unknown> = { activePlayers: filtered };
+            if (filtered.length === 0 && data.status === 'in_progress') {
+              patch.lobbyClosesAt = addMinutesIso(new Date().toISOString(), ABSENCE_GRACE_MINUTES);
+            }
+            tx.update(gameDoc, patch);
+          })
+        );
+      } catch {
+        /* unregister on unmount still runs as fallback */
+      }
+    }
+    setLeaveSoloOpen(false);
+    router.push('/');
+  }, [db, gameId, leavingSolo, router, userId]);
+
+  const handleSoloGiveUpAndLeave = useCallback(async () => {
+    if (leavingSolo) return;
+    setLeavingSolo(true);
+    await handleSoloEnd();
+    setLeaveSoloOpen(false);
+    router.push('/');
+  }, [handleSoloEnd, leavingSolo, router]);
 
   useEffect(() => {
     const count = game?.endVotes?.length ?? 0;
@@ -1015,7 +1108,7 @@ export default function GamePage() {
       >
         <GameBanner
           title="WordMates"
-          onBack={() => router.push('/')}
+          onBack={handleBackArrow}
           mode={{ icon: ModeIcon, label: modeLabel, detail: `${game.wordLength} letters` }}
           round={isMultiRound ? { current: currentRound, total: roundsSetting } : null}
           clock={clock.round}
@@ -1029,6 +1122,8 @@ export default function GamePage() {
               >
                 <Link2 className="h-[18px] w-[18px]" />
               </button>
+            ) : isPlayer && game.status === 'in_progress' ? (
+              <GiveUpButton onGiveUp={() => void handleSoloEnd()} />
             ) : null
           }
           together={isCoopMode}
@@ -1165,6 +1260,15 @@ export default function GamePage() {
       )}
 
       {/* End match */}
+      <LeaveSoloDialog
+        open={leaveSoloOpen}
+        onOpenChange={setLeaveSoloOpen}
+        onComeBack={() => void handleSoloComeBack()}
+        onGiveUp={() => void handleSoloGiveUpAndLeave()}
+        busy={leavingSolo}
+        hasClock={Boolean(game.matchDeadline)}
+      />
+
       <Dialog open={isEndMatchDialogOpen} onOpenChange={setIsEndMatchDialogOpen}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
