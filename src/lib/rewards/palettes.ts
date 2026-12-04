@@ -117,33 +117,36 @@ export const DEFAULT_FRAME_COLORS: Record<string, [string, string]> = {
   collage: ['hsl(var(--pink))', 'hsl(var(--sun))'],
 };
 
-/** Default theme-token pairs for every banner pattern when no custom hex is saved. */
+/**
+ * Fixed default two-ink pairs for every banner pattern when no custom hex is saved.
+ * Banners are independent of page colour themes so switching themes never alters them.
+ */
 export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
-  none: ['hsl(var(--sun))', 'hsl(var(--ink))'],
-  plain: ['hsl(var(--sun))', 'hsl(var(--ink))'],
-  halftone: ['hsl(var(--pink))', 'hsl(var(--sun))'],
-  awning: ['hsl(var(--pink))', 'hsl(var(--paper-raised))'],
-  rules: ['hsl(var(--paper-sunk))', 'hsl(var(--cobalt))'],
-  confetti: ['hsl(var(--pink))', 'hsl(var(--cobalt))'],
-  sunrise: ['hsl(var(--sun))', 'hsl(var(--pink))'],
-  hearts: ['hsl(var(--pink))', 'hsl(var(--tomato))'],
-  checker: ['hsl(var(--cobalt))', 'hsl(var(--paper-raised))'],
-  crossword: ['hsl(var(--paper-raised))', 'hsl(var(--sun))'],
-  waves: ['hsl(var(--cobalt))', 'hsl(var(--sun))'],
-  marquee: ['hsl(var(--tomato))', 'hsl(var(--sun))'],
-  stamps: ['hsl(var(--tomato))', 'hsl(var(--cobalt))'],
-  tiles: ['hsl(var(--kelly))', 'hsl(var(--sun))'],
-  zigzag: ['hsl(var(--pink))', 'hsl(var(--cobalt))'],
-  terrazzo: ['hsl(var(--tomato))', 'hsl(var(--kelly))'],
-  starfield: ['hsl(var(--ink))', 'hsl(var(--sun))'],
-  argyle: ['hsl(var(--kelly))', 'hsl(var(--pink))'],
-  topography: ['hsl(var(--cobalt))', 'hsl(var(--kelly))'],
-  arcade: ['hsl(var(--pink))', 'hsl(var(--cobalt))'],
-  botanical: ['hsl(var(--kelly))', 'hsl(var(--sun))'],
-  prism: ['hsl(var(--sun))', 'hsl(var(--cobalt))'],
+  none: ['#FFC21A', '#1B2140'],
+  plain: ['#FFC21A', '#1B2140'],
+  halftone: ['#FF3E8A', '#FFC21A'],
+  awning: ['#FF3E8A', '#FBF9F3'],
+  rules: ['#E3DFD3', '#2F5BFF'],
+  confetti: ['#FF3E8A', '#2F5BFF'],
+  sunrise: ['#FFC21A', '#FF3E8A'],
+  hearts: ['#FF2E88', '#EF4B2F'],
+  checker: ['#2F5BFF', '#FBF9F3'],
+  crossword: ['#FBF9F3', '#FFC21A'],
+  waves: ['#2F5BFF', '#FFC21A'],
+  marquee: ['#EF4B2F', '#FFC21A'],
+  stamps: ['#EF4B2F', '#2F5BFF'],
+  tiles: ['#12A065', '#FFC21A'],
+  zigzag: ['#FF3E8A', '#2F5BFF'],
+  terrazzo: ['#EF4B2F', '#12A065'],
+  starfield: ['#1B2140', '#FFC21A'],
+  argyle: ['#12A065', '#FF3E8A'],
+  topography: ['#2F5BFF', '#12A065'],
+  arcade: ['#FF3E8A', '#2F5BFF'],
+  botanical: ['#12A065', '#FFC21A'],
+  prism: ['#FFC21A', '#2F5BFF'],
 };
 
-/** Resolve active CSS colours for a banner or frame, falling back to theme-aware defaults. */
+/** Resolve active CSS colours for a banner or frame. Banners always stay theme-independent. */
 export function resolvePatternColors(
   slot: 'frame' | 'banner',
   key: string | null | undefined,
@@ -153,6 +156,6 @@ export function resolvePatternColors(
   if (norm) return { c1: norm.primary, c2: norm.secondary };
   const map = slot === 'frame' ? DEFAULT_FRAME_COLORS : DEFAULT_BANNER_COLORS;
   const k = key && key in map ? key : slot === 'frame' ? 'postmark' : 'plain';
-  const [c1, c2] = map[k] ?? ['hsl(var(--pink))', 'hsl(var(--sun))'];
+  const [c1, c2] = map[k] ?? (slot === 'banner' ? ['#FF3E8A', '#FFC21A'] : ['hsl(var(--pink))', 'hsl(var(--sun))']);
   return { c1, c2 };
 }

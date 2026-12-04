@@ -239,12 +239,20 @@ function Styles() {
         <SectionSwitch className="mt-3" pages={ROOMS} value={room} onChange={(r) => goRoom(r)} />
       </div>
 
-      {/* Mirror: you, wearing what's equipped or being tried */}
-      <section className="sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.65rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm sm:static sm:mx-0 sm:rounded-md sm:border-2 sm:shadow-print-sm">
+      {/* Mirror: stays pinned while scrolling on both phones and desktop so Hold-to-try is always visible */}
+      <section
+        className={cn(
+          'sticky top-[calc(max(env(safe-area-inset-top),0.6rem)+2.8rem)] z-20 -mx-4 mt-4 overflow-hidden border-b-2 border-ink bg-paper/95 backdrop-blur-sm transition-[box-shadow] duration-150 sm:top-[calc(max(env(safe-area-inset-top),0.6rem)+3.05rem)] sm:mx-0 sm:rounded-md sm:border-2',
+          showTopRoomToggle ? 'sm:shadow-print' : 'sm:shadow-print-sm'
+        )}
+      >
         <Banner
           banner={bannerKey}
           colors={colorsFor('banner', bannerKey)}
-          className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4"
+          className={cn(
+            'flex items-center gap-3 transition-[padding] duration-150 sm:gap-4',
+            showTopRoomToggle ? 'px-3 py-2 sm:px-4 sm:py-2.5' : 'p-3 sm:p-4'
+          )}
         >
           <span className="relative shrink-0 rounded-full bg-paper/90 p-0.5">
             <ProfileFrame
@@ -252,15 +260,15 @@ function Styles() {
               src={profile?.photoURL}
               frame={frameKey}
               colors={colorsFor('frame', frameKey)}
-              size={72}
+              size={showTopRoomToggle ? 56 : 72}
             />
           </span>
           <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-1.5 shadow-print-sm sm:max-w-md">
-            <p className="truncate font-display text-xl font-extrabold leading-tight">
+            <p className={cn('truncate font-display font-extrabold leading-tight', showTopRoomToggle ? 'text-lg' : 'text-xl')}>
               <NameInk ink={wearing('ink')}>{profile?.username ?? 'You'}</NameInk>
             </p>
             <TitleLine title={wearing('title')} />
-            {lp && (
+            {lp && !showTopRoomToggle && (
               <div className="mt-1 flex items-center gap-2 text-sm">
                 <span className="shrink-0 font-semibold">Level {lp.level}</span>
                 <span className="relative h-2 flex-1 overflow-hidden rounded-full border border-ink bg-card" aria-hidden>
@@ -274,10 +282,10 @@ function Styles() {
               <button
                 type="button"
                 onClick={() => openCustomize(quickCustomizeItem)}
-                className="btn-press h-9 gap-1.5 rounded-md bg-paper px-2.5 text-xs text-ink [--press:2px]"
+                className="btn-press h-9 shrink-0 gap-1.5 whitespace-nowrap rounded-md bg-paper px-3 text-xs text-ink [--press:2px]"
                 title={`Customise ${quickCustomizeItem.name}`}
               >
-                <Palette className="h-3.5 w-3.5 text-pink" />
+                <Palette className="h-3.5 w-3.5 shrink-0 text-pink" />
                 <span className="hidden sm:inline">Customise</span>
               </button>
             )}
@@ -290,10 +298,20 @@ function Styles() {
         </Banner>
 
         {/* Compact single-row tile & keyboard preview */}
-        <div className="board-paper flex flex-wrap items-center justify-center gap-3 border-t-2 border-ink px-3 py-2.5 sm:justify-between sm:gap-4 sm:px-4" aria-hidden>
+        <div
+          className={cn(
+            'board-paper flex flex-wrap items-center justify-center gap-3 border-t-2 border-ink px-3 sm:justify-between sm:gap-4 sm:px-4',
+            showTopRoomToggle ? 'py-1.5 sm:py-2' : 'py-2.5'
+          )}
+          aria-hidden
+        >
           <span className="flex gap-1.5">
             {['W', 'O', 'R', 'D', 'S'].map((ch, i) => (
-              <span key={i} className="tile w-8 text-base sm:w-10 sm:text-xl" data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}>
+              <span
+                key={i}
+                className={cn('tile', showTopRoomToggle ? 'w-7 text-sm sm:w-9 sm:text-lg' : 'w-8 text-base sm:w-10 sm:text-xl')}
+                data-state={(['correct', 'present', 'absent', 'correct', 'present'] as const)[i]}
+              >
                 {ch}
               </span>
             ))}
@@ -587,58 +605,62 @@ function MarketCard({
         </p>
 
         <div className="mt-auto grid gap-1.5 pt-3">
-          {/* Secondary row: Hold to try (when not worn) + Customize window button (when customizable) */}
-          {(!worn || customizable) && (
-            <div className={cn('grid gap-1.5', !worn && customizable ? 'grid-cols-2' : 'grid-cols-1')}>
-              {!worn && (
-                <button
-                  type="button"
-                  disabled={tryDisabled}
-                  onPointerDown={(e) => {
-                    if (tryDisabled) return;
-                    e.preventDefault();
-                    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-                    holdTimer.current = window.setTimeout(startTry, 120);
-                  }}
-                  onPointerUp={stopTry}
-                  onPointerCancel={stopTry}
-                  onContextMenu={(e) => e.preventDefault()}
-                  onKeyDown={(e) => {
-                    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
-                      e.preventDefault();
-                      startTry();
-                    }
-                  }}
-                  onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
-                  onBlur={stopTry}
-                  aria-label={`Hold to try ${item.name}`}
-                  className={cn(
-                    'relative h-9 touch-none select-none overflow-hidden rounded-md border-2 border-ink px-2 text-xs font-bold transition-colors [-webkit-touch-callout:none] sm:text-sm',
-                    held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
-                  )}
-                >
-                  <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />
-                  <span className="relative inline-flex items-center justify-center gap-1">
-                    <Eye className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">{held ? 'Trying' : customizable ? 'Try' : 'Hold to try'}</span>
-                  </span>
-                </button>
+          {/* Full-width secondary controls so labels never truncate on phones or narrow desktop columns */}
+          {!worn && (
+            <button
+              type="button"
+              disabled={tryDisabled}
+              onPointerDown={(e) => {
+                if (tryDisabled) return;
+                e.preventDefault();
+                (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+                holdTimer.current = window.setTimeout(startTry, 120);
+              }}
+              onPointerUp={stopTry}
+              onPointerCancel={stopTry}
+              onContextMenu={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                  e.preventDefault();
+                  startTry();
+                }
+              }}
+              onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
+              onBlur={stopTry}
+              aria-label={`Hold to try ${item.name}`}
+              className={cn(
+                'relative h-9 w-full touch-none select-none overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold transition-colors [-webkit-touch-callout:none] sm:text-sm',
+                held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
               )}
+            >
+              <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />
+              <span className="relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+                <Eye className="h-3.5 w-3.5 shrink-0" />
+                {held ? 'Trying' : 'Hold to try'}
+              </span>
+            </button>
+          )}
 
-              {customizable && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    stopTry();
-                    onCustomize();
-                  }}
-                  className="inline-flex h-9 items-center justify-center gap-1 rounded-md border-2 border-ink bg-paper px-2 text-xs font-bold text-ink transition-colors hover:bg-cobalt hover:text-on-cobalt sm:text-sm"
-                >
-                  <Palette className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">Customise</span>
-                </button>
+          {customizable && (
+            <button
+              type="button"
+              onClick={() => {
+                stopTry();
+                onCustomize();
+              }}
+              className="group inline-flex h-9 w-full items-center justify-center gap-1.5 whitespace-nowrap rounded-md border-2 border-ink bg-paper px-3 text-xs font-bold text-ink shadow-print-sm transition-[transform,background-color,color,box-shadow] duration-100 hover:-translate-y-px hover:bg-cobalt hover:text-on-cobalt active:translate-y-0.5 active:shadow-none sm:text-sm"
+            >
+              {cardColors ? (
+                <span
+                  className="ink-swatch h-3.5 w-3.5 shrink-0 rounded-full border-[1.5px] border-ink"
+                  style={{ background: `linear-gradient(135deg, ${cardColors.primary} 50%, ${cardColors.secondary} 50%)` }}
+                  aria-hidden
+                />
+              ) : (
+                <Palette className="h-3.5 w-3.5 shrink-0 text-pink transition-colors group-hover:text-current" />
               )}
-            </div>
+              <span>Customise inks</span>
+            </button>
           )}
 
           {action ? (

@@ -4,14 +4,13 @@ import { useId } from 'react';
 
 /**
  * Hand-crafted WordMates Gazette / Riso Print banner patterns.
- * Every pattern accepts two customisable ink colours (`c1`, `c2`) and harmonises
- * with the active theme's `ink` and `paper-raised` tokens. Inline SVG `<pattern>`
- * elements use React `useId()` so dozens of banners can live on the same screen
- * with zero ID collisions and instant live recolouring.
+ * Every pattern accepts two customisable ink colours (`c1`, `c2`) and uses
+ * fixed print-stock ink & cream tones so banners are completely self-contained
+ * and never shift when the page colour theme changes.
  */
 
-const INK = 'hsl(var(--ink))';
-const PAPER = 'hsl(var(--paper-raised))';
+const INK = '#1B2140';
+const PAPER = '#FBF9F3';
 
 export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2: string }) {
   const rawId = useId();
@@ -200,7 +199,7 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
             <rect width="100%" height="100%" fill={PAPER} />
             <rect width="100%" height="100%" fill={`url(#${id}-wave)`} />
           </svg>
-          <svg className="absolute inset-x-0 top-0 h-[10px] w-full border-b border-ink" aria-hidden>
+          <svg className="absolute inset-x-0 top-0 h-[10px] w-full border-b border-[#1B2140]" aria-hidden>
             <defs>
               <pattern id={`${id}-at`} width="40" height="10" patternUnits="userSpaceOnUse">
                 <rect width="40" height="10" fill={PAPER} />
@@ -210,7 +209,7 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
             </defs>
             <rect width="100%" height="100%" fill={`url(#${id}-at)`} />
           </svg>
-          <svg className="absolute inset-x-0 bottom-0 h-[10px] w-full border-t border-ink" aria-hidden>
+          <svg className="absolute inset-x-0 bottom-0 h-[10px] w-full border-t border-[#1B2140]" aria-hidden>
             <defs>
               <pattern id={`${id}-ab`} width="40" height="10" patternUnits="userSpaceOnUse">
                 <rect width="40" height="10" fill={PAPER} />
@@ -381,7 +380,7 @@ export function BannerArt({ pattern, c1, c2 }: { pattern: string; c1: string; c2
         <div
           className="h-full w-full"
           style={{
-            backgroundImage: `radial-gradient(hsl(var(--ink) / 0.16) 1px, transparent 1.3px), repeating-conic-gradient(from -90deg at 50% 115%, ${c1} 0 8deg, ${c2} 8deg 16deg)`,
+            backgroundImage: `radial-gradient(rgba(27, 33, 64, 0.16) 1px, transparent 1.3px), repeating-conic-gradient(from -90deg at 50% 115%, ${c1} 0 8deg, ${c2} 8deg 16deg)`,
             backgroundSize: '8px 8px, 100% 100%',
           }}
         />

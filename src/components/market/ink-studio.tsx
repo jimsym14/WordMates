@@ -237,7 +237,9 @@ export function InkStudioDialog({
             <span>Live preview</span>
             <span>
               {isDefault
-                ? 'Matching your active theme'
+                ? slot === 'banner'
+                  ? 'Original banner inks'
+                  : 'Matching your active theme'
                 : `${displayPrimary.toUpperCase()} · ${displaySecondary.toUpperCase()}`}
             </span>
           </div>
@@ -324,8 +326,8 @@ export function InkStudioDialog({
                   onClick={() => applyPair(null)}
                   disabled={isDefault}
                   className="grid h-9 w-9 place-items-center rounded-md border-2 border-ink/40 bg-card text-ink hover:border-ink hover:bg-ink/[0.05] disabled:opacity-35"
-                  aria-label="Reset to theme default colours"
-                  title="Match theme"
+                  aria-label={slot === 'banner' ? 'Reset to original banner colours' : 'Reset to theme default colours'}
+                  title={slot === 'banner' ? 'Original inks' : 'Match theme'}
                 >
                   <RotateCcw className="h-4 w-4" />
                 </button>
@@ -384,7 +386,7 @@ export function InkStudioDialog({
                       : 'border-ink/35 bg-card text-ink hover:border-ink'
                   )}
                 >
-                  Theme auto
+                  {slot === 'banner' ? 'Original' : 'Theme auto'}
                 </button>
                 {INK_PRESETS.map((p) => {
                   const active =
