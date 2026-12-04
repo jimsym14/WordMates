@@ -11,6 +11,7 @@ import { levelForXp } from '@/lib/rewards/catalog';
 
 import { SettingsModal } from '@/components/settings-modal';
 import { UserMenu } from '@/components/user-menu';
+import { ProfileFrame } from '@/components/profile-frame';
 import { useFirebase } from '@/components/firebase-provider';
 import { useOnlinePlayers } from '@/hooks/use-online-players';
 import { useFriendsModal } from '@/components/friends-modal-provider';
@@ -98,39 +99,61 @@ export default function FrontPage() {
     // Desktop: the whole front page fits the window, no scrolling. Phones scroll, with the tab bar below.
     <div className="home-page relative min-h-[100dvh] pb-safe">
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:pb-6 xl:max-w-[76rem] short:pb-3">
-        {/* Top bar: reader, social, theme */}
-        <div className="flex items-center gap-2 pt-safe">
-          <div className="flex min-w-0 flex-1 py-3 lg:py-2 short:py-1.5">
+        {/* Top showcase banner + thin board-styled player strip */}
+        <div className="pt-safe">
+          <div className="space-y-2 pb-2 pt-3 lg:pb-1.5 lg:pt-2 short:space-y-1.5 short:pb-1 short:pt-1.5">
             <Banner
               banner={rewards.equipped?.banner}
               colors={rewards.bannerColors}
-              className="home-banner flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
+              className="home-banner relative flex min-h-[5.25rem] w-full min-w-0 items-start justify-end gap-1.5 rounded-lg border-2 border-ink px-2.5 py-2.5 shadow-print-sm sm:min-h-[6.25rem] sm:px-3.5 sm:py-3 lg:min-h-[6.75rem] short:min-h-[4.75rem] short:py-2"
             >
-              <UserMenu
-                variant="icon"
-                className="relative min-w-0"
-                afterAvatar={
-                  <div className="relative min-w-0 rounded-md border-[1.5px] border-ink bg-paper/95 px-2.5 py-1 leading-tight transition-colors group-hover:bg-paper">
-                    <p className="truncate font-semibold">
-                      <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
-                    </p>
-                    {rewards.state && (
-                      <p className="text-xs text-ink-soft">
-                        Level {levelForXp(rewards.state.xp)} · {rewards.state.coins} ¢
-                      </p>
-                    )}
-                  </div>
-                }
-              />
               {/* Wider screens: the places the phone tab bar holds, right in the banner */}
-              <nav aria-label="Around WordMates" className="relative ml-auto hidden items-center gap-1.5 sm:flex">
+              <nav aria-label="Around WordMates" className="relative z-10 hidden items-center gap-1.5 sm:flex">
                 <TopLink icon={Compass} label="Lobbies" href="/lobbies" accent="kelly" live={Boolean(readers)} />
                 <TopLink icon={MessageCircle} label="Chat" href="/chat" accent="cobalt" badge={unreadChatCount} />
                 <TopLink icon={Trophy} label="Ranks" href="/leaderboard" accent="sun" />
                 <TopLink icon={Palette} label="Styles" href="/styles" accent="pink" />
               </nav>
-              <InlineDock className="relative ml-auto shrink-0 sm:ml-1.5" />
+              <InlineDock className="relative z-10 shrink-0" />
             </Banner>
+
+            {/* Thin board-styled player strip: avatar, username, level & coins */}
+            <div className="sheet board-paper home-profile-bar relative z-10 flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink px-2.5 py-1.5 shadow-print-sm transition-[transform,box-shadow] duration-150 hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0_var(--shadow-ink)] sm:px-3.5">
+              {user ? (
+                <UserMenu variant="custom" className="flex w-full min-w-0 items-center gap-2.5 rounded-md">
+                  <span className="-my-1 shrink-0">
+                    <ProfileFrame
+                      name={name}
+                      src={profile?.photoURL}
+                      frame={rewards.equipped?.frame}
+                      colors={rewards.frameColors}
+                      size={38}
+                      tone="card"
+                    />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate font-display text-[0.98rem] font-extrabold leading-tight tracking-[-0.01em] sm:text-[1.05rem]">
+                    <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
+                  </span>
+                  {rewards.state && (
+                    <span className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+                      <span className="inline-flex items-center gap-1 rounded-md border-[1.5px] border-ink bg-paper/95 px-2 py-0.5 text-[0.7rem] font-extrabold leading-none text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] sm:text-xs">
+                        <span className="text-ink-soft">Level</span>
+                        <span className="numeral">{levelForXp(rewards.state.xp)}</span>
+                      </span>
+                      <span className="inline-flex items-center gap-0.5 rounded-md border-[1.5px] border-ink bg-sun px-2 py-0.5 font-display text-[0.72rem] font-extrabold leading-none text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)] sm:text-xs">
+                        <span className="numeral">{rewards.state.coins.toLocaleString()}</span>
+                        <span>¢</span>
+                      </span>
+                    </span>
+                  )}
+                </UserMenu>
+              ) : (
+                <div className="flex w-full items-center justify-between gap-2">
+                  <span className="font-display text-sm font-bold">Welcome, Reader</span>
+                  <UserMenu variant="chip" className="h-8 px-2.5 text-xs" />
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

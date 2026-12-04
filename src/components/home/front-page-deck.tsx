@@ -466,7 +466,7 @@ function LiveEventCard({
               key={stage.stage}
               className={cn(
                 'flex items-center gap-2 rounded border-[1.5px] px-2 py-1 text-xs shadow-[1px_1px_0_rgba(0,0,0,0.08)] backdrop-blur-[2px]',
-                cleared ? 'border-kelly bg-paper/95' : 'border-ink/30 bg-paper/92'
+                cleared ? 'border-kelly bg-paper/95' : 'border-ink/35 bg-paper/95'
               )}
             >
               <span

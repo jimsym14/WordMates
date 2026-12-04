@@ -162,8 +162,8 @@ export function ItemPreview({
         {item.swatch.slice(0, 3).map((c, i) => (
           <span
             key={i}
-            className="grid h-7 w-7 place-items-center border-2 border-ink font-display text-xs font-black text-white"
-            style={{ background: c, borderRadius: item.key === 'typewriter' ? 999 : item.key === 'candy' || item.key === 'christmas' ? '30%' : item.key === 'stencil' || item.key === 'letterpress' ? 2 : 5 }}
+            className="grid h-7 w-7 place-items-center border-2 border-ink font-display text-xs font-black"
+            style={{ background: c, color: contrastInkForHex(c), borderRadius: item.key === 'typewriter' ? 999 : item.key === 'candy' || item.key === 'christmas' ? '30%' : item.key === 'stencil' || item.key === 'letterpress' ? 2 : 5 }}
           >
             {'WMS'[i]}
           </span>

@@ -832,7 +832,7 @@ function MarketCard({
               aria-label={`Hold to try ${item.name}`}
               className={cn(
                 'relative h-9 w-full touch-none select-none overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold transition-colors [-webkit-touch-callout:none] sm:text-sm',
-                held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
+                held ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-ink/[0.05]'
               )}
             >
               <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />

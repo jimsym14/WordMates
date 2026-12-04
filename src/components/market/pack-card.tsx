@@ -355,7 +355,7 @@ export function PackCard({
         <div
           className={cn(
             'mt-2.5 flex flex-1 flex-col',
-            useStyledCardBoard && 'rounded-md border-[1.5px] border-ink/35 bg-paper/94 p-2.5 shadow-sm backdrop-blur-[2px]'
+            useStyledCardBoard && 'rounded-md border-[1.5px] border-ink/40 bg-paper/95 p-2.5 shadow-sm backdrop-blur-[2px]'
           )}
         >
           <div className="flex items-start justify-between gap-2">
@@ -453,7 +453,7 @@ export function PackCard({
                   className={cn(
                     'grid h-10 place-items-center text-center text-xs font-semibold',
                     useStyledCardBoard
-                      ? 'rounded-md border border-ink/30 bg-paper/92 px-2 text-ink'
+                      ? 'rounded-md border border-ink/35 bg-paper/95 px-2 text-ink'
                       : 'text-ink-soft'
                   )}
                 >
@@ -507,7 +507,7 @@ export function PackCard({
                 className={cn(
                   'inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold',
                   useStyledCardBoard
-                    ? 'rounded-md border border-ink/30 bg-paper/92 px-2.5 text-ink'
+                    ? 'rounded-md border border-ink/35 bg-paper/95 px-2.5 text-ink'
                     : 'text-ink-soft'
                 )}
               >

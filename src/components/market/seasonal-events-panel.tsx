@@ -252,8 +252,8 @@ function DateStamp({ event, active }: { event: SeasonalEvent; active: boolean })
       aria-label={`Event dates ${startMonth} ${event.start.day} to ${endMonth} ${event.end.day}`}
     >
       <span
-        className="block border-b-[1.5px] border-ink px-1 py-0.5 text-[0.58rem] font-black uppercase tracking-wider text-white"
-        style={{ background: event.accent[0] }}
+        className="block border-b-[1.5px] border-ink px-1 py-0.5 text-[0.58rem] font-black uppercase tracking-wider"
+        style={{ background: event.accent[0], color: contrastInkForHex(event.accent[0]) }}
       >
         {sameMonth ? startMonth : `${startMonth}–${endMonth}`}
       </span>
@@ -421,8 +421,8 @@ function EventCard({
                 </h3>
                 {event.region !== 'Global' && (
                   <span
-                    className="rounded-full border border-ink px-1.5 py-px text-[0.6rem] font-black uppercase tracking-wide text-white"
-                    style={{ background: event.accent[1] }}
+                    className="rounded-full border border-ink px-1.5 py-px text-[0.6rem] font-black uppercase tracking-wide"
+                    style={{ background: event.accent[1], color: contrastInkForHex(event.accent[1]) }}
                   >
                     {event.region}
                   </span>

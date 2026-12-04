@@ -34,7 +34,7 @@ export function SettingsSegmentedControl<T extends string | number>({
   const onText = accent ? ACCENT[accent].on : gameType === 'solo' ? 'text-on-pink' : gameType ? 'text-on-cobalt' : 'text-paper';
 
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className={cn('relative isolate flex rounded-md border-2 border-ink bg-card', compact ? 'p-0.5' : 'p-1')}>
+    <div role="radiogroup" aria-label={ariaLabel} className={cn('relative isolate flex w-full min-w-0 rounded-md border-2 border-ink bg-card', compact ? 'p-0.5' : 'p-1')}>
       <div
         aria-hidden
         className={cn('absolute -z-10 rounded-[0.25rem] transition-transform duration-200 ease-out', compact ? 'inset-y-0.5 left-0.5' : 'inset-y-1 left-1', fill)}
@@ -58,7 +58,7 @@ export function SettingsSegmentedControl<T extends string | number>({
               playSound('click_pallo');
             }}
             className={cn(
-              'relative flex flex-1 items-center justify-center gap-1.5 rounded-[0.25rem] px-2 font-bold transition-colors duration-150',
+              'relative flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-[0.25rem] px-2 font-bold transition-colors duration-150',
               compact ? 'min-h-8 text-sm' : 'min-h-10 text-[0.95rem]',
               isActive ? onText : 'text-ink-soft hover:text-ink'
             )}

@@ -1777,17 +1777,25 @@ html[class*="paper-"]:not(.paper-plain) .home-mode-card::before {
     hsl(var(--card) / 0.76) 100%
   );
 }
-/* Keep homepage ModeCard text crisp when dark-toned board papers are worn on a light theme. */
+/* Keep homepage ModeCard & profile bar text crisp when dark-toned board papers are worn on a light theme. */
 html:not(.dark).paper-matrix .home-mode-card,
 html:not(.dark).paper-cyberpunk .home-mode-card,
 html:not(.dark).paper-vista .home-mode-card,
 html:not(.dark).paper-halloween .home-mode-card,
 html:not(.dark).paper-muertos .home-mode-card,
 html:not(.dark).paper-newyear .home-mode-card,
-html:not(.dark).paper-minecraft .home-mode-card {
+html:not(.dark).paper-minecraft .home-mode-card,
+html:not(.dark).paper-matrix .home-profile-bar,
+html:not(.dark).paper-cyberpunk .home-profile-bar,
+html:not(.dark).paper-vista .home-profile-bar,
+html:not(.dark).paper-halloween .home-profile-bar,
+html:not(.dark).paper-muertos .home-profile-bar,
+html:not(.dark).paper-newyear .home-profile-bar,
+html:not(.dark).paper-minecraft .home-profile-bar {
   color: #FFFFFF;
 }
-html:not(.dark).paper-minecraft .home-mode-card {
+html:not(.dark).paper-minecraft .home-mode-card,
+html:not(.dark).paper-minecraft .home-profile-bar {
   text-shadow: 2px 2px 0 #3F3F3F;
 }
 html:not(.dark).paper-matrix .home-mode-card::before,

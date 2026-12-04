@@ -381,8 +381,10 @@ export async function claimSpeed(uid: string, runId: string, solved: number, bes
   if (!/^[a-z0-9-]{8,64}$/i.test(runId)) throw new ApiError(400, 'Bad run id');
   // Longer clocks are easier: count the run as if it were played on two minutes.
   const mins = Math.max(1, Math.min(7, Number.isFinite(minutes) ? minutes : 2));
-  const words = Math.max(0, Math.min(25, Math.floor((solved * 2) / mins)));
-  const xp = Math.min(90, 10 + words * 7 + Math.min(10, Math.floor(best)) * 2);
+  const rawSolved = Math.max(0, Math.min(25, Math.floor(Number.isFinite(solved) ? solved : 0)));
+  const streak = Math.max(0, Math.min(rawSolved, Math.floor(Number.isFinite(best) ? best : 0)));
+  const words = Math.max(0, Math.min(25, Math.floor((rawSolved * 2) / mins)));
+  const xp = Math.min(90, 10 + words * 7 + Math.min(10, streak) * 2);
   const coins = Math.min(28, 3 + words * 2);
   const day = today();
   return adminDb.runTransaction(async (tx) => {
@@ -395,10 +397,10 @@ export async function claimSpeed(uid: string, runId: string, solved: number, bes
       uid,
       `${uid}_speed_${runId}`,
       { xp: Math.round(xp * factor), coins: Math.round(coins * factor) },
-      { source: 'speed', solved: words, best },
+      { source: 'speed', solved: words, best: streak },
       () => ({ speedClaims: { day, count: used + 1 } }),
       { speedBest: words },
-      { games: 1, wins: words >= 5 ? 1 : 0, speedBest: words, speedTotal: words }
+      { games: 1, wins: words >= 5 ? 1 : 0, speedBest: words, speedStreak: streak, speedTotal: words }
     );
   });
 }

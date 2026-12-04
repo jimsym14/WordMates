@@ -88,7 +88,7 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
           descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
         />
 
-        <PrintScroll contentClassName="space-y-5 px-5 py-5">
+        <PrintScroll contentClassName="space-y-4 px-4 py-4 sm:space-y-5 sm:px-5 sm:py-5">
           {/* Quick jump to live open Imposter tables */}
           <button
             type="button"
@@ -97,18 +97,18 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
               onClose();
               router.push('/lobbies?section=imposter');
             }}
-            className="flex w-full items-center justify-between gap-3 rounded-lg border-2 border-ink bg-sun/25 px-3.5 py-2.5 text-left transition-transform hover:-translate-y-px"
+            className="flex w-full min-w-0 items-center justify-between gap-2.5 rounded-lg border-2 border-ink bg-sun/25 px-3 py-2.5 text-left transition-transform hover:-translate-y-px sm:gap-3 sm:px-3.5"
           >
-            <span className="flex items-center gap-2.5">
+            <span className="flex min-w-0 flex-1 items-center gap-2.5">
               <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border-2 border-ink bg-sun text-on-sun">
                 <Compass className="h-4 w-4" />
               </span>
-              <span>
-                <span className="block font-display text-sm font-black leading-tight">Join an open table</span>
-                <span className="block text-xs text-ink-soft">Browse live Imposter rooms in Lobbies</span>
+              <span className="min-w-0">
+                <span className="block truncate font-display text-sm font-black leading-tight">Join an open table</span>
+                <span className="block truncate text-xs text-ink-soft">Browse live Imposter rooms in Lobbies</span>
               </span>
             </span>
-            <span className="stamp text-xs text-ink">Browse</span>
+            <span className="stamp shrink-0 text-xs text-ink">Browse</span>
           </button>
 
           {/* Deck / category */}
@@ -137,13 +137,14 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
             </div>
           </div>
 
-          {/* Clue laps & Imposters */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+          {/* Clue laps & Max seats (compact numeric options stay crisp side-by-side) */}
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            <div className="min-w-0 space-y-1.5">
               <p className="text-sm font-semibold">Clue laps</p>
               <SettingsSegmentedControl
                 aria-label="Clue laps"
                 accent="tomato"
+                compact
                 value={String(clueRounds)}
                 onChange={(v) => setClueRounds(Number(v))}
                 options={[
@@ -153,30 +154,14 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
                 ]}
               />
             </div>
-            <div className="space-y-1.5">
-              <p className="text-sm font-semibold">Imposters</p>
-              <SettingsSegmentedControl
-                aria-label="Imposters"
-                accent="tomato"
-                value={String(imposterCount)}
-                onChange={(v) => setImposterCount(Number(v))}
-                options={[
-                  { value: '1', label: '1' },
-                  { value: '2', label: '2 (6+)' },
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* Seats & Hint */}
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1.5">
+            <div className="min-w-0 space-y-1.5">
               <p className="flex items-center gap-1.5 text-sm font-semibold">
-                <Users className="h-4 w-4 text-ink-soft" /> Max seats
+                <Users className="h-4 w-4 shrink-0 text-ink-soft" /> Max seats
               </p>
               <SettingsSegmentedControl
                 aria-label="Max seats"
                 accent="tomato"
+                compact
                 value={String(maxPlayers)}
                 onChange={(v) => setMaxPlayers(Number(v))}
                 options={[
@@ -186,11 +171,30 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
                 ]}
               />
             </div>
-            <div className="space-y-1.5">
+          </div>
+
+          {/* Imposters & Hint (stack on narrow phones so labels never overflow) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0 space-y-1.5">
+              <p className="text-sm font-semibold">Imposters</p>
+              <SettingsSegmentedControl
+                aria-label="Imposters"
+                accent="tomato"
+                compact
+                value={String(imposterCount)}
+                onChange={(v) => setImposterCount(Number(v))}
+                options={[
+                  { value: '1', label: '1' },
+                  { value: '2', label: '2 (6+)' },
+                ]}
+              />
+            </div>
+            <div className="min-w-0 space-y-1.5">
               <p className="text-sm font-semibold">Imposter sees</p>
               <SettingsSegmentedControl
                 aria-label="Imposter hint"
                 accent="tomato"
+                compact
                 value={imposterHint ? 'cat' : 'none'}
                 onChange={(v) => setImposterHint(v === 'cat')}
                 options={[
@@ -202,11 +206,12 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
           </div>
 
           {/* Visibility */}
-          <div className="space-y-2">
+          <div className="min-w-0 space-y-2">
             <p className="text-sm font-semibold">Who can sit down</p>
             <SettingsSegmentedControl
               aria-label="Table visibility"
               accent="tomato"
+              compact
               value={visibility}
               onChange={(v) => setVisibility(v as 'public' | 'private')}
               options={[
@@ -214,7 +219,7 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
                   value: 'public',
                   label: (
                     <>
-                      <Globe className="h-4 w-4" /> Open table
+                      <Globe className="h-4 w-4 shrink-0" /> Open table
                     </>
                   ),
                 },
@@ -222,7 +227,7 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
                   value: 'private',
                   label: (
                     <>
-                      <Lock className="h-4 w-4" /> Passcode
+                      <Lock className="h-4 w-4 shrink-0" /> Passcode
                     </>
                   ),
                 },
@@ -244,7 +249,7 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
           {err && <p className="text-sm font-bold text-tomato">{err}</p>}
         </PrintScroll>
 
-        <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
+        <div className="shrink-0 border-t-2 border-ink px-4 py-3.5 pb-safe sm:px-5 sm:py-4">
           <button
             type="button"
             onClick={() => void createTable()}

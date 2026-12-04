@@ -10,6 +10,7 @@ export type EventMetric =
   | 'daily'
   | 'cleanWins'
   | 'speedBest'
+  | 'speedStreak'
   | 'speedTotal'
   | 'multiWins'
   | 'sharpWins'
@@ -23,13 +24,14 @@ export const EMPTY_EVENT_COUNTS: EventCounts = {
   daily: 0,
   cleanWins: 0,
   speedBest: 0,
+  speedStreak: 0,
   speedTotal: 0,
   multiWins: 0,
   sharpWins: 0,
   longest: 0,
 };
 
-const MAX_EVENT_METRICS: readonly EventMetric[] = ['speedBest', 'longest'];
+const MAX_EVENT_METRICS: readonly EventMetric[] = ['speedBest', 'speedStreak', 'longest'];
 
 export function applyEventCounts(cur: Partial<EventCounts> | undefined, delta: Partial<EventCounts>): EventCounts {
   const out: EventCounts = { ...EMPTY_EVENT_COUNTS, ...(cur ?? {}) };
@@ -105,7 +107,7 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
       { title: 'Warm Up the Press', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
       { title: 'Festive Mornings', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
       { title: 'Sharp Elf', description: 'Solve 4 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 4 },
-      { title: 'Sleigh-Speed Sprint', description: 'Solve 7+ words in a single Speed run', metric: 'speedBest', target: 7 },
+      { title: 'Sleigh-Speed Sprint', description: 'Solve 5 words in a row in Speed (any length or difficulty)', metric: 'speedStreak', target: 5 },
       { title: 'North Pole Champion', description: 'Win 12 matches during December', metric: 'wins', target: 12 }
     ),
   },
