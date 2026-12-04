@@ -7,6 +7,7 @@ import { useFx } from '@/components/fx/fx-provider';
 import { useSound } from '@/components/sound-provider';
 import { socialGet, socialPost } from '@/lib/social-client';
 import { CATALOG_BY_ID, DEFAULT_EQUIPPED, type ClaimResult, type RewardsState, type Slot } from '@/lib/rewards/catalog';
+import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
 import { normalizeCustomColorsMap, normalizePatternColors, type PatternColors } from '@/lib/rewards/palettes';
 import { isGuestProfile } from '@/types/user';
 import { forgetLooks } from '@/components/cosmetics/use-looks';
@@ -56,12 +57,14 @@ interface RewardsContextValue {
   /** Claims and plays the reward moment. Quietly does nothing for guests or repeats. */
   claim: (input: ClaimInput, opts?: { silent?: boolean }) => Promise<ClaimResult | null>;
   buy: (itemId: string) => Promise<void>;
+  buyPack: (packId: string) => Promise<void>;
   equip: (itemId: string) => Promise<void>;
+  equipPack: (packId: string) => Promise<void>;
   /** Save (or reset with null) custom two-ink colours for an owned banner or frame. */
   customize: (itemId: string, colors: PatternColors | null) => Promise<void>;
   redeem: (code: string) => Promise<string[]>;
-  /** Try an item on without owning it (reverts on `preview(null)`). */
-  preview: (itemId: string | null) => void;
+  /** Try one item or a whole pack of items on without owning them (reverts on `preview(null)`). */
+  preview: (itemIds: string | string[] | null) => void;
 }
 
 const RewardsContext = createContext<RewardsContextValue | null>(null);
@@ -161,6 +164,15 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     [commit, playCue]
   );
 
+  const buyPack = useCallback(
+    async (packId: string) => {
+      const { state: next } = await socialPost<{ state: RewardsState }>('/api/rewards/buy', { pack: packId });
+      commit(next);
+      playCue({ kind: 'unlock' });
+    },
+    [commit, playCue]
+  );
+
   const equip = useCallback(
     async (itemId: string) => {
       const item = CATALOG_BY_ID.get(itemId);
@@ -170,6 +182,28 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
         const { state: next } = await socialPost<{ state: RewardsState }>('/api/rewards/equip', { item: itemId });
         commit(next);
         if (user) forgetLooks(user.uid); // your look shows fresh everywhere
+      } catch (e) {
+        if (prev) commit(prev);
+        throw e;
+      }
+    },
+    [commit, user]
+  );
+
+  const equipPack = useCallback(
+    async (packId: string) => {
+      const pack = PACK_BY_ID.get(packId);
+      const prev = stateRef.current;
+      if (pack && prev) {
+        const status = evaluatePack(pack, prev.owned);
+        const optimisticEquipped = { ...prev.equipped };
+        for (const item of status.ownedItems) optimisticEquipped[item.slot] = item.key;
+        commit({ ...prev, equipped: optimisticEquipped });
+      }
+      try {
+        const { state: next } = await socialPost<{ state: RewardsState }>('/api/rewards/equip', { pack: packId });
+        commit(next);
+        if (user) forgetLooks(user.uid);
       } catch (e) {
         if (prev) commit(prev);
         throw e;
@@ -210,14 +244,19 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     [commit, playCue]
   );
 
-  const preview = useCallback((itemId: string | null) => {
+  const preview = useCallback((itemIds: string | string[] | null) => {
     const base = stateRef.current?.equipped ?? DEFAULT_EQUIPPED;
-    if (!itemId) {
+    if (!itemIds || (Array.isArray(itemIds) && itemIds.length === 0)) {
       applyEquipped(base);
       return;
     }
-    const item = CATALOG_BY_ID.get(itemId);
-    if (item) applyEquipped({ ...base, [item.slot]: item.key });
+    const list = Array.isArray(itemIds) ? itemIds : [itemIds];
+    const next = { ...base };
+    for (const id of list) {
+      const item = CATALOG_BY_ID.get(id);
+      if (item) next[item.slot] = item.key;
+    }
+    applyEquipped(next);
   }, []);
 
   const equipped = state?.equipped ?? (available || !profile ? cachedEquipped : null);
@@ -226,8 +265,8 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const bannerColors = equipped ? (customColors[`banner:${equipped.banner}`] ?? null) : null;
 
   const value = useMemo(
-    () => ({ state, equipped, customColors, frameColors, bannerColors, loading, available, refresh, claim, buy, equip, customize, redeem, preview }),
-    [state, equipped, customColors, frameColors, bannerColors, loading, available, refresh, claim, buy, equip, customize, redeem, preview]
+    () => ({ state, equipped, customColors, frameColors, bannerColors, loading, available, refresh, claim, buy, buyPack, equip, equipPack, customize, redeem, preview }),
+    [state, equipped, customColors, frameColors, bannerColors, loading, available, refresh, claim, buy, buyPack, equip, equipPack, customize, redeem, preview]
   );
 
   return <RewardsContext.Provider value={value}>{children}</RewardsContext.Provider>;

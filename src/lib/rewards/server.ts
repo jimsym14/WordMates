@@ -21,6 +21,7 @@ import {
   normalizePatternColors,
   type PatternColors,
 } from '@/lib/rewards/palettes';
+import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
 import { eloDelta, START_RATING } from '@/lib/ranked/elo';
 import { ACHIEVEMENT_BY_ID, applyCounts, earnedFrom, EMPTY_COUNTS, type Counts } from '@/lib/rewards/achievements';
 import { openSolved, type OpenQ } from '@/lib/play/modes';
@@ -354,6 +355,27 @@ export async function buyItem(uid: string, itemId: string): Promise<RewardsState
   });
 }
 
+export async function buyPack(uid: string, packId: string): Promise<RewardsState> {
+  const pack = PACK_BY_ID.get(packId);
+  if (!pack) throw new ApiError(400, 'Unknown pack');
+  return adminDb.runTransaction(async (tx) => {
+    const ref = adminDb.collection(REWARDS).doc(uid);
+    const [snap, ratingSnap] = await Promise.all([tx.get(ref), tx.get(adminDb.collection(RATINGS).doc(uid))]);
+    const r = (snap.data() as RewardsDoc) ?? {};
+    const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
+    const current = toState(r, rating);
+    const status = evaluatePack(pack, current.owned);
+    if (status.buyableMissing.length === 0) return current;
+    if ((r.coins ?? 0) < status.bundlePrice) throw new ApiError(402, 'Not enough coins');
+    const newlyOwned = status.buyableMissing.map((i) => i.id);
+    const owned = Array.from(new Set([...(r.owned ?? []), ...newlyOwned]));
+    const coins = (r.coins ?? 0) - status.bundlePrice;
+    const next = { ...r, coins, owned };
+    tx.set(ref, { coins, owned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    return toState(next, rating);
+  });
+}
+
 export async function equipItem(uid: string, itemId: string): Promise<RewardsState> {
   const item = CATALOG_BY_ID.get(itemId);
   if (!item) throw new ApiError(400, 'Unknown item');
@@ -363,6 +385,23 @@ export async function equipItem(uid: string, itemId: string): Promise<RewardsSta
   const batch = adminDb.batch();
   batch.set(adminDb.collection(REWARDS).doc(uid), { equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   // Mirror to the public profile so every player sees your frame, banner and custom inks.
+  batch.set(adminDb.collection('profiles').doc(uid), { cosmetics: publicCosmetics(equipped, state.customColors) }, { merge: true });
+  await batch.commit();
+  return { ...state, equipped };
+}
+
+export async function equipPack(uid: string, packId: string): Promise<RewardsState> {
+  const pack = PACK_BY_ID.get(packId);
+  if (!pack) throw new ApiError(400, 'Unknown pack');
+  const state = await getRewardsState(uid);
+  const status = evaluatePack(pack, state.owned);
+  if (status.ownedItems.length === 0) throw new ApiError(403, 'Unlock items in this pack first');
+  const equipped = { ...state.equipped };
+  for (const item of status.ownedItems) {
+    equipped[item.slot] = item.key;
+  }
+  const batch = adminDb.batch();
+  batch.set(adminDb.collection(REWARDS).doc(uid), { equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
   batch.set(adminDb.collection('profiles').doc(uid), { cosmetics: publicCosmetics(equipped, state.customColors) }, { merge: true });
   await batch.commit();
   return { ...state, equipped };

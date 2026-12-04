@@ -1,0 +1,412 @@
+'use client';
+
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { Check, Eye, Layers, Lock } from 'lucide-react';
+
+import { Banner } from '@/components/cosmetics/looks';
+import { ProfileFrame } from '@/components/profile-frame';
+import { useRewards } from '@/components/rewards-provider';
+import { useSound } from '@/components/sound-provider';
+import { useToast } from '@/hooks/use-toast';
+import { DEFAULT_EQUIPPED, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { evaluatePack, type StylePack } from '@/lib/rewards/packs';
+import { SocialClientError } from '@/lib/social-client';
+import { cn } from '@/lib/utils';
+
+const SLOT_SHORT: Record<Slot, string> = {
+  theme: 'Theme',
+  banner: 'Banner',
+  frame: 'Frame',
+  paper: 'Board',
+  keys: 'Keys',
+  tiles: 'Tiles',
+  ink: 'Ink',
+  title: 'Title',
+};
+
+function lockedSummary(items: CatalogItem[]): string {
+  const levels = items.map((i) => i.level).filter((n): n is number => typeof n === 'number');
+  const elos = items.map((i) => i.elo).filter((n): n is number => typeof n === 'number');
+  if (levels.length && !elos.length) {
+    const lo = Math.min(...levels);
+    const hi = Math.max(...levels);
+    return lo === hi ? `Level ${lo}` : `Levels ${lo}–${hi}`;
+  }
+  if (elos.length && !levels.length) {
+    const lo = Math.min(...elos);
+    const hi = Math.max(...elos);
+    return lo === hi ? `${lo} rating` : `${lo}–${hi} rating`;
+  }
+  if (levels.length && elos.length) {
+    return `Up to Level ${Math.max(...levels)} & ${Math.max(...elos)} rating`;
+  }
+  return 'Unlock by playing';
+}
+
+/**
+ * Composite Style Pack card: previews the pack's Banner, Frame, Theme swatch,
+ * Board paper and Keyboard keys together, lets players Hold-to-try the whole
+ * aesthetic at once, buy remaining coin pieces as a discounted bundle, or equip
+ * every owned piece in a single tap.
+ */
+export function PackCard({
+  pack,
+  room,
+  index,
+  tryDisabled,
+  onTryPack,
+}: {
+  pack: StylePack;
+  room: 'locker' | 'market';
+  index: number;
+  tryDisabled: boolean;
+  onTryPack: (items: CatalogItem[] | null) => void;
+}) {
+  const { state, equipped, customColors, available, buyPack, equipPack, preview } = useRewards();
+  const { playSound, triggerHaptic } = useSound();
+  const { toast } = useToast();
+
+  const [busy, setBusy] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [held, setHeld] = useState(false);
+  const holdTimer = useRef<number | null>(null);
+
+  const status = evaluatePack(pack, state?.owned);
+  const activeEq = equipped ?? DEFAULT_EQUIPPED;
+
+  const allOwnedWorn =
+    status.ownedItems.length > 0 &&
+    status.ownedItems.every((i) => activeEq[i.slot] === i.key);
+  const fullyWearing = status.complete && allOwnedWorn;
+  const affordable = (state?.coins ?? 0) >= status.bundlePrice;
+
+  const themeItem = status.items.find((i) => i.slot === 'theme');
+  const bannerItem = status.items.find((i) => i.slot === 'banner');
+  const frameItem = status.items.find((i) => i.slot === 'frame');
+  const paperItem = status.items.find((i) => i.slot === 'paper');
+  const keysItem = status.items.find((i) => i.slot === 'keys');
+
+  const startTry = useCallback(() => {
+    if (tryDisabled) return;
+    setHeld(true);
+    triggerHaptic('light');
+    preview(pack.items);
+    onTryPack(status.items);
+  }, [onTryPack, pack.items, preview, status.items, triggerHaptic, tryDisabled]);
+
+  const stopTry = useCallback(() => {
+    if (holdTimer.current) window.clearTimeout(holdTimer.current);
+    setHeld((h) => {
+      if (h) {
+        preview(null);
+        onTryPack(null);
+      }
+      return false;
+    });
+  }, [onTryPack, preview]);
+
+  useEffect(() => {
+    if (tryDisabled && held) stopTry();
+  }, [held, stopTry, tryDisabled]);
+
+  const handleWearPack = async () => {
+    if (!available || busy || status.ownedItems.length === 0) return;
+    setBusy(true);
+    try {
+      await equipPack(pack.id);
+      playSound('success_green');
+      toast({
+        title: `${pack.name} equipped`,
+        description: status.complete
+          ? `All ${status.items.length} pieces are now on.`
+          : `Equipped ${status.ownedItems.length} of ${status.items.length} owned pieces.`,
+      });
+    } catch (e) {
+      toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Couldn’t equip pack' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleBuyPack = async () => {
+    if (!available || busy || status.buyableMissing.length === 0) return;
+    if (!confirm) {
+      setConfirm(true);
+      playSound('click_pallo');
+      return;
+    }
+    setBusy(true);
+    try {
+      await buyPack(pack.id);
+      await equipPack(pack.id);
+      playSound('success_green');
+      toast({
+        title: `${pack.name} unlocked & equipped!`,
+        description: `All ${status.buyableMissing.length} pieces added to your locker.`,
+      });
+    } catch (e) {
+      toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Couldn’t buy pack' });
+    } finally {
+      setBusy(false);
+      setConfirm(false);
+    }
+  };
+
+  const themePaper = themeItem?.swatch[0] ?? '#F2EFE6';
+  const themeInk = themeItem?.swatch[1] ?? '#1B2140';
+  const themeAccent = themeItem?.swatch[2] ?? '#FF3E8A';
+  const themeDark = themeItem?.swatch[3];
+
+  const hasCustomKeyPreview =
+    keysItem && !['classic', 'typewriter', 'linotype', 'neon', 'teamo'].includes(keysItem.key);
+
+  const showWearPrimary = room === 'locker' || status.complete;
+  const showBuyPrimary = room === 'market' && status.buyableMissing.length > 0;
+
+  return (
+    <li className="animate-press-in" style={{ '--d': `${Math.min(index, 12) * 35}ms` } as CSSProperties}>
+      <div
+        className={cn(
+          'relative flex h-full flex-col rounded-md border-2 border-ink bg-card p-3 transition-[transform,box-shadow] duration-150',
+          fullyWearing || (room === 'locker' && allOwnedWorn)
+            ? 'shadow-[4px_4px_0_hsl(var(--kelly))]'
+            : 'shadow-print-sm',
+          held && 'scale-[1.02] shadow-[6px_6px_0_hsl(var(--pink))]'
+        )}
+      >
+        {(fullyWearing || (room === 'locker' && allOwnedWorn)) && (
+          <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-kelly px-2 py-0.5 text-xs font-bold text-on-kelly animate-stamp-in">
+            <Check className="h-3 w-3" /> {status.complete ? 'Wearing pack' : `Wearing ${status.ownedItems.length}/${status.items.length}`}
+          </span>
+        )}
+        {room === 'market' && status.savedCoins > 0 && (
+          <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-0.5 rounded-full border-2 border-ink bg-sun px-2 py-0.5 text-xs font-black text-on-sun shadow-print-sm">
+            −{pack.discountPct}%
+          </span>
+        )}
+
+        {/* Composite aesthetic showcase: Banner + Frame + Theme swatch + Board + Keyboard */}
+        <div className="overflow-hidden rounded-md border-2 border-ink bg-paper-sunk">
+          <div className="relative h-20 w-full">
+            {bannerItem ? (
+              <Banner
+                banner={bannerItem.key}
+                colors={customColors[bannerItem.id] ?? null}
+                className="flex h-full w-full items-center justify-between gap-2 px-3"
+              >
+                <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
+                  <ProfileFrame
+                    name="WM"
+                    frame={frameItem?.key ?? 'none'}
+                    colors={frameItem ? customColors[frameItem.id] ?? null : null}
+                    size={54}
+                  />
+                </span>
+                {themeItem && (
+                  <span
+                    className="relative flex h-11 w-16 shrink-0 overflow-hidden rounded border-2 border-ink shadow-print-sm"
+                    aria-hidden
+                  >
+                    <span className="flex flex-1 flex-col justify-between p-1" style={{ background: themePaper, color: themeInk }}>
+                      <span className="font-display text-xs font-black leading-none">Aa</span>
+                      <span className="h-1.5 w-5 rounded-sm" style={{ background: themeAccent }} />
+                    </span>
+                    {themeDark && (
+                      <span className="flex w-[38%] flex-col justify-between p-1" style={{ background: themeDark, color: themePaper }}>
+                        <span className="font-display text-[10px] font-black leading-none">Aa</span>
+                        <span className="h-1.5 w-3 rounded-sm" style={{ background: themeAccent }} />
+                      </span>
+                    )}
+                  </span>
+                )}
+              </Banner>
+            ) : (
+              <div
+                className="flex h-full w-full items-center justify-between gap-2 px-3"
+                style={{ background: themePaper, color: themeInk }}
+              >
+                <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
+                  <ProfileFrame
+                    name="WM"
+                    frame={frameItem?.key ?? 'none'}
+                    colors={frameItem ? customColors[frameItem.id] ?? null : null}
+                    size={54}
+                  />
+                </span>
+                <span className="h-3 w-12 rounded-sm border border-ink" style={{ background: themeAccent }} />
+              </div>
+            )}
+          </div>
+
+          {/* Board paper & mini keyboard strip */}
+          <div
+            className={cn(
+              'flex h-9 items-center justify-between gap-2 border-t-2 border-ink bg-paper-raised px-2.5',
+              paperItem && paperItem.key !== 'plain' && `paper-swatch-${paperItem.key}`
+            )}
+            aria-hidden
+          >
+            <span className="flex items-center gap-1">
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-ink bg-kelly font-display text-[10px] font-black text-on-kelly">
+                W
+              </span>
+              <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-ink bg-sun font-display text-[10px] font-black text-on-sun">
+                M
+              </span>
+            </span>
+            {keysItem && (
+              <span className={cn('flex items-center gap-1', hasCustomKeyPreview && `keys-preview-${keysItem.key}`)}>
+                {['Q', 'W', 'E'].map((ch, idx) =>
+                  hasCustomKeyPreview ? (
+                    <span
+                      key={ch}
+                      className={cn(
+                        'key-sample grid h-6 w-5 place-items-center text-[10px] font-extrabold',
+                        idx === 2 && 'key-sample-wide'
+                      )}
+                    >
+                      {ch}
+                    </span>
+                  ) : (
+                    <span
+                      key={ch}
+                      className="grid h-6 w-5 place-items-center rounded-[3px] border text-[10px] font-bold"
+                      style={{
+                        background: keysItem.swatch[0] ?? '#FBF9F3',
+                        color: keysItem.swatch[1] ?? '#1B2140',
+                        borderColor: keysItem.swatch[1] ?? '#1B2140',
+                      }}
+                    >
+                      {ch}
+                    </span>
+                  )
+                )}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {/* Title, tagline & ownership count */}
+        <div className="mt-2.5 flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate font-display text-lg font-extrabold leading-tight">{pack.name}</p>
+            <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-ink-soft">{pack.tagline}</p>
+          </div>
+          <span className="numeral shrink-0 rounded-full border border-ink/25 bg-paper px-2 py-0.5 text-[11px] font-bold text-ink-soft">
+            {status.ownedItems.length}/{status.items.length}
+          </span>
+        </div>
+
+        {/* Piece pills */}
+        <div className="mt-2 flex flex-wrap gap-1">
+          {status.items.map((piece) => {
+            const isOwned = status.ownedItems.some((o) => o.id === piece.id);
+            return (
+              <span
+                key={piece.id}
+                className={cn(
+                  'inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none',
+                  isOwned
+                    ? 'border-ink/40 bg-kelly/15 text-ink'
+                    : 'border-ink/20 bg-paper text-ink-soft'
+                )}
+              >
+                {isOwned && <Check className="h-2.5 w-2.5 text-kelly" />}
+                {SLOT_SHORT[piece.slot]}
+              </span>
+            );
+          })}
+        </div>
+
+        {/* Actions */}
+        <div className="mt-auto grid gap-1.5 pt-3">
+          <button
+            type="button"
+            disabled={tryDisabled}
+            onPointerDown={(e) => {
+              if (tryDisabled) return;
+              e.preventDefault();
+              (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+              holdTimer.current = window.setTimeout(startTry, 120);
+            }}
+            onPointerUp={stopTry}
+            onPointerCancel={stopTry}
+            onContextMenu={(e) => e.preventDefault()}
+            onKeyDown={(e) => {
+              if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                e.preventDefault();
+                startTry();
+              }
+            }}
+            onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
+            onBlur={stopTry}
+            aria-label={`Hold to try ${pack.name} pack`}
+            className={cn(
+              'relative h-9 w-full touch-none select-none overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold transition-colors [-webkit-touch-callout:none] sm:text-sm',
+              held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
+            )}
+          >
+            <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />
+            <span className="relative inline-flex items-center justify-center gap-1.5 whitespace-nowrap">
+              <Eye className="h-3.5 w-3.5 shrink-0" />
+              {held ? 'Trying full pack' : 'Hold to try pack'}
+            </span>
+          </button>
+
+          {showWearPrimary ? (
+            allOwnedWorn ? (
+              <span className="grid h-10 place-items-center text-center text-xs font-semibold text-ink-soft">
+                {status.complete ? 'All pieces on now' : `Wearing all ${status.ownedItems.length} owned pieces`}
+              </span>
+            ) : (
+              <button
+                type="button"
+                disabled={busy || !available}
+                onClick={() => void handleWearPack()}
+                className="btn-press h-10 bg-kelly text-sm text-on-kelly [--press:3px]"
+              >
+                <Layers className="h-4 w-4 shrink-0" />
+                {busy
+                  ? 'Applying…'
+                  : status.complete
+                    ? 'Wear pack'
+                    : `Wear ${status.ownedItems.length} owned`}
+              </button>
+            )
+          ) : showBuyPrimary ? (
+            <button
+              type="button"
+              onClick={() => void handleBuyPack()}
+              onBlur={() => setConfirm(false)}
+              disabled={busy || !available || !affordable}
+              className={cn(
+                'btn-press h-10 text-sm [--press:3px]',
+                confirm ? 'bg-sun text-on-sun' : 'bg-pink text-on-pink'
+              )}
+            >
+              {busy ? (
+                'Unlocking…'
+              ) : confirm ? (
+                `Spend ${status.bundlePrice}¢ & wear`
+              ) : (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>
+                    {status.ownedItems.length > 0 ? 'Complete pack' : 'Buy pack'}, {status.bundlePrice}¢
+                  </span>
+                  {status.savedCoins > 0 && (
+                    <span className="text-xs line-through opacity-75">{status.rawPrice}¢</span>
+                  )}
+                </span>
+              )}
+            </button>
+          ) : (
+            <span className="inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold text-ink-soft">
+              <Lock className="h-3.5 w-3.5 shrink-0" />
+              {available ? lockedSummary(status.lockedMissing) : 'Make an account to unlock'}
+            </span>
+          )}
+        </div>
+      </div>
+    </li>
+  );
+}

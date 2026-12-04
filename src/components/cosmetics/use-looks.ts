@@ -65,7 +65,7 @@ export const forgetLooks = (uid: string) => {
 };
 
 export function useLooks(uid: string | null | undefined) {
-  const { user, loading: authLoading } = useFirebase();
+  const { user, isAuthReady } = useFirebase();
   // Remember whose answer this is, so a seat that changes hands never wears the last player's face.
   const [held, setHeld] = useState<{ id: string; v: PlayerLooks | null } | null>(null);
   const [rev, setRev] = useState(0);
@@ -90,7 +90,7 @@ export function useLooks(uid: string | null | undefined) {
   useEffect(() => {
     if (!uid || uid === 'bot') return;
     // Wait until Firebase auth has resolved a user so /api/looks never fails with a premature 401.
-    if (authLoading || !user) return;
+    if (!isAuthReady || !user) return;
     const hit = cache.get(uid);
     if (hit && Date.now() - hit.at < TTL) return;
 
@@ -122,7 +122,7 @@ export function useLooks(uid: string | null | undefined) {
       live = false;
       if (retryTimer) window.clearTimeout(retryTimer);
     };
-  }, [uid, rev, user, authLoading]);
+  }, [uid, rev, user, isAuthReady]);
 
   return looks;
 }

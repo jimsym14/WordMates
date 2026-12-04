@@ -2,7 +2,7 @@
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Check, Coins, Eye, Lock, Palette, Shirt, Store } from 'lucide-react';
+import { Check, Coins, Eye, Layers, Lock, Palette, Shirt, Store } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
@@ -10,8 +10,10 @@ import { useSound } from '@/components/sound-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { ItemPreview, requirement } from '@/components/market/item-preview';
 import { InkStudioDialog } from '@/components/market/ink-studio';
+import { PackCard } from '@/components/market/pack-card';
 import { useToast } from '@/hooks/use-toast';
 import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { evaluatePack, PACKS } from '@/lib/rewards/packs';
 import { isCustomizableItem, type PatternColors } from '@/lib/rewards/palettes';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
 import { KeyboardMirror } from '@/components/cosmetics/keyboard-mirror';
@@ -30,7 +32,7 @@ import { cn } from '@/lib/utils';
  */
 
 type Room = 'locker' | 'market';
-type Shelf = Slot | 'achievements';
+type Shelf = 'packs' | Slot | 'achievements';
 const SLOTS: { id: Slot; label: string }[] = [
   { id: 'theme', label: 'Themes' },
   { id: 'frame', label: 'Frames' },
@@ -71,10 +73,10 @@ function Styles() {
   const { state, equipped, customColors, available, preview, buy, equip, customize } = useRewards();
   const { playSound } = useSound();
   const { toast } = useToast();
-  const [slot, setSlot] = useState<Shelf>('theme');
+  const [slot, setSlot] = useState<Shelf>('packs');
   const [filter, setFilter] = useState<Filter>('all');
-  // Hold-to-try preview (completely isolated from Customize modal)
-  const [trying, setTrying] = useState<CatalogItem | null>(null);
+  // Hold-to-try preview (supports either one item or a whole Pack; isolated from Customize modal)
+  const [tryingItems, setTryingItems] = useState<CatalogItem[] | null>(null);
   // Dedicated Ink Studio window target
   const [customizing, setCustomizing] = useState<CatalogItem | null>(null);
   // True once the page scrolls past the Locker/Market switch, showing a toggle in the top banner
@@ -100,7 +102,7 @@ function Styles() {
   }, []);
 
   const clearTry = useCallback(() => {
-    setTrying(null);
+    setTryingItems(null);
     preview(null);
   }, [preview]);
 
@@ -118,7 +120,15 @@ function Styles() {
     (item: CatalogItem | null) => {
       // Ignore try-on while the Customize modal is open
       if (customizing) return;
-      setTrying(item);
+      setTryingItems(item ? [item] : null);
+    },
+    [customizing]
+  );
+
+  const handleTryPackChange = useCallback(
+    (items: CatalogItem[] | null) => {
+      if (customizing) return;
+      setTryingItems(items && items.length ? items : null);
     },
     [customizing]
   );
@@ -127,7 +137,7 @@ function Styles() {
     (r: string, shelf?: Shelf) => {
       clearTry();
       if (shelf) setSlot(shelf);
-      else if (r === 'market') setSlot((s) => (s === 'achievements' ? 'theme' : s));
+      else if (r === 'market') setSlot((s) => (s === 'achievements' ? 'packs' : s));
       router.replace(r === 'market' ? '/styles?tab=market' : '/styles', { scroll: false });
     },
     [clearTry, router]
@@ -142,6 +152,25 @@ function Styles() {
     return c;
   }, [visible, inRoom]);
 
+  const roomPacks = useMemo(() => {
+    const ownedIds = state?.owned;
+    const entries = PACKS.map((pack) => ({ pack, status: evaluatePack(pack, ownedIds) })).filter(
+      ({ pack, status }) => !pack.secret || status.ownedItems.length > 0
+    );
+    if (room === 'locker') {
+      return entries
+        .filter(({ status }) => status.complete || status.ownedItems.length >= 2)
+        .sort((a, b) => Number(b.status.complete) - Number(a.status.complete) || b.status.ownedItems.length - a.status.ownedItems.length);
+    }
+    return entries
+      .filter(({ status }) => !status.complete)
+      .filter(({ status }) => {
+        if (filter === 'all') return true;
+        if (filter === 'buy') return status.buyableMissing.length > 0;
+        return status.buyableMissing.length === 0 && status.lockedMissing.length > 0;
+      });
+  }, [filter, room, state?.owned]);
+
   const items = useMemo(
     () =>
       visible
@@ -150,7 +179,10 @@ function Styles() {
     [visible, slot, inRoom, room, filter]
   );
 
-  const wearing = (s: Slot) => (trying?.slot === s ? trying.key : equipped?.[s] ?? DEFAULT_EQUIPPED[s]);
+  const wearing = (s: Slot) => {
+    const tried = tryingItems?.find((i) => i.slot === s);
+    return tried ? tried.key : equipped?.[s] ?? DEFAULT_EQUIPPED[s];
+  };
   const equippedFrameKey = equipped?.frame ?? DEFAULT_EQUIPPED.frame;
   const equippedBannerKey = equipped?.banner ?? DEFAULT_EQUIPPED.banner;
   const frameKey = wearing('frame');
@@ -180,6 +212,7 @@ function Styles() {
   const lp = state ? levelProgress(state.xp) : null;
   const earned = state?.achievements.length ?? 0;
   const shelves: { id: Shelf; label: string; n?: number }[] = [
+    { id: 'packs', label: 'Packs', n: roomPacks.length },
     ...SLOTS.map((s) => ({ ...s, n: counts[s.id] ?? 0 })),
     ...(room === 'locker' ? [{ id: 'achievements' as Shelf, label: 'Trophies', n: earned }] : []),
   ];
@@ -344,6 +377,15 @@ function Styles() {
         ))}
       </div>
 
+      {slot === 'packs' && (
+        <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ink-soft">
+          <Layers className="h-3.5 w-3.5 shrink-0 text-pink" />
+          {room === 'market'
+            ? 'Every pack matches one aesthetic across Theme, Banner, Frame, Board and Keyboard — Hold to try the whole look, or save 15% buying the bundle.'
+            : 'Equip an entire matching aesthetic in one tap. Packs appear here as soon as you own two or more pieces.'}
+        </p>
+      )}
+
       {(slot === 'frame' || slot === 'banner') && (
         <p className="mt-3 flex items-center gap-1.5 text-xs font-medium text-ink-soft">
           <Palette className="h-3.5 w-3.5 shrink-0 text-pink" />
@@ -372,6 +414,43 @@ function Styles() {
 
       {slot === 'achievements' ? (
         <Achievements />
+      ) : slot === 'packs' ? (
+        roomPacks.length === 0 ? (
+          <div className="mx-auto mt-10 max-w-xs pb-12 text-center">
+            {room === 'locker' ? (
+              <>
+                <p className="font-display text-xl font-bold">No packs collected yet</p>
+                <button type="button" onClick={() => goRoom('market', 'packs')} className="btn-press mt-3 h-10 bg-pink px-4 text-sm text-on-pink [--press:3px]">
+                  <Store className="mr-1.5 inline h-4 w-4" /> Browse packs
+                </button>
+              </>
+            ) : (
+              <>
+                <p className="font-display text-xl font-bold">
+                  {filter === 'all' ? 'You own every pack!' : 'No packs match that filter'}
+                </p>
+                {filter === 'all' && (
+                  <button type="button" onClick={() => goRoom('locker', 'packs')} className="btn-press mt-3 h-10 bg-kelly px-4 text-sm text-on-kelly [--press:3px]">
+                    <Shirt className="mr-1.5 inline h-4 w-4" /> Open your packs
+                  </button>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <ul key={`${room}-packs-${filter}`} className="mt-4 grid grid-cols-1 gap-3.5 pb-12 sm:grid-cols-2 lg:grid-cols-3">
+            {roomPacks.map(({ pack }, i) => (
+              <PackCard
+                key={pack.id}
+                pack={pack}
+                room={room}
+                index={i}
+                tryDisabled={Boolean(customizing)}
+                onTryPack={handleTryPackChange}
+              />
+            ))}
+          </ul>
+        )
       ) : items.length === 0 ? (
         <div className="mx-auto mt-10 max-w-xs pb-12 text-center">
           {room === 'locker' ? (
