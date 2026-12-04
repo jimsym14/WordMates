@@ -5,9 +5,10 @@ import { useRouter } from 'next/navigation';
 import { CaseSensitive, Globe, Handshake, Hourglass, Lock, Swords, Timer, Trophy, User, UserPlus } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
+import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
 import { FriendPicker, type PickedFriend } from '@/components/play/friend-picker';
 import { howToSteps } from '@/components/play/how-to';
-import { ACCENT, BestOfPicker, ClockPicker, LetterCountPicker, ModeHeader, ModeInfoPanel, OptionCard, PickerLabel, type Accent } from '@/components/play/mode-kit';
+import { ACCENT, BestOfPicker, ClockPicker, LetterCountPicker, ModeHeader, ModeInfoPanel, PickerLabel, type Accent } from '@/components/play/mode-kit';
 import { Arena, type ArenaMode } from '@/components/play/arena';
 import { PrintScroll } from '@/components/print-scroll';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
@@ -210,34 +211,38 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
                 }}
               />
 
-              <section className="space-y-2">
-                <PickerLabel icon={<Globe className="h-4 w-4" />}>Who can sit down</PickerLabel>
-                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Lobby">
-                  <OptionCard
-                    on={visibility === 'public'}
-                    accent={accent}
-                    icon={<Globe className="h-4 w-4" />}
-                    title="Public"
-                    body="Listed in open lobbies"
-                    onClick={() => {
-                      if (visibility === 'public') return;
-                      playSound('click_pallo');
-                      setPicked('public');
-                    }}
-                  />
-                  <OptionCard
-                    on={visibility === 'private'}
-                    accent={accent}
-                    icon={<Lock className="h-4 w-4" />}
-                    title="Private"
-                    body="Code or invite only"
-                    onClick={() => {
-                      if (visibility === 'private') return;
-                      playSound('click_pallo');
-                      setPicked('private');
-                    }}
-                  />
-                </div>
+              <section className="space-y-1.5">
+                <PickerLabel
+                  icon={visibility === 'private' ? <Lock className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
+                  hint={visibility === 'private' ? 'code or invite only' : 'listed in open lobbies'}
+                >
+                  Lobby
+                </PickerLabel>
+                <SettingsSegmentedControl
+                  aria-label="Lobby visibility"
+                  accent={accent}
+                  compact
+                  value={visibility}
+                  onChange={setPicked}
+                  options={[
+                    {
+                      value: 'public',
+                      label: (
+                        <>
+                          <Globe className="h-3.5 w-3.5" /> Public
+                        </>
+                      ),
+                    },
+                    {
+                      value: 'private',
+                      label: (
+                        <>
+                          <Lock className="h-3.5 w-3.5" /> Private
+                        </>
+                      ),
+                    },
+                  ]}
+                />
               </section>
 
               {!guest && (

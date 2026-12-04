@@ -48,29 +48,45 @@ export interface Achievement {
   progress: (c: Counts) => number;
   /** Title key unlocked with it, if any. */
   title?: string;
+  /** One-time coin bounty awarded when earned. */
+  coins?: number;
 }
 
 const upTo = (v: number, n: number) => Math.min(1, v / n);
 
 export const ACHIEVEMENTS: Achievement[] = [
-  { id: 'first-ink', name: 'First edition', body: 'Finish your first game of any kind.', progress: (c) => upTo(c.games + c.words, 1) },
-  { id: 'regular', name: 'Regular', body: 'Solve 10 daily words.', progress: (c) => upTo(c.daily, 10), title: 'regular' },
-  { id: 'early-bird', name: 'Early bird', body: 'Reach a 7-day daily streak.', progress: (c) => upTo(c.streak, 7), title: 'early-bird' },
-  { id: 'month', name: 'Every morning', body: 'Reach a 30-day daily streak.', progress: (c) => upTo(c.streak, 30), title: 'subscriber' },
-  { id: 'rival', name: 'Rival', body: 'Win 10 head-to-head classic games.', progress: (c) => upTo(c.versusWins, 10), title: 'rival' },
-  { id: 'team', name: 'Team player', body: 'Play 10 co-op games.', progress: (c) => upTo(c.coop, 10), title: 'team-player' },
-  { id: 'wordsmith', name: 'Wordsmith', body: 'Find a seven-letter word in Rack, Trail or Splice.', progress: (c) => upTo(c.longest, 7), title: 'wordsmith' },
-  { id: 'all-rounder', name: 'All-rounder', body: 'Finish 25 word games.', progress: (c) => upTo(c.words, 25) },
-  { id: 'bot-breaker', name: 'Bot breaker', body: 'Beat the sharp bot.', progress: (c) => upTo(c.sharpWins, 1), title: 'bot-breaker' },
+  {
+    id: 'first-ink',
+    name: 'First edition',
+    body: 'Finish your first game of any kind.',
+    progress: (c) => upTo(c.games + c.words + c.daily + (c.speedBest > 0 ? 1 : 0), 1),
+    coins: 25,
+  },
+  { id: 'regular', name: 'Regular', body: 'Solve 10 daily words.', progress: (c) => upTo(c.daily, 10), title: 'regular', coins: 50 },
+  { id: 'early-bird', name: 'Early bird', body: 'Reach a 7-day daily streak.', progress: (c) => upTo(c.streak, 7), title: 'early-bird', coins: 60 },
+  { id: 'month', name: 'Every morning', body: 'Reach a 30-day daily streak.', progress: (c) => upTo(c.streak, 30), title: 'subscriber', coins: 150 },
+  { id: 'rival', name: 'Rival', body: 'Win 10 head-to-head classic games.', progress: (c) => upTo(c.versusWins, 10), title: 'rival', coins: 60 },
+  { id: 'team', name: 'Team player', body: 'Play 10 co-op games.', progress: (c) => upTo(c.coop, 10), title: 'team-player', coins: 50 },
+  {
+    id: 'wordsmith',
+    name: 'Wordsmith',
+    body: 'Find a seven-letter word in Trail or Splice.',
+    progress: (c) => upTo(c.longest, 7),
+    title: 'wordsmith',
+    coins: 40,
+  },
+  { id: 'all-rounder', name: 'All-rounder', body: 'Finish 25 word games.', progress: (c) => upTo(c.words, 25), coins: 75 },
+  { id: 'bot-breaker', name: 'Bot breaker', body: 'Beat the sharp bot.', progress: (c) => upTo(c.sharpWins, 1), title: 'bot-breaker', coins: 50 },
   {
     id: 'mind-reader',
     name: 'Mind reader',
     body: 'Solve a Twenty-One in 8 questions or fewer.',
     progress: (c) => (c.mindReader && c.mindReader <= 8 ? 1 : 0),
     title: 'mind-reader',
+    coins: 50,
   },
-  { id: 'twenty', name: 'Good questions', body: 'Find 5 things in Twenty-One’s anything rounds.', progress: (c) => upTo(c.openSolved, 5) },
-  { id: 'quick', name: 'Quick draw', body: 'Solve 10 words in one Speed run.', progress: (c) => upTo(c.speedBest, 10), title: 'quick-draw' },
+  { id: 'twenty', name: 'Good questions', body: 'Find 5 things in Twenty-One’s anything rounds.', progress: (c) => upTo(c.openSolved, 5), coins: 60 },
+  { id: 'quick', name: 'Quick draw', body: 'Solve 10 words in one Speed run.', progress: (c) => upTo(c.speedBest, 10), title: 'quick-draw', coins: 60 },
 ];
 
 export const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));

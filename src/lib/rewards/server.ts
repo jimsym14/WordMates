@@ -10,6 +10,7 @@ import {
   DEFAULT_EQUIPPED,
   FREE_ITEMS,
   levelForXp,
+  levelUpCoins,
   type ClaimResult,
   type RewardsState,
   type Slot,
@@ -136,21 +137,40 @@ async function grant(
   const counts = delta ? applyCounts(current.counts, delta) : { ...EMPTY_COUNTS, ...(current.counts ?? {}) };
   const had = current.achievements ?? [];
   const achieved = earnedFrom(counts).filter((id) => !had.includes(id));
+  const nextXp = (current.xp ?? 0) + amount.xp;
+  const nextLevel = levelForXp(nextXp);
+  // Bonus coins for every new level crossed and every newly earned achievement.
+  let levelBonus = 0;
+  for (let lvl = before.level + 1; lvl <= nextLevel; lvl += 1) {
+    levelBonus += levelUpCoins(lvl);
+  }
+  const achievementBonus = achieved.reduce((sum, id) => sum + (ACHIEVEMENT_BY_ID.get(id)?.coins ?? 0), 0);
+  const totalCoins = amount.coins + levelBonus + achievementBonus;
+
   const next: RewardsDoc = {
     ...current,
-    xp: (current.xp ?? 0) + amount.xp,
-    coins: (current.coins ?? 0) + amount.coins,
+    xp: nextXp,
+    coins: (current.coins ?? 0) + totalCoins,
     ...(extra ? extra(current) : {}),
     counts,
     achievements: [...had, ...achieved],
   };
   tx.set(rewardsRef, { ...next, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-  tx.set(claimRef, { uid, ...amount, ...meta, createdAt: FieldValue.serverTimestamp() });
+  tx.set(claimRef, {
+    uid,
+    xp: amount.xp,
+    coins: totalCoins,
+    baseCoins: amount.coins,
+    levelBonus,
+    achievementBonus,
+    ...meta,
+    createdAt: FieldValue.serverTimestamp(),
+  });
   const after = toState(next, rating);
   const unlocked = after.owned.filter((id) => !before.owned.includes(id)).map((id) => CATALOG_BY_ID.get(id)?.name ?? id);
   return {
     xp: amount.xp,
-    coins: amount.coins,
+    coins: totalCoins,
     level: after.level,
     levelUp: after.level > before.level ? after.level : null,
     unlocked,
@@ -188,15 +208,15 @@ export async function claimGame(uid: string, gameId: string): Promise<ClaimResul
     const spare = Math.max(0, (g.maxAttempts ?? 6) - tries);
     const roundsWon = g.matchState?.scores?.[uid] ?? 0;
 
-    let xp = won ? 25 + spare * 5 : draw ? 12 : 6;
-    let coins = won ? 8 + spare * 2 : draw ? 4 : 2;
+    let xp = won ? 28 + spare * 5 : draw ? 16 : 10;
+    let coins = won ? 10 + spare * 2 : draw ? 6 : 4;
     if (g.gameType === 'multiplayer') {
-      xp += 5 + roundsWon * 8;
-      coins += roundsWon * 2;
+      xp += 8 + roundsWon * 8;
+      coins += 3 + roundsWon * 3;
     }
-    if (g.ranked && won) {
-      xp += 15;
-      coins += 5;
+    if (g.ranked) {
+      xp += won ? 16 : 6;
+      coins += won ? 8 : 3;
     }
     const versus = g.gameType === 'multiplayer' && !coop;
     return grant(tx, uid, `${uid}_game_${gameId}`, { xp, coins }, { source: 'game', gameId, won }, undefined, {
@@ -222,8 +242,8 @@ export async function claimDaily(uid: string, date: string): Promise<ClaimResult
     const won = entry.result === 'won' || entry.solved === true;
     const streak = Math.min(30, p?.daily?.streak ?? 0);
     const spare = Math.max(0, 6 - (entry.guesses ?? 6));
-    const xp = won ? 35 + spare * 5 + streak : 10;
-    const coins = won ? 12 + Math.floor(streak / 3) : 3;
+    const xp = won ? 45 + spare * 6 + streak : 15;
+    const coins = won ? 18 + Math.min(12, Math.floor(streak / 2)) : 6;
     return grant(tx, uid, `${uid}_daily_${date}`, { xp, coins }, { source: 'daily', date, won }, undefined, {
       daily: won ? 1 : 0,
       streak: p?.daily?.streak ?? 0,
@@ -237,8 +257,8 @@ export async function claimSpeed(uid: string, runId: string, solved: number, bes
   // Longer clocks are easier: count the run as if it were played on two minutes.
   const mins = Math.max(1, Math.min(4, Math.round(minutes)));
   const words = Math.max(0, Math.min(25, Math.floor((solved * 2) / mins)));
-  const xp = Math.min(120, 8 + words * 9 + Math.min(10, Math.floor(best)) * 2);
-  const coins = Math.min(40, words * 3);
+  const xp = Math.min(90, 10 + words * 7 + Math.min(10, Math.floor(best)) * 2);
+  const coins = Math.min(28, 3 + words * 2);
   const day = today();
   return adminDb.runTransaction(async (tx) => {
     const r = (await tx.get(adminDb.collection(REWARDS).doc(uid))).data() as RewardsDoc | undefined;
@@ -267,6 +287,7 @@ type PlayData = {
   words?: Record<string, string[]>;
   log?: Record<string, AskAnswer[]>;
   qa?: Record<string, OpenQ[]>;
+  speed?: { min?: number } | null;
   result?: { scores?: Record<string, number>; winner?: string | null } | null;
 };
 
@@ -279,19 +300,28 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
     if (!d.players?.includes(uid)) throw new ApiError(403, 'Not a player in this game');
 
     const versus = d.style === 'pvp' || d.style === 'bot';
+    const coop = d.style === 'coop';
     const won = versus && d.result?.winner === uid;
     const draw = versus && d.result?.winner === 'draw';
     const score = d.result?.scores?.[uid] ?? 0;
     const asks = d.game === 'asks';
     const open = d.variant === 'open';
+    const speedWordsNorm =
+      d.game === 'speed' ? Math.max(0, Math.min(25, Math.floor((score * 2) / Math.max(1, Math.min(4, Math.round(d.speed?.min ?? 3)))))) : 0;
     // Timed games score in hundreds, Twenty-One in questions left (0–21).
-    // Speed versus scores in words solved.
-    const effort = asks ? score * 3 : d.game === 'speed' ? Math.min(60, score * 4) : Math.min(60, Math.round(score / 250));
-    const xp = Math.min(110, 10 + effort + (won ? 20 : draw ? 8 : 0));
-    const coins = Math.min(30, 2 + Math.floor(effort / 4) + (won ? 6 : draw ? 2 : 0));
+    // Speed versus scores in words solved, normalised to a 2-minute clock like solo Speed.
+    // In Anything duels, credit the chooser for questions answered even if the asker guesses it.
+    const openTurns = open ? Math.max(0, ...Object.values(d.qa ?? {}).map((l) => l.length)) : 0;
+    const effort = asks
+      ? Math.min(60, Math.max(score * 3, open ? Math.min(30, openTurns * 2) : 0))
+      : d.game === 'speed'
+        ? Math.min(60, speedWordsNorm * 5)
+        : Math.min(60, Math.round(score / 200));
+    const xp = Math.min(100, 14 + effort + (won ? 20 : draw ? 10 : coop ? 12 : 0));
+    const coins = Math.min(30, 5 + Math.floor(effort / 3) + (won ? 7 : draw ? 3 : coop ? 5 : 0));
 
     const words = d.words?.[uid] ?? [];
-    const coopKey = d.style === 'coop' ? 'team' : uid;
+    const coopKey = coop ? 'team' : uid;
     const log = d.log?.[coopKey] ?? [];
     const qa = d.qa?.[uid] ?? [];
     const solvedIn = open ? (openSolved(qa) ? qa.length : 0) : asks && asksSolved(log) ? log.length : 0;
@@ -299,10 +329,11 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
       words: 1,
       wordWins: won ? 1 : 0,
       sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
-      coop: d.style === 'coop' ? 1 : 0,
+      coop: coop ? 1 : 0,
       longest: words.reduce((m, w) => Math.max(m, w.length), 0),
       mindReader: !open && solvedIn ? solvedIn : 0,
       openSolved: open && solvedIn ? 1 : 0,
+      speedBest: speedWordsNorm,
     });
   });
 }
@@ -435,7 +466,7 @@ export async function settleRanked(callerUid: string, gameId: string) {
 
     const write = (i: number, rating: number, delta: number, score: number) => {
       const prev = cur[i];
-      const elo = Math.max(100, rating + delta);
+      const elo = Math.max(800, rating + delta);
       tx.set(refs[i], {
         elo,
         peak: Math.max(prev?.peak ?? START_RATING, elo),

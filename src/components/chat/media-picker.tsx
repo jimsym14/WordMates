@@ -1,9 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Loader2, Plus, Search, Sparkles, Sticker, Trash2, X } from 'lucide-react';
+import { Loader2, Plus, Scissors, Search, Sparkles, Sticker, Trash2, X } from 'lucide-react';
 
 import { STICKER_DELETED_EVENT } from '@/components/chat/chat-media';
+import { StickerCutterModal } from '@/components/chat/sticker-cutter-modal';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { socialDelete, socialGet, socialPost, SocialClientError } from '@/lib/social-client';
@@ -247,6 +248,15 @@ export function MediaPicker({
   const [sendingEphemeral, setSendingEphemeral] = useState(false);
   const [manageMode, setManageMode] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [cutTarget, setCutTarget] = useState<{ file: File; mode: 'save' | 'ephemeral' } | null>(null);
+  const cutInputRef = useRef<HTMLInputElement>(null);
+  const cutModeRef = useRef<'save' | 'ephemeral'>('save');
+
+  const openCutPicker = (mode: 'save' | 'ephemeral') => {
+    cutModeRef.current = mode;
+    playSound('pop_tap');
+    cutInputRef.current?.click();
+  };
 
   // GIFs state
   const [gifQuery, setGifQuery] = useState('');
@@ -571,25 +581,39 @@ export function MediaPicker({
         className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
       >
         <div className="flex flex-col gap-3 p-3">
-          {/* Temporary match chat: quick paste without saving to storage */}
+          {/* Temporary match chat: quick paste or cut a photo without saving to storage */}
           {isTemporary && (
             <div className="flex flex-col gap-1.5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="font-display text-xs font-extrabold text-ink">
-                  Quick-paste for this match
+                  Quick sticker for this match
                 </span>
                 <span className="rounded-full border border-ink/25 bg-sun/30 px-2 py-0.5 text-[0.65rem] font-bold text-ink">
                   not stored · vanishes after
                 </span>
               </div>
-              <StickerPasteBox
-                label="Paste an iPhone sticker for this game"
-                hint="Tap here → iPhone emoji keyboard → pick a sticker. Sends right away!"
-                accent="sun"
-                busy={sendingEphemeral}
-                disabled={!chatId}
-                onCapture={handleSendEphemeral}
-              />
+              <div className="flex items-stretch gap-2">
+                <div className="min-w-0 flex-1">
+                  <StickerPasteBox
+                    label="Paste a sticker for this game"
+                    hint="Tap → iPhone emoji keyboard or ⌘V"
+                    accent="sun"
+                    busy={sendingEphemeral}
+                    disabled={!chatId}
+                    onCapture={handleSendEphemeral}
+                  />
+                </div>
+                <button
+                  type="button"
+                  disabled={!chatId || sendingEphemeral}
+                  onClick={() => openCutPicker('ephemeral')}
+                  className="btn-press flex shrink-0 flex-col items-center justify-center gap-1 rounded-xl bg-pink px-3 text-on-pink [--press:2px] disabled:opacity-45"
+                  aria-label="Cut a photo into a match sticker"
+                >
+                  <Scissors className="h-4 w-4" />
+                  <span className="font-display text-[0.68rem] font-extrabold leading-none">Cut photo</span>
+                </button>
+              </div>
             </div>
           )}
 
@@ -600,13 +624,27 @@ export function MediaPicker({
                 <span className="font-display text-xs font-extrabold text-ink">
                   {isTemporary ? 'Your saved sticker sheet' : 'Your sticker sheet'}
                 </span>
-                <span className="text-[0.7rem] font-semibold text-ink-soft">
-                  {manageMode
-                    ? 'Tap × to peel off a sticker'
-                    : atCap
-                      ? 'Sheet full — tap Manage to free a spot'
-                      : 'Tap a sticker to send'}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  {!manageMode && !atCap && stickers.length > 0 && (
+                    <button
+                      type="button"
+                      disabled={savingSticker}
+                      onClick={() => openCutPicker('save')}
+                      className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-pink px-2.5 py-0.5 text-[0.7rem] font-bold text-on-pink shadow-print-sm transition-transform active:translate-y-px"
+                    >
+                      <Scissors className="h-3 w-3" /> Cut photo
+                    </button>
+                  )}
+                  <span className="text-[0.7rem] font-semibold text-ink-soft">
+                    {manageMode
+                      ? 'Tap a sticker to peel off'
+                      : atCap
+                        ? 'Sheet full'
+                        : stickers.length > 0
+                          ? 'Tap to send'
+                          : 'Up to 16'}
+                  </span>
+                </div>
               </div>
 
               {atCap && !manageMode && (
@@ -636,12 +674,23 @@ export function MediaPicker({
               ) : (
                 <>
                   {stickers.length === 0 && !isTemporary && (
-                    <StickerPasteBox
-                      label="Add your first iPhone sticker"
-                      hint="Tap here, open your iPhone emoji keyboard, and pick a Memoji, cutout, or Genmoji. Saves up to 16."
-                      busy={savingSticker}
-                      onCapture={handleSaveToSheet}
-                    />
+                    <div className="flex flex-col gap-2">
+                      <button
+                        type="button"
+                        disabled={savingSticker}
+                        onClick={() => openCutPicker('save')}
+                        className="btn-press flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-pink px-4 text-sm text-on-pink [--press:3px]"
+                      >
+                        <Scissors className="h-4 w-4" />
+                        Cut a photo into a sticker
+                      </button>
+                      <StickerPasteBox
+                        label="Or paste from keyboard"
+                        hint="Tap here → iPhone sticker keyboard or press ⌘V. Saves up to 16."
+                        busy={savingSticker}
+                        onCapture={handleSaveToSheet}
+                      />
+                    </div>
                   )}
 
                   {(stickers.length > 0 || isTemporary) && (
@@ -649,7 +698,7 @@ export function MediaPicker({
                       {/* Inline + Paste slot right on the sheet when under cap */}
                       {!manageMode && !atCap && (
                         <StickerPasteBox
-                          label="Add sticker"
+                          label="Paste"
                           hint="Paste from keyboard"
                           compact
                           busy={savingSticker}
@@ -856,6 +905,40 @@ export function MediaPicker({
           )}
         </div>
       </div>
+      {/* Hidden file picker for cutting a photo into a sticker */}
+      <input
+        ref={cutInputRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          e.target.value = '';
+          if (!picked) return;
+          if (!picked.type.startsWith('image/')) {
+            toast({ variant: 'destructive', title: 'Pick an image file', description: 'JPEG, PNG, WebP or HEIC.' });
+            return;
+          }
+          if (picked.size > 15 * 1024 * 1024) {
+            toast({ variant: 'destructive', title: 'That photo is over 15 MB' });
+            return;
+          }
+          setCutTarget({ file: picked, mode: cutModeRef.current });
+        }}
+      />
+
+      <StickerCutterModal
+        file={cutTarget?.file ?? null}
+        onClose={() => setCutTarget(null)}
+        actionLabel={cutTarget?.mode === 'ephemeral' ? 'Send for this match' : 'Save to sticker sheet'}
+        onComplete={(compressed) =>
+          cutTarget?.mode === 'ephemeral'
+            ? handleSendEphemeral(compressed)
+            : handleSaveToSheet(compressed)
+        }
+      />
     </section>
   );
 }

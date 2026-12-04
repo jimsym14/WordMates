@@ -366,7 +366,7 @@ function ModeCard({
           <ArrowRight className={cn('mt-1 h-5 w-5 shrink-0 transition-transform duration-150 group-hover:translate-x-1', wideOnPhone && 'max-sm:hidden')} />
         </span>
         {art && <span className="hidden min-h-0 items-center lg:flex">{art}</span>}
-        <span className="min-w-0">
+        <span className={cn('min-w-0', wideOnPhone && 'max-sm:flex-1')}>
           <span
             className={cn(
               'block font-display font-extrabold leading-[1.05] break-words hyphens-auto',
