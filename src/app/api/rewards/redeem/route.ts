@@ -20,7 +20,7 @@ export async function POST(request: NextRequest) {
     if (rec.n > 8) throw new ApiError(429, 'Too many tries. Wait a minute.');
     const body = (await request.json().catch(() => ({}))) as { code?: string };
     if (typeof body.code !== 'string' || body.code.length > 40) throw new ApiError(400, 'Enter a code');
-    return NextResponse.json(await redeemCode(user.uid, body.code));
+    return NextResponse.json(await redeemCode(user.uid, body.code, user.email));
   } catch (error) {
     return handleApiError(error);
   }

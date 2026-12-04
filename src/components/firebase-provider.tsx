@@ -562,18 +562,38 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
   }, [rtdb, user]);
 
   const handleSignOut = useCallback(async () => {
-    // Go offline while we still have permission to write it.
-    await presenceOfflineRef.current?.();
-    // The next person on this phone shouldn't get your pings. Never hold up sign-out for it.
-    await Promise.race([
+    // Run presence, push, and session-lock cleanup in parallel with a tight timeout
+    // so an unreachable RTDB/Firestore connection can never block logging out.
+    const cleanup = Promise.allSettled([
+      Promise.resolve().then(() => presenceOfflineRef.current?.()),
       disablePush().catch((error) => console.warn('Failed to turn off push', error)),
-      new Promise((resolve) => setTimeout(resolve, 2000)),
+      releaseSessionLockIfNeeded(),
     ]);
-    await releaseSessionLockIfNeeded();
-    if (!auth) return;
-    await firebaseSignOut(auth);
+    await Promise.race([
+      cleanup,
+      new Promise<void>((resolve) => window.setTimeout(resolve, 1200)),
+    ]);
+
+    stopHeartbeat();
+    lockUnsubRef.current?.();
+    lockUnsubRef.current = null;
+    sessionIdRef.current = null;
+    activeUidRef.current = null;
+    setSocialSessionId(null);
     clearGuestSession();
-  }, [auth, releaseSessionLockIfNeeded]);
+
+    try {
+      if (auth) {
+        await firebaseSignOut(auth);
+      }
+    } catch (error) {
+      console.error('Firebase signOut failed', error);
+    } finally {
+      setUser(null);
+      setProfile(null);
+      setProfileReady(false);
+    }
+  }, [auth, releaseSessionLockIfNeeded, stopHeartbeat]);
 
   const handleSavePreferences = useCallback(
     async (prefs: Partial<UserPreferences>) => {

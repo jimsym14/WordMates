@@ -7,7 +7,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { FirebaseError } from 'firebase/app';
 import { updateEmail, updatePassword, updateProfile } from 'firebase/auth';
-import { ArrowLeft, ArrowRight, Monitor, Store, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, ArrowRight, LogOut, Monitor, Store, Moon, Sun, Volume2, VolumeX } from 'lucide-react';
 import { useTheme } from 'next-themes';
 
 import { useFirebase } from '@/components/firebase-provider';
@@ -86,11 +86,24 @@ const initials = (value?: string) => {
 export default function SettingsPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const { auth, db, user, profile } = useFirebase();
-  const { theme, setTheme } = useTheme();
+  const { auth, db, user, profile, signOut } = useFirebase();
+  const { theme, resolvedTheme, setTheme } = useTheme();
   const rewards = useRewards();
   const { playSound, volume, setVolume, isMuted, setIsMuted, hapticsEnabled, setHapticsEnabled } = useSound();
   const [isSaving, setIsSaving] = useState(false);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+
+  const handleLogOut = async () => {
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    playSound('quick_pop');
+    try {
+      await signOut();
+      router.replace('/login');
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
 
   const defaultValues = useMemo<SettingsValues>(() => ({
     username: profile?.username ?? user?.displayName ?? '',
@@ -196,6 +209,11 @@ export default function SettingsPage() {
               <AvatarEditor name={profile?.username} frame={st?.equipped?.frame} colors={rewards.frameColors} src={profile?.photoURL} size={104} disabled={!profile || isGuestProfile(profile)} />
             </div>
             <p className="mt-3 truncate font-display text-2xl font-extrabold">{profile?.username ?? '—'}</p>
+            {st?.isDev && (
+              <span className="mt-1 inline-flex items-center rounded-full border-[1.5px] border-ink bg-cobalt px-2 py-0.5 text-[0.65rem] font-extrabold uppercase tracking-wider text-on-cobalt shadow-print-sm">
+                Dev · All Styles
+              </span>
+            )}
             <div className="mt-3 flex items-center justify-between text-sm">
               <span className="font-bold">Level {prog.level}</span>
               <span className="numeral text-ink-soft">{st ? `${prog.into}/${prog.span} XP` : '…'}</span>
@@ -232,7 +250,18 @@ export default function SettingsPage() {
 
         <div className="min-w-0">
       {/* Appearance */}
-      <Section id="s-look" title="Appearance" first>
+      <Section
+        id="s-look"
+        title="Appearance"
+        aside={
+          theme === 'system' && resolvedTheme ? (
+            <span className="text-xs font-semibold text-ink-soft">
+              Following system ({resolvedTheme === 'dark' ? 'Dark' : 'Light'})
+            </span>
+          ) : undefined
+        }
+        first
+      >
         <div role="radiogroup" aria-label="Light or dark" className="grid grid-cols-3 gap-2">
           {(
             [
@@ -380,6 +409,26 @@ export default function SettingsPage() {
             </button>
           </form>
         </Form>
+
+        <div className="mt-6 border-t-2 border-ink/15 pt-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+              <p className="font-display text-base font-extrabold text-ink">Sign out of WordMates</p>
+              <p className="text-xs text-ink-soft">
+                Signed in as <span className="font-semibold text-ink">{profile?.email ?? user?.email ?? profile?.username ?? 'your account'}</span>.
+              </p>
+            </div>
+            <button
+              type="button"
+              disabled={isSigningOut}
+              onClick={() => void handleLogOut()}
+              className="btn-press inline-flex h-11 shrink-0 items-center justify-center gap-2 bg-tomato px-5 text-sm font-extrabold text-on-tomato [--press:3px] disabled:opacity-60"
+            >
+              <LogOut className="h-4 w-4" />
+              {isSigningOut ? 'Signing out…' : 'Log out'}
+            </button>
+          </div>
+        </div>
       </Section>
         </div>
       </div>

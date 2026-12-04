@@ -334,6 +334,8 @@ export interface RewardsState {
   rating: { elo: number; peak: number; games: number; wins: number; losses: number; draws: number } | null;
   counts: Counts;
   achievements: string[];
+  /** True for developer accounts with every catalog style unlocked automatically. */
+  isDev?: boolean;
 }
 
 export interface ClaimResult {

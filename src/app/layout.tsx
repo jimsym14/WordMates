@@ -64,6 +64,7 @@ export default function RootLayout({
       className={`${display.variable} ${body.variable} ${masthead.variable}`}
     >
       <head>
+        <meta name="color-scheme" content="light dark" />
         <style id="wm-themes" dangerouslySetInnerHTML={{ __html: THEME_CSS }} />
       </head>
       <body className="font-body antialiased">

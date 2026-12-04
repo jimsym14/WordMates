@@ -2,7 +2,7 @@
 import { createHash } from 'crypto';
 import { FieldValue, type Transaction } from 'firebase-admin/firestore';
 
-import { adminDb } from '@/lib/firebase-admin';
+import { adminAuth, adminDb } from '@/lib/firebase-admin';
 import { ApiError } from '@/lib/social/errors';
 import {
   CATALOG,
@@ -70,6 +70,42 @@ const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
 const today = () => new Date().toISOString().slice(0, 10);
 
+/** Developer accounts with every style in the catalog unlocked automatically. */
+const DEV_ACCOUNT_EMAILS = new Set(['jimsym.dev@gmail.com']);
+const ALL_CATALOG_IDS = CATALOG.map((i) => i.id);
+const devUidCache = new Map<string, boolean>();
+
+export function isDevEmail(email?: string | null): boolean {
+  if (!email) return false;
+  return DEV_ACCOUNT_EMAILS.has(email.trim().toLowerCase());
+}
+
+async function isDevUid(uid: string, hintEmail?: string | null): Promise<boolean> {
+  if (hintEmail) {
+    const dev = isDevEmail(hintEmail);
+    devUidCache.set(uid, dev);
+    return dev;
+  }
+  const cached = devUidCache.get(uid);
+  if (cached !== undefined) return cached;
+  try {
+    const authUser = await adminAuth.getUser(uid);
+    const dev = isDevEmail(authUser.email);
+    devUidCache.set(uid, dev);
+    return dev;
+  } catch {
+    try {
+      const snap = await adminDb.collection('profiles').doc(uid).get();
+      const email = (snap.data() as { email?: string | null } | undefined)?.email ?? null;
+      const dev = isDevEmail(email);
+      devUidCache.set(uid, dev);
+      return dev;
+    } catch {
+      return false;
+    }
+  }
+}
+
 function unlockedBy(level: number, peak: number, achievements: string[]) {
   return CATALOG.filter(
     (i) => (i.level && level >= i.level) || (i.elo && peak >= i.elo) || (i.achievement && achievements.includes(i.achievement))
@@ -84,11 +120,13 @@ function publicCosmetics(equipped: Record<Slot, string>, customColors: Record<st
   };
 }
 
-function toState(r: RewardsDoc, rating: RatingDoc | null): RewardsState {
+function toState(r: RewardsDoc, rating: RatingDoc | null, isDev = false): RewardsState {
   const xp = r.xp ?? 0;
   const level = levelForXp(xp);
   const achievements = r.achievements ?? [];
-  const owned = Array.from(new Set([...FREE_ITEMS, ...(r.owned ?? []), ...unlockedBy(level, rating?.peak ?? 0, achievements)]));
+  const owned = isDev
+    ? ALL_CATALOG_IDS
+    : Array.from(new Set([...FREE_ITEMS, ...(r.owned ?? []), ...unlockedBy(level, rating?.peak ?? 0, achievements)]));
   const equipped = { ...DEFAULT_EQUIPPED, ...(r.equipped ?? {}) };
   (Object.keys(equipped) as Slot[]).forEach((slot) => {
     if (!owned.includes(`${slot}:${equipped[slot]}`)) equipped[slot] = DEFAULT_EQUIPPED[slot];
@@ -106,12 +144,17 @@ function toState(r: RewardsDoc, rating: RatingDoc | null): RewardsState {
       : null,
     counts: { ...EMPTY_COUNTS, ...(r.counts ?? {}) },
     achievements,
+    ...(isDev ? { isDev: true } : {}),
   };
 }
 
-export async function getRewardsState(uid: string): Promise<RewardsState> {
-  const [r, rating] = await Promise.all([adminDb.collection(REWARDS).doc(uid).get(), adminDb.collection(RATINGS).doc(uid).get()]);
-  return toState((r.data() as RewardsDoc) ?? {}, rating.exists ? (rating.data() as RatingDoc) : null);
+export async function getRewardsState(uid: string, email?: string | null): Promise<RewardsState> {
+  const [r, rating, isDev] = await Promise.all([
+    adminDb.collection(REWARDS).doc(uid).get(),
+    adminDb.collection(RATINGS).doc(uid).get(),
+    isDevUid(uid, email),
+  ]);
+  return toState((r.data() as RewardsDoc) ?? {}, rating.exists ? (rating.data() as RatingDoc) : null, isDev);
 }
 
 /** Grant inside a transaction; returns the claim summary. */
@@ -128,10 +171,15 @@ async function grant(
   const rewardsRef = adminDb.collection(REWARDS).doc(uid);
   const claimRef = adminDb.collection(CLAIMS).doc(claimId);
   const ratingRef = adminDb.collection(RATINGS).doc(uid);
-  const [rSnap, cSnap, ratingSnap] = await Promise.all([tx.get(rewardsRef), tx.get(claimRef), tx.get(ratingRef)]);
+  const [rSnap, cSnap, ratingSnap, isDev] = await Promise.all([
+    tx.get(rewardsRef),
+    tx.get(claimRef),
+    tx.get(ratingRef),
+    isDevUid(uid),
+  ]);
   const current = (rSnap.data() as RewardsDoc) ?? {};
   const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
-  const before = toState(current, rating);
+  const before = toState(current, rating, isDev);
   if (cSnap.exists) {
     return { xp: 0, coins: 0, level: before.level, levelUp: null, unlocked: [], state: before, alreadyClaimed: true };
   }
@@ -167,7 +215,7 @@ async function grant(
     ...meta,
     createdAt: FieldValue.serverTimestamp(),
   });
-  const after = toState(next, rating);
+  const after = toState(next, rating, isDev);
   const unlocked = after.owned.filter((id) => !before.owned.includes(id)).map((id) => CATALOG_BY_ID.get(id)?.name ?? id);
   return {
     xp: amount.xp,
@@ -339,31 +387,33 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
   });
 }
 
-export async function buyItem(uid: string, itemId: string): Promise<RewardsState> {
+export async function buyItem(uid: string, itemId: string, email?: string | null): Promise<RewardsState> {
   const item = CATALOG_BY_ID.get(itemId);
   if (!item || !item.price) throw new ApiError(400, 'That item is not for sale');
+  const isDev = await isDevUid(uid, email);
   return adminDb.runTransaction(async (tx) => {
     const ref = adminDb.collection(REWARDS).doc(uid);
     const [snap, ratingSnap] = await Promise.all([tx.get(ref), tx.get(adminDb.collection(RATINGS).doc(uid))]);
     const r = (snap.data() as RewardsDoc) ?? {};
     const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
-    if (toState(r, rating).owned.includes(itemId)) return toState(r, rating);
+    if (toState(r, rating, isDev).owned.includes(itemId)) return toState(r, rating, isDev);
     if ((r.coins ?? 0) < item.price!) throw new ApiError(402, 'Not enough coins');
     const next = { ...r, coins: (r.coins ?? 0) - item.price!, owned: [...(r.owned ?? []), itemId] };
     tx.set(ref, { coins: next.coins, owned: next.owned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    return toState(next, rating);
+    return toState(next, rating, isDev);
   });
 }
 
-export async function buyPack(uid: string, packId: string): Promise<RewardsState> {
+export async function buyPack(uid: string, packId: string, email?: string | null): Promise<RewardsState> {
   const pack = PACK_BY_ID.get(packId);
   if (!pack) throw new ApiError(400, 'Unknown pack');
+  const isDev = await isDevUid(uid, email);
   return adminDb.runTransaction(async (tx) => {
     const ref = adminDb.collection(REWARDS).doc(uid);
     const [snap, ratingSnap] = await Promise.all([tx.get(ref), tx.get(adminDb.collection(RATINGS).doc(uid))]);
     const r = (snap.data() as RewardsDoc) ?? {};
     const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
-    const current = toState(r, rating);
+    const current = toState(r, rating, isDev);
     const status = evaluatePack(pack, current.owned);
     if (status.buyableMissing.length === 0) return current;
     if ((r.coins ?? 0) < status.bundlePrice) throw new ApiError(402, 'Not enough coins');
@@ -372,14 +422,14 @@ export async function buyPack(uid: string, packId: string): Promise<RewardsState
     const coins = (r.coins ?? 0) - status.bundlePrice;
     const next = { ...r, coins, owned };
     tx.set(ref, { coins, owned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
-    return toState(next, rating);
+    return toState(next, rating, isDev);
   });
 }
 
-export async function equipItem(uid: string, itemId: string): Promise<RewardsState> {
+export async function equipItem(uid: string, itemId: string, email?: string | null): Promise<RewardsState> {
   const item = CATALOG_BY_ID.get(itemId);
   if (!item) throw new ApiError(400, 'Unknown item');
-  const state = await getRewardsState(uid);
+  const state = await getRewardsState(uid, email);
   if (!state.owned.includes(itemId)) throw new ApiError(403, 'Unlock it first');
   const equipped = { ...state.equipped, [item.slot]: item.key };
   const batch = adminDb.batch();
@@ -390,10 +440,10 @@ export async function equipItem(uid: string, itemId: string): Promise<RewardsSta
   return { ...state, equipped };
 }
 
-export async function equipPack(uid: string, packId: string): Promise<RewardsState> {
+export async function equipPack(uid: string, packId: string, email?: string | null): Promise<RewardsState> {
   const pack = PACK_BY_ID.get(packId);
   if (!pack) throw new ApiError(400, 'Unknown pack');
-  const state = await getRewardsState(uid);
+  const state = await getRewardsState(uid, email);
   const status = evaluatePack(pack, state.owned);
   if (status.ownedItems.length === 0) throw new ApiError(403, 'Unlock items in this pack first');
   const equipped = { ...state.equipped };
@@ -407,12 +457,13 @@ export async function equipPack(uid: string, packId: string): Promise<RewardsSta
   return { ...state, equipped };
 }
 
-export async function customizeItem(uid: string, itemId: string, colors: PatternColors | null): Promise<RewardsState> {
+export async function customizeItem(uid: string, itemId: string, colors: PatternColors | null, email?: string | null): Promise<RewardsState> {
   const item = CATALOG_BY_ID.get(itemId);
   if (!item) throw new ApiError(400, 'Unknown item');
   if (!isCustomizableItem(item.slot, item.key)) throw new ApiError(400, 'That item cannot be recoloured');
   const normalized = colors === null ? null : normalizePatternColors(colors);
   if (colors !== null && !normalized) throw new ApiError(400, 'Pick two valid hex colours');
+  const isDev = await isDevUid(uid, email);
 
   return adminDb.runTransaction(async (tx) => {
     const rewardsRef = adminDb.collection(REWARDS).doc(uid);
@@ -420,7 +471,7 @@ export async function customizeItem(uid: string, itemId: string, colors: Pattern
     const [rSnap, ratingSnap] = await Promise.all([tx.get(rewardsRef), tx.get(ratingRef)]);
     const r = (rSnap.data() as RewardsDoc) ?? {};
     const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
-    const state = toState(r, rating);
+    const state = toState(r, rating, isDev);
     if (!state.owned.includes(itemId)) throw new ApiError(403, 'Unlock it first');
 
     const nextColors = { ...state.customColors };
@@ -436,13 +487,14 @@ export async function customizeItem(uid: string, itemId: string, colors: Pattern
         { merge: true }
       );
     }
-    return toState(nextDoc, rating);
+    return toState(nextDoc, rating, isDev);
   });
 }
 
-export async function redeemCode(uid: string, code: string): Promise<{ state: RewardsState; unlocked: string[] }> {
+export async function redeemCode(uid: string, code: string, email?: string | null): Promise<{ state: RewardsState; unlocked: string[] }> {
   const items = SECRET_CODES[sha256(code.trim().toLowerCase())];
   if (!items) throw new ApiError(404, 'That code doesn’t match anything');
+  const isDev = await isDevUid(uid, email);
   return adminDb.runTransaction(async (tx) => {
     const ref = adminDb.collection(REWARDS).doc(uid);
     const [snap, ratingSnap] = await Promise.all([tx.get(ref), tx.get(adminDb.collection(RATINGS).doc(uid))]);
@@ -456,7 +508,7 @@ export async function redeemCode(uid: string, code: string): Promise<{ state: Re
     tx.set(ref, { owned, equipped, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
     tx.set(adminDb.collection('profiles').doc(uid), { cosmetics: publicCosmetics(equipped, customColors) }, { merge: true });
     const newly = items.filter((id) => !(r.owned ?? []).includes(id));
-    return { state: toState({ ...r, owned, equipped }, rating), unlocked: newly.map((id) => CATALOG_BY_ID.get(id)?.name ?? id) };
+    return { state: toState({ ...r, owned, equipped }, rating, isDev), unlocked: newly.map((id) => CATALOG_BY_ID.get(id)?.name ?? id) };
   });
 }
 

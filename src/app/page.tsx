@@ -126,17 +126,22 @@ export default function FrontPage() {
               colors={rewards.bannerColors}
               className="flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink py-1.5 pl-1.5 pr-1.5 shadow-print-sm"
             >
-              <UserMenu variant="icon" className="relative h-11 w-11 shrink-0" />
-              <div className="relative min-w-0 rounded-md border-[1.5px] border-ink bg-paper/95 px-2.5 py-1 leading-tight">
-                <p className="truncate font-semibold">
-                  <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
-                </p>
-                {rewards.state && (
-                  <p className="text-xs text-ink-soft">
-                    Level {levelForXp(rewards.state.xp)} · {rewards.state.coins} ¢
-                  </p>
-                )}
-              </div>
+              <UserMenu
+                variant="icon"
+                className="relative min-w-0"
+                afterAvatar={
+                  <div className="relative min-w-0 rounded-md border-[1.5px] border-ink bg-paper/95 px-2.5 py-1 leading-tight transition-colors group-hover:bg-paper">
+                    <p className="truncate font-semibold">
+                      <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
+                    </p>
+                    {rewards.state && (
+                      <p className="text-xs text-ink-soft">
+                        Level {levelForXp(rewards.state.xp)} · {rewards.state.coins} ¢
+                      </p>
+                    )}
+                  </div>
+                }
+              />
               {/* Wider screens: the places the phone tab bar holds, right in the banner */}
               <nav aria-label="Around WordMates" className="relative ml-auto hidden items-center gap-1.5 sm:flex">
                 <TopLink icon={Compass} label="Lobbies" href="/lobbies" accent="kelly" live={Boolean(readers)} />

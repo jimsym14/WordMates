@@ -76,6 +76,7 @@ export const resolveUserFromToken = async (token: string | null, guestName?: str
       uid: decoded.uid,
       username: profile?.username ?? fallbackName ?? decoded.uid,
       displayName: profile?.displayName ?? decoded.name ?? profile?.username ?? fallbackName,
+      email: decoded.email ?? null,
       isGuest,
     } satisfies RequestUser;
   } catch (error) {

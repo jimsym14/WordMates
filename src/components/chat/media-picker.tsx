@@ -573,13 +573,13 @@ export function MediaPicker({
         </div>
       </div>
 
-      {/* Stickers panel */}
-      <div
-        role="tabpanel"
-        aria-labelledby={stickersTabId}
-        hidden={tab !== 'stickers'}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-      >
+      {/* Stickers panel (strictly stickers only — no GIPHY) */}
+      {tab === 'stickers' && (
+        <div
+          role="tabpanel"
+          aria-labelledby={stickersTabId}
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
+        >
         <div className="flex flex-col gap-3 p-3">
           {/* Temporary match chat: quick paste or cut a photo without saving to storage */}
           {isTemporary && (
@@ -762,15 +762,16 @@ export function MediaPicker({
             )
           )}
         </div>
-      </div>
+        </div>
+      )}
 
       {/* GIFs panel */}
-      <div
-        role="tabpanel"
-        aria-labelledby={gifsTabId}
-        hidden={tab !== 'gifs'}
-        className="flex min-h-0 flex-1 flex-col"
-      >
+      {tab === 'gifs' && (
+        <div
+          role="tabpanel"
+          aria-labelledby={gifsTabId}
+          className="flex min-h-0 flex-1 flex-col"
+        >
         <div className="flex shrink-0 flex-col gap-2 border-b border-ink/15 bg-paper-raised px-3 py-2">
           <div className="relative flex items-center">
             <Search className="pointer-events-none absolute left-3 h-4 w-4 text-ink-soft" />
@@ -904,7 +905,8 @@ export function MediaPicker({
             </>
           )}
         </div>
-      </div>
+        </div>
+      )}
       {/* Hidden file picker for cutting a photo into a sticker */}
       <input
         ref={cutInputRef}

@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: NextRequest) {
   try {
     const user = await requireRequestUser(request);
-    return NextResponse.json({ state: await getRewardsState(user.uid) });
+    return NextResponse.json({ state: await getRewardsState(user.uid, user.email) });
   } catch (error) {
     return handleApiError(error);
   }
