@@ -191,7 +191,7 @@ export const CATALOG: CatalogItem[] = [
   item('tiles', 'typewriter', 'Typewriter', ['#2B2B2B', '#EDE6D6'], { price: 180 }),
   item('tiles', 'stencil', 'Stencil', ['#EF4B2F', '#1B2140'], { level: 12 }),
   item('tiles', 'candy', 'Candy', ['#7BE0B5', '#FFD66B', '#C9C3E6'], { price: 220 }),
-  item('tiles', 'minecraft', 'Voxel Blocks', ['#4A9E2B', '#F5C43D', '#6E6E6E'], { price: 200 }),
+  item('tiles', 'minecraft', 'Grass, Dirt & Stone', ['#62A338', '#866043', '#7D7D7D'], { price: 200 }),
   item('tiles', 'cat', 'Kitty Tiles', ['#34B87A', '#F5B436', '#8A859C'], { price: 200 }),
   item('tiles', 'christmas', 'Holly Ornaments', ['#146B3A', '#E6A817', '#6E7D74'], { event: 'christmas', eventStage: 2 }),
   item('tiles', 'halloween', 'Potion, Pumpkin & Grave', ['#22C55E', '#E85D04', '#58516A'], { event: 'halloween', eventStage: 2 }),

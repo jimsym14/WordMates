@@ -11,13 +11,14 @@ import { useSound } from '@/components/sound-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { ItemPreview, requirement } from '@/components/market/item-preview';
 import { InkStudioDialog } from '@/components/market/ink-studio';
+import { GiftPackDialog } from '@/components/market/gift-pack-dialog';
 import { PackCard } from '@/components/market/pack-card';
 import { SeasonalEventsPanel } from '@/components/market/seasonal-events-panel';
 import { RandomStylesControl } from '@/components/cosmetics/random-styles-control';
 import { useToast } from '@/hooks/use-toast';
 import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, isLocalSlot, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { getActiveSeasonalEvents, SEASONAL_EVENTS } from '@/lib/rewards/events';
-import { evaluatePack, PACKS } from '@/lib/rewards/packs';
+import { evaluatePack, PACKS, type StylePack } from '@/lib/rewards/packs';
 import { isCustomizableItem, type PatternColors } from '@/lib/rewards/palettes';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
 import { KeyboardMirror } from '@/components/cosmetics/keyboard-mirror';
@@ -86,6 +87,8 @@ function Styles() {
   const [tryingItems, setTryingItems] = useState<CatalogItem[] | null>(null);
   // Dedicated Ink Studio window target
   const [customizing, setCustomizing] = useState<CatalogItem | null>(null);
+  // Gift pack modal target
+  const [giftingPack, setGiftingPack] = useState<StylePack | null>(null);
   // True once the page scrolls past the Locker/Market switch, showing a toggle in the top banner
   const [showTopRoomToggle, setShowTopRoomToggle] = useState(false);
 
@@ -522,6 +525,7 @@ function Styles() {
                 index={i}
                 tryDisabled={Boolean(customizing)}
                 onTryPack={handleTryPackChange}
+                onGiftPack={setGiftingPack}
               />
             ))}
           </ul>
@@ -585,6 +589,14 @@ function Styles() {
           level: lp?.level ?? null,
           levelPct: lp?.pct ?? 0,
           coins: state?.coins,
+        }}
+      />
+
+      <GiftPackDialog
+        target={giftingPack ? { mode: 'pack', pack: giftingPack } : null}
+        open={Boolean(giftingPack)}
+        onOpenChange={(o) => {
+          if (!o) setGiftingPack(null);
         }}
       />
     </div>

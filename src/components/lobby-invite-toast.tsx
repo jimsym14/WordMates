@@ -2,12 +2,13 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Handshake, Play, Swords, X } from 'lucide-react';
+import { Gift, Handshake, Play, Swords, X } from 'lucide-react';
 import { doc, getDoc, updateDoc } from 'firebase/firestore';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
 
 import { cn } from '@/lib/utils';
 import { useFirebase } from '@/components/firebase-provider';
+import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { NOTIFICATIONS_COLLECTION } from '@/lib/social/constants';
 import { markNotificationReadAction } from '@/lib/actions/notifications';
@@ -26,11 +27,14 @@ const str = (value: unknown) => (typeof value === 'string' && value.trim() ? val
  */
 export function LobbyInviteToast() {
   const { user, db } = useFirebase();
+  const { refresh: refreshRewards } = useRewards();
   const router = useRouter();
   const { playSound, triggerHaptic } = useSound();
   const [invite, setInvite] = useState<NotificationItem | null>(null);
+  const [packGift, setPackGift] = useState<NotificationItem | null>(null);
   const [busy, setBusy] = useState(false);
   const lastSeenId = useRef<string | null>(null);
+  const lastSeenGiftId = useRef<string | null>(null);
   const pathname = usePathname() ?? '/';
   const [rejoin, setRejoin] = useState<(ActiveGame & { href: string; closesAt?: number | null }) | null>(null);
   const [watchClose, setWatchClose] = useState<{ kind: 'play' | 'game'; id: string; at: number } | null>(null);
@@ -217,6 +221,68 @@ export function LobbyInviteToast() {
     triggerHaptic('medium');
   }, [invite, playSound, triggerHaptic]);
 
+  // Listen for unread pack gifts (equality-only filters: no composite index required).
+  useEffect(() => {
+    if (!user || !db) return;
+    const q = query(
+      collection(db, NOTIFICATIONS_COLLECTION),
+      where('userId', '==', user.uid),
+      where('read', '==', false)
+    );
+    return onSnapshot(
+      q,
+      (snapshot) => {
+        const gifts = snapshot.docs
+          .filter((d) => d.data().type === 'pack-gift')
+          .sort((a, b) => {
+            const ta = a.data().createdAt?.toMillis?.() ?? 0;
+            const tb = b.data().createdAt?.toMillis?.() ?? 0;
+            return tb - ta;
+          });
+        if (gifts.length === 0) {
+          setPackGift(null);
+          return;
+        }
+        const docSnap = gifts[0];
+        const data = docSnap.data();
+        setPackGift({
+          id: docSnap.id,
+          type: 'pack-gift',
+          payload: data.payload,
+          createdAt: data.createdAt?.toDate?.().toISOString(),
+          read: false,
+        });
+      },
+      () => setPackGift(null)
+    );
+  }, [user, db]);
+
+  // Announce each new pack gift once and immediately refresh the recipient's Locker.
+  useEffect(() => {
+    if (!packGift || packGift.id === lastSeenGiftId.current) return;
+    lastSeenGiftId.current = packGift.id;
+    playSound('success_green');
+    triggerHaptic('medium');
+    void refreshRewards();
+  }, [packGift, playSound, triggerHaptic, refreshRewards]);
+
+  const settlePackGift = async (openChat: boolean) => {
+    if (!packGift || !user || busy) return;
+    setBusy(true);
+    const current = packGift;
+    setPackGift(null);
+    playSound(openChat ? 'ready' : 'cancel');
+    try {
+      const authToken = await user.getIdToken();
+      void markNotificationReadAction(current.id, authToken).catch(() => {});
+    } finally {
+      setBusy(false);
+    }
+    if (openChat) {
+      router.push('/chat');
+    }
+  };
+
   const settle = async (accept: boolean) => {
     if (!invite || !user || busy) return;
     setBusy(true);
@@ -241,12 +307,14 @@ export function LobbyInviteToast() {
     router.push(passcode ? `/lobby/${lobbyId}?passcode=${encodeURIComponent(passcode)}` : `/lobby/${lobbyId}`);
   };
 
-  if (!invite && !rejoin) return null;
+  if (!invite && !rejoin && !packGift) return null;
 
   const from = str(invite?.payload?.fromDisplayName) ?? 'A friend';
   const playGame = str(invite?.payload?.game);
   const gameName = playGame ? playGameName(playGame) : null;
   const coop = str(invite?.payload?.multiplayerMode) === 'co-op' || str(invite?.payload?.style) === 'coop';
+  const giftFrom = str(packGift?.payload?.fromDisplayName) ?? 'A friend';
+  const giftPackName = str(packGift?.payload?.packName) ?? 'Style';
 
   return (
     <div className="pointer-events-none fixed inset-x-0 top-0 z-[90] flex flex-col items-center gap-2 px-3 pt-safe" aria-live="polite">
@@ -334,6 +402,38 @@ export function LobbyInviteToast() {
           </button>
           <button type="button" onClick={() => void settle(true)} className="btn-press h-10 bg-pink text-sm text-on-pink [--press:3px]">
             {gameName ? 'Play' : 'Join the table'}
+          </button>
+        </div>
+      </div>
+      )}
+      {packGift && (
+      <div role="alert" className={cn('sheet pointer-events-auto w-full max-w-sm animate-stamp-in p-4', !rejoin && !invite && 'mt-3')}>
+        <div className="flex items-start gap-3">
+          <span className="grid h-11 w-11 shrink-0 place-items-center rounded-md border-2 border-ink bg-pink text-on-pink">
+            <Gift className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="kicker text-sm text-pink">Pack Gift</p>
+            <p className="font-display text-lg font-bold leading-snug">
+              {giftFrom} sent you the {giftPackName} pack!
+            </p>
+            <p className="text-xs text-ink-soft">Open your chat to unwrap &amp; claim it.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void settlePackGift(false)}
+            className="-mr-1 -mt-1 grid h-8 w-8 place-items-center rounded-md hover:bg-ink/[0.06]"
+            aria-label="Dismiss gift notice"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+        <div className="mt-3 grid grid-cols-2 gap-2">
+          <button type="button" onClick={() => void settlePackGift(false)} className="btn-press h-10 bg-card text-sm [--press:3px]">
+            Later
+          </button>
+          <button type="button" onClick={() => void settlePackGift(true)} className="btn-press h-10 bg-pink text-sm text-on-pink [--press:3px]">
+            Open Chat
           </button>
         </div>
       </div>

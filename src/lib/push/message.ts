@@ -40,6 +40,17 @@ export const pushMessage = (
       return { title: 'Knock knock', body: `${actorName} wants to be friends.`, url: '/', tag };
     case 'friend-accept':
       return { title: 'It’s mutual', body: `${actorName} is now your friend.`, url: '/', tag };
+    case 'pack-gift': {
+      const name = str(payload.fromDisplayName) ?? actorName;
+      const packName = str(payload.packName) ?? 'a style';
+      const packId = str(payload.packId) ?? '';
+      return {
+        title: 'You got a gift!',
+        body: `${name} sent you the ${packName} pack — open your chat to unwrap it.`,
+        url: '/chat',
+        tag: `pack-gift:${packId}`,
+      };
+    }
     default:
       // chat-entry fires every time someone opens a chat: too chatty for a lock screen.
       return null;

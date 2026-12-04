@@ -145,8 +145,8 @@ export const THEMES: ThemeDef[] = [
     },
     // Without hue, "present" also gets a diagonal hatch so it never reads as grey.
     css: `
-html.theme-mono:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='present'],
-html.theme-mono:not(.tiles-candy):not(.tiles-teamo) .key[data-state='present'] {
+html.theme-mono:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='present'],
+html.theme-mono:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .key[data-state='present'] {
   background-image: repeating-linear-gradient(-45deg, transparent 0 4px, hsl(var(--ink) / 0.28) 4px 6px);
 }
 html.theme-mono .masthead { text-shadow: 2px 2px 0 hsl(var(--ink) / 0.18); }
@@ -728,17 +728,17 @@ html.theme-aero .masthead {
   text-shadow: 0 2px 12px hsl(var(--pink) / 0.3), 2px 2px 0 hsl(var(--cobalt) / 0.45);
 }
 html.theme-aero .btn-press,
-html.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='correct'],
-html.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='present'] {
+html.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='correct'],
+html.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='present'] {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.42) 0%, hsl(0 0% 100% / 0.14) 46%, transparent 50%, hsl(var(--ink) / 0.06) 100%);
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), 3px 3px 0 var(--shadow-ink);
 }
-html.theme-aero .tile[data-filled='true'] {
+html.theme-aero .tile[data-filled='true']:not([data-state]) {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.55) 0%, transparent 52%);
 }
 html.dark.theme-aero .btn-press,
-html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='correct'],
-html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='present'] {
+html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='correct'],
+html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='present'] {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.24) 0%, hsl(0 0% 100% / 0.06) 46%, transparent 50%, hsl(0 0% 0% / 0.12) 100%);
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.35), 3px 3px 0 var(--shadow-ink);
 }
@@ -2683,12 +2683,18 @@ html.theme-spring .masthead {
     css: `
 html.theme-minecraft body {
   background-color: hsl(var(--paper));
+  /* Classic Minecraft Java menu backdrop: subtle pixel dirt/stone panorama atmosphere */
   background-image:
-    linear-gradient(90deg, hsl(var(--ink) / 0.05) 1px, transparent 1px),
-    linear-gradient(hsl(var(--ink) / 0.05) 1px, transparent 1px),
-    linear-gradient(180deg, rgba(84, 158, 48, 0.16) 0 18px, rgba(134, 96, 67, 0.12) 18px 34px, transparent 34px);
-  background-size: 16px 16px, 16px 16px, 100% 100%;
+    linear-gradient(180deg, rgba(110, 168, 255, 0.2) 0%, rgba(242, 140, 62, 0.16) 46%, rgba(44, 82, 28, 0.18) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='none'/%3E%3Crect x='0' y='0' width='1' height='1' fill='rgba(0,0,0,0.035)'/%3E%3Crect x='4' y='3' width='2' height='1' fill='rgba(0,0,0,0.035)'/%3E%3Crect x='2' y='6' width='1' height='1' fill='rgba(255,255,255,0.04)'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 32px 32px;
   image-rendering: pixelated;
+}
+html.dark.theme-minecraft body {
+  background-image:
+    linear-gradient(180deg, rgba(24, 34, 62, 0.5) 0%, rgba(168, 86, 36, 0.16) 52%, rgba(22, 34, 20, 0.45) 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='none'/%3E%3Crect x='0' y='0' width='1' height='1' fill='rgba(255,255,255,0.03)'/%3E%3Crect x='4' y='3' width='2' height='1' fill='rgba(0,0,0,0.12)'/%3E%3C/svg%3E");
+  background-size: 100% 100%, 32px 32px;
 }
 html.theme-minecraft .sheet,
 html.theme-minecraft .btn-press,
@@ -2701,81 +2707,103 @@ html.theme-minecraft .home-mode-icon,
 html.theme-minecraft .home-banner {
   border-radius: 0 !important;
 }
-html.theme-minecraft .sheet {
-  border: 2px solid #1E1E1E;
-  box-shadow:
-    inset 3px 3px 0 #FFFFFF,
-    inset -3px -3px 0 #555555,
-    3px 3px 0 #1A1A1A;
-}
-html.dark.theme-minecraft .sheet {
-  border-color: #0D0E12;
-  box-shadow:
-    inset 3px 3px 0 rgba(255, 255, 255, 0.14),
-    inset -3px -3px 0 rgba(0, 0, 0, 0.65),
-    3px 3px 0 #050608;
-}
+html.theme-minecraft .sheet,
 html.theme-minecraft .home-daily,
-html.theme-minecraft .home-top-players,
-html.theme-minecraft .home-mode-card {
-  border: 2px solid #1E1E1E;
+html.theme-minecraft .home-top-players {
+  border: 2px solid #000000;
   box-shadow:
     inset 3px 3px 0 #FFFFFF,
     inset -3px -3px 0 #555555,
-    3px 3px 0 #1A1A1A;
+    3px 3px 0 rgba(0, 0, 0, 0.45);
 }
+html.dark.theme-minecraft .sheet,
 html.dark.theme-minecraft .home-daily,
-html.dark.theme-minecraft .home-top-players,
-html.dark.theme-minecraft .home-mode-card {
-  border-color: #0D0E12;
+html.dark.theme-minecraft .home-top-players {
+  border: 2px solid #000000;
   box-shadow:
-    inset 3px 3px 0 rgba(255, 255, 255, 0.14),
-    inset -3px -3px 0 rgba(0, 0, 0, 0.68),
-    3px 3px 0 #050608;
+    inset 2px 2px 0 rgba(255, 255, 255, 0.16),
+    inset -3px -3px 0 rgba(0, 0, 0, 0.65),
+    3px 3px 0 #000000;
 }
-/* Pixel grass-block turf strip along the top of every homepage game button */
-html.theme-minecraft .home-mode-card::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 9px;
-  z-index: 2;
-  pointer-events: none;
-  background:
-    repeating-linear-gradient(90deg, #549E30 0 8px, #448526 8px 16px, #63B33B 16px 24px, #3B781E 24px 32px) top / 100% 6px no-repeat,
-    repeating-linear-gradient(90deg, #866043 0 6px, #448526 6px 12px, #6D4C33 12px 20px, #549E30 20px 26px) bottom / 100% 3px no-repeat;
-  border-bottom: 2px solid #1E1E1E;
+/* Exact Minecraft Java Edition stone button style on every homepage game button */
+html.theme-minecraft .home-mode-card {
+  border: 2px solid #000000;
+  background-color: #747474;
+  color: #FFFFFF;
+  text-shadow: 2px 2px 0 #3F3F3F;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.36),
+    inset -2px -3px 0 rgba(0, 0, 0, 0.42);
 }
-/* Recessed Minecraft inventory-slot square for the mode icon */
+html.theme-minecraft .home-mode-card .home-mode-body {
+  color: #E6E6E6;
+  text-shadow: 1.5px 1.5px 0 #383838;
+}
+html.theme-minecraft .home-mode-card::before {
+  background: none !important;
+}
+html.theme-minecraft .home-mode-card:hover {
+  transform: none;
+  background-color: #7E88B8;
+  color: #FFFFA0;
+  border-color: #FFFFFF;
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 255, 255, 0.44),
+    inset -2px -3px 0 rgba(0, 0, 0, 0.38),
+    0 0 0 2px #000000;
+}
+html.theme-minecraft .home-mode-card:hover .home-mode-body {
+  color: #FFFFC8;
+}
+html.theme-minecraft .home-mode-card:active {
+  transform: translateY(1px);
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.48), inset -2px -2px 0 rgba(255, 255, 255, 0.2);
+}
+/* Recessed Minecraft hotbar / inventory slot square for the mode icon */
 html.theme-minecraft .home-mode-icon {
-  border: 2px solid #1E1E1E;
-  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.45), inset -2px -2px 0 rgba(0, 0, 0, 0.35);
+  border: 2px solid #000000;
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.38), inset -2px -2px 0 rgba(0, 0, 0, 0.42);
 }
-/* Classic Minecraft stone menu buttons */
+/* Exact Minecraft Java Edition menu buttons ("Singleplayer", "Multiplayer", "Options...") */
 html.theme-minecraft .btn-press {
-  border: 2px solid #1E1E1E;
+  border: 2px solid #000000;
+  background-color: #747474;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='none'/%3E%3Crect x='0' y='1' width='3' height='1' fill='rgba(255,255,255,0.08)'/%3E%3Crect x='4' y='3' width='3' height='1' fill='rgba(0,0,0,0.1)'/%3E%3Crect x='1' y='6' width='4' height='1' fill='rgba(255,255,255,0.06)'/%3E%3C/svg%3E");
+  background-size: 32px 32px;
+  color: #FFFFFF;
+  text-shadow: 2px 2px 0 #3F3F3F;
   box-shadow:
-    inset 2px 2px 0 rgba(255, 255, 255, 0.42),
-    inset -2px -3px 0 rgba(0, 0, 0, 0.36),
-    2px 2px 0 #1A1A1A;
+    inset 2px 2px 0 rgba(255, 255, 255, 0.36),
+    inset -2px -3px 0 rgba(0, 0, 0, 0.42);
   letter-spacing: 0.02em;
 }
 html.theme-minecraft .btn-press:hover:not(:disabled) {
+  background-color: #7E88B8;
+  color: #FFFFA0;
+  border-color: #FFFFFF;
   box-shadow:
-    inset 0 0 0 2px #FFFFFF,
-    inset -2px -3px 0 rgba(0, 0, 0, 0.35),
-    2px 2px 0 #1A1A1A;
+    inset 2px 2px 0 rgba(255, 255, 255, 0.42),
+    inset -2px -3px 0 rgba(0, 0, 0, 0.36),
+    0 0 0 2px #000000;
 }
 html.theme-minecraft .btn-press:active:not(:disabled),
 html.theme-minecraft .btn-press[data-pressed='true'] {
-  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.45), inset -2px -2px 0 rgba(255, 255, 255, 0.25);
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.48), inset -2px -2px 0 rgba(255, 255, 255, 0.22);
 }
+/* Iconic 3D blocky stone MINECRAFT masthead + yellow splash text kickers */
 html.theme-minecraft .masthead {
-  letter-spacing: 0.02em;
-  text-shadow: 3px 3px 0 #555555, 6px 6px 0 #2E7D22;
+  color: #D6D6D6;
+  letter-spacing: 0.04em;
+  -webkit-text-stroke: 2px #000000;
+  paint-order: stroke fill;
+  text-shadow:
+    0 3px 0 #5C5C5C,
+    0 6px 0 #262626,
+    3px 6px 0 #000000;
 }
-html.dark.theme-minecraft .masthead {
-  text-shadow: 3px 3px 0 #121318, 6px 6px 0 #2E7D22;
+html.theme-minecraft .kicker {
+  color: #FFFF00 !important;
+  text-shadow: 2px 2px 0 #3F3F00;
 }`,
   },
   // ── Cat Café World ───────────────────────────────────────────────────────

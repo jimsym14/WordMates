@@ -16,7 +16,7 @@ import { ApiError } from './errors';
 import { enqueueNotification } from './notifications';
 import type { ChatRecord } from './types';
 import { uniqueIds } from './utils';
-import type { ChatMediaPayload, ChatMessagePayload } from '@/types/chat';
+import type { ChatGiftPayload, ChatMediaPayload, ChatMessagePayload } from '@/types/chat';
 
 const GIPHY_MEDIA_URL = /^https:\/\/media\d*\.giphy\.com\/media\/[^\s]+$/i;
 const STICKER_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
@@ -24,6 +24,38 @@ const STICKER_ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 const clampDim = (value: unknown, fallback: number) => {
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.round(value) : fallback;
   return Math.max(32, Math.min(2000, n));
+};
+
+const normalizeStoredGift = (value: unknown): ChatGiftPayload | null => {
+  if (!value || typeof value !== 'object') return null;
+  const raw = value as Record<string, unknown>;
+  if (
+    typeof raw.giftId !== 'string' ||
+    typeof raw.packId !== 'string' ||
+    typeof raw.packName !== 'string' ||
+    typeof raw.recipientId !== 'string'
+  ) {
+    return null;
+  }
+  const claimedAt =
+    raw.claimedAt instanceof Timestamp
+      ? raw.claimedAt.toDate().toISOString()
+      : typeof raw.claimedAt === 'string'
+        ? raw.claimedAt
+        : null;
+  return {
+    giftId: raw.giftId,
+    packId: raw.packId,
+    packName: raw.packName,
+    itemCount: typeof raw.itemCount === 'number' ? raw.itemCount : 0,
+    note: typeof raw.note === 'string' ? raw.note : '',
+    recipientId: raw.recipientId,
+    senderName: typeof raw.senderName === 'string' ? raw.senderName : 'A friend',
+    coinsPaid: typeof raw.coinsPaid === 'number' ? raw.coinsPaid : 0,
+    ...(raw.isDevGift ? { isDevGift: true } : {}),
+    claimedAt,
+    claimedBy: typeof raw.claimedBy === 'string' ? raw.claimedBy : null,
+  };
 };
 
 const normalizeStoredMedia = (value: unknown): ChatMediaPayload | null => {
@@ -135,11 +167,13 @@ export const listChatMessages = async (
       const data = docSnapshot.data() ?? {};
       const sentAt = data.sentAt instanceof Timestamp ? data.sentAt.toDate().toISOString() : null;
       const media = normalizeStoredMedia(data.media ?? null);
+      const gift = normalizeStoredGift(data.gift ?? null);
       return {
         id: docSnapshot.id,
         senderId: typeof data.senderId === 'string' ? data.senderId : '',
         text: typeof data.text === 'string' ? data.text : '',
         ...(media ? { media } : {}),
+        ...(gift ? { gift } : {}),
         sentAt,
         isSystem: Boolean(data.system),
         replyTo: mapReplyPayload(data.replyTo ?? null),

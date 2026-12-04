@@ -25,11 +25,26 @@ export type ChatStickerMediaPayload = {
 
 export type ChatMediaPayload = ChatGifMediaPayload | ChatStickerMediaPayload;
 
+export type ChatGiftPayload = {
+  giftId: string;
+  packId: string;
+  packName: string;
+  itemCount: number;
+  note: string;
+  recipientId: string;
+  senderName: string;
+  coinsPaid: number;
+  isDevGift?: boolean;
+  claimedAt?: string | null;
+  claimedBy?: string | null;
+};
+
 export type ChatMessagePayload = {
   id: string;
   senderId: string;
   text: string;
   media?: ChatMediaPayload | null;
+  gift?: ChatGiftPayload | null;
   sentAt?: string | null;
   isSystem?: boolean;
   replyTo?: ChatMessageReplyPayload | null;

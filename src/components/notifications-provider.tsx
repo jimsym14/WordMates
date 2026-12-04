@@ -50,6 +50,14 @@ const describeNotification = (notification: NotificationItem) => {
         title: "Player joined the chat",
         description: `${actor} opened one of your chats.`,
       };
+    case "pack-gift": {
+      const from = typeof payload.fromDisplayName === "string" && payload.fromDisplayName.trim() ? payload.fromDisplayName : actor;
+      const packName = typeof payload.packName === "string" && payload.packName.trim() ? payload.packName : "a style";
+      return {
+        title: "You got a gift!",
+        description: `${from} sent you the ${packName} pack — open chat to unwrap it.`,
+      };
+    }
     default:
       return null;
   }

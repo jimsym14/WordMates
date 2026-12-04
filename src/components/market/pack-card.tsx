@@ -1,14 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Calendar, Check, Eye, Layers, Lock, Shuffle } from 'lucide-react';
+import { Calendar, Check, Eye, Gift, Layers, Lock, Shuffle } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
-import { DEFAULT_EQUIPPED, isLocalSlot, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { DEFAULT_EQUIPPED, isLocalSlot, LOCAL_SLOTS, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { evaluatePack, type StylePack } from '@/lib/rewards/packs';
 import { getEventSeasonStatus, SEASONAL_EVENT_BY_ID } from '@/lib/rewards/events';
 import { SocialClientError } from '@/lib/social-client';
@@ -56,12 +56,14 @@ export function PackCard({
   index,
   tryDisabled,
   onTryPack,
+  onGiftPack,
 }: {
   pack: StylePack;
   room: 'locker' | 'market';
   index: number;
   tryDisabled: boolean;
   onTryPack: (items: CatalogItem[] | null) => void;
+  onGiftPack?: (pack: StylePack) => void;
 }) {
   const { state, equipped, randomStyles, customColors, available, buyPack, equipPack, preview } = useRewards();
   const { playSound, triggerHaptic } = useSound();
@@ -77,6 +79,7 @@ export function PackCard({
   const eventSeason = seasonalEvent ? getEventSeasonStatus(seasonalEvent) : null;
   const activeEq = equipped ?? DEFAULT_EQUIPPED;
 
+  const ownedLocalItems = status.ownedItems.filter((i) => isLocalSlot(i.slot));
   const packShuffled =
     randomStyles.mode === 'packs' &&
     randomStyles.packsEnabled &&
@@ -84,11 +87,15 @@ export function PackCard({
   const anyLocalRandomOn =
     randomStyles.mode === 'packs'
       ? randomStyles.packsEnabled
-      : status.ownedItems.some((i) => isLocalSlot(i.slot) && randomStyles.enabled[i.slot]);
+      : ownedLocalItems.some((i) => isLocalSlot(i.slot) && randomStyles.enabled[i.slot]);
   const allOwnedWorn =
-    status.ownedItems.length > 0 &&
+    ownedLocalItems.length > 0 &&
     !anyLocalRandomOn &&
-    status.ownedItems.every((i) => activeEq[i.slot] === i.key);
+    LOCAL_SLOTS.every((slot) => {
+      const piece = ownedLocalItems.find((i) => i.slot === slot);
+      const expected = piece ? piece.key : DEFAULT_EQUIPPED[slot];
+      return activeEq[slot] === expected;
+    });
   const fullyWearing = status.complete && allOwnedWorn;
   const affordable = (state?.coins ?? 0) >= status.bundlePrice;
 
@@ -122,16 +129,14 @@ export function PackCard({
   }, [held, stopTry, tryDisabled]);
 
   const handleWearPack = async () => {
-    if (!available || busy || status.ownedItems.length === 0) return;
+    if (!available || busy || ownedLocalItems.length === 0) return;
     setBusy(true);
     try {
       await equipPack(pack.id);
       playSound('success_green');
       toast({
         title: `${pack.name} equipped`,
-        description: status.complete
-          ? `All ${status.items.length} pieces are now on.`
-          : `Equipped ${status.ownedItems.length} of ${status.items.length} owned pieces.`,
+        description: 'Theme, board, keys & tiles updated — banner, frame & name tag kept.',
       });
     } catch (e) {
       toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Couldn’t equip pack' });
@@ -174,6 +179,11 @@ export function PackCard({
 
   const showWearPrimary = room === 'locker' || status.complete;
   const showBuyPrimary = room === 'market' && status.buyableMissing.length > 0;
+  const canGiftPack =
+    available &&
+    Boolean(onGiftPack) &&
+    pack.id !== 'classic' &&
+    (Boolean(state?.isDev) || (!pack.secret && !pack.eventId && status.items.some((i) => Boolean(i.price))));
 
   return (
     <li className="animate-press-in" style={{ '--d': `${Math.min(index, 12) * 35}ms` } as CSSProperties}>
@@ -447,6 +457,23 @@ export function PackCard({
                 </>
               )}
             </span>
+          )}
+
+          {canGiftPack && onGiftPack && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('pop_tap');
+                onGiftPack(pack);
+              }}
+              className={cn(
+                'btn-press h-9 w-full text-xs [--press:2px]',
+                state?.isDev ? 'bg-sun text-on-sun' : 'bg-paper text-ink hover:bg-pink/10'
+              )}
+            >
+              <Gift className="h-3.5 w-3.5 shrink-0 text-pink" />
+              {state?.isDev ? 'Gift to friend · Free' : 'Gift to friend'}
+            </button>
           )}
         </div>
       </div>

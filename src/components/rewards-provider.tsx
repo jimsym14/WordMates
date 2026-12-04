@@ -121,7 +121,13 @@ function rollPackSelection(
   const source = candidates.length > 0 ? candidates : pool;
   const picked = source[Math.floor(Math.random() * source.length)] ?? pool[0];
   if (!picked) return null;
+  // Reset every private slot (theme, tiles, keys, paper) to default before applying
+  // the pack's own private pieces so leftover tiles/keys/paper from a previous pack
+  // never stick, while banner, frame, name ink, and title remain untouched.
   const current: Partial<Record<LocalSlot, string>> = {};
+  for (const slot of LOCAL_SLOTS) {
+    current[slot] = DEFAULT_EQUIPPED[slot];
+  }
   for (const item of picked.ownedLocal) {
     if (isLocalSlot(item.slot)) current[item.slot] = item.key;
   }
@@ -737,7 +743,10 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
           });
         }
         const optimisticEquipped = { ...prev.equipped };
-        for (const item of status.ownedItems) optimisticEquipped[item.slot] = item.key;
+        for (const s of LOCAL_SLOTS) optimisticEquipped[s] = DEFAULT_EQUIPPED[s];
+        for (const item of status.ownedItems) {
+          if (isLocalSlot(item.slot)) optimisticEquipped[item.slot] = item.key;
+        }
         commit({ ...prev, equipped: optimisticEquipped });
       }
       try {

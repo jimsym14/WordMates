@@ -302,11 +302,29 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
                     ? data.sentAt.toDate().toISOString()
                     : (typeof data.sentAt === 'string' ? data.sentAt : new Date().toISOString());
 
+                const rawGift = data.gift && typeof data.gift === 'object' ? (data.gift as Record<string, unknown>) : null;
+                const gift = rawGift && typeof rawGift.giftId === 'string' ? {
+                    giftId: rawGift.giftId,
+                    packId: String(rawGift.packId ?? ''),
+                    packName: String(rawGift.packName ?? ''),
+                    itemCount: typeof rawGift.itemCount === 'number' ? rawGift.itemCount : 0,
+                    note: typeof rawGift.note === 'string' ? rawGift.note : '',
+                    recipientId: String(rawGift.recipientId ?? ''),
+                    senderName: String(rawGift.senderName ?? 'A friend'),
+                    coinsPaid: typeof rawGift.coinsPaid === 'number' ? rawGift.coinsPaid : 0,
+                    ...(rawGift.isDevGift ? { isDevGift: true } : {}),
+                    claimedAt: rawGift.claimedAt instanceof Timestamp
+                        ? rawGift.claimedAt.toDate().toISOString()
+                        : (typeof rawGift.claimedAt === 'string' ? rawGift.claimedAt : null),
+                    claimedBy: typeof rawGift.claimedBy === 'string' ? rawGift.claimedBy : null,
+                } : null;
+
                 return {
                     id: doc.id,
                     senderId: data.senderId,
                     text: typeof data.text === 'string' ? data.text : '',
                     media: data.media ?? null,
+                    ...(gift ? { gift } : {}),
                     sentAt,
                     isSystem: data.system,
                     clientMessageId: data.clientMessageId,

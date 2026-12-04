@@ -60,7 +60,7 @@ export type FriendRequestSummary = {
   };
 };
 
-export type NotificationType = 'chat-entry' | 'friend-request' | 'friend-accept' | 'game-invite';
+export type NotificationType = 'chat-entry' | 'friend-request' | 'friend-accept' | 'game-invite' | 'pack-gift';
 
 export type NotificationItem = {
   id: string;

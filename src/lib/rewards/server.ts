@@ -1,14 +1,22 @@
 
 import { createHash } from 'crypto';
-import { FieldValue, type Transaction } from 'firebase-admin/firestore';
+import { FieldValue, Timestamp, type Transaction } from 'firebase-admin/firestore';
 
 import { adminAuth, adminDb } from '@/lib/firebase-admin';
+import { emitChatMessage } from '@/lib/realtime/server';
+import { ensureFriendChat } from '@/lib/social/chats';
+import { CHATS_COLLECTION, CHAT_MESSAGES_SUBCOLLECTION } from '@/lib/social/constants';
 import { ApiError } from '@/lib/social/errors';
+import { getFriendshipRecord, listFriends } from '@/lib/social/friends';
+import { enqueueNotification } from '@/lib/social/notifications';
+import type { ChatGiftPayload } from '@/types/chat';
 import {
   CATALOG,
   CATALOG_BY_ID,
   DEFAULT_EQUIPPED,
   FREE_ITEMS,
+  isLocalSlot,
+  LOCAL_SLOTS,
   levelForXp,
   levelUpCoins,
   type ClaimResult,
@@ -21,7 +29,7 @@ import {
   normalizePatternColors,
   type PatternColors,
 } from '@/lib/rewards/palettes';
-import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
+import { evaluatePack, PACK_BY_ID, PACKS } from '@/lib/rewards/packs';
 import { eloDelta, START_RATING } from '@/lib/ranked/elo';
 import { ACHIEVEMENT_BY_ID, applyCounts, earnedFrom, EMPTY_COUNTS, type Counts } from '@/lib/rewards/achievements';
 import {
@@ -532,9 +540,15 @@ export async function equipPack(uid: string, packId: string, email?: string | nu
   if (!pack) throw new ApiError(400, 'Unknown pack');
   const state = await getRewardsState(uid, email);
   const status = evaluatePack(pack, state.owned);
-  if (status.ownedItems.length === 0) throw new ApiError(403, 'Unlock items in this pack first');
+  const ownedLocal = status.ownedItems.filter((item) => isLocalSlot(item.slot));
+  if (ownedLocal.length === 0) throw new ApiError(403, 'Unlock items in this pack first');
+  // Switching packs updates all private/board slots (theme, tiles, keys, paper)
+  // while keeping the player's banner, frame, name colour, and title intact.
   const equipped = { ...state.equipped };
-  for (const item of status.ownedItems) {
+  for (const slot of LOCAL_SLOTS) {
+    equipped[slot] = DEFAULT_EQUIPPED[slot];
+  }
+  for (const item of ownedLocal) {
     equipped[item.slot] = item.key;
   }
   const batch = adminDb.batch();
@@ -596,6 +610,486 @@ export async function redeemCode(uid: string, code: string, email?: string | nul
     tx.set(adminDb.collection('profiles').doc(uid), { cosmetics: publicCosmetics(equipped, customColors) }, { merge: true });
     const newly = items.filter((id) => !(r.owned ?? []).includes(id));
     return { state: toState({ ...r, owned, equipped }, rating, isDev), unlocked: newly.map((id) => CATALOG_BY_ID.get(id)?.name ?? id) };
+  });
+}
+
+/* ───────────────────────────── Pack Gifting (In-Chat) ───────────────────────────── */
+
+const PACK_GIFTS = 'packGifts';
+const FREE_ITEM_SET = new Set(FREE_ITEMS);
+const MAX_GIFT_NOTE_LENGTH = 160;
+const DEFAULT_GIFT_NOTE = 'A little something for your Locker!';
+
+type PackGiftDoc = {
+  packId: string;
+  packName: string;
+  items: string[];
+  senderId: string;
+  senderName: string;
+  recipientId: string;
+  recipientName: string;
+  chatId: string;
+  messageId: string;
+  note: string;
+  coinsPaid: number;
+  isDevGift: boolean;
+  claimedAt: Timestamp | null;
+  claimedBy: string | null;
+  createdAt: Timestamp;
+};
+
+export interface GiftPackResult {
+  giftId: string;
+  chatId: string;
+  messageId: string;
+  packId: string;
+  packName: string;
+  friendId: string;
+  friendName: string;
+  note: string;
+  coinsPaid: number;
+  isDevGift: boolean;
+  itemCount: number;
+  senderState: RewardsState;
+}
+
+export interface ClaimPackGiftResult {
+  alreadyClaimed: boolean;
+  packId: string;
+  packName: string;
+  addedItems: string[];
+  state: RewardsState;
+}
+
+export interface FriendGiftStatus {
+  userId: string;
+  username: string | null;
+  displayName: string | null;
+  photoURL: string | null;
+  cosmetics: {
+    frame?: string | null;
+    frameColors?: PatternColors | null;
+  } | null;
+  ownedCount: number;
+  totalCount: number;
+  complete: boolean;
+  giftable: boolean;
+  giftPrice: number;
+  rawPrice: number;
+  giftItemCount: number;
+}
+
+export interface PackGiftStatus {
+  id: string;
+  name: string;
+  tagline: string;
+  secret: boolean;
+  eventId: string | null;
+  ownedCount: number;
+  totalCount: number;
+  complete: boolean;
+  giftable: boolean;
+  giftPrice: number;
+  rawPrice: number;
+  giftItemCount: number;
+  isCoinPack: boolean;
+}
+
+const sanitizeGiftNote = (raw?: string | null): string => {
+  if (!raw || typeof raw !== 'string') return DEFAULT_GIFT_NOTE;
+  const cleaned = raw.replace(/\s+/g, ' ').trim().slice(0, MAX_GIFT_NOTE_LENGTH);
+  return cleaned || DEFAULT_GIFT_NOTE;
+};
+
+export async function getFriendsForPackGift(
+  senderUid: string,
+  senderEmail: string | null | undefined,
+  packId: string
+): Promise<{ friends: FriendGiftStatus[]; isDev: boolean; senderCoins: number }> {
+  const pack = PACK_BY_ID.get(packId);
+  if (!pack) throw new ApiError(400, 'Unknown pack');
+
+  const [senderState, friends] = await Promise.all([
+    getRewardsState(senderUid, senderEmail),
+    listFriends(senderUid),
+  ]);
+  const senderIsDev = Boolean(senderState.isDev);
+  const packAllowsCoinGift = !pack.secret && !pack.eventId;
+
+  if (friends.length === 0) {
+    return { friends: [], isDev: senderIsDev, senderCoins: senderState.coins };
+  }
+
+  const rewardRefs = friends.map((f) => adminDb.collection(REWARDS).doc(f.userId));
+  const ratingRefs = friends.map((f) => adminDb.collection(RATINGS).doc(f.userId));
+  const [rewardSnaps, ratingSnaps, devFlags] = await Promise.all([
+    adminDb.getAll(...rewardRefs),
+    adminDb.getAll(...ratingRefs),
+    Promise.all(friends.map((f) => isDevUid(f.userId))),
+  ]);
+
+  const rows: FriendGiftStatus[] = friends.map((f, i) => {
+    const r = (rewardSnaps[i]?.data() as RewardsDoc | undefined) ?? {};
+    const rating = ratingSnaps[i]?.exists ? (ratingSnaps[i].data() as RatingDoc) : null;
+    const state = toState(r, rating, devFlags[i]);
+    const status = evaluatePack(pack, state.owned);
+    const giftItemCount = senderIsDev
+      ? status.missingItems.length
+      : packAllowsCoinGift
+        ? status.buyableMissing.length
+        : 0;
+    const giftable = giftItemCount > 0;
+    const giftPrice = senderIsDev ? 0 : status.bundlePrice;
+    return {
+      userId: f.userId,
+      username: f.username ?? null,
+      displayName: f.displayName ?? null,
+      photoURL: f.photoURL ?? null,
+      cosmetics: f.cosmetics
+        ? { frame: f.cosmetics.frame ?? null, frameColors: f.cosmetics.frameColors ?? null }
+        : null,
+      ownedCount: status.ownedItems.length,
+      totalCount: status.items.length,
+      complete: status.complete,
+      giftable,
+      giftPrice,
+      rawPrice: senderIsDev ? 0 : status.rawPrice,
+      giftItemCount,
+    };
+  });
+
+  return { friends: rows, isDev: senderIsDev, senderCoins: senderState.coins };
+}
+
+export async function getPacksForFriendGift(
+  senderUid: string,
+  senderEmail: string | null | undefined,
+  friendUid: string
+): Promise<{ packs: PackGiftStatus[]; isDev: boolean; senderCoins: number }> {
+  if (!friendUid || friendUid === senderUid) {
+    throw new ApiError(400, 'Choose a friend');
+  }
+  const friendship = await getFriendshipRecord(senderUid, friendUid);
+  if (!friendship) {
+    throw new ApiError(403, 'You can only gift packs to friends');
+  }
+
+  const [senderState, friendState] = await Promise.all([
+    getRewardsState(senderUid, senderEmail),
+    getRewardsState(friendUid),
+  ]);
+  const senderIsDev = Boolean(senderState.isDev);
+
+  const packs: PackGiftStatus[] = PACKS.filter((p) => {
+    if (!p.items.some((id) => !FREE_ITEM_SET.has(id))) return false;
+    if (senderIsDev) return true;
+    // Regular players can only gift non-secret, non-seasonal coin packs.
+    if (p.secret || p.eventId) return false;
+    return p.items.some((id) => Boolean(CATALOG_BY_ID.get(id)?.price));
+  }).map((pack) => {
+    const status = evaluatePack(pack, friendState.owned);
+    const isCoinPack = !pack.secret && !pack.eventId && pack.items.some((id) => Boolean(CATALOG_BY_ID.get(id)?.price));
+    const giftItemCount = senderIsDev ? status.missingItems.length : status.buyableMissing.length;
+    return {
+      id: pack.id,
+      name: pack.name,
+      tagline: pack.tagline,
+      secret: Boolean(pack.secret),
+      eventId: pack.eventId ?? null,
+      ownedCount: status.ownedItems.length,
+      totalCount: status.items.length,
+      complete: status.complete,
+      giftable: giftItemCount > 0,
+      giftPrice: senderIsDev ? 0 : status.bundlePrice,
+      rawPrice: senderIsDev ? 0 : status.rawPrice,
+      giftItemCount,
+      isCoinPack,
+    };
+  });
+
+  return { packs, isDev: senderIsDev, senderCoins: senderState.coins };
+}
+
+export async function giftPackToFriend(
+  senderUid: string,
+  senderEmail: string | null | undefined,
+  senderName: string | null | undefined,
+  friendUid: string,
+  packId: string,
+  rawNote?: string | null
+): Promise<GiftPackResult> {
+  if (!friendUid || friendUid === senderUid) {
+    throw new ApiError(400, 'Choose a friend to gift to');
+  }
+  const pack = PACK_BY_ID.get(packId);
+  if (!pack) throw new ApiError(400, 'Unknown pack');
+
+  const friendship = await getFriendshipRecord(senderUid, friendUid);
+  if (!friendship) {
+    throw new ApiError(403, 'You can only gift packs to friends');
+  }
+
+  const [senderIsDev, targetIsDev, chatId] = await Promise.all([
+    isDevUid(senderUid, senderEmail),
+    isDevUid(friendUid),
+    ensureFriendChat(friendship.id, [senderUid, friendUid], senderUid),
+  ]);
+
+  if (!senderIsDev && (pack.secret || pack.eventId)) {
+    throw new ApiError(403, 'Only coin packs can be gifted');
+  }
+
+  const note = sanitizeGiftNote(rawNote);
+  const displaySender = senderName?.trim() || 'A friend';
+  const giftRef = adminDb.collection(PACK_GIFTS).doc();
+  const messageRef = adminDb
+    .collection(CHATS_COLLECTION)
+    .doc(chatId)
+    .collection(CHAT_MESSAGES_SUBCOLLECTION)
+    .doc();
+  const chatRef = adminDb.collection(CHATS_COLLECTION).doc(chatId);
+  const now = Timestamp.now();
+
+  const { result, chatGift } = await adminDb.runTransaction(async (tx) => {
+    const senderRewardsRef = adminDb.collection(REWARDS).doc(senderUid);
+    const senderRatingRef = adminDb.collection(RATINGS).doc(senderUid);
+    const recipientRewardsRef = adminDb.collection(REWARDS).doc(friendUid);
+    const recipientRatingRef = adminDb.collection(RATINGS).doc(friendUid);
+    const recipientProfileRef = adminDb.collection('profiles').doc(friendUid);
+
+    const [sRewardsSnap, sRatingSnap, rRewardsSnap, rRatingSnap, rProfileSnap] = await Promise.all([
+      tx.get(senderRewardsRef),
+      tx.get(senderRatingRef),
+      tx.get(recipientRewardsRef),
+      tx.get(recipientRatingRef),
+      tx.get(recipientProfileRef),
+    ]);
+
+    const sRewards = (sRewardsSnap.data() as RewardsDoc) ?? {};
+    const sRating = sRatingSnap.exists ? (sRatingSnap.data() as RatingDoc) : null;
+    const rRewards = (rRewardsSnap.data() as RewardsDoc) ?? {};
+    const rRating = rRatingSnap.exists ? (rRatingSnap.data() as RatingDoc) : null;
+    const rProfile = rProfileSnap.data() as { username?: string | null; displayName?: string | null } | undefined;
+    const friendName = rProfile?.username || rProfile?.displayName || 'Friend';
+
+    const recipientState = toState(rRewards, rRating, targetIsDev);
+    const status = evaluatePack(pack, recipientState.owned);
+
+    const itemsToGift = senderIsDev
+      ? status.missingItems.map((i) => i.id)
+      : status.buyableMissing.map((i) => i.id);
+
+    if (itemsToGift.length === 0) {
+      throw new ApiError(
+        409,
+        status.complete
+          ? `${friendName} already owns every piece of ${pack.name}`
+          : `No giftable coin pieces left in ${pack.name} for ${friendName}`
+      );
+    }
+
+    const coinsToPay = senderIsDev ? 0 : status.bundlePrice;
+    let nextSenderRewards = sRewards;
+    if (coinsToPay > 0) {
+      if ((sRewards.coins ?? 0) < coinsToPay) {
+        throw new ApiError(402, `You need ${coinsToPay} coins to gift ${pack.name}`);
+      }
+      const nextCoins = (sRewards.coins ?? 0) - coinsToPay;
+      nextSenderRewards = { ...sRewards, coins: nextCoins };
+      tx.set(senderRewardsRef, { coins: nextCoins, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    }
+
+    const giftDoc: PackGiftDoc = {
+      packId: pack.id,
+      packName: pack.name,
+      items: itemsToGift,
+      senderId: senderUid,
+      senderName: displaySender,
+      recipientId: friendUid,
+      recipientName: friendName,
+      chatId,
+      messageId: messageRef.id,
+      note,
+      coinsPaid: coinsToPay,
+      isDevGift: senderIsDev,
+      claimedAt: null,
+      claimedBy: null,
+      createdAt: now,
+    };
+
+    const giftPayload: ChatGiftPayload = {
+      giftId: giftRef.id,
+      packId: pack.id,
+      packName: pack.name,
+      itemCount: itemsToGift.length,
+      note,
+      recipientId: friendUid,
+      senderName: displaySender,
+      coinsPaid: coinsToPay,
+      ...(senderIsDev ? { isDevGift: true } : {}),
+      claimedAt: null,
+      claimedBy: null,
+    };
+
+    const summaryText = `🎁 Gifted ${pack.name}`;
+
+    tx.set(giftRef, giftDoc);
+    tx.set(messageRef, {
+      senderId: senderUid,
+      text: summaryText,
+      gift: giftPayload,
+      sentAt: now,
+      system: false,
+      reactions: {},
+    });
+    tx.set(
+      chatRef,
+      {
+        lastMessageAt: now,
+        lastMessageText: summaryText,
+        lastSenderId: senderUid,
+        updatedAt: FieldValue.serverTimestamp(),
+      },
+      { merge: true }
+    );
+
+    return {
+      chatGift: giftPayload,
+      result: {
+        giftId: giftRef.id,
+        chatId,
+        messageId: messageRef.id,
+        packId: pack.id,
+        packName: pack.name,
+        friendId: friendUid,
+        friendName,
+        note,
+        coinsPaid: coinsToPay,
+        isDevGift: senderIsDev,
+        itemCount: itemsToGift.length,
+        senderState: toState(nextSenderRewards, sRating, senderIsDev),
+      } satisfies GiftPackResult,
+    };
+  });
+
+  emitChatMessage(chatId, {
+    id: messageRef.id,
+    senderId: senderUid,
+    text: `🎁 Gifted ${pack.name}`,
+    gift: chatGift,
+    sentAt: now.toDate().toISOString(),
+    isSystem: false,
+    reactions: {},
+  });
+
+  try {
+    await enqueueNotification({
+      userId: friendUid,
+      type: 'pack-gift',
+      payload: {
+        from: senderUid,
+        fromDisplayName: displaySender,
+        packId: pack.id,
+        packName: pack.name,
+        giftId: result.giftId,
+        chatId,
+        itemCount: result.itemCount,
+      },
+    });
+  } catch (error) {
+    console.warn('Pack gift notification failed', error);
+  }
+
+  return result;
+}
+
+/**
+ * Opens and claims a wrapped pack gift in chat.
+ * Strictly one-time: only the recipient may open it, and repeat calls are no-ops.
+ */
+export async function claimPackGift(
+  uid: string,
+  giftId: string,
+  email?: string | null
+): Promise<ClaimPackGiftResult> {
+  if (!giftId) throw new ApiError(400, 'Missing giftId');
+  const isDev = await isDevUid(uid, email);
+  const now = Timestamp.now();
+
+  return adminDb.runTransaction(async (tx) => {
+    const giftRef = adminDb.collection(PACK_GIFTS).doc(giftId);
+    const rewardsRef = adminDb.collection(REWARDS).doc(uid);
+    const ratingRef = adminDb.collection(RATINGS).doc(uid);
+
+    const [giftSnap, rSnap, ratingSnap] = await Promise.all([
+      tx.get(giftRef),
+      tx.get(rewardsRef),
+      tx.get(ratingRef),
+    ]);
+
+    if (!giftSnap.exists) {
+      throw new ApiError(404, 'Gift not found');
+    }
+    const gift = giftSnap.data() as PackGiftDoc;
+    if (gift.recipientId !== uid) {
+      throw new ApiError(403, 'Only the recipient can open this gift');
+    }
+
+    const r = (rSnap.data() as RewardsDoc) ?? {};
+    const rating = ratingSnap.exists ? (ratingSnap.data() as RatingDoc) : null;
+    const before = toState(r, rating, isDev);
+
+    if (gift.claimedAt) {
+      return {
+        alreadyClaimed: true,
+        packId: gift.packId,
+        packName: gift.packName,
+        addedItems: [],
+        state: before,
+      };
+    }
+
+    const validItems = (gift.items ?? []).filter((id) => CATALOG_BY_ID.has(id));
+    const newlyAdded = validItems.filter((id) => !before.owned.includes(id));
+    const owned = Array.from(new Set([...(r.owned ?? []), ...validItems]));
+    const claimedIso = now.toDate().toISOString();
+
+    tx.set(rewardsRef, { owned, updatedAt: FieldValue.serverTimestamp() }, { merge: true });
+    tx.update(giftRef, { claimedAt: now, claimedBy: uid });
+
+    if (gift.chatId && gift.messageId) {
+      const msgRef = adminDb
+        .collection(CHATS_COLLECTION)
+        .doc(gift.chatId)
+        .collection(CHAT_MESSAGES_SUBCOLLECTION)
+        .doc(gift.messageId);
+      tx.update(msgRef, {
+        'gift.claimedAt': claimedIso,
+        'gift.claimedBy': uid,
+      });
+    }
+
+    tx.set(adminDb.collection(CLAIMS).doc(`${uid}_gift_${giftId}`), {
+      uid,
+      source: 'pack-gift',
+      giftId,
+      packId: gift.packId,
+      packName: gift.packName,
+      giftedBy: gift.senderId,
+      items: newlyAdded,
+      xp: 0,
+      coins: 0,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+
+    const after = toState({ ...r, owned }, rating, isDev);
+    return {
+      alreadyClaimed: false,
+      packId: gift.packId,
+      packName: gift.packName,
+      addedItems: newlyAdded.map((id) => CATALOG_BY_ID.get(id)?.name ?? id),
+      state: after,
+    };
   });
 }
 

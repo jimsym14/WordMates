@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, BookmarkPlus, Copy, Loader2, MoreHorizontal, Reply, Send, SmilePlus, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, BookmarkPlus, Copy, Gift, Loader2, MoreHorizontal, Reply, Send, SmilePlus, X } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
@@ -10,10 +10,12 @@ import { useToast } from '@/hooks/use-toast';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import type { ChatMessage, useChatRoom } from '@/hooks/use-chat-room';
 import { ChatMediaBubble, STICKER_SAVED_EVENT } from '@/components/chat/chat-media';
+import { GiftChatCard } from '@/components/chat/gift-chat-card';
 import { MediaPicker } from '@/components/chat/media-picker';
 import { StickerSheetFullDialog, type SavedStickerItem } from '@/components/chat/save-sticker-dialog';
 import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
 import { PairProvider, RivalryStrip } from '@/components/chat/rivalry';
+import { GiftPackDialog, type GiftPackDialogTarget } from '@/components/market/gift-pack-dialog';
 import { BannerArt } from '@/components/cosmetics/banner-art';
 import { useLooks, type PlayerLooks } from '@/components/cosmetics/use-looks';
 import { NameInk, TitleLine } from '@/components/cosmetics/looks';
@@ -101,7 +103,7 @@ export function ChatThread({
   className?: string;
 }) {
   const { userId } = useFirebase();
-  const { equipped } = useRewards();
+  const { equipped, available: rewardsAvailable } = useRewards();
   const { playSound } = useSound();
   const { toast } = useToast();
   const { keyboardOpen } = useVisualViewport();
@@ -110,6 +112,7 @@ export function ChatThread({
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [menuFor, setMenuFor] = useState<string | null>(null);
   const [mediaOpen, setMediaOpen] = useState(false);
+  const [giftOpen, setGiftOpen] = useState(false);
   const [savingStickerId, setSavingStickerId] = useState<string | null>(null);
   const [fullStickerTarget, setFullStickerTarget] = useState<ChatStickerMediaPayload | null>(null);
   const [below, setBelow] = useState(0);
@@ -520,6 +523,23 @@ export function ChatThread({
         >
           <SmilePlus className="h-5 w-5" />
         </button>
+        {partnerId && !isTemporary && rewardsAvailable && (
+          <button
+            type="button"
+            disabled={status !== 'ready' || disabled}
+            onClick={() => {
+              setMediaOpen(false);
+              inputRef.current?.blur();
+              playSound('pop_tap');
+              setGiftOpen(true);
+            }}
+            aria-label="Gift a style pack"
+            title="Gift a style pack"
+            className="btn-press h-11 w-11 shrink-0 rounded-full bg-pink/15 text-pink hover:bg-pink hover:text-on-pink [--press:2px] disabled:opacity-40"
+          >
+            <Gift className="h-5 w-5" />
+          </button>
+        )}
         <textarea
           ref={inputRef}
           value={text}
@@ -571,6 +591,25 @@ export function ChatThread({
         target={fullStickerTarget}
         onClose={() => setFullStickerTarget(null)}
       />
+      {partnerId && !isTemporary && rewardsAvailable && (
+        <GiftPackDialog
+          target={
+            {
+              mode: 'friend',
+              friend: {
+                userId: partnerId,
+                username: names?.[partnerId] ?? (typeof title === 'string' ? title : null),
+                photoURL: looks?.photo ?? null,
+                frame: looks?.frame ?? null,
+                frameColors: looks?.frameColors ?? null,
+              },
+            } satisfies GiftPackDialogTarget
+          }
+          open={giftOpen}
+          onOpenChange={setGiftOpen}
+          closeOnGift
+        />
+      )}
     </div>
     </PairProvider>
   );
@@ -642,7 +681,9 @@ function Bubble({
   const go = (href: string) => (onJoinLink ? onJoinLink(href) : (window.location.href = href));
 
   let body: ReactNode;
-  if (m.media)
+  if (m.gift)
+    body = <GiftChatCard gift={m.gift} mine={mine} onOpen={go} />;
+  else if (m.media)
     body = (
       <ChatMediaBubble
         media={m.media}
@@ -787,7 +828,7 @@ function Bubble({
               {savingSticker ? <Loader2 className="h-4 w-4 animate-spin" /> : <BookmarkPlus className="h-4 w-4" />}
             </button>
           )}
-          {!play && !lobby && Boolean(textStr) && (
+          {!m.gift && !play && !lobby && Boolean(textStr) && (
             <button type="button" role="menuitem" onClick={onCopy} className="grid h-9 w-9 place-items-center rounded-full hover:bg-ink/10" aria-label="Copy">
               <Copy className="h-4 w-4" />
             </button>

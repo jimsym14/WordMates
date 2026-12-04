@@ -96,20 +96,30 @@ export function ItemPreview({
       );
     }
     if (item.key === 'minecraft') {
+      const grassSvg =
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%2362A338'/%3E%3Crect x='0' y='0' width='1' height='1' fill='%2372B842'/%3E%3Crect x='2' y='0' width='2' height='1' fill='%2354912F'/%3E%3Crect x='5' y='0' width='1' height='1' fill='%2384C950'/%3E%3Crect x='7' y='0' width='1' height='1' fill='%234A8027'/%3E%3Crect x='1' y='1' width='1' height='1' fill='%2384C950'/%3E%3Crect x='4' y='1' width='2' height='1' fill='%2354912F'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%238FD158'/%3E%3Crect x='6' y='2' width='2' height='1' fill='%234A8027'/%3E%3Crect x='1' y='3' width='2' height='1' fill='%2354912F'/%3E%3Crect x='3' y='3' width='1' height='1' fill='%2384C950'/%3E%3Crect x='4' y='4' width='2' height='1' fill='%2384C950'/%3E%3Crect x='2' y='4' width='1' height='1' fill='%234A8027'/%3E%3Crect x='7' y='5' width='1' height='1' fill='%238FD158'/%3E%3Crect x='0' y='6' width='1' height='1' fill='%238FD158'/%3E%3Crect x='4' y='6' width='1' height='1' fill='%234A8027'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%2384C950'/%3E%3Crect x='3' y='7' width='2' height='1' fill='%237BC248'/%3E%3C/svg%3E\")";
+      const dirtSvg =
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%23866043'/%3E%3Crect x='0' y='0' width='1' height='1' fill='%23A67B56'/%3E%3Crect x='2' y='0' width='1' height='1' fill='%236B4A31'/%3E%3Crect x='5' y='0' width='1' height='1' fill='%23593B26'/%3E%3Crect x='3' y='1' width='1' height='1' fill='%23828282'/%3E%3Crect x='6' y='1' width='1' height='1' fill='%23B0825A'/%3E%3Crect x='2' y='2' width='1' height='1' fill='%23B0825A'/%3E%3Crect x='6' y='2' width='1' height='1' fill='%23593B26'/%3E%3Crect x='1' y='3' width='1' height='1' fill='%23A67B56'/%3E%3Crect x='5' y='3' width='1' height='1' fill='%237A7A7A'/%3E%3Crect x='2' y='4' width='1' height='1' fill='%23868686'/%3E%3Crect x='4' y='4' width='1' height='1' fill='%23A67B56'/%3E%3Crect x='5' y='5' width='1' height='1' fill='%23593B26'/%3E%3Crect x='4' y='6' width='1' height='1' fill='%237A7A7A'/%3E%3Crect x='6' y='6' width='1' height='1' fill='%23B0825A'/%3E%3Crect x='1' y='7' width='1' height='1' fill='%23A67B56'/%3E%3C/svg%3E\")";
+      const stoneSvg =
+        "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%237D7D7D'/%3E%3Crect x='0' y='0' width='2' height='1' fill='%238F8F8F'/%3E%3Crect x='3' y='0' width='2' height='1' fill='%236E6E6E'/%3E%3Crect x='1' y='1' width='2' height='1' fill='%236A6A6A'/%3E%3Crect x='4' y='1' width='2' height='1' fill='%238C8C8C'/%3E%3Crect x='2' y='2' width='3' height='1' fill='%23969696'/%3E%3Crect x='5' y='2' width='2' height='1' fill='%236B6B6B'/%3E%3Crect x='1' y='3' width='2' height='1' fill='%238E8E8E'/%3E%3Crect x='4' y='3' width='2' height='1' fill='%23636363'/%3E%3Crect x='0' y='4' width='3' height='1' fill='%236B6B6B'/%3E%3Crect x='3' y='4' width='2' height='1' fill='%23929292'/%3E%3Crect x='1' y='5' width='2' height='1' fill='%238A8A8A'/%3E%3Crect x='4' y='5' width='3' height='1' fill='%236E6E6E'/%3E%3Crect x='0' y='6' width='2' height='1' fill='%23949494'/%3E%3Crect x='3' y='6' width='2' height='1' fill='%23646464'/%3E%3C/svg%3E\")";
       return (
         <span className="flex gap-1.5" aria-hidden>
           {[
-            { ch: 'W', bg: 'linear-gradient(180deg, #549E30 0 32%, #3D8F27 32% 100%)', fg: '#FFFFFF' },
-            { ch: 'M', bg: 'linear-gradient(180deg, #F7CE46 0%, #DCA014 100%)', fg: '#2C1B05' },
-            { ch: 'S', bg: 'linear-gradient(180deg, #7C7C7C 0%, #585858 100%)', fg: '#FFFFFF' },
+            { ch: 'W', bg: grassSvg, col: '#62A338', fg: '#FFFFFF', shadow: '#1F3D10' },
+            { ch: 'M', bg: dirtSvg, col: '#866043', fg: '#FFF5C2', shadow: '#2E1A0C' },
+            { ch: 'S', bg: stoneSvg, col: '#7D7D7D', fg: '#F0F0F0', shadow: '#2B2B2B' },
           ].map((b) => (
             <span
               key={b.ch}
-              className="grid h-8 w-8 place-items-center border-2 border-[#1E1E1E] font-display text-xs font-black"
+              className="grid h-8 w-8 place-items-center border-2 border-[#000000] font-display text-xs font-black"
               style={{
-                background: b.bg,
+                backgroundColor: b.col,
+                backgroundImage: b.bg,
+                backgroundSize: '100% 100%',
+                imageRendering: 'pixelated',
                 color: b.fg,
-                boxShadow: 'inset 2px 2px 0 rgba(255,255,255,0.4), inset -2px -2px 0 rgba(0,0,0,0.35)',
+                textShadow: `1.5px 1.5px 0 ${b.shadow}`,
+                boxShadow: 'inset 2px 2px 0 rgba(255,255,255,0.3), inset -2px -2px 0 rgba(0,0,0,0.38)',
               }}
             >
               {b.ch}

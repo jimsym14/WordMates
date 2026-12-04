@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowDown, ArrowLeft, Check, Copy, Gamepad2, HelpCircle, Loader2, MoreHorizontal, Puzzle, Reply, Route, Send, Shuffle, Swords, UserPlus, X, Zap } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Check, Copy, Gamepad2, Gift, HelpCircle, Loader2, MoreHorizontal, Puzzle, Reply, Route, Send, Shuffle, Swords, UserPlus, X, Zap } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useFirebase } from '@/components/firebase-provider';
@@ -20,6 +20,8 @@ import { cn, NO_AUTOFILL } from '@/lib/utils';
 import type { WordGameId } from '@/lib/play/modes';
 import { usePlayLauncher } from '@/components/play/play-launcher';
 import { useProfileCard } from '@/components/profile/profile-card';
+import { GiftPackDialog } from '@/components/market/gift-pack-dialog';
+import { useRewards } from '@/components/rewards-provider';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import type { FriendActivityState, FriendRequestSummary, FriendSummary } from '@/types/social';
@@ -66,11 +68,13 @@ function activityLabel(a: FriendActivityState | null | undefined, p: Presence | 
 export function FriendsModal({ open, onOpenChange, onPendingCountChange, refreshPendingRequests, unreadChatIds, onOpenInviteSettings }: FriendsModalProps) {
   useScrollLock(open);
   const { user, db, profile } = useFirebase();
+  const { available: rewardsAvailable } = useRewards();
   const { playSound } = useSound();
   const { toast } = useToast();
   const router = useRouter();
 
   const [view, setView] = useState<View>({ kind: 'list' });
+  const [giftingFriend, setGiftingFriend] = useState<FriendSummary | null>(null);
   const [friends, setFriends] = useState<FriendSummary[] | null>(null);
   const [incoming, setIncoming] = useState<FriendRequestSummary[]>([]);
   const [outgoing, setOutgoing] = useState<FriendRequestSummary[]>([]);
@@ -248,6 +252,7 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
   };
 
   return (
+    <>
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         className={cn(
@@ -331,12 +336,12 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
                   <>
                     <Group label="Online" count={sorted.online.length}>
                       {sorted.online.map((f) => (
-                        <FriendRow key={f.friendshipId} f={f} p={presence[f.userId]} preview={previews[chatIdFor(f)]} unread={Boolean(unreadChatIds?.has(chatIdFor(f)))} me={user?.uid} onChat={() => openChat(f)} onInvite={() => invite(f)} onJoin={() => join(f)} />
+                        <FriendRow key={f.friendshipId} f={f} p={presence[f.userId]} preview={previews[chatIdFor(f)]} unread={Boolean(unreadChatIds?.has(chatIdFor(f)))} me={user?.uid} onChat={() => openChat(f)} onInvite={() => invite(f)} onJoin={() => join(f)} onGift={rewardsAvailable ? () => { playSound('pop_tap'); setGiftingFriend(f); } : undefined} />
                       ))}
                     </Group>
                     <Group label="Offline" count={sorted.offline.length}>
                       {sorted.offline.map((f) => (
-                        <FriendRow key={f.friendshipId} f={f} p={presence[f.userId]} preview={previews[chatIdFor(f)]} unread={Boolean(unreadChatIds?.has(chatIdFor(f)))} me={user?.uid} onChat={() => openChat(f)} onInvite={() => invite(f)} onJoin={() => join(f)} />
+                        <FriendRow key={f.friendshipId} f={f} p={presence[f.userId]} preview={previews[chatIdFor(f)]} unread={Boolean(unreadChatIds?.has(chatIdFor(f)))} me={user?.uid} onChat={() => openChat(f)} onInvite={() => invite(f)} onJoin={() => join(f)} onGift={rewardsAvailable ? () => { playSound('pop_tap'); setGiftingFriend(f); } : undefined} />
                       ))}
                     </Group>
                   </>
@@ -376,6 +381,28 @@ export function FriendsModal({ open, onOpenChange, onPendingCountChange, refresh
         )}
       </DialogContent>
     </Dialog>
+    <GiftPackDialog
+      target={
+        giftingFriend
+          ? {
+              mode: 'friend',
+              friend: {
+                userId: giftingFriend.userId,
+                username: giftingFriend.username,
+                displayName: giftingFriend.displayName,
+                photoURL: giftingFriend.photoURL,
+                frame: giftingFriend.cosmetics?.frame ?? null,
+                frameColors: giftingFriend.cosmetics?.frameColors ?? null,
+              },
+            }
+          : null
+      }
+      open={Boolean(giftingFriend)}
+      onOpenChange={(o) => {
+        if (!o) setGiftingFriend(null);
+      }}
+    />
+    </>
   );
 }
 
@@ -413,6 +440,7 @@ function FriendRow({
   onChat,
   onInvite,
   onJoin,
+  onGift,
 }: {
   f: FriendSummary;
   p?: Presence;
@@ -422,6 +450,7 @@ function FriendRow({
   onChat: () => void;
   onInvite: () => void;
   onJoin: () => void;
+  onGift?: () => void;
 }) {
   const a = f.activity;
   const online = Boolean(p?.online);
@@ -442,6 +471,17 @@ function FriendRow({
           </span>
         </span>
       </button>
+      {onGift && (
+        <button
+          type="button"
+          onClick={onGift}
+          className="grid h-9 w-9 place-items-center rounded-md text-pink/80 hover:bg-pink/10 hover:text-pink"
+          aria-label={`Gift a pack to ${nameOf(f)}`}
+          title="Gift a style pack"
+        >
+          <Gift className="h-4 w-4" />
+        </button>
+      )}
       {a?.kind === 'waiting' && a.lobbyId ? (
         <button type="button" onClick={onJoin} className="btn-press h-9 bg-kelly px-3 text-sm text-on-kelly [--press:3px]">
           Join
