@@ -66,6 +66,24 @@ export function ItemPreview({
     );
   }
   if (item.slot === 'keys') {
+    const hasCssPreview = !['classic', 'typewriter', 'linotype', 'neon', 'teamo'].includes(item.key);
+    if (hasCssPreview) {
+      return (
+        <span className={cn('flex items-center gap-1', `keys-preview-${item.key}`)}>
+          {['Q', 'W', 'E'].map((k, i) => (
+            <span
+              key={k}
+              className={cn(
+                'key-sample grid h-8 w-7 place-items-center text-[0.72rem] font-extrabold',
+                i === 2 && 'key-sample-wide'
+              )}
+            >
+              {k}
+            </span>
+          ))}
+        </span>
+      );
+    }
     return (
       <span className="flex gap-1">
         {['Q', 'W', 'E'].map((k, i) => (

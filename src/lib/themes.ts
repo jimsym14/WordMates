@@ -660,6 +660,685 @@ html.theme-sunday .masthead { text-shadow: 2px 2px 0 hsl(var(--sun) / 0.55); }`,
       shadow: '#070306',
     },
   },
+  {
+    key: 'aero',
+    name: 'Frutiger Aero',
+    light: {
+      paper: '#EDF6FC',
+      ink: '#0B2A42',
+      pink: '#0073CC',
+      cobalt: '#1E9B4B',
+      sun: '#F2B818',
+      kelly: '#1E9B4B',
+      tomato: '#D43B3B',
+      correct: '#1C9146',
+      present: '#F2B818',
+      absent: '#8BA4B8',
+    },
+    dark: {
+      paper: '#0A1926',
+      ink: '#E8F5FC',
+      pink: '#4AB6FF',
+      cobalt: '#4CD47A',
+      sun: '#FAD03C',
+      kelly: '#3FC76F',
+      tomato: '#F56E6E',
+      correct: '#34B862',
+      present: '#FAD03C',
+      absent: '#2F4659',
+      shadow: '#030A10',
+    },
+    css: `
+html.theme-aero .btn-press,
+html.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='correct'],
+html.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='present'] {
+  background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.42) 0%, hsl(0 0% 100% / 0.14) 46%, transparent 50%, hsl(var(--ink) / 0.06) 100%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), 3px 3px 0 var(--shadow-ink);
+}
+html.theme-aero .tile[data-filled='true'] {
+  background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.55) 0%, transparent 52%);
+}
+html.dark.theme-aero .btn-press,
+html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='correct'],
+html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo) .tile[data-state='present'] {
+  background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.24) 0%, hsl(0 0% 100% / 0.06) 46%, transparent 50%, hsl(0 0% 0% / 0.12) 100%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.35), 3px 3px 0 var(--shadow-ink);
+}
+html.theme-aero .btn-press:active:not(:disabled),
+html.theme-aero .btn-press[data-pressed='true'] {
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.3), 0 0 0 var(--shadow-ink);
+}`,
+  },
+  {
+    key: 'luna',
+    name: 'Luna XP',
+    light: {
+      paper: '#ECE9D8',
+      ink: '#0C234B',
+      pink: '#0055EA',
+      cobalt: '#2B8E27',
+      sun: '#F0B624',
+      kelly: '#2B8E27',
+      tomato: '#CC411A',
+      correct: '#2B8E27',
+      present: '#F0B624',
+      absent: '#8C92A1',
+    },
+    dark: {
+      paper: '#131824',
+      ink: '#ECE9DC',
+      pink: '#66A3FF',
+      cobalt: '#5AC456',
+      sun: '#F5C742',
+      kelly: '#56BD52',
+      tomato: '#F27850',
+      correct: '#48AE44',
+      present: '#F5C742',
+      absent: '#3A4357',
+      shadow: '#05070D',
+    },
+    css: `
+html.theme-luna .sheet {
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.72), inset 1px 0 0 hsl(0 0% 100% / 0.45), 4px 4px 0 var(--shadow-ink);
+}
+html.theme-luna .btn-press,
+html.theme-luna .key:not([data-state='absent']) {
+  background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.32) 0%, transparent 45%, hsl(var(--ink) / 0.08) 100%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), inset 0 -1px 0 hsl(var(--ink) / 0.16), var(--press, 3px) var(--press, 3px) 0 var(--shadow-ink);
+}
+html.theme-luna .key:not([data-state='absent']) {
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), inset 0 -1px 0 hsl(var(--ink) / 0.16), 0 2.5px 0 var(--shadow-ink);
+}
+html.dark.theme-luna .sheet {
+  box-shadow: inset 0 1px 0 hsl(215 80% 85% / 0.2), 4px 4px 0 var(--shadow-ink);
+}
+html.dark.theme-luna .btn-press,
+html.dark.theme-luna .key:not([data-state='absent']) {
+  background-image: linear-gradient(180deg, hsl(215 80% 85% / 0.16) 0%, transparent 48%, hsl(0 0% 0% / 0.18) 100%);
+}
+html.theme-luna .btn-press:active:not(:disabled),
+html.theme-luna .btn-press[data-pressed='true'] {
+  box-shadow: inset 0 1px 2px hsl(var(--ink) / 0.25), 0 0 0 var(--shadow-ink);
+}`,
+  },
+  {
+    key: 'heian',
+    name: 'Heian Court',
+    light: {
+      paper: '#F7EFF1',
+      ink: '#2B1826',
+      pink: '#A83258',
+      cobalt: '#4B4394',
+      sun: '#D9A62A',
+      kelly: '#367E49',
+      tomato: '#B8352E',
+      correct: '#367E49',
+      present: '#D9A62A',
+      absent: '#9B8A94',
+    },
+    dark: {
+      paper: '#180F16',
+      ink: '#F7EDF0',
+      pink: '#E87298',
+      cobalt: '#9B94E6',
+      sun: '#EBC04D',
+      kelly: '#62B578',
+      tomato: '#EE6D64',
+      correct: '#52A367',
+      present: '#EBC04D',
+      absent: '#453440',
+      shadow: '#070407',
+    },
+  },
+  {
+    key: 'samurai',
+    name: 'Edo Bushido',
+    light: {
+      paper: '#F0EAE0',
+      ink: '#1C1513',
+      pink: '#B8291E',
+      cobalt: '#2A486B',
+      sun: '#D49C28',
+      kelly: '#2F7350',
+      tomato: '#A8241C',
+      correct: '#2F7350',
+      present: '#D49C28',
+      absent: '#8C847A',
+    },
+    dark: {
+      paper: '#110D0C',
+      ink: '#F0E8DC',
+      pink: '#F06354',
+      cobalt: '#78A6DB',
+      sun: '#E6B54A',
+      kelly: '#50A87A',
+      tomato: '#F06659',
+      correct: '#459B6E',
+      present: '#E6B54A',
+      absent: '#3E3633',
+      shadow: '#050303',
+    },
+  },
+  {
+    key: 'matrix',
+    name: 'Phosphor Grid',
+    // Dark-only P31 CRT terminal: obsidian phosphor stock in both modes.
+    light: {
+      paper: '#060D08',
+      ink: '#C9FAD7',
+      pink: '#16C65B',
+      cobalt: '#24C4B4',
+      sun: '#E8B82E',
+      kelly: '#16C65B',
+      tomato: '#F0605A',
+      correct: '#159E4A',
+      present: '#E8B82E',
+      absent: '#253D2C',
+      shadow: '#010402',
+    },
+    dark: {
+      paper: '#060D08',
+      ink: '#C9FAD7',
+      pink: '#16C65B',
+      cobalt: '#24C4B4',
+      sun: '#E8B82E',
+      kelly: '#16C65B',
+      tomato: '#F0605A',
+      correct: '#159E4A',
+      present: '#E8B82E',
+      absent: '#253D2C',
+      shadow: '#010402',
+    },
+    css: `
+html.theme-matrix body {
+  background-image: repeating-linear-gradient(0deg, transparent 0 2px, hsl(142 78% 45% / 0.045) 2px 3px);
+  background-size: 100% 3px;
+}
+html.theme-matrix .masthead {
+  text-shadow: 0 0 12px hsl(var(--pink) / 0.45), 2px 2px 0 hsl(var(--pink) / 0.35);
+}
+html.theme-matrix .sheet {
+  box-shadow: 0 0 0 1px hsl(var(--pink) / 0.16), 4px 4px 0 var(--shadow-ink);
+}`,
+  },
+  {
+    key: 'royal',
+    name: 'Imperial Velvet',
+    light: {
+      paper: '#F6F0E4',
+      ink: '#221233',
+      pink: '#6B2D8F',
+      cobalt: '#1E4D9B',
+      sun: '#D9A01C',
+      kelly: '#1A7F55',
+      tomato: '#B82E3A',
+      correct: '#1A7F55',
+      present: '#D9A01C',
+      absent: '#92889E',
+    },
+    dark: {
+      paper: '#160C1C',
+      ink: '#F5EEE0',
+      pink: '#BC84E6',
+      cobalt: '#74A4F5',
+      sun: '#EBC044',
+      kelly: '#3CB580',
+      tomato: '#F26B78',
+      correct: '#32A673',
+      present: '#EBC044',
+      absent: '#3E304A',
+      shadow: '#060309',
+    },
+  },
+  {
+    key: 'neumorph',
+    name: 'Soft Clay',
+    light: {
+      paper: '#E6EAF0',
+      ink: '#1F2937',
+      pink: '#3666DC',
+      cobalt: '#D9546E',
+      sun: '#E8B228',
+      kelly: '#198257',
+      tomato: '#CE3D4B',
+      correct: '#198257',
+      present: '#E8B228',
+      absent: '#9AA4B4',
+      raised: '#ECEFF5',
+      sunk: '#DCE1EA',
+      shadow: '#C4CCD8',
+    },
+    dark: {
+      paper: '#21252E',
+      ink: '#EAEFF5',
+      pink: '#7CA4FF',
+      cobalt: '#F2889E',
+      sun: '#F2C64D',
+      kelly: '#45BD8B',
+      tomato: '#F2707D',
+      correct: '#3CAF7F',
+      present: '#F2C64D',
+      absent: '#454C5C',
+      raised: '#262B36',
+      sunk: '#1B1F27',
+      shadow: '#13161C',
+    },
+    css: `
+html.theme-neumorph body { background-image: none; }
+html.theme-neumorph .sheet {
+  border-color: hsl(var(--ink) / 0.12);
+  border-radius: 0.85rem;
+  box-shadow: 6px 6px 14px hsl(216 20% 66% / 0.58), -6px -6px 14px hsl(0 0% 100% / 0.88);
+}
+html.theme-neumorph .btn-press {
+  border-color: hsl(var(--ink) / 0.14);
+  border-radius: 0.7rem;
+  box-shadow: 4px 4px 9px hsl(216 20% 66% / 0.56), -4px -4px 9px hsl(0 0% 100% / 0.86);
+}
+html.theme-neumorph .btn-press:active:not(:disabled),
+html.theme-neumorph .btn-press[data-pressed='true'] {
+  transform: translate(0, 0);
+  box-shadow: inset 3px 3px 6px hsl(216 20% 66% / 0.55), inset -3px -3px 6px hsl(0 0% 100% / 0.8);
+}
+html.theme-neumorph .tile {
+  border-radius: 0.6rem;
+  box-shadow: 3px 3px 7px hsl(216 20% 66% / 0.5), -3px -3px 7px hsl(0 0% 100% / 0.82);
+}
+html.theme-neumorph .tile[data-state='absent'] {
+  box-shadow: inset 2px 2px 5px hsl(216 20% 58% / 0.35), inset -2px -2px 5px hsl(0 0% 100% / 0.45);
+}
+html.theme-neumorph .key:not([data-state='absent']) {
+  border-color: hsl(var(--ink) / 0.14);
+  box-shadow: 3px 3px 6px hsl(216 20% 66% / 0.52), -3px -3px 6px hsl(0 0% 100% / 0.84);
+}
+html.dark.theme-neumorph .sheet {
+  border-color: hsl(var(--ink) / 0.1);
+  box-shadow: 6px 6px 14px hsl(220 26% 8% / 0.75), -5px -5px 12px hsl(222 18% 24% / 0.65);
+}
+html.dark.theme-neumorph .btn-press {
+  border-color: hsl(var(--ink) / 0.12);
+  box-shadow: 4px 4px 9px hsl(220 26% 8% / 0.75), -4px -4px 9px hsl(222 18% 24% / 0.6);
+}
+html.dark.theme-neumorph .btn-press:active:not(:disabled),
+html.dark.theme-neumorph .btn-press[data-pressed='true'] {
+  box-shadow: inset 3px 3px 6px hsl(220 26% 8% / 0.8), inset -3px -3px 6px hsl(222 18% 24% / 0.5);
+}
+html.dark.theme-neumorph .tile {
+  box-shadow: 3px 3px 7px hsl(220 26% 8% / 0.7), -3px -3px 7px hsl(222 18% 24% / 0.55);
+}
+html.dark.theme-neumorph .tile[data-state='absent'] {
+  box-shadow: inset 2px 2px 5px hsl(220 26% 8% / 0.65), inset -2px -2px 5px hsl(222 18% 24% / 0.35);
+}
+html.dark.theme-neumorph .key:not([data-state='absent']) {
+  border-color: hsl(var(--ink) / 0.12);
+  box-shadow: 3px 3px 6px hsl(220 26% 8% / 0.7), -3px -3px 6px hsl(222 18% 24% / 0.55);
+}`,
+  },
+  {
+    key: 'vectordelia',
+    boldLines: true,
+    name: 'Vectordelia',
+    light: {
+      paper: '#FAF8F2',
+      ink: '#14141F',
+      pink: '#D92073',
+      cobalt: '#0082C8',
+      sun: '#F5C018',
+      kelly: '#219645',
+      tomato: '#E86A14',
+      correct: '#1D8A40',
+      present: '#F5C018',
+      absent: '#9092A4',
+    },
+    dark: {
+      paper: '#11111B',
+      ink: '#FAF8F0',
+      pink: '#FF5AA2',
+      cobalt: '#3BB8FF',
+      sun: '#FFD038',
+      kelly: '#3DC464',
+      tomato: '#FF8A38',
+      correct: '#30B358',
+      present: '#FFD038',
+      absent: '#3A3B50',
+      shadow: '#05050A',
+    },
+    css: `
+html.theme-vectordelia .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--cobalt) / 0.9), 4px 4px 0 hsl(var(--pink) / 0.55);
+}`,
+  },
+  {
+    key: 'morute',
+    name: 'Morute Lace',
+    light: {
+      paper: '#F6EFEF',
+      ink: '#231419',
+      pink: '#A83B5B',
+      cobalt: '#58637A',
+      sun: '#D4A542',
+      kelly: '#487A5C',
+      tomato: '#A3323E',
+      correct: '#487A5C',
+      present: '#D6A640',
+      absent: '#9C8E93',
+    },
+    dark: {
+      paper: '#161215',
+      ink: '#F2E8EA',
+      pink: '#E07896',
+      cobalt: '#98A6C2',
+      sun: '#E4BC64',
+      kelly: '#6FA885',
+      tomato: '#E06B76',
+      correct: '#609976',
+      present: '#E4BC64',
+      absent: '#42383F',
+      shadow: '#070506',
+    },
+  },
+  {
+    key: 'softclub',
+    name: 'Soft Club 99',
+    light: {
+      paper: '#E5ECEF',
+      ink: '#1B2832',
+      pink: '#2E668A',
+      cobalt: '#4A7A68',
+      sun: '#DF9432',
+      kelly: '#3A7D65',
+      tomato: '#C24B3B',
+      correct: '#3A7D65',
+      present: '#E49D3A',
+      absent: '#8F9FA8',
+    },
+    dark: {
+      paper: '#12181E',
+      ink: '#E2EAEE',
+      pink: '#6EA8CC',
+      cobalt: '#7FB5A0',
+      sun: '#EDA94C',
+      kelly: '#5BB092',
+      tomato: '#EB7665',
+      correct: '#4EA184',
+      present: '#EDA94C',
+      absent: '#35434F',
+      shadow: '#05080A',
+    },
+  },
+  {
+    key: 'weirdcore',
+    name: 'Liminal Static',
+    light: {
+      paper: '#EBF2EC',
+      ink: '#131F1B',
+      pink: '#2248CC',
+      cobalt: '#198276',
+      sun: '#DFB020',
+      kelly: '#198276',
+      tomato: '#C43232',
+      correct: '#198276',
+      present: '#DFB020',
+      absent: '#8E9C94',
+    },
+    dark: {
+      paper: '#0F1413',
+      ink: '#E4EFE6',
+      pink: '#7498FF',
+      cobalt: '#4CC4B6',
+      sun: '#ECC33E',
+      kelly: '#46B8AA',
+      tomato: '#F06666',
+      correct: '#3CA89B',
+      present: '#ECC33E',
+      absent: '#313E3B',
+      shadow: '#040606',
+    },
+  },
+  {
+    key: 'vaporwave',
+    name: 'Mallsoft 94',
+    light: {
+      paper: '#F5EEF8',
+      ink: '#251642',
+      pink: '#CE2C7D',
+      cobalt: '#0C8C96',
+      sun: '#EBA834',
+      kelly: '#0C8C96',
+      tomato: '#CC3655',
+      correct: '#0C8C96',
+      present: '#EEAE36',
+      absent: '#9B8FB0',
+    },
+    dark: {
+      paper: '#150F24',
+      ink: '#F5ECFA',
+      pink: '#FF6CB5',
+      cobalt: '#3AD4DE',
+      sun: '#F7BD52',
+      kelly: '#36C7D1',
+      tomato: '#FF708D',
+      correct: '#2CB8C2',
+      present: '#F7BD52',
+      absent: '#3E3359',
+      shadow: '#06040C',
+    },
+  },
+  {
+    key: 'cyberpunk',
+    boldLines: true,
+    name: 'Kowloon 2099',
+    // Dark-only neo-noir HUD: midnight asphalt in both modes.
+    light: {
+      paper: '#0C0E16',
+      ink: '#EEF2FF',
+      pink: '#F02E6E',
+      cobalt: '#14C8E8',
+      sun: '#E8D21D',
+      kelly: '#1AD18E',
+      tomato: '#FF5266',
+      correct: '#15AD77',
+      present: '#E8D21D',
+      absent: '#2E334A',
+      shadow: '#030408',
+    },
+    dark: {
+      paper: '#0C0E16',
+      ink: '#EEF2FF',
+      pink: '#F02E6E',
+      cobalt: '#14C8E8',
+      sun: '#E8D21D',
+      kelly: '#1AD18E',
+      tomato: '#FF5266',
+      correct: '#15AD77',
+      present: '#E8D21D',
+      absent: '#2E334A',
+      shadow: '#030408',
+    },
+    css: `
+html.theme-cyberpunk .sheet,
+html.theme-cyberpunk .btn-press,
+html.theme-cyberpunk .tile {
+  border-radius: 0.15rem;
+}
+html.theme-cyberpunk .sheet {
+  border-top: 2px solid hsl(var(--cobalt) / 0.85);
+  box-shadow: 3px 3px 0 hsl(var(--pink) / 0.55);
+}
+html.theme-cyberpunk .masthead {
+  text-shadow: 2px 0 0 hsl(var(--pink) / 0.75), -1px 2px 0 hsl(var(--cobalt) / 0.65);
+}`,
+  },
+  {
+    key: 'nihon',
+    name: 'Kyoto Ink',
+    light: {
+      paper: '#F4EFE6',
+      ink: '#1B1C20',
+      pink: '#254A7C',
+      cobalt: '#C83828',
+      sun: '#D99E2C',
+      kelly: '#3B7A4A',
+      tomato: '#C83828',
+      correct: '#3B7A4A',
+      present: '#D99E2C',
+      absent: '#8F8B83',
+    },
+    dark: {
+      paper: '#131417',
+      ink: '#F2ECE2',
+      pink: '#78A6E3',
+      cobalt: '#F07262',
+      sun: '#E8B84E',
+      kelly: '#5EB070',
+      tomato: '#F06E5E',
+      correct: '#52A364',
+      present: '#E8B84E',
+      absent: '#3C3D42',
+      shadow: '#050507',
+    },
+  },
+  {
+    key: 'y2k',
+    name: 'Y2K Chrome',
+    light: {
+      paper: '#EAEFF5',
+      ink: '#152033',
+      pink: '#1668E8',
+      cobalt: '#7B42D8',
+      sun: '#EAB41A',
+      kelly: '#1C9468',
+      tomato: '#D03057',
+      correct: '#1C9468',
+      present: '#EAB41A',
+      absent: '#8D99AB',
+    },
+    dark: {
+      paper: '#11161F',
+      ink: '#EBF0F7',
+      pink: '#62A4FF',
+      cobalt: '#B58CFF',
+      sun: '#F5C83D',
+      kelly: '#3CC996',
+      tomato: '#F5698D',
+      correct: '#32BA89',
+      present: '#F5C83D',
+      absent: '#384254',
+      shadow: '#05070B',
+    },
+    css: `
+html.theme-y2k .sheet {
+  background-image: linear-gradient(135deg, hsl(0 0% 100% / 0.45) 0%, transparent 45%, hsl(215 45% 75% / 0.16) 100%);
+  box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.8), 4px 4px 0 var(--shadow-ink);
+}
+html.theme-y2k .btn-press {
+  background-image: linear-gradient(160deg, hsl(0 0% 100% / 0.36) 0%, transparent 46%, hsl(220 50% 20% / 0.1) 100%);
+}
+html.dark.theme-y2k .sheet {
+  background-image: linear-gradient(135deg, hsl(215 65% 85% / 0.12) 0%, transparent 48%, hsl(255 60% 70% / 0.08) 100%);
+  box-shadow: inset 0 1px 0 hsl(215 65% 85% / 0.24), 4px 4px 0 var(--shadow-ink);
+}
+html.theme-y2k .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--cobalt) / 0.45);
+}`,
+  },
+  {
+    key: 'bauhaus',
+    boldLines: true,
+    name: 'Weimar 1919',
+    light: {
+      paper: '#F4F0E4',
+      ink: '#121212',
+      pink: '#C92A22',
+      cobalt: '#1D49A8',
+      sun: '#E8B71A',
+      kelly: '#1D7A4F',
+      tomato: '#C92A22',
+      correct: '#1D7A4F',
+      present: '#E8B71A',
+      absent: '#8E8B82',
+    },
+    dark: {
+      paper: '#111111',
+      ink: '#F4F0E4',
+      pink: '#F25E56',
+      cobalt: '#709BF2',
+      sun: '#F5C938',
+      kelly: '#3FB37D',
+      tomato: '#F25E56',
+      correct: '#36A672',
+      present: '#F5C938',
+      absent: '#3D3C38',
+      shadow: '#000000',
+    },
+    css: `
+html.theme-bauhaus .sheet,
+html.theme-bauhaus .btn-press,
+html.theme-bauhaus .tile {
+  border-radius: 0.15rem;
+}
+html.theme-bauhaus .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--cobalt) / 0.88);
+}`,
+  },
+  {
+    key: 'solarpunk',
+    name: 'Glasshouse',
+    light: {
+      paper: '#F4F3E6',
+      ink: '#162E20',
+      pink: '#19824D',
+      cobalt: '#BA5628',
+      sun: '#E2A322',
+      kelly: '#19824D',
+      tomato: '#BD3C28',
+      correct: '#19824D',
+      present: '#E2A322',
+      absent: '#8C968A',
+    },
+    dark: {
+      paper: '#101C15',
+      ink: '#F0EFE0',
+      pink: '#44C480',
+      cobalt: '#E8885A',
+      sun: '#F0BA44',
+      kelly: '#44C480',
+      tomato: '#F06E58',
+      correct: '#39B573',
+      present: '#F0BA44',
+      absent: '#33453A',
+      shadow: '#040A06',
+    },
+  },
+  {
+    key: 'cassette',
+    name: 'Braun 1978',
+    light: {
+      paper: '#EAE5D9',
+      ink: '#22211E',
+      pink: '#D94B14',
+      cobalt: '#1F6E78',
+      sun: '#DF9F1E',
+      kelly: '#247E46',
+      tomato: '#C43226',
+      correct: '#247E46',
+      present: '#E2A322',
+      absent: '#8E8A80',
+    },
+    dark: {
+      paper: '#191918',
+      ink: '#ECE7DC',
+      pink: '#F57C44',
+      cobalt: '#5ABAC6',
+      sun: '#F0B93C',
+      kelly: '#48B872',
+      tomato: '#F06559',
+      correct: '#3EA866',
+      present: '#F0B93C',
+      absent: '#42413D',
+      shadow: '#080807',
+    },
+  },
 ];
 
 export const THEME_BY_KEY = new Map(THEMES.map((t) => [t.key, t]));

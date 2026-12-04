@@ -92,6 +92,11 @@ export const INK_PRESETS: InkPreset[] = [
   { id: 'cyan', name: 'Cyanotype', primary: '#0EA5E9', secondary: '#1B2140' },
   { id: 'night', name: 'Night Press', primary: '#84CC16', secondary: '#4338CA' },
   { id: 'mono', name: 'Broadsheet', primary: '#1B2140', secondary: '#FBF9F3' },
+  { id: 'aero', name: 'Aero Glass', primary: '#0088E8', secondary: '#34C759' },
+  { id: 'heian', name: 'Kasane Silk', primary: '#C44569', secondary: '#D4A128' },
+  { id: 'cyber', name: 'Kowloon', primary: '#00D8F5', secondary: '#FF2A6D' },
+  { id: 'vapor', name: 'Mallsoft', primary: '#E056A8', secondary: '#14B8C4' },
+  { id: 'braun', name: 'Braun 78', primary: '#E05219', secondary: '#3D403C' },
 ];
 
 /** Default theme-token pairs for every frame pattern when no custom hex is saved. */
@@ -115,6 +120,25 @@ export const DEFAULT_FRAME_COLORS: Record<string, [string, string]> = {
   arcade: ['hsl(var(--cobalt))', 'hsl(var(--kelly))'],
   'ribbon-award': ['hsl(var(--cobalt))', 'hsl(var(--sun))'],
   collage: ['hsl(var(--pink))', 'hsl(var(--sun))'],
+  // Studied aesthetic frames
+  aero: ['#0088E8', '#34C759'],
+  luna: ['#0055EA', '#34A832'],
+  heian: ['#B83B64', '#D4A128'],
+  samurai: ['#B8291E', '#C89228'],
+  matrix: ['#16C65B', '#7CFFB2'],
+  royal: ['#6B2D8F', '#D4A017'],
+  neumorph: ['#4B7BE5', '#94A3B8'],
+  vectordelia: ['#E02478', '#00A3E0'],
+  morute: ['#D6829B', '#6E1E2B'],
+  softclub: ['#4A7C9B', '#D98A2B'],
+  weirdcore: ['#2248CC', '#9EDBC0'],
+  vaporwave: ['#E056A8', '#14B8C4'],
+  cyberpunk: ['#00D8F5', '#F2DC1E'],
+  nihon: ['#254A7C', '#C83828'],
+  y2k: ['#38BDF8', '#A855F7'],
+  bauhaus: ['#C92A22', '#1D49A8'],
+  solarpunk: ['#19824D', '#D99B26'],
+  cassette: ['#E05219', '#2A7A68'],
 };
 
 /**
@@ -144,6 +168,25 @@ export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
   arcade: ['#FF3E8A', '#2F5BFF'],
   botanical: ['#12A065', '#FFC21A'],
   prism: ['#FFC21A', '#2F5BFF'],
+  // Studied aesthetic banners (100% theme-independent defaults)
+  aero: ['#0088E8', '#39C66B'],
+  luna: ['#0055EA', '#34A832'],
+  heian: ['#B83B64', '#D4A128'],
+  samurai: ['#B8291E', '#C89228'],
+  matrix: ['#14B852', '#7CFFB2'],
+  royal: ['#4A1D6B', '#D4A017'],
+  neumorph: ['#4B7BE5', '#C8D3E4'],
+  vectordelia: ['#E02478', '#00A3E0'],
+  morute: ['#E8B4C4', '#6E1E2B'],
+  softclub: ['#4A7C9B', '#D98A2B'],
+  weirdcore: ['#9EDBC0', '#2248CC'],
+  vaporwave: ['#E056A8', '#14B8C4'],
+  cyberpunk: ['#00D8F5', '#F2DC1E'],
+  nihon: ['#254A7C', '#C83828'],
+  y2k: ['#38BDF8', '#C084FC'],
+  bauhaus: ['#C92A22', '#1D49A8'],
+  solarpunk: ['#19824D', '#E0A426'],
+  cassette: ['#E05219', '#2A7A68'],
 };
 
 /** Resolve active CSS colours for a banner or frame. Banners always stay theme-independent. */

@@ -1,6 +1,6 @@
 'use client';
 
-import type { JSX } from 'react';
+import { useId, type JSX } from 'react';
 
 /**
  * Hand-crafted WordMates Gazette / Riso Print avatar frame illustrations.
@@ -57,6 +57,15 @@ function rosettePath(lobes: number, rOuter: number, rInner: number): string {
   return `${cmds.join(' ')}Z`;
 }
 
+/** Circular arc path from `startDeg` to `endDeg` (0° = 12 o'clock, clockwise). */
+function arcPath(r: number, startDeg: number, endDeg: number, cx = 50, cy = 50): string {
+  const [x0, y0] = polar(startDeg, r, cx, cy);
+  const [x1, y1] = polar(endDeg, r, cx, cy);
+  const largeArc = Math.abs(endDeg - startDeg) > 180 ? 1 : 0;
+  const sweep = endDeg >= startDeg ? 1 : 0;
+  return `M${x0} ${y0} A${r} ${r} 0 ${largeArc} ${sweep} ${x1} ${y1}`;
+}
+
 /** Smooth 4-point editorial sparkle centered at (0,0). */
 const SPARKLE = 'M0 -5.5 C0.8 -1.4 1.4 -0.8 5.5 0 C1.4 0.8 0.8 1.4 0 5.5 C-0.8 1.4 -1.4 0.8 -5.5 0 C-1.4 -0.8 -0.8 -1.4 0 -5.5Z';
 
@@ -99,6 +108,7 @@ const STAMP_CARD = postageStampPath(7, 7, 86, 86, 7, 2.7);
 
 /** Back layer of the frame (rendered behind the circular portrait). */
 export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2: string }) {
+  const uid = useId().replace(/:/g, '');
   switch (frame) {
     case 'postmark':
       return (
@@ -636,6 +646,518 @@ export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2:
         </g>
       );
 
+    case 'aero':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-aero-ring`} x1="12%" y1="6%" x2="88%" y2="94%">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="52%" stopColor={c2} />
+              <stop offset="100%" stopColor={c1} />
+            </linearGradient>
+            <linearGradient id={`${uid}-aero-glass`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.82" />
+              <stop offset="55%" stopColor="#ffffff" stopOpacity="0.16" />
+              <stop offset="100%" stopColor="#ffffff" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {/* Translucent aqua/glass atmospheric outer halo */}
+          <circle cx="50" cy="50" r="51" fill={c2} opacity="0.24" />
+          {/* Sculpted convex glass bezel body */}
+          <circle cx="50" cy="50" r="48" fill={`url(#${uid}-aero-ring)`} stroke={INK} strokeWidth="1.7" />
+          {/* Upper-hemisphere Frutiger Aero liquid-glass horizon sheen */}
+          <path d="M5.5 48 A44.5 44.5 0 0 1 94.5 48 C79 34 21 34 5.5 48 Z" fill={`url(#${uid}-aero-glass)`} />
+          {/* Inner refracted rim highlight & lower bounce-light */}
+          <circle cx="50" cy="50" r="42.4" fill="none" stroke="#ffffff" strokeWidth="1.8" opacity="0.65" />
+          <path d={arcPath(44.2, 130, 230)} fill="none" stroke={c2} strokeWidth="3.2" strokeLinecap="round" opacity="0.85" />
+          <path d={arcPath(44.2, 145, 215)} fill="none" stroke="#ffffff" strokeWidth="1.5" strokeLinecap="round" opacity="0.72" />
+          {/* Inner glass groove */}
+          <circle cx="50" cy="50" r="39" fill={PAPER} stroke={INK} strokeWidth="1.2" />
+        </g>
+      );
+
+    case 'luna':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-luna-bar`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.45" />
+              <stop offset="28%" stopColor={c1} stopOpacity="0" />
+              <stop offset="100%" stopColor={INK} stopOpacity="0.22" />
+            </linearGradient>
+          </defs>
+          {/* Sculpted 2001 Windows XP drop shadow */}
+          <rect x="6.5" y="5.5" width="90" height="92" rx="9.5" fill={INK} opacity="0.85" />
+          {/* Warm beveled silver-cream window chrome body */}
+          <rect x="4.5" y="3.5" width="91" height="92" rx="9.5" fill={PAPER} stroke={INK} strokeWidth="1.9" />
+          {/* Inner beveled chrome side/bottom frame trim */}
+          <rect x="8.2" y="21" width="83.6" height="70.8" rx="5.5" fill={PAPER} stroke={c2} strokeWidth="2.4" />
+          <rect x="10.4" y="23.2" width="79.2" height="66.4" rx="4" fill="none" stroke={INK} strokeWidth="1" opacity="0.35" />
+          {/* Signature curved Luna XP royal-blue title header cap */}
+          <path d="M4.5 13 Q4.5 3.5 14 3.5 H86 Q95.5 3.5 95.5 13 V23.5 H4.5 Z" fill={c1} stroke={INK} strokeWidth="1.9" />
+          <path d="M4.5 13 Q4.5 3.5 14 3.5 H86 Q95.5 3.5 95.5 13 V23.5 H4.5 Z" fill={`url(#${uid}-luna-bar)`} />
+          {/* Crisp top header specular highlight strip */}
+          <line x1="12" y1="6.8" x2="88" y2="6.8" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" opacity="0.72" />
+          {/* Subtle portrait well ring */}
+          <circle cx="50" cy="50" r="39.5" fill={PAPER} stroke={c1} strokeWidth="1.5" opacity="0.7" />
+        </g>
+      );
+
+    case 'heian':
+      return (
+        <g>
+          {/* Kasane no Irome: staggered concentric court-silk collar layers */}
+          <circle cx="52.2" cy="51.6" r="48.5" fill={c1} stroke={INK} strokeWidth="1.8" />
+          <circle cx="48.6" cy="48.6" r="45.8" fill={c2} stroke={INK} strokeWidth="1.6" />
+          <circle cx="50.4" cy="50.2" r="42.8" fill={PAPER} stroke={INK} strokeWidth="1.5" />
+          {/* Subtle silk-collar layered fold arcs (jūnihitoe sleeve overlap) */}
+          <path d="M12 31 C20 15 36 7 53 7.5" fill="none" stroke={PAPER} strokeWidth="2" strokeLinecap="round" opacity="0.65" />
+          <path d="M88 69 C80 85 64 93 47 92.5" fill="none" stroke={c1} strokeWidth="2.2" strokeLinecap="round" opacity="0.75" />
+          {/* Kinpaku gold-thread dashed inner piping */}
+          <circle cx="50" cy="50" r="39.8" fill="none" stroke={c2} strokeWidth="1.7" strokeDasharray="4.5 3" />
+          {/* Delicate diagonal silk-fold notches at 10 & 4 o'clock */}
+          <path d="M11 35 L18 39 L14 45" fill="none" stroke={INK} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.7" />
+          <path d="M89 65 L82 61 L86 55" fill="none" stroke={INK} strokeWidth="1.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.7" />
+        </g>
+      );
+
+    case 'samurai': {
+      // Authentic Mokko-gata (4-lobed forged iron Tsuba sword guard) silhouette
+      const tsuba =
+        'M50 3.5 C57 3.5 60 6.5 67 6 C80 5 95 20 94 33 C93.5 40 96.5 43 96.5 50 C96.5 57 93.5 60 94 67 C95 80 80 95 67 94 C60 93.5 57 96.5 50 96.5 C43 96.5 40 93.5 33 94 C20 95 5 80 6 67 C6.5 60 3.5 57 3.5 50 C3.5 43 6.5 40 6 33 C5 20 20 5 33 6 C40 6.5 43 3.5 50 3.5 Z';
+      return (
+        <g>
+          {/* Heavy forged iron shadow */}
+          <path d={tsuba} transform="translate(2.2 2.4)" fill={INK} />
+          {/* Dark forged iron Tsuba body */}
+          <path d={tsuba} fill={INK} stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+          {/* Raised outer forged patinated rim */}
+          <path d={tsuba} transform="translate(50 50) scale(0.92) translate(-50 -50)" fill="none" stroke={c1} strokeWidth="2.4" opacity="0.88" />
+          {/* Inner hammered collar ring */}
+          <circle cx="50" cy="50" r="39.5" fill="none" stroke={c2} strokeWidth="1.8" />
+          {/* Openwork Sukashi crescent cutouts on left & right iron flanks */}
+          <path d="M12.5 36.5 A17 17 0 0 0 12.5 63.5 A12.5 12.5 0 0 1 12.5 36.5 Z" fill={PAPER} stroke={c2} strokeWidth="1.2" strokeLinejoin="round" />
+          <path d="M87.5 36.5 A17 17 0 0 1 87.5 63.5 A12.5 12.5 0 0 0 87.5 36.5 Z" fill={PAPER} stroke={c2} strokeWidth="1.2" strokeLinejoin="round" />
+          {/* Subtle forged iron sheen at upper-left lobe */}
+          <path d="M19 20 C24 14 31 11 38 11" fill="none" stroke={PAPER} strokeWidth="1.6" strokeLinecap="round" opacity="0.42" />
+        </g>
+      );
+    }
+
+    case 'matrix':
+      return (
+        <g>
+          {/* Dark CRT terminal ring housing */}
+          <circle cx="50" cy="50" r="47.5" fill={INK} stroke={c1} strokeWidth="1.4" />
+          {/* Subtle phosphor scan-track band */}
+          <circle cx="50" cy="50" r="43" fill="none" stroke={c1} strokeWidth="4.5" opacity="0.22" />
+          {/* Broken outer telemetry data arcs */}
+          <circle cx="50" cy="50" r="49.5" fill="none" stroke={c1} strokeWidth="1.2" strokeDasharray="14 7 4 7" opacity="0.8" />
+          {/* 36 precision radial telemetry ticks */}
+          {ring(36, 43.2, (x, y, a, i) => {
+            const major = i % 9 === 0;
+            const med = i % 3 === 0;
+            const len = major ? 3.2 : med ? 2.2 : 1.2;
+            return (
+              <line
+                key={i}
+                x1={x}
+                y1={y - len}
+                x2={x}
+                y2={y + len}
+                stroke={major ? c2 : c1}
+                strokeWidth={major ? 1.8 : 1.1}
+                opacity={med ? 0.95 : 0.5}
+                transform={`rotate(${a} ${x} ${y})`}
+              />
+            );
+          })}
+          {/* Staggered vertical phosphor data-rain pips along outer flanks */}
+          {[
+            { x: 1.5, ys: [24, 30, 36, 42], head: 42 },
+            { x: 5, ys: [58, 64, 70], head: 70 },
+            { x: 95, ys: [28, 34, 40], head: 40 },
+            { x: 98.5, ys: [56, 62, 68, 74], head: 74 },
+          ].map((col, ci) => (
+            <g key={ci}>
+              {col.ys.map((y, yi) => (
+                <rect
+                  key={y}
+                  x={col.x - 1}
+                  y={y}
+                  width="2"
+                  height="3.4"
+                  rx="0.6"
+                  fill={y === col.head ? c2 : c1}
+                  opacity={0.35 + (yi / col.ys.length) * 0.65}
+                />
+              ))}
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'royal':
+      return (
+        <g>
+          {/* Ornate heraldic gold scroll flourishes at 4 & 8 o'clock */}
+          <g fill="none" strokeLinecap="round">
+            <path d="M18 74 C7 78 5 91 15 95 C23 98 29 90 25 84" stroke={INK} strokeWidth="4.2" />
+            <path d="M18 74 C7 78 5 91 15 95 C23 98 29 90 25 84" stroke={c2} strokeWidth="2.2" />
+            <path d="M82 74 C93 78 95 91 85 95 C77 98 71 90 75 84" stroke={INK} strokeWidth="4.2" />
+            <path d="M82 74 C93 78 95 91 85 95 C77 98 71 90 75 84" stroke={c2} strokeWidth="2.2" />
+          </g>
+          {/* Scalloped velvet cushion shadow */}
+          <path d={rosettePath(16, 51.5, 45.8)} transform="translate(2 2.2)" fill={INK} />
+          {/* Scalloped imperial velvet cushion ring */}
+          <path d={rosettePath(16, 51.5, 45.8)} fill={c1} stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+          {/* Subtle velvet inner quilt ring */}
+          <circle cx="50" cy="50" r="45.2" fill="none" stroke={INK} strokeWidth="1" opacity="0.38" />
+          {/* Beaded gold-bullion pearl ring */}
+          {ring(24, 42.2, (x, y, _a, i) => (
+            <g key={i}>
+              <circle cx={x} cy={y} r="2.35" fill={c2} stroke={INK} strokeWidth="1.05" />
+              <circle cx={x - 0.65} cy={y - 0.65} r="0.65" fill={PAPER} opacity="0.85" />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'neumorph':
+      return (
+        <g>
+          {/* Soft ambient bottom-right shadow & top-left highlight lift */}
+          <circle cx="52.6" cy="52.8" r="47.5" fill={INK} opacity="0.2" />
+          <circle cx="48" cy="48" r="47.5" fill="#ffffff" opacity="0.6" />
+          {/* Matte architectural soft-clay housing */}
+          <circle cx="50" cy="50" r="48" fill={PAPER} stroke={INK} strokeOpacity="0.26" strokeWidth="1.4" />
+          {/* Subtle tinted clay mid-band */}
+          <circle cx="50" cy="50" r="43.8" fill="none" stroke={c1} strokeWidth="4.6" opacity="0.16" />
+          {/* Opposing extruded bevel highlight (top-left) & shadow (bottom-right) */}
+          <path d={arcPath(45.5, -130, 40)} fill="none" stroke="#ffffff" strokeWidth="2.8" strokeLinecap="round" opacity="0.88" />
+          <path d={arcPath(45.5, 50, 220)} fill="none" stroke={INK} strokeWidth="2.8" strokeLinecap="round" opacity="0.18" />
+          {/* Debossed inner groove (inverted bevel lighting) */}
+          <circle cx="50" cy="50" r="40.2" fill="none" stroke={INK} strokeOpacity="0.14" strokeWidth="2" />
+          <path d={arcPath(40.2, -130, 40)} fill="none" stroke={INK} strokeWidth="1.9" strokeLinecap="round" opacity="0.22" />
+          <path d={arcPath(40.2, 50, 220)} fill="none" stroke="#ffffff" strokeWidth="1.9" strokeLinecap="round" opacity="0.82" />
+        </g>
+      );
+
+    case 'vectordelia':
+      return (
+        <g>
+          {/* Dynamic sweeping Frutiger Metro S-curve vector tendrils (left & right) */}
+          <path
+            d="M35 8 C12 10 -1 30 4 52 C7 67 2 79 12 88 C6 76 14 66 13 51 C11 33 21 17 39 14 Z"
+            fill={c1}
+            stroke={INK}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M65 92 C88 90 101 70 96 48 C93 33 98 21 88 12 C94 24 86 34 87 49 C89 67 79 83 61 86 Z"
+            fill={c2}
+            stroke={INK}
+            strokeWidth="1.6"
+            strokeLinejoin="round"
+          />
+          {/* Secondary tapering graphic accent ribbons */}
+          <path d="M16 14 C28 3 49 1 66 8 C48 7 31 11 21 20 Z" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+          <path d="M84 86 C72 97 51 99 34 92 C52 93 69 89 79 80 Z" fill={c1} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+          {/* Crisp core vector ring */}
+          <circle cx="50" cy="50" r="42.8" fill={PAPER} stroke={INK} strokeWidth="1.8" />
+          <circle cx="50" cy="50" r="40.2" fill="none" stroke={c1} strokeWidth="2.6" />
+          {/* Layered concentric pop circles at top-left & bottom-right */}
+          <g transform="translate(15 22)">
+            <circle r="7.5" fill={c2} stroke={INK} strokeWidth="1.4" />
+            <circle r="4.5" fill={PAPER} stroke={INK} strokeWidth="1.1" />
+            <circle r="2" fill={c1} />
+          </g>
+          <g transform="translate(85 78)">
+            <circle r="6.8" fill={c1} stroke={INK} strokeWidth="1.4" />
+            <circle r="3.8" fill={PAPER} stroke={INK} strokeWidth="1.1" />
+            <circle r="1.6" fill={c2} />
+          </g>
+        </g>
+      );
+
+    case 'morute':
+      return (
+        <g>
+          {/* Delicate Victorian eyelet-lace scalloped doily silhouette */}
+          <path d={rosettePath(20, 52.5, 45.8)} transform="translate(1.5 1.8)" fill={INK} opacity="0.28" />
+          <path d={rosettePath(20, 52.5, 45.8)} fill={PAPER} stroke={INK} strokeWidth="1.6" strokeLinejoin="round" />
+          {/* Soft antique blush inner lace ring */}
+          <circle cx="50" cy="50" r="45.8" fill={c1} opacity="0.34" />
+          <circle cx="50" cy="50" r="44.2" fill="none" stroke={INK} strokeWidth="1.1" opacity="0.55" />
+          {/* Pierced crochet eyelet holes around every scallop */}
+          {ring(20, 47.6, (x, y, _a, i) => (
+            <circle key={i} cx={x} cy={y} r={i % 2 === 0 ? 1.55 : 1.05} fill={PAPER} stroke={INK} strokeWidth="0.95" />
+          ), 9)}
+          {/* Antique dotted filigree inner bezel */}
+          <circle cx="50" cy="50" r="41.4" fill="none" stroke={INK} strokeWidth="1.5" strokeDasharray="1.4 3.1" strokeLinecap="round" />
+          <circle cx="50" cy="50" r="39.2" fill="none" stroke={c1} strokeWidth="1.6" />
+        </g>
+      );
+
+    case 'softclub':
+      return (
+        <g>
+          {/* Frosted translucent Soft Club 99 atmospheric halo */}
+          <circle cx="50" cy="50" r="45.5" fill={c1} opacity="0.14" />
+          {/* Subtle frosted crescent sheen sweeping the upper-left */}
+          <path d="M12 36 A41 41 0 0 1 82 22 A48 48 0 0 0 12 36 Z" fill={PAPER} opacity="0.7" />
+          {/* Intersecting offset technical rings (solid c1 + fine dashed c2) */}
+          <circle cx="48.2" cy="48.6" r="45.4" fill="none" stroke={c1} strokeWidth="2.1" />
+          <circle cx="52.2" cy="51.6" r="46.2" fill="none" stroke={c2} strokeWidth="1.5" strokeDasharray="4.5 3.5" />
+          {/* Clean hairline Swiss datum ring */}
+          <circle cx="50" cy="50" r="40.2" fill="none" stroke={INK} strokeWidth="1.1" opacity="0.65" />
+          {/* Subtle transit arc accent at lower-left */}
+          <path d={arcPath(48.8, 195, 255)} fill="none" stroke={INK} strokeWidth="1.3" strokeLinecap="round" opacity="0.55" />
+        </g>
+      );
+
+    case 'weirdcore':
+      return (
+        <g>
+          {/* Off-kilter outer monochrome architectural portal arch */}
+          <g transform="rotate(3.5 50 50)">
+            <path d="M9 92 V46 A41 41 0 0 1 91 46 V92 Z" transform="translate(2.2 2.4)" fill={INK} />
+            <path d="M9 92 V46 A41 41 0 0 1 91 46 V92 Z" fill={PAPER} stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
+          </g>
+          {/* Counter-tilted nested liminal portal arch in c1 */}
+          <g transform="rotate(-2.8 50 50)">
+            <path d="M14 88 V47 A36 36 0 0 1 86 47 V88 Z" fill={c1} stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
+            {/* Checkered liminal threshold strip along the base */}
+            {Array.from({ length: 12 }, (_, i) => (
+              <rect
+                key={i}
+                x={14 + i * 6}
+                y={82.5}
+                width="6"
+                height="5.5"
+                fill={i % 2 === 0 ? INK : PAPER}
+                stroke={INK}
+                strokeWidth="0.7"
+              />
+            ))}
+          </g>
+          {/* Crisp horizontal static/echo slices on outer flanks */}
+          <line x1="2" y1="36" x2="11" y2="36" stroke={c2} strokeWidth="1.8" />
+          <line x1="89" y1="62" x2="98" y2="62" stroke={c2} strokeWidth="1.8" />
+          <circle cx="50" cy="50" r="39" fill="none" stroke={INK} strokeWidth="1.3" strokeDasharray="6 3" />
+        </g>
+      );
+
+    case 'vaporwave':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-vapor-sun`} x1="0%" y1="0%" x2="0%" y2="100%">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="100%" stopColor={c2} />
+            </linearGradient>
+            <clipPath id={`${uid}-vapor-clip`}>
+              {/* Retro horizontal sunset slice bands */}
+              <rect x="0" y="0" width="100" height="19" />
+              <rect x="0" y="21.2" width="100" height="8" />
+              <rect x="0" y="31.8" width="100" height="6.2" />
+              <rect x="0" y="40.8" width="100" height="5" />
+            </clipPath>
+          </defs>
+          {/* Sliced retro sunset semicircle crowning the portrait */}
+          <g clipPath={`url(#${uid}-vapor-clip)`}>
+            <circle cx="50" cy="48" r="46" fill={`url(#${uid}-vapor-sun)`} stroke={INK} strokeWidth="1.8" />
+          </g>
+          {/* Perspective Mallsoft floor grid at the base */}
+          <path d="M16 82 H84 L92 95 H8 Z" fill={c1} opacity="0.25" stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+          <g stroke={c2} strokeWidth="1.15" opacity="0.9">
+            <line x1="12" y1="88.5" x2="88" y2="88.5" />
+            <line x1="28" y1="82" x2="22" y2="95" />
+            <line x1="42" y1="82" x2="39" y2="95" />
+            <line x1="58" y1="82" x2="61" y2="95" />
+            <line x1="72" y1="82" x2="78" y2="95" />
+          </g>
+          {/* Classical fluted Ionic-column side pilasters (left & right) */}
+          {[4.5, 84.5].map((x, side) => (
+            <g key={side} stroke={INK} strokeWidth="1.5" strokeLinejoin="round">
+              {/* Fluted marble shaft */}
+              <rect x={x} y="27" width="11" height="58" fill={PAPER} />
+              <line x1={x + 3.6} y1="29" x2={x + 3.6} y2="83" stroke={c1} strokeWidth="1.2" opacity="0.7" />
+              <line x1={x + 7.4} y1="29" x2={x + 7.4} y2="83" stroke={c2} strokeWidth="1.2" opacity="0.7" />
+              {/* Stepped plinth base */}
+              <rect x={x - 1.5} y="84" width="14" height="4.5" rx="0.8" fill={PAPER} />
+              <rect x={x - 2.5} y="88.5" width="16" height="4" rx="0.8" fill={c2} />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'cyberpunk': {
+      const oct = 'M30 4 H70 L96 30 V70 L70 96 H30 L4 70 V30 Z';
+      const octIn = 'M33 9.5 H67 L90.5 33 V67 L67 90.5 H33 L9.5 67 V33 Z';
+      return (
+        <g>
+          {/* Chamfered octagonal tactical visor armor shell */}
+          <path d={oct} transform="translate(2 2.2)" fill={INK} opacity="0.55" />
+          <path d={oct} fill={INK} stroke={c1} strokeWidth="1.6" strokeLinejoin="miter" />
+          <path d={octIn} fill="none" stroke={c2} strokeWidth="1.2" opacity="0.65" />
+          {/* Crisp notched armor corner tabs */}
+          <path d="M26 2 H38 L35 6.5 H28 Z" fill={c1} />
+          <path d="M74 2 H62 L65 6.5 H72 Z" fill={c1} />
+          <path d="M26 98 H38 L35 93.5 H28 Z" fill={c2} />
+          <path d="M74 98 H62 L65 93.5 H72 Z" fill={c2} />
+          {/* Angled neon HUD telemetry bars along upper-left & upper-right chamfers */}
+          <g strokeLinecap="butt">
+            <line x1="11" y1="26" x2="18" y2="19" stroke={c1} strokeWidth="3" />
+            <line x1="20.5" y1="16.5" x2="25.5" y2="11.5" stroke={c2} strokeWidth="3" />
+            <line x1="89" y1="26" x2="82" y2="19" stroke={c1} strokeWidth="3" />
+            <line x1="79.5" y1="16.5" x2="74.5" y2="11.5" stroke={c2} strokeWidth="3" />
+          </g>
+          {/* Recessed inner HUD ring */}
+          <circle cx="50" cy="50" r="39.5" fill="none" stroke={c1} strokeWidth="1.5" strokeDasharray="12 4 3 4" />
+        </g>
+      );
+    }
+
+    case 'nihon':
+      return (
+        <g>
+          {/* Traditional Washi disc */}
+          <circle cx="50" cy="50" r="49" fill={PAPER} stroke={INK} strokeWidth="1.4" />
+          {/* Geometric Asanoha (hemp-leaf) star-ring border around r = 40..49 */}
+          {ring(12, 44.5, (x, y, deg, i) => (
+            <g key={i} transform={`translate(${x} ${y}) rotate(${deg})`}>
+              <polygon points="0,-4.4 4.2,0 0,4.4 -4.2,0" fill="none" stroke={c2} strokeWidth="0.95" opacity="0.65" />
+              <line x1="0" y1="-4.4" x2="0" y2="4.4" stroke={INK} strokeWidth="0.7" opacity="0.45" />
+              <line x1="-4.2" y1="0" x2="4.2" y2="0" stroke={INK} strokeWidth="0.7" opacity="0.45" />
+            </g>
+          ))}
+          {/* Sumi-e tapered Ensō brush-stroke circle in c1 */}
+          <path
+            d="M72 15.5 C54 4 28 8 15.5 24 C3.5 39.5 4.5 63.5 18 78.5 C32 94 57 96.5 75 84.5 C88.5 75.5 94 58.5 91.5 42 C89.5 55.5 82.5 70 70.5 77.5 C55 87 35 84.5 23.5 72 C12.5 60 11.5 41 21 28 C31 14.5 52 10.5 69.5 18.5 Z"
+            fill={c1}
+            stroke={INK}
+            strokeWidth="1.2"
+            strokeLinejoin="round"
+          />
+          {/* Subtle dry-brush bristle streak trailing off the Ensō tail */}
+          <path d="M74 17.5 C81 22 86.5 29 89.5 37" fill="none" stroke={c1} strokeWidth="1.4" strokeLinecap="round" strokeDasharray="4 2.5" opacity="0.75" />
+        </g>
+      );
+
+    case 'y2k':
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-y2k-chrome`} x1="10%" y1="0%" x2="90%" y2="100%">
+              <stop offset="0%" stopColor={PAPER} />
+              <stop offset="28%" stopColor={c1} />
+              <stop offset="50%" stopColor="#ffffff" />
+              <stop offset="74%" stopColor={c2} />
+              <stop offset="100%" stopColor={PAPER} />
+            </linearGradient>
+          </defs>
+          {/* Tilted sweeping elliptical liquid-chrome orbit (wings soaring behind portrait) */}
+          <g transform="rotate(-26 50 50)">
+            <ellipse cx="50" cy="50" rx="57" ry="19" fill="none" stroke={INK} strokeWidth="6.4" />
+            <ellipse cx="50" cy="50" rx="57" ry="19" fill="none" stroke={`url(#${uid}-y2k-chrome)`} strokeWidth="3.8" />
+            <ellipse cx="50" cy="50" rx="57" ry="19" fill="none" stroke="#ffffff" strokeWidth="1" opacity="0.75" />
+          </g>
+          {/* Thick metallic double-bevel chrome hoop */}
+          <circle cx="50" cy="50" r="47.5" fill={`url(#${uid}-y2k-chrome)`} stroke={INK} strokeWidth="1.9" />
+          <circle cx="50" cy="50" r="43" fill="none" stroke={INK} strokeWidth="1.5" opacity="0.65" />
+          <circle cx="50" cy="50" r="40" fill={PAPER} stroke={INK} strokeWidth="1.5" />
+          {/* Liquid-metal specular highlight arcs on the hoop */}
+          <path d={arcPath(45.2, -55, 10)} fill="none" stroke="#ffffff" strokeWidth="2.2" strokeLinecap="round" opacity="0.9" />
+          <path d={arcPath(45.2, 125, 190)} fill="none" stroke="#ffffff" strokeWidth="1.8" strokeLinecap="round" opacity="0.72" />
+        </g>
+      );
+
+    case 'bauhaus':
+      return (
+        <g>
+          {/* Structural 1920s Bauhaus compass axis hairlines */}
+          <line x1="10" y1="90" x2="90" y2="10" stroke={INK} strokeWidth="1.2" opacity="0.55" />
+          <line x1="50" y1="1" x2="50" y2="99" stroke={INK} strokeWidth="1.4" />
+          <line x1="1" y1="50" x2="99" y2="50" stroke={INK} strokeWidth="1.4" />
+          {/* Clean structural Bauhaus ring */}
+          <circle cx="50" cy="50" r="45.5" fill={PAPER} stroke={INK} strokeWidth="2.4" />
+          {/* Bold primary geometric quarter-circle colour blocks */}
+          <path d={arcPath(42.2, -90, 0)} fill="none" stroke={c1} strokeWidth="6.4" />
+          <path d={arcPath(42.2, 90, 180)} fill="none" stroke={c2} strokeWidth="6.4" />
+          {/* Architectural inner structural rule */}
+          <circle cx="50" cy="50" r="39" fill="none" stroke={INK} strokeWidth="1.5" />
+          {/* Crisp compass balance ticks at 3 & 9 o'clock */}
+          <rect x="0.5" y="47.5" width="7" height="5" fill={INK} />
+          <rect x="92.5" y="47.5" width="7" height="5" fill={c1} stroke={INK} strokeWidth="1.3" />
+        </g>
+      );
+
+    case 'solarpunk': {
+      // Sinuous Art Nouveau conservatory leadlight arch silhouette
+      const arch =
+        'M50 2.5 C64 9 94 23 95 50 C95 76 76 96 50 96 C24 96 5 76 5 50 C6 23 36 9 50 2.5 Z';
+      return (
+        <g>
+          <defs>
+            <linearGradient id={`${uid}-solar-pane`} x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stopColor={c1} stopOpacity="0.9" />
+              <stop offset="100%" stopColor={c2} stopOpacity="0.9" />
+            </linearGradient>
+          </defs>
+          {/* Leadlight conservatory arch backing */}
+          <path d={arch} transform="translate(1.8 2)" fill={INK} opacity="0.35" />
+          <path d={arch} fill={PAPER} stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+          {/* Luminous stained-glass botanical leaf-petal panes */}
+          <path d="M50 5 C34 12 13 24 9.5 47 C18 42 26 30 33 19 C39 14 45 9 50 5 Z" fill={c1} stroke={INK} strokeWidth="1.5" />
+          <path d="M50 5 C66 12 87 24 90.5 47 C82 42 74 30 67 19 C61 14 55 9 50 5 Z" fill={c2} stroke={INK} strokeWidth="1.5" />
+          <path d="M9.5 52 C10 73 25 90 46 92.5 C36 82 22 71 16 55 Z" fill={c2} stroke={INK} strokeWidth="1.5" opacity="0.9" />
+          <path d="M90.5 52 C90 73 75 90 54 92.5 C64 82 78 71 84 55 Z" fill={c1} stroke={INK} strokeWidth="1.5" opacity="0.9" />
+          {/* Organic Art Nouveau stained-glass leadlight mullions */}
+          <circle cx="50" cy="50" r="42.5" fill="none" stroke={`url(#${uid}-solar-pane)`} strokeWidth="3" />
+          <circle cx="50" cy="50" r="40" fill="none" stroke={INK} strokeWidth="1.6" />
+          {/* Delicate greenhouse glass sunlight gleams */}
+          <path d="M20 27 C25 21 31 16 37 13" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+          <path d="M80 27 C75 21 69 16 63 13" fill="none" stroke="#ffffff" strokeWidth="1.6" strokeLinecap="round" opacity="0.65" />
+        </g>
+      );
+    }
+
+    case 'cassette':
+      return (
+        <g>
+          {/* Matte industrial Dieter Rams rotary dial bezel */}
+          <circle cx="50" cy="51.8" r="48.5" fill={INK} opacity="0.25" />
+          <circle cx="50" cy="50" r="48.5" fill={PAPER} stroke={INK} strokeWidth="1.9" />
+          {/* Precision-milled radial knurled perimeter ticks */}
+          {ring(48, 46.2, (x, y, a, i) => {
+            const major = i % 4 === 0;
+            return (
+              <line
+                key={i}
+                x1={x}
+                y1={y - (major ? 2.2 : 1.4)}
+                x2={x}
+                y2={y + (major ? 2.2 : 1.4)}
+                stroke={INK}
+                strokeWidth={major ? 1.45 : 0.9}
+                opacity={major ? 0.85 : 0.45}
+                transform={`rotate(${a} ${x} ${y})`}
+              />
+            );
+          })}
+          {/* Recessed calibration track */}
+          <circle cx="50" cy="50" r="41.2" fill="none" stroke={INK} strokeWidth="1.2" opacity="0.3" />
+          {/* Functional calibration arc (-135° to +135°) in c1 */}
+          <path d={arcPath(41.2, -135, 135)} fill="none" stroke={c1} strokeWidth="3.2" strokeLinecap="round" />
+          {/* Subtle industrial base rule & micro screw dimples at 6 o'clock */}
+          <line x1="39" y1="89.5" x2="61" y2="89.5" stroke={INK} strokeWidth="1.4" strokeLinecap="round" opacity="0.65" />
+          <circle cx="34.5" cy="88" r="1.35" fill={INK} opacity="0.55" />
+          <circle cx="65.5" cy="88" r="1.35" fill={INK} opacity="0.55" />
+        </g>
+      );
+
     default:
       return null;
   }
@@ -646,6 +1168,7 @@ export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2:
  * (kept purely decorative with pointer-events-none).
  */
 export function FrameArtFront({ frame, c1, c2 }: { frame: string; c1: string; c2: string }) {
+  const uid = useId().replace(/:/g, '');
   switch (frame) {
     case 'postmark':
       return (
@@ -811,6 +1334,412 @@ export function FrameArtFront({ frame, c1, c2 }: { frame: string; c1: string; c2
             <path d={HEART} fill={c2} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
           </g>
           <path d={SPARKLE} fill={c2} stroke={INK} strokeWidth="1.2" transform="translate(83 18) scale(1.1)" />
+        </g>
+      );
+
+    case 'aero':
+      return (
+        <g>
+          <defs>
+            <radialGradient id={`${uid}-aero-drop`} cx="32%" cy="28%" r="68%">
+              <stop offset="0%" stopColor="#ffffff" stopOpacity="0.95" />
+              <stop offset="55%" stopColor={c2} stopOpacity="0.55" />
+              <stop offset="100%" stopColor={c1} stopOpacity="0.85" />
+            </radialGradient>
+          </defs>
+          {/* Crisp curved top-left glass specular highlight arc along the bezel */}
+          <path d={arcPath(41.5, -74, 14)} fill="none" stroke="#ffffff" strokeWidth="3.1" strokeLinecap="round" opacity="0.92" />
+          <path d={arcPath(41.5, 22, 34)} fill="none" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" opacity="0.8" />
+          {/* 3 translucent water-droplet bubbles near upper-right & lower-left rim */}
+          {[
+            { cx: 86, cy: 20, r: 5.5 },
+            { cx: 93, cy: 31, r: 3.1 },
+            { cx: 14.5, cy: 81, r: 4.5 },
+          ].map((b, i) => (
+            <g key={i}>
+              <circle cx={b.cx} cy={b.cy} r={b.r} fill={`url(#${uid}-aero-drop)`} stroke={INK} strokeWidth="1.15" />
+              <circle cx={b.cx - b.r * 0.34} cy={b.cy - b.r * 0.34} r={b.r * 0.28} fill="#ffffff" opacity="0.95" />
+              <path
+                d={arcPath(b.r * 0.68, 120, 210, b.cx, b.cy)}
+                fill="none"
+                stroke="#ffffff"
+                strokeWidth="0.95"
+                strokeLinecap="round"
+                opacity="0.72"
+              />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'luna':
+      return (
+        <g>
+          {/* Mini XP application icon pip at top-left of title bar */}
+          <g transform="translate(15 13.5)">
+            <rect x="-4" y="-3.5" width="8" height="7" rx="1.4" fill={c2} stroke={INK} strokeWidth="1.2" />
+            <rect x="-2.4" y="-1.8" width="4.8" height="2" fill={PAPER} />
+          </g>
+          {/* Iconic 2001 XP minimize, maximize, close window caption pips */}
+          <g transform="translate(69 13.5)">
+            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c1} stroke={PAPER} strokeWidth="1.1" />
+            <line x1="-1.8" y1="1.3" x2="1.8" y2="1.3" stroke={PAPER} strokeWidth="1.3" strokeLinecap="round" />
+          </g>
+          <g transform="translate(77.5 13.5)">
+            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c1} stroke={PAPER} strokeWidth="1.1" />
+            <rect x="-1.7" y="-1.7" width="3.4" height="3.4" fill="none" stroke={PAPER} strokeWidth="1.1" />
+          </g>
+          <g transform="translate(86 13.5)">
+            <rect x="-3.4" y="-3.4" width="6.8" height="6.8" rx="1.6" fill={c2} stroke={PAPER} strokeWidth="1.1" />
+            <path d="M-1.5 -1.5 L1.5 1.5 M1.5 -1.5 L-1.5 1.5" stroke={PAPER} strokeWidth="1.25" strokeLinecap="round" />
+          </g>
+          {/* Crisp bottom-right XP resize-grip diagonal pips */}
+          <g stroke={INK} strokeWidth="1.2" strokeLinecap="round" opacity="0.55">
+            <line x1="83.5" y1="90" x2="90" y2="83.5" />
+            <line x1="87" y1="90" x2="90" y2="87" />
+          </g>
+        </g>
+      );
+
+    case 'heian':
+      return (
+        <g>
+          {/* Kinpaku gold-leaf Zuiun cloud-scroll at top-left */}
+          <g transform="translate(18 16) rotate(-18)">
+            <path
+              d="M-13 3 C-13 -2 -7 -4 -3 -1 C-1 -6 8 -6 10 -1 C15 -2 17 3 13 6 H-10 C-14 6 -15 3 -13 3 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <path d="M-7 2.2 H8.5" stroke={PAPER} strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
+          </g>
+          {/* Kinpaku gold-leaf Zuiun cloud-scroll at bottom-right */}
+          <g transform="translate(82 84) rotate(-18)">
+            <path
+              d="M-13 3 C-13 -2 -7 -4 -3 -1 C-1 -6 8 -6 10 -1 C15 -2 17 3 13 6 H-10 C-14 6 -15 3 -13 3 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <path d="M-7 2.2 H8.5" stroke={PAPER} strokeWidth="1.2" strokeLinecap="round" opacity="0.85" />
+          </g>
+          {/* Drifting Kirikane square gold-leaf flakes */}
+          <rect x="78" y="14" width="3.6" height="3.6" transform="rotate(18 79.8 15.8)" fill={c2} stroke={INK} strokeWidth="0.9" />
+          <rect x="85" y="23" width="2.4" height="2.4" transform="rotate(-12 86.2 24.2)" fill={c1} stroke={INK} strokeWidth="0.8" />
+          <rect x="14" y="79" width="3.4" height="3.4" transform="rotate(24 15.7 80.7)" fill={c2} stroke={INK} strokeWidth="0.9" />
+        </g>
+      );
+
+    case 'samurai':
+      return (
+        <g>
+          {/* Forged Mikazuki crescent helmet crest at 12 o'clock */}
+          <g transform="translate(50 9.5)">
+            <path
+              d="M-19 -7.5 C-11 4.5 11 4.5 19 -7.5 C12.5 7.5 -12.5 7.5 -19 -7.5 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.5"
+              strokeLinejoin="round"
+            />
+            <circle cx="0" cy="2.2" r="2.7" fill={c1} stroke={INK} strokeWidth="1.3" />
+          </g>
+          {/* Braided Odoshi silk-cord knot ties at East, West, South cardinal notches */}
+          {[
+            { x: 9.5, y: 50, rot: 0 },
+            { x: 90.5, y: 50, rot: 0 },
+            { x: 50, y: 90.5, rot: 90 },
+          ].map((k, i) => (
+            <g key={i} transform={`translate(${k.x} ${k.y}) rotate(${k.rot})`}>
+              <rect x="-3.4" y="-5.5" width="6.8" height="11" rx="1.6" fill={c1} stroke={INK} strokeWidth="1.4" />
+              <path d="M-3 -2.2 L3 2.2 M-3 2.2 L3 -2.2" stroke={c2} strokeWidth="1.5" strokeLinecap="round" />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'matrix':
+      return (
+        <g>
+          {/* 4 glowing phosphor corner reticle brackets outside the portrait rim */}
+          {[
+            'M13 28 V13 H28',
+            'M72 13 H87 V28',
+            'M13 72 V87 H28',
+            'M72 87 H87 V72',
+          ].map((d, i) => (
+            <g key={i} fill="none" strokeLinecap="square">
+              <path d={d} stroke={c1} strokeWidth="4.2" opacity="0.28" />
+              <path d={d} stroke={c1} strokeWidth="1.9" />
+            </g>
+          ))}
+          {/* Precision phosphor lock-on pips at N/S/E/W */}
+          <rect x="47" y="7.5" width="6" height="2.4" rx="0.6" fill={c2} stroke={INK} strokeWidth="0.7" />
+          <rect x="47" y="90.1" width="6" height="2.4" rx="0.6" fill={c2} stroke={INK} strokeWidth="0.7" />
+          <circle cx="13" cy="13" r="1.7" fill={c2} />
+          <circle cx="87" cy="87" r="1.7" fill={c2} />
+        </g>
+      );
+
+    case 'royal':
+      return (
+        <g>
+          {/* Delicate sculpted heraldic Fleur-de-lis crest at 12 o'clock */}
+          <g transform="translate(50 7.5)" stroke={INK} strokeWidth="1.4" strokeLinejoin="round">
+            <path d="M0 -8.5 C2.8 -4.5 3 0.5 0 4.5 C-3 0.5 -2.8 -4.5 0 -8.5 Z" fill={c2} />
+            <path d="M-1.5 3 C-5.5 -2.5 -11.5 -3 -10 2 C-9 5 -5 4.5 -3 3.5 Z" fill={c2} />
+            <path d="M1.5 3 C5.5 -2.5 11.5 -3 10 2 C9 5 5 4.5 3 3.5 Z" fill={c2} />
+            <rect x="-5.5" y="2.8" width="11" height="2.8" rx="1.2" fill={c1} />
+          </g>
+          {/* Bottom imperial jewel clasp at 6 o'clock */}
+          <g transform="translate(50 90.5)">
+            <polygon points="0,-5 4.6,0 0,5 -4.6,0" fill={c2} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+            <circle r="1.6" fill={c1} />
+          </g>
+        </g>
+      );
+
+    case 'neumorph':
+      return (
+        <g transform="translate(50 89.2)">
+          {/* Minimal debossed dual-dot status indicator pill */}
+          <rect x="-11.5" y="-4.3" width="23" height="8.6" rx="4.3" fill={PAPER} stroke={INK} strokeOpacity="0.32" strokeWidth="1.2" />
+          <line x1="-8" y1="-3.1" x2="8" y2="-3.1" stroke={INK} strokeWidth="0.9" strokeLinecap="round" opacity="0.16" />
+          <circle cx="-4.4" cy="0" r="2.35" fill={c1} />
+          <circle cx="-5.1" cy="-0.7" r="0.7" fill="#ffffff" opacity="0.8" />
+          <circle cx="4.4" cy="0" r="2.35" fill={c2} />
+          <circle cx="3.7" cy="-0.7" r="0.7" fill="#ffffff" opacity="0.8" />
+        </g>
+      );
+
+    case 'vectordelia':
+      return (
+        <g>
+          {/* Crisp graphic 8-point Frutiger Metro starburst at upper-right */}
+          <g transform="translate(83.5 18.5)">
+            <path d={starPath(8, 8.8, 3.6, undefined, 0, 0)} fill={c2} stroke={INK} strokeWidth="1.35" strokeLinejoin="round" />
+            <circle r="2.1" fill={PAPER} stroke={INK} strokeWidth="0.9" />
+          </g>
+          {/* Stylized flat vector blossom + popping micro-dots at lower-left */}
+          <g transform="translate(17 80.5)">
+            {[0, 72, 144, 216, 288].map((a) => (
+              <ellipse key={a} cx="0" cy="-4.6" rx="2.9" ry="4.1" fill={c1} stroke={INK} strokeWidth="1.25" transform={`rotate(${a})`} />
+            ))}
+            <circle r="2.6" fill={c2} stroke={INK} strokeWidth="1.2" />
+          </g>
+          <circle cx="29" cy="89" r="2" fill={c2} stroke={INK} strokeWidth="1" />
+          <circle cx="9" cy="69" r="1.7" fill={c1} stroke={INK} strokeWidth="0.9" />
+        </g>
+      );
+
+    case 'morute':
+      return (
+        <g>
+          {/* Delicate silhouetted Victorian mourning-ribbon bow at 12 o'clock */}
+          <g transform="translate(50 8.5)" stroke={INK} strokeWidth="1.35" strokeLinejoin="round">
+            <path d="M-2 1 C-8 -5 -16 -3.5 -14 2 C-12.5 5.5 -6 4.5 -2 2 Z" fill={INK} />
+            <path d="M2 1 C8 -5 16 -3.5 14 2 C12.5 5.5 6 4.5 2 2 Z" fill={INK} />
+            <path d="M-3 3 L-9 9.5 L-5.5 10 L-1.5 4.2 Z" fill={c1} />
+            <path d="M3 3 L9 9.5 L5.5 10 L1.5 4.2 Z" fill={c1} />
+            <circle cx="0" cy="1.5" r="2.4" fill={c1} />
+          </g>
+          {/* Dark-edged antique cameo drop pearl at 6 o'clock */}
+          <g transform="translate(50 91)">
+            <circle cx="0" cy="-4.5" r="1.6" fill="none" stroke={INK} strokeWidth="1.2" />
+            <path d="M0 -3 C3.6 0.2 4.4 3.4 3.4 5.8 C2.4 8 -2.4 8 -3.4 5.8 C-4.4 3.4 -3.6 0.2 0 -3 Z" fill={c2} stroke={INK} strokeWidth="1.4" />
+            <ellipse cx="-1.1" cy="3.2" rx="0.9" ry="1.8" fill={PAPER} opacity="0.85" />
+          </g>
+        </g>
+      );
+
+    case 'softclub':
+      return (
+        <g>
+          {/* Sleek Swiss transit 90° registration ticks */}
+          {[0, 90, 180, 270].map((deg) => (
+            <g key={deg} transform={`rotate(${deg} 50 50)`}>
+              <line x1="50" y1="0.5" x2="50" y2="10.5" stroke={INK} strokeWidth="1.3" />
+              <line x1="47.2" y1="6.5" x2="52.8" y2="6.5" stroke={deg % 180 === 0 ? c1 : c2} strokeWidth="1.6" />
+            </g>
+          ))}
+          {/* Minimal translucent frosted pill accent at upper-right */}
+          <g transform="translate(82 18) rotate(45)">
+            <rect x="-5.5" y="-2.2" width="11" height="4.4" rx="2.2" fill={c2} stroke={INK} strokeWidth="1.1" opacity="0.9" />
+          </g>
+        </g>
+      );
+
+    case 'weirdcore':
+      return (
+        <g>
+          {/* Minimal floating surrealist diamond/eye-outline accents */}
+          {[
+            { x: 15, y: 20, s: 1.0 },
+            { x: 85, y: 80, s: 0.92 },
+          ].map((e, i) => (
+            <g key={i} transform={`translate(${e.x} ${e.y}) scale(${e.s})`}>
+              <path d="M-9 0 Q0 -6.5 9 0 Q0 6.5 -9 0 Z" fill={PAPER} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+              <circle r="3.1" fill={c2} stroke={INK} strokeWidth="1.1" />
+              <ellipse rx="0.9" ry="2.2" fill={INK} />
+            </g>
+          ))}
+          {/* Crisp VHS tracking ticks */}
+          <g strokeLinecap="square">
+            <line x1="81" y1="13" x2="92" y2="13" stroke={INK} strokeWidth="1.7" />
+            <line x1="84" y1="16.5" x2="90" y2="16.5" stroke={c2} strokeWidth="1.5" />
+            <line x1="8" y1="84.5" x2="18" y2="84.5" stroke={INK} strokeWidth="1.7" />
+            <line x1="10" y1="88" x2="15" y2="88" stroke={c2} strokeWidth="1.5" />
+          </g>
+        </g>
+      );
+
+    case 'vaporwave':
+      return (
+        <g>
+          {/* Classical Ionic volute spiral capitals crowning left & right pilasters */}
+          {[10, 90].map((cx, i) => (
+            <g key={i} transform={`translate(${cx} 26.5)`} stroke={INK} strokeWidth="1.35" strokeLinejoin="round">
+              <rect x="-7.5" y="-3.2" width="15" height="6.4" rx="3.2" fill={PAPER} />
+              <circle cx="-4.8" cy="0.2" r="2.6" fill={c2} />
+              <circle cx="4.8" cy="0.2" r="2.6" fill={c2} />
+              <circle cx="-4.8" cy="0.2" r="0.9" fill={INK} />
+              <circle cx="4.8" cy="0.2" r="0.9" fill={INK} />
+            </g>
+          ))}
+          {/* Clean marble diamond keystone at 12 o'clock */}
+          <g transform="translate(50 7.5)">
+            <polygon points="0,-4.5 5.5,0 0,4.5 -5.5,0" fill={PAPER} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+            <circle r="1.5" fill={c1} />
+          </g>
+        </g>
+      );
+
+    case 'cyberpunk':
+      return (
+        <g>
+          {/* Precision targeting crosshairs clipped neatly outside the portrait rim */}
+          {[0, 90, 180, 270].map((deg) => (
+            <g key={deg} transform={`rotate(${deg} 50 50)`}>
+              <line x1="50" y1="1.5" x2="50" y2="11" stroke={c2} strokeWidth="1.8" />
+              <line x1="47.2" y1="8" x2="52.8" y2="8" stroke={c1} strokeWidth="1.3" />
+            </g>
+          ))}
+          {/* Glowing top optical visor sensor bar */}
+          <rect x="42" y="4.8" width="16" height="3.2" rx="1" fill={c1} stroke={INK} strokeWidth="1" />
+          {/* Tiny hazard chevron cheek plates at lower-left & lower-right */}
+          {[
+            { x: 15.5, y: 81.5, rot: 45 },
+            { x: 84.5, y: 81.5, rot: -45 },
+          ].map((h, i) => (
+            <g key={i} transform={`translate(${h.x} ${h.y}) rotate(${h.rot})`}>
+              <rect x="-7.5" y="-2.8" width="15" height="5.6" rx="1" fill={INK} stroke={c2} strokeWidth="1" />
+              <path d="M-4.5 -2 L-2 2 M-0.5 -2 L2 2 M3.5 -2 L6 2" stroke={c2} strokeWidth="1.4" />
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'nihon':
+      return (
+        <g>
+          {/* Crisp square Hanko seal stamp tucked at the lower-right rim */}
+          <g transform="translate(81.5 80.5) rotate(4)">
+            <rect x="-6.5" y="-6.5" width="13" height="13" rx="1.6" fill={c2} stroke={INK} strokeWidth="1.4" />
+            <rect x="-4.4" y="-4.4" width="8.8" height="8.8" rx="0.6" fill="none" stroke={PAPER} strokeWidth="1" />
+            {/* Minimal seal-script geometric strokes */}
+            <path d="M-2.2 -2.2 H2.2 M0 -2.2 V2.4 M-2.2 0.2 H2.2 M-2 2.4 H2" stroke={PAPER} strokeWidth="1.15" strokeLinecap="round" />
+          </g>
+          {/* Delicate stray Sumi-e ink-splash dot near the open Ensō tail */}
+          <circle cx="84.5" cy="24" r="2.1" fill={c1} stroke={INK} strokeWidth="0.9" />
+        </g>
+      );
+
+    case 'y2k':
+      return (
+        <g>
+          {/* Sculptural liquid-chrome rim wing accent wrapping lower-right edge */}
+          <path d={arcPath(42.5, 118, 178)} fill="none" stroke={INK} strokeWidth="4.4" strokeLinecap="round" />
+          <path d={arcPath(42.5, 118, 178)} fill="none" stroke={c2} strokeWidth="2.4" strokeLinecap="round" />
+          <path d={arcPath(42.5, 126, 168)} fill="none" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" opacity="0.85" />
+          {/* Two razor-sharp 4-point Y2K chrome star flares */}
+          <g transform="translate(84 17)">
+            <path
+              d="M0 -11 C1.1 -2.4 2.4 -1.1 11 0 C2.4 1.1 1.1 2.4 0 11 C-1.1 2.4 -2.4 1.1 -11 0 C-2.4 -1.1 -1.1 -2.4 0 -11 Z"
+              fill="#ffffff"
+              stroke={INK}
+              strokeWidth="1.3"
+              strokeLinejoin="round"
+            />
+            <circle r="1.7" fill={c1} />
+          </g>
+          <g transform="translate(16 82) scale(0.76)">
+            <path
+              d="M0 -11 C1.1 -2.4 2.4 -1.1 11 0 C2.4 1.1 1.1 2.4 0 11 C-1.1 2.4 -2.4 1.1 -11 0 C-2.4 -1.1 -1.1 -2.4 0 -11 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <circle r="1.8" fill={PAPER} />
+          </g>
+        </g>
+      );
+
+    case 'bauhaus':
+      return (
+        <g>
+          {/* Bold Bauhaus triangle wedge at upper-right */}
+          <polygon points="81,8 92,26 71,24" fill={c1} stroke={INK} strokeWidth="1.8" strokeLinejoin="miter" />
+          {/* Bold Bauhaus geometric square bar at lower-left */}
+          <rect x="11" y="75" width="12.5" height="12.5" fill={c2} stroke={INK} strokeWidth="1.8" />
+          <circle cx="28" cy="87" r="2.6" fill={INK} />
+          {/* Top compass pivot stud */}
+          <circle cx="50" cy="6.2" r="3" fill={INK} />
+          <circle cx="50" cy="6.2" r="1.1" fill={PAPER} />
+        </g>
+      );
+
+    case 'solarpunk':
+      return (
+        <g>
+          {/* Art Nouveau golden sunburst keystone at the arch apex (12 o'clock) */}
+          <g transform="translate(50 8.5)">
+            {[-54, -27, 0, 27, 54].map((a) => (
+              <line key={a} x1="0" y1="-2" x2="0" y2="-8.5" stroke={INK} strokeWidth="1.4" strokeLinecap="round" transform={`rotate(${a})`} />
+            ))}
+            <path d="M-8.5 3.5 A8.5 8.5 0 0 1 8.5 3.5 Z" fill={c2} stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+            <circle cx="0" cy="1.8" r="2.1" fill={PAPER} stroke={INK} strokeWidth="0.9" />
+          </g>
+          {/* Symmetrical organic leaf-bud clasps along lower-left & lower-right rim */}
+          <g transform="translate(17 79) rotate(42)">
+            <path d="M0 -6.5 C3.2 -3 3.2 2.5 0 6.5 C-3.2 2.5 -3.2 -3 0 -6.5 Z" fill={c1} stroke={INK} strokeWidth="1.4" />
+          </g>
+          <g transform="translate(83 79) rotate(-42)">
+            <path d="M0 -6.5 C3.2 -3 3.2 2.5 0 6.5 C-3.2 2.5 -3.2 -3 0 -6.5 Z" fill={c2} stroke={INK} strokeWidth="1.4" />
+          </g>
+        </g>
+      );
+
+    case 'cassette':
+      return (
+        <g>
+          {/* Iconic Dieter Rams signal-orange/secondary indicator notch at 12 o'clock */}
+          <g transform="translate(50 9.5)">
+            <path
+              d="M-3.3 -6.5 H3.3 V2.2 L0 5.5 L-3.3 2.2 Z"
+              fill={c2}
+              stroke={INK}
+              strokeWidth="1.4"
+              strokeLinejoin="round"
+            />
+            <line x1="0" y1="-4.2" x2="0" y2="1.2" stroke={PAPER} strokeWidth="1.15" strokeLinecap="round" />
+          </g>
+          {/* Minimal Braun rotary detent micro-dots at 9 & 3 o'clock */}
+          <circle cx="9.2" cy="50" r="2.2" fill={c1} stroke={INK} strokeWidth="1.1" />
+          <circle cx="90.8" cy="50" r="2.2" fill={INK} />
         </g>
       );
 
