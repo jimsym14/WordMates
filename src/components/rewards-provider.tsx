@@ -18,7 +18,7 @@ import {
   type RewardsState,
   type Slot,
 } from '@/lib/rewards/catalog';
-import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
+import { evaluatePack, PACK_BY_ID, PACKS } from '@/lib/rewards/packs';
 import { normalizeCustomColorsMap, normalizePatternColors, type PatternColors } from '@/lib/rewards/palettes';
 import { isGuestProfile } from '@/types/user';
 import { forgetLooks } from '@/components/cosmetics/use-looks';
@@ -39,8 +39,18 @@ const EMPTY_COLORS: Record<string, PatternColors> = {};
 // title, banner) are drawn per player wherever that player appears.
 const SLOT_PREFIX: Record<LocalSlot, string> = { theme: 'theme-', tiles: 'tiles-', keys: 'keys-', paper: 'paper-' };
 
+export type RandomStylesMode = 'packs' | 'parts';
+
 export interface RandomStylesState {
-  /** Which private (client-only) slots shuffle between matches. */
+  /** Whether to shuffle whole owned packs or individual private parts. */
+  mode: RandomStylesMode;
+  /** Whether random-between-matches is enabled in 'packs' mode. */
+  packsEnabled: boolean;
+  /** Currently rolled pack ID in 'packs' mode (persisted so lobbies keep the last random look). */
+  currentPackId: string | null;
+  /** Pack IDs unchecked by the user in 'packs' mode (empty = all eligible owned packs). */
+  excludedPackIds: string[];
+  /** Which private (client-only) slots shuffle between matches in 'parts' mode. */
   enabled: Record<LocalSlot, boolean>;
   /** Last rolled key per local slot (persisted so lobbies keep the last random look). */
   current: Partial<Record<LocalSlot, string>>;
@@ -49,6 +59,10 @@ export interface RandomStylesState {
 }
 
 const DEFAULT_RANDOM_STYLES: RandomStylesState = {
+  mode: 'parts',
+  packsEnabled: false,
+  currentPackId: null,
+  excludedPackIds: [],
   enabled: { theme: false, tiles: false, keys: false, paper: false },
   current: {},
   lastMatchKey: null,
@@ -57,6 +71,13 @@ const DEFAULT_RANDOM_STYLES: RandomStylesState = {
 function normalizeRandomStyles(raw: unknown): RandomStylesState {
   if (!raw || typeof raw !== 'object') return DEFAULT_RANDOM_STYLES;
   const obj = raw as Partial<RandomStylesState>;
+  const mode: RandomStylesMode = obj.mode === 'packs' ? 'packs' : 'parts';
+  const packsEnabled = Boolean(obj.packsEnabled);
+  const currentPackId =
+    typeof obj.currentPackId === 'string' && PACK_BY_ID.has(obj.currentPackId) ? obj.currentPackId : null;
+  const excludedPackIds = Array.isArray(obj.excludedPackIds)
+    ? obj.excludedPackIds.filter((id): id is string => typeof id === 'string' && PACK_BY_ID.has(id))
+    : [];
   const enabled: Record<LocalSlot, boolean> = {
     theme: Boolean(obj.enabled?.theme),
     tiles: Boolean(obj.enabled?.tiles),
@@ -73,7 +94,38 @@ function normalizeRandomStyles(raw: unknown): RandomStylesState {
     }
   }
   const lastMatchKey = typeof obj.lastMatchKey === 'string' ? obj.lastMatchKey : null;
-  return { enabled, current, lastMatchKey };
+  return { mode, packsEnabled, currentPackId, excludedPackIds, enabled, current, lastMatchKey };
+}
+
+/** Owned packs that have enough client-only (private) pieces to participate in Random Packs. */
+export function eligibleRandomPacks(owned?: readonly string[] | null) {
+  return PACKS.map((pack) => {
+    const status = evaluatePack(pack, owned);
+    const ownedLocal = status.ownedItems.filter((i) => isLocalSlot(i.slot));
+    return { pack, status, ownedLocal };
+  }).filter(
+    ({ pack, status, ownedLocal }) =>
+      (!pack.secret || status.ownedItems.length > 0) &&
+      (ownedLocal.length >= 2 || (status.complete && ownedLocal.length >= 1))
+  );
+}
+
+function rollPackSelection(
+  owned: readonly string[] | null | undefined,
+  avoidPackId: string | null,
+  excludedPackIds: readonly string[]
+): { packId: string; current: Partial<Record<LocalSlot, string>> } | null {
+  const pool = eligibleRandomPacks(owned).filter(({ pack }) => !excludedPackIds.includes(pack.id));
+  if (pool.length === 0) return null;
+  const candidates = avoidPackId && pool.length > 1 ? pool.filter(({ pack }) => pack.id !== avoidPackId) : pool;
+  const source = candidates.length > 0 ? candidates : pool;
+  const picked = source[Math.floor(Math.random() * source.length)] ?? pool[0];
+  if (!picked) return null;
+  const current: Partial<Record<LocalSlot, string>> = {};
+  for (const item of picked.ownedLocal) {
+    if (isLocalSlot(item.slot)) current[item.slot] = item.key;
+  }
+  return { packId: picked.pack.id, current };
 }
 
 function saveRandomStyles(next: RandomStylesState) {
@@ -99,6 +151,16 @@ function resolveEffectiveEquipped(
 ): Record<Slot, string> | null {
   if (!base) return null;
   const out: Record<Slot, string> = { ...base };
+  if (random.mode === 'packs') {
+    if (!random.packsEnabled) return out;
+    for (const slot of LOCAL_SLOTS) {
+      const picked = random.current[slot];
+      if (!picked) continue;
+      if (owned && !ownedKeysForSlot(slot, owned).includes(picked)) continue;
+      out[slot] = picked;
+    }
+    return out;
+  }
   for (const slot of LOCAL_SLOTS) {
     if (!random.enabled[slot]) continue;
     const picked = random.current[slot];
@@ -128,13 +190,19 @@ interface RewardsContextValue {
   state: RewardsState | null;
   /** What you wear right now (including active random rolls for private slots). */
   equipped: Record<Slot, string> | null;
-  /** Per-slot random settings and last rolled picks for client-only slots (theme, tiles, keys, paper). */
+  /** Random-between-matches settings and last rolled picks for client-only slots (theme, tiles, keys, paper). */
   randomStyles: RandomStylesState;
+  /** Switch between shuffling whole owned packs ('packs') or checking individual parts ('parts'). */
+  setRandomMode: (mode: RandomStylesMode) => void;
+  /** Enable or disable shuffling between owned packs (rolls immediately when turned on). */
+  setPacksRandom: (enabled: boolean) => void;
+  /** Include or exclude a specific owned pack from the Random Packs pool. */
+  togglePackInRandom: (packId: string) => void;
   /** Toggle random-between-matches for one private slot (rolls immediately when turned on). */
   setSlotRandom: (slot: LocalSlot, enabled: boolean) => void;
-  /** Toggle random-between-matches for all private slots at once. */
+  /** Toggle random-between-matches for the active mode (packs or all private parts). */
   setAllLocalRandom: (enabled: boolean) => void;
-  /** Roll fresh random picks immediately for enabled private slots (or a specific list). */
+  /** Roll fresh random picks immediately for the active mode (or a specific list of slots). */
   rollRandomNow: (slots?: LocalSlot[]) => void;
   /** Roll fresh random picks when starting a distinct match (no-op if already rolled for this matchKey). */
   rollRandomForMatch: (matchKey: string) => void;
@@ -272,11 +340,131 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     if (equipped) applyEquipped(equipped);
   }, [equipped]);
 
+  const setRandomMode = useCallback(
+    (mode: RandomStylesMode) => {
+      updateRandomStyles((prev) => {
+        if (prev.mode === mode) return prev;
+        if (mode === 'packs') {
+          const wasActive = LOCAL_SLOTS.some((s) => prev.enabled[s]);
+          if (!wasActive) {
+            return { ...prev, mode: 'packs', packsEnabled: false };
+          }
+          const eligible = eligibleRandomPacks(stateRef.current?.owned);
+          const excluded = prev.excludedPackIds.filter((id) => eligible.some((e) => e.pack.id === id));
+          const effectiveExcluded = excluded.length >= eligible.length ? [] : excluded;
+          const rolled = rollPackSelection(stateRef.current?.owned, prev.currentPackId, effectiveExcluded);
+          if (!rolled) {
+            return { ...prev, mode: 'packs', packsEnabled: false, currentPackId: null, current: {} };
+          }
+          return {
+            ...prev,
+            mode: 'packs',
+            packsEnabled: true,
+            excludedPackIds: effectiveExcluded,
+            currentPackId: rolled.packId,
+            current: rolled.current,
+          };
+        }
+
+        // Switching to 'parts' mode
+        const wasActive = prev.packsEnabled;
+        if (!wasActive) {
+          return { ...prev, mode: 'parts', packsEnabled: false, currentPackId: null };
+        }
+        const hadAnySlot = LOCAL_SLOTS.some((s) => prev.enabled[s]);
+        const nextEnabled: Record<LocalSlot, boolean> = hadAnySlot
+          ? { ...prev.enabled }
+          : { theme: true, tiles: true, keys: true, paper: true };
+        const nextCurrent: Partial<Record<LocalSlot, string>> = {};
+        for (const slot of LOCAL_SLOTS) {
+          if (!nextEnabled[slot]) continue;
+          const pool = ownedKeysForSlot(slot, stateRef.current?.owned);
+          const avoid = prev.current[slot] ?? stateRef.current?.equipped[slot] ?? DEFAULT_EQUIPPED[slot];
+          const picked = pickDifferentRandom(pool, avoid);
+          if (picked) nextCurrent[slot] = picked;
+        }
+        return {
+          ...prev,
+          mode: 'parts',
+          packsEnabled: false,
+          currentPackId: null,
+          enabled: nextEnabled,
+          current: nextCurrent,
+        };
+      });
+    },
+    [updateRandomStyles]
+  );
+
+  const setPacksRandom = useCallback(
+    (enabled: boolean) => {
+      updateRandomStyles((prev) => {
+        if (!enabled) {
+          return { ...prev, mode: 'packs', packsEnabled: false, currentPackId: null, current: {} };
+        }
+        const eligible = eligibleRandomPacks(stateRef.current?.owned);
+        const excluded = prev.excludedPackIds.filter((id) => eligible.some((e) => e.pack.id === id));
+        const effectiveExcluded = excluded.length >= eligible.length ? [] : excluded;
+        const rolled = rollPackSelection(stateRef.current?.owned, prev.currentPackId, effectiveExcluded);
+        if (!rolled) {
+          return { ...prev, mode: 'packs', packsEnabled: false, currentPackId: null, current: {} };
+        }
+        return {
+          ...prev,
+          mode: 'packs',
+          packsEnabled: true,
+          excludedPackIds: effectiveExcluded,
+          currentPackId: rolled.packId,
+          current: rolled.current,
+        };
+      });
+    },
+    [updateRandomStyles]
+  );
+
+  const togglePackInRandom = useCallback(
+    (packId: string) => {
+      updateRandomStyles((prev) => {
+        const isExcluded = prev.excludedPackIds.includes(packId);
+        const nextExcluded = isExcluded
+          ? prev.excludedPackIds.filter((id) => id !== packId)
+          : [...prev.excludedPackIds, packId];
+        const remaining = eligibleRandomPacks(stateRef.current?.owned).filter(
+          ({ pack }) => !nextExcluded.includes(pack.id)
+        );
+        if (remaining.length === 0) {
+          return {
+            ...prev,
+            mode: 'packs',
+            packsEnabled: false,
+            excludedPackIds: nextExcluded,
+            currentPackId: null,
+            current: {},
+          };
+        }
+        // If turning a pack back on while off, enable packs random & roll; if excluding the active pack, re-roll.
+        if ((isExcluded && !prev.packsEnabled) || (prev.packsEnabled && prev.currentPackId === packId)) {
+          const rolled = rollPackSelection(stateRef.current?.owned, packId, nextExcluded);
+          return {
+            ...prev,
+            mode: 'packs',
+            packsEnabled: Boolean(rolled),
+            excludedPackIds: nextExcluded,
+            currentPackId: rolled?.packId ?? null,
+            current: rolled?.current ?? {},
+          };
+        }
+        return { ...prev, mode: 'packs', excludedPackIds: nextExcluded };
+      });
+    },
+    [updateRandomStyles]
+  );
+
   const setSlotRandom = useCallback(
     (slot: LocalSlot, enabled: boolean) => {
       updateRandomStyles((prev) => {
         const nextEnabled = { ...prev.enabled, [slot]: enabled };
-        const nextCurrent = { ...prev.current };
+        const nextCurrent = prev.mode === 'parts' ? { ...prev.current } : {};
         if (enabled) {
           const pool = ownedKeysForSlot(slot, stateRef.current?.owned);
           const avoid = prev.current[slot] ?? stateRef.current?.equipped[slot] ?? DEFAULT_EQUIPPED[slot];
@@ -285,7 +473,14 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
         } else {
           delete nextCurrent[slot];
         }
-        return { ...prev, enabled: nextEnabled, current: nextCurrent };
+        return {
+          ...prev,
+          mode: 'parts',
+          packsEnabled: false,
+          currentPackId: null,
+          enabled: nextEnabled,
+          current: nextCurrent,
+        };
       });
     },
     [updateRandomStyles]
@@ -294,6 +489,26 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const setAllLocalRandom = useCallback(
     (enabled: boolean) => {
       updateRandomStyles((prev) => {
+        if (prev.mode === 'packs') {
+          if (!enabled) {
+            return { ...prev, packsEnabled: false, currentPackId: null, current: {} };
+          }
+          const eligible = eligibleRandomPacks(stateRef.current?.owned);
+          const excluded = prev.excludedPackIds.filter((id) => eligible.some((e) => e.pack.id === id));
+          const effectiveExcluded = excluded.length >= eligible.length ? [] : excluded;
+          const rolled = rollPackSelection(stateRef.current?.owned, prev.currentPackId, effectiveExcluded);
+          if (!rolled) {
+            return { ...prev, packsEnabled: false, currentPackId: null, current: {} };
+          }
+          return {
+            ...prev,
+            packsEnabled: true,
+            excludedPackIds: effectiveExcluded,
+            currentPackId: rolled.packId,
+            current: rolled.current,
+          };
+        }
+
         const nextEnabled: Record<LocalSlot, boolean> = {
           theme: enabled,
           tiles: enabled,
@@ -309,7 +524,7 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
             if (picked) nextCurrent[slot] = picked;
           }
         }
-        return { ...prev, enabled: nextEnabled, current: nextCurrent };
+        return { ...prev, packsEnabled: false, currentPackId: null, enabled: nextEnabled, current: nextCurrent };
       });
     },
     [updateRandomStyles]
@@ -318,6 +533,12 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const rollRandomNow = useCallback(
     (slots?: LocalSlot[]) => {
       updateRandomStyles((prev) => {
+        if (prev.mode === 'packs' && !slots) {
+          if (!prev.packsEnabled) return prev;
+          const rolled = rollPackSelection(stateRef.current?.owned, prev.currentPackId, prev.excludedPackIds);
+          if (!rolled) return prev;
+          return { ...prev, currentPackId: rolled.packId, current: rolled.current };
+        }
         const targets = slots ?? LOCAL_SLOTS.filter((s) => prev.enabled[s]);
         if (targets.length === 0) return prev;
         const nextCurrent = { ...prev.current };
@@ -338,8 +559,9 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const rollRandomForMatch = useCallback(
     (matchKey: string) => {
       const prev = randomRef.current;
-      const activeSlots = LOCAL_SLOTS.filter((s) => prev.enabled[s]);
-      if (activeSlots.length === 0) return;
+      const isActive =
+        prev.mode === 'packs' ? prev.packsEnabled : LOCAL_SLOTS.some((s) => prev.enabled[s]);
+      if (!isActive) return;
       if (prev.lastMatchKey === matchKey) return;
       // If signed in and owned catalog hasn't arrived yet, defer until state loads.
       if (available && !stateRef.current) {
@@ -348,8 +570,15 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       }
       pendingMatchKeyRef.current = null;
       updateRandomStyles((cur) => {
+        if (cur.lastMatchKey === matchKey) return cur;
+        if (cur.mode === 'packs') {
+          if (!cur.packsEnabled) return cur;
+          const rolled = rollPackSelection(stateRef.current?.owned, cur.currentPackId, cur.excludedPackIds);
+          if (!rolled) return cur;
+          return { ...cur, currentPackId: rolled.packId, current: rolled.current, lastMatchKey: matchKey };
+        }
         const curActive = LOCAL_SLOTS.filter((s) => cur.enabled[s]);
-        if (curActive.length === 0 || cur.lastMatchKey === matchKey) return cur;
+        if (curActive.length === 0) return cur;
         const nextCurrent = { ...cur.current };
         for (const slot of curActive) {
           const pool = ownedKeysForSlot(slot, stateRef.current?.owned);
@@ -453,14 +682,18 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
   const equip = useCallback(
     async (itemId: string) => {
       const item = CATALOG_BY_ID.get(itemId);
-      // Explicitly choosing a specific private style disables random for that slot so the pick sticks.
-      if (item && isLocalSlot(item.slot) && randomRef.current.enabled[item.slot]) {
+      // Explicitly choosing a specific private style disables conflicting random mode so the pick sticks.
+      if (item && isLocalSlot(item.slot)) {
         const slot = item.slot;
-        updateRandomStyles((prev) => {
-          const nextCurrent = { ...prev.current };
-          delete nextCurrent[slot];
-          return { ...prev, enabled: { ...prev.enabled, [slot]: false }, current: nextCurrent };
-        });
+        if (randomRef.current.mode === 'packs' && randomRef.current.packsEnabled) {
+          updateRandomStyles((prev) => ({ ...prev, packsEnabled: false, currentPackId: null, current: {} }));
+        } else if (randomRef.current.enabled[slot]) {
+          updateRandomStyles((prev) => {
+            const nextCurrent = { ...prev.current };
+            delete nextCurrent[slot];
+            return { ...prev, enabled: { ...prev.enabled, [slot]: false }, current: nextCurrent };
+          });
+        }
       }
       const prev = stateRef.current;
       if (item && prev) commit({ ...prev, equipped: { ...prev.equipped, [item.slot]: item.key } });
@@ -483,15 +716,24 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       if (pack && prev) {
         const status = evaluatePack(pack, prev.owned);
         const packLocalSlots = status.ownedItems.map((i) => i.slot).filter(isLocalSlot);
-        if (packLocalSlots.some((s) => randomRef.current.enabled[s])) {
+        if (
+          (randomRef.current.mode === 'packs' && randomRef.current.packsEnabled) ||
+          packLocalSlots.some((s) => randomRef.current.enabled[s])
+        ) {
           updateRandomStyles((cur) => {
             const nextEnabled = { ...cur.enabled };
-            const nextCurrent = { ...cur.current };
+            const nextCurrent = cur.mode === 'packs' ? {} : { ...cur.current };
             for (const s of packLocalSlots) {
               nextEnabled[s] = false;
               delete nextCurrent[s];
             }
-            return { ...cur, enabled: nextEnabled, current: nextCurrent };
+            return {
+              ...cur,
+              packsEnabled: false,
+              currentPackId: null,
+              enabled: nextEnabled,
+              current: nextCurrent,
+            };
           });
         }
         const optimisticEquipped = { ...prev.equipped };
@@ -568,6 +810,9 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       state,
       equipped,
       randomStyles,
+      setRandomMode,
+      setPacksRandom,
+      togglePackInRandom,
       setSlotRandom,
       setAllLocalRandom,
       rollRandomNow,
@@ -591,6 +836,9 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
       state,
       equipped,
       randomStyles,
+      setRandomMode,
+      setPacksRandom,
+      togglePackInRandom,
       setSlotRandom,
       setAllLocalRandom,
       rollRandomNow,

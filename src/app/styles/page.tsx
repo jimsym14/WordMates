@@ -618,7 +618,11 @@ function MarketCard({
   const owned = isFree(item) || Boolean(state?.owned.includes(item.id));
   // Before an account (or the server) says otherwise, the defaults are what's on.
   const worn = (equipped ?? DEFAULT_EQUIPPED)[item.slot] === item.key;
-  const slotRandomOn = isLocalSlot(item.slot) && randomStyles.enabled[item.slot];
+  const slotRandomOn =
+    isLocalSlot(item.slot) &&
+    (randomStyles.mode === 'packs'
+      ? randomStyles.packsEnabled && Boolean(randomStyles.current[item.slot])
+      : randomStyles.enabled[item.slot]);
   const pinnedWorn = worn && !slotRandomOn;
   const randomWorn = worn && slotRandomOn;
   const affordable = (state?.coins ?? 0) >= (item.price ?? Infinity);

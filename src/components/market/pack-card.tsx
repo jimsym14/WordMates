@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Check, Eye, Layers, Lock } from 'lucide-react';
+import { Check, Eye, Layers, Lock, Shuffle } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
 import { ProfileFrame } from '@/components/profile-frame';
@@ -74,9 +74,18 @@ export function PackCard({
   const status = evaluatePack(pack, state?.owned);
   const activeEq = equipped ?? DEFAULT_EQUIPPED;
 
+  const packShuffled =
+    randomStyles.mode === 'packs' &&
+    randomStyles.packsEnabled &&
+    randomStyles.currentPackId === pack.id;
+  const anyLocalRandomOn =
+    randomStyles.mode === 'packs'
+      ? randomStyles.packsEnabled
+      : status.ownedItems.some((i) => isLocalSlot(i.slot) && randomStyles.enabled[i.slot]);
   const allOwnedWorn =
     status.ownedItems.length > 0 &&
-    status.ownedItems.every((i) => activeEq[i.slot] === i.key && !(isLocalSlot(i.slot) && randomStyles.enabled[i.slot]));
+    !anyLocalRandomOn &&
+    status.ownedItems.every((i) => activeEq[i.slot] === i.key);
   const fullyWearing = status.complete && allOwnedWorn;
   const affordable = (state?.coins ?? 0) >= status.bundlePrice;
 
@@ -170,13 +179,20 @@ export function PackCard({
           'relative flex h-full flex-col rounded-md border-2 border-ink bg-card p-3 transition-[transform,box-shadow] duration-150',
           fullyWearing || (room === 'locker' && allOwnedWorn)
             ? 'shadow-[4px_4px_0_hsl(var(--kelly))]'
-            : 'shadow-print-sm',
+            : room === 'locker' && packShuffled
+              ? 'shadow-[4px_4px_0_hsl(var(--cobalt))]'
+              : 'shadow-print-sm',
           held && 'scale-[1.02] shadow-[6px_6px_0_hsl(var(--pink))]'
         )}
       >
         {(fullyWearing || (room === 'locker' && allOwnedWorn)) && (
           <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-kelly px-2 py-0.5 text-xs font-bold text-on-kelly animate-stamp-in">
             <Check className="h-3 w-3" /> {status.complete ? 'Wearing pack' : `Wearing ${status.ownedItems.length}/${status.items.length}`}
+          </span>
+        )}
+        {room === 'locker' && packShuffled && (
+          <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-cobalt px-2 py-0.5 text-xs font-bold text-on-cobalt animate-stamp-in">
+            <Shuffle className="h-3 w-3" /> Shuffled
           </span>
         )}
         {room === 'market' && status.savedCoins > 0 && (
@@ -368,9 +384,11 @@ export function PackCard({
                 <Layers className="h-4 w-4 shrink-0" />
                 {busy
                   ? 'Applying…'
-                  : status.complete
-                    ? 'Wear pack'
-                    : `Wear ${status.ownedItems.length} owned`}
+                  : packShuffled
+                    ? 'Pin pack'
+                    : status.complete
+                      ? 'Wear pack'
+                      : `Wear ${status.ownedItems.length} owned`}
               </button>
             )
           ) : showBuyPrimary ? (

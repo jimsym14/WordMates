@@ -1,48 +1,78 @@
 'use client';
 
-import { useState } from 'react';
-import { Dices, FileText, Grid2x2, Keyboard, Palette, Shuffle, type LucideIcon } from 'lucide-react';
+import { useId, useMemo, useState } from 'react';
+import {
+  Check,
+  ChevronDown,
+  Dices,
+  Layers,
+  Shuffle,
+  SlidersHorizontal,
+} from 'lucide-react';
 
-import { useRewards } from '@/components/rewards-provider';
+import { eligibleRandomPacks, useRewards, type RandomStylesMode } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { Switch } from '@/components/ui/switch';
-import {
-  CATALOG_BY_ID,
-  DEFAULT_EQUIPPED,
-  LOCAL_SLOTS,
-  ownedKeysForSlot,
-  type LocalSlot,
-} from '@/lib/rewards/catalog';
+import { LOCAL_SLOTS, type LocalSlot } from '@/lib/rewards/catalog';
+import { PACK_BY_ID } from '@/lib/rewards/packs';
 import { cn } from '@/lib/utils';
 
-const SLOT_META: Record<LocalSlot, { label: string; short: string; Icon: LucideIcon }> = {
-  theme: { label: 'Theme', short: 'Theme', Icon: Palette },
-  tiles: { label: 'Tiles', short: 'Tiles', Icon: Grid2x2 },
-  keys: { label: 'Keyboard', short: 'Keys', Icon: Keyboard },
-  paper: { label: 'Board', short: 'Board', Icon: FileText },
+const SLOT_LABEL: Record<LocalSlot, string> = {
+  theme: 'Theme',
+  tiles: 'Tiles',
+  keys: 'Keyboard',
+  paper: 'Board',
 };
 
+const INLINE_PACK_LIMIT = 6;
+
 /**
- * Controls match-to-match randomisation for client-only cosmetics (Theme, Tiles,
- * Keyboard, Board) — never touching what other players see (Frame, Banner, Name, Title).
- * The last random roll stays active in lobbies until the next match begins.
+ * Styles-only control for match-to-match randomisation of private (client-only)
+ * cosmetics. Collapses to a single calm bar when off, and reveals a focused
+ * Packs / Parts tray when on so the Styles locker stays uncluttered.
  */
 export function RandomStylesControl({
-  variant = 'bar',
   focusedSlot,
   className,
 }: {
-  variant?: 'bar' | 'compact';
   focusedSlot?: LocalSlot;
   className?: string;
 }) {
-  const { state, equipped, randomStyles, setSlotRandom, setAllLocalRandom, rollRandomNow } = useRewards();
+  const {
+    state,
+    randomStyles,
+    setRandomMode,
+    togglePackInRandom,
+    setSlotRandom,
+    setAllLocalRandom,
+    rollRandomNow,
+  } = useRewards();
   const { playSound, triggerHaptic } = useSound();
   const [rolling, setRolling] = useState(false);
+  const [packsExpanded, setPacksExpanded] = useState(false);
+
+  const headingId = useId();
+  const switchId = useId();
+  const packListId = useId();
+
+  const eligiblePacks = useMemo(() => eligibleRandomPacks(state?.owned), [state?.owned]);
+  const includedPacks = useMemo(
+    () => eligiblePacks.filter(({ pack }) => !randomStyles.excludedPackIds.includes(pack.id)),
+    [eligiblePacks, randomStyles.excludedPackIds]
+  );
 
   const enabledSlots = LOCAL_SLOTS.filter((s) => randomStyles.enabled[s]);
-  const anyOn = enabledSlots.length > 0;
-  const activeEq = equipped ?? DEFAULT_EQUIPPED;
+  const isPacksMode = randomStyles.mode === 'packs';
+  const anyOn = isPacksMode ? randomStyles.packsEnabled : enabledSlots.length > 0;
+  const currentPack = randomStyles.currentPackId ? PACK_BY_ID.get(randomStyles.currentPackId) ?? null : null;
+  const showPackChips = eligiblePacks.length > 0 && (eligiblePacks.length <= INLINE_PACK_LIMIT || packsExpanded);
+
+  const handleModeChange = (nextMode: RandomStylesMode) => {
+    if (nextMode === randomStyles.mode) return;
+    playSound('click_pallo');
+    triggerHaptic('light');
+    setRandomMode(nextMode);
+  };
 
   const toggleMaster = (checked: boolean) => {
     playSound(checked ? 'click_pallo' : 'cancel');
@@ -57,6 +87,13 @@ export function RandomStylesControl({
     setSlotRandom(slot, next);
   };
 
+  const handleTogglePack = (packId: string) => {
+    const wasExcluded = randomStyles.excludedPackIds.includes(packId);
+    playSound(wasExcluded ? 'click_pallo' : 'quick_pop');
+    triggerHaptic('light');
+    togglePackInRandom(packId);
+  };
+
   const handleRollNow = () => {
     if (!anyOn) return;
     playSound('click_pallo');
@@ -66,195 +103,230 @@ export function RandomStylesControl({
     window.setTimeout(() => setRolling(false), 320);
   };
 
-  if (variant === 'compact') {
-    return (
-      <div
-        className={cn(
-          'rounded-xl border-2 border-ink bg-card p-2.5 shadow-print-sm',
-          className
-        )}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              className={cn(
-                'grid h-7 w-7 shrink-0 place-items-center rounded-lg border-2 border-ink transition-colors',
-                anyOn ? 'bg-cobalt text-on-cobalt' : 'bg-paper text-ink-soft'
-              )}
-              aria-hidden
-            >
-              <Shuffle className="h-3.5 w-3.5" />
-            </span>
-            <div className="min-w-0">
-              <p className="truncate text-xs font-extrabold leading-tight text-ink">
-                Random each match
-              </p>
-              <p className="truncate text-[0.65rem] font-medium leading-tight text-ink-soft">
-                Private look · kept in lobby
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-1.5">
-            {anyOn && (
-              <button
-                type="button"
-                onClick={handleRollNow}
-                aria-label="Shuffle random styles now"
-                title="Shuffle now"
-                className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper text-ink shadow-print-sm transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
-              >
-                <Dices className={cn('h-3.5 w-3.5 transition-transform duration-300', rolling && 'rotate-180')} />
-              </button>
-            )}
-            <Switch
-              checked={anyOn}
-              onCheckedChange={toggleMaster}
-              aria-label="Randomize private styles between matches"
-            />
-          </div>
-        </div>
-
-        <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Randomize by style type">
-          {LOCAL_SLOTS.map((slot) => {
-            const { short, Icon } = SLOT_META[slot];
-            const on = randomStyles.enabled[slot];
-            const count = ownedKeysForSlot(slot, state?.owned).length;
-            return (
-              <button
-                key={slot}
-                type="button"
-                role="switch"
-                aria-checked={on}
-                onClick={() => toggleSlot(slot)}
-                title={count < 2 ? `${short}: unlock more to shuffle` : `Toggle random ${short.toLowerCase()}`}
-                className={cn(
-                  'flex h-8 min-w-0 items-center justify-center gap-1 rounded-md border-[1.5px] px-1 text-[0.68rem] font-extrabold transition-all',
-                  on
-                    ? 'border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                    : 'border-ink/25 bg-paper text-ink-soft hover:border-ink hover:text-ink'
-                )}
-              >
-                <Icon className="h-3 w-3 shrink-0" aria-hidden />
-                <span className="truncate">{short}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  }
-
   return (
     <section
-      aria-label="Random styles between matches"
+      aria-labelledby={headingId}
       className={cn(
-        'rounded-md border-2 border-ink bg-card p-3 shadow-print-sm sm:p-3.5',
+        'rounded-md border-2 border-ink bg-card transition-shadow duration-150',
+        anyOn ? 'shadow-print-sm' : 'shadow-none',
         className
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="flex min-w-0 items-center gap-2.5">
+      {/* Always-visible compact bar */}
+      <div className="flex items-center justify-between gap-3 px-3 py-2.5 sm:px-3.5">
+        <label htmlFor={switchId} className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5">
           <span
             className={cn(
-              'grid h-9 w-9 shrink-0 -rotate-2 place-items-center rounded-md border-2 border-ink shadow-print-sm transition-colors',
-              anyOn ? 'bg-cobalt text-on-cobalt' : 'bg-paper-sunk text-ink-soft'
+              'grid h-8 w-8 shrink-0 place-items-center rounded-md border-2 border-ink transition-colors',
+              anyOn ? 'bg-cobalt text-on-cobalt shadow-[2px_2px_0_var(--shadow-ink)]' : 'bg-paper-sunk text-ink-soft'
             )}
             aria-hidden
           >
             <Shuffle className="h-4 w-4" />
           </span>
-          <div className="min-w-0">
-            <p className="font-display text-base font-extrabold leading-tight text-ink">
+          <span className="min-w-0">
+            <span id={headingId} className="block truncate font-display text-sm font-extrabold leading-tight text-ink sm:text-[0.95rem]">
               Random between matches
-            </p>
-            <p className="text-xs leading-snug text-ink-soft">
-              Shuffles only what you see — kept in lobbies until your next match starts.
-            </p>
-          </div>
-        </div>
+            </span>
+            <span className="block truncate text-xs leading-snug text-ink-soft">
+              {anyOn
+                ? isPacksMode
+                  ? currentPack
+                    ? `Now wearing ${currentPack.name} · kept in lobbies`
+                    : 'Shuffling private pack pieces · kept in lobbies'
+                  : `Shuffling ${enabledSlots.length} of ${LOCAL_SLOTS.length} private parts · kept in lobbies`
+                : 'Private look only — kept in lobbies until your next match'}
+            </span>
+          </span>
+        </label>
 
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {anyOn && (
             <button
               type="button"
               onClick={handleRollNow}
-              className="btn-press h-8 gap-1.5 bg-paper px-2.5 text-xs text-ink [--press:2px]"
+              aria-label="Roll a new random style now"
+              className="btn-press h-8 gap-1.5 bg-paper px-2.5 text-xs text-ink [--press:2px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2"
             >
-              <Dices className={cn('h-3.5 w-3.5 shrink-0 transition-transform duration-300', rolling && 'rotate-180')} />
-              <span>Roll now</span>
+              <Dices className={cn('h-3.5 w-3.5 shrink-0 transition-transform duration-300', rolling && 'rotate-180')} aria-hidden />
+              <span>Roll</span>
             </button>
           )}
           <Switch
+            id={switchId}
             checked={anyOn}
             onCheckedChange={toggleMaster}
-            aria-label="Randomize all private styles between matches"
+            disabled={isPacksMode && eligiblePacks.length === 0}
+            aria-label="Randomize private styles between matches"
           />
         </div>
       </div>
 
-      <div
-        className="mt-3 grid grid-cols-2 gap-1.5 sm:grid-cols-4"
-        role="group"
-        aria-label="Private style slots to randomize"
-      >
-        {LOCAL_SLOTS.map((slot) => {
-          const { label, Icon } = SLOT_META[slot];
-          const on = randomStyles.enabled[slot];
-          const focused = focusedSlot === slot;
-          const ownedCount = ownedKeysForSlot(slot, state?.owned).length;
-          const currentItem = CATALOG_BY_ID.get(`${slot}:${activeEq[slot]}`);
-          const sub = on
-            ? ownedCount < 2
-              ? '1 owned'
-              : currentItem?.name ?? 'Shuffling'
-            : ownedCount < 2
-              ? '1 owned'
-              : `${ownedCount} owned`;
-
-          return (
-            <button
-              key={slot}
-              type="button"
-              role="switch"
-              aria-checked={on}
-              onClick={() => toggleSlot(slot)}
-              className={cn(
-                'flex min-w-0 items-center gap-2 rounded-md border-2 px-2.5 py-2 text-left transition-[transform,box-shadow,background-color,border-color] duration-150',
-                on
-                  ? 'border-ink bg-cobalt text-on-cobalt shadow-print-sm -translate-y-0.5'
-                  : 'border-ink/30 bg-paper text-ink hover:-translate-y-px hover:border-ink',
-                focused && !on && 'border-ink ring-2 ring-cobalt/35'
-              )}
+      {/* Progressive disclosure tray: only shown while Random is ON */}
+      {anyOn && (
+        <div className="border-t border-ink/15 px-3 pb-3 pt-2.5 sm:px-3.5">
+          {/* Row 1: Mode switcher + live status */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div
+              className="inline-flex rounded-md border-[1.5px] border-ink/30 bg-paper-sunk p-0.5"
+              role="radiogroup"
+              aria-label="Random style mode"
             >
-              <span
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isPacksMode}
+                onClick={() => handleModeChange('packs')}
                 className={cn(
-                  'grid h-7 w-7 shrink-0 place-items-center rounded border-[1.5px]',
-                  on ? 'border-current/40 bg-paper/20' : 'border-ink/30 bg-paper-sunk text-ink-soft'
+                  'inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt',
+                  isPacksMode
+                    ? 'bg-ink text-paper'
+                    : 'text-ink-soft hover:text-ink'
                 )}
-                aria-hidden
               >
-                <Icon className="h-3.5 w-3.5" />
-              </span>
-              <span className="min-w-0 flex-1">
-                <span className="flex items-center justify-between gap-1 text-xs font-extrabold leading-tight">
-                  <span className="truncate">{label}</span>
-                  <span
+                <Layers className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>Packs</span>
+                <span className="numeral text-[0.68rem] opacity-80">{includedPacks.length}</span>
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!isPacksMode}
+                onClick={() => handleModeChange('parts')}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded px-2.5 text-xs font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt',
+                  !isPacksMode
+                    ? 'bg-ink text-paper'
+                    : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <SlidersHorizontal className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>Parts</span>
+                <span className="numeral text-[0.68rem] opacity-80">
+                  {enabledSlots.length}/{LOCAL_SLOTS.length}
+                </span>
+              </button>
+            </div>
+
+            <div aria-live="polite" className="text-xs font-medium text-ink-soft">
+              {isPacksMode ? (
+                eligiblePacks.length < 2 ? (
+                  <span>Own 2+ packs to shuffle</span>
+                ) : eligiblePacks.length > INLINE_PACK_LIMIT ? (
+                  <button
+                    type="button"
+                    aria-expanded={packsExpanded}
+                    aria-controls={packListId}
+                    onClick={() => {
+                      playSound('quick_pop');
+                      setPacksExpanded((v) => !v);
+                    }}
+                    className="inline-flex h-8 items-center gap-1 rounded px-2 font-bold text-ink underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt"
+                  >
+                    <span>
+                      {includedPacks.length === eligiblePacks.length
+                        ? `All ${eligiblePacks.length} packs`
+                        : `${includedPacks.length} of ${eligiblePacks.length} packs`}
+                    </span>
+                    <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', packsExpanded && 'rotate-180')} aria-hidden />
+                  </button>
+                ) : (
+                  <span>Choose which packs shuffle</span>
+                )
+              ) : (
+                <span>Check which parts change</span>
+              )}
+            </div>
+          </div>
+
+          {/* Row 2: Pack pills or Part checkboxes */}
+          {isPacksMode ? (
+            showPackChips && (
+              <div
+                id={packListId}
+                className="mt-2.5 flex max-h-28 flex-wrap gap-1.5 overflow-y-auto pr-0.5"
+                role="group"
+                aria-label="Owned packs included in random shuffle"
+              >
+                {eligiblePacks.map(({ pack }) => {
+                  const included = !randomStyles.excludedPackIds.includes(pack.id);
+                  const isCurrent = randomStyles.currentPackId === pack.id;
+                  return (
+                    <button
+                      key={pack.id}
+                      type="button"
+                      role="checkbox"
+                      aria-checked={included}
+                      onClick={() => handleTogglePack(pack.id)}
+                      className={cn(
+                        'inline-flex min-h-9 items-center gap-1.5 rounded-md border-[1.5px] px-2.5 text-xs font-bold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-1',
+                        isCurrent
+                          ? 'border-ink bg-cobalt text-on-cobalt'
+                          : included
+                            ? 'border-ink bg-paper text-ink hover:bg-paper-sunk'
+                            : 'border-ink/25 bg-paper-sunk/60 text-ink-soft hover:border-ink/50 hover:text-ink'
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'grid h-3.5 w-3.5 shrink-0 place-items-center rounded-[3px] border',
+                          isCurrent
+                            ? 'border-current bg-paper/20'
+                            : included
+                              ? 'border-ink bg-cobalt text-on-cobalt'
+                              : 'border-ink/35 bg-paper'
+                        )}
+                        aria-hidden
+                      >
+                        {included && <Check className="h-2.5 w-2.5 stroke-[3]" />}
+                      </span>
+                      <span className="truncate">{pack.name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )
+          ) : (
+            <div
+              className="mt-2.5 grid grid-cols-2 gap-1.5 sm:grid-cols-4"
+              role="group"
+              aria-label="Private parts that change between matches"
+            >
+              {LOCAL_SLOTS.map((slot) => {
+                const on = randomStyles.enabled[slot];
+                const focused = focusedSlot === slot;
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    role="checkbox"
+                    aria-checked={on}
+                    onClick={() => toggleSlot(slot)}
                     className={cn(
-                      'shrink-0 rounded-full px-1.5 py-px text-[0.6rem] font-black uppercase leading-tight',
-                      on ? 'bg-paper/25 text-current' : 'bg-ink/10 text-ink-soft'
+                      'flex min-h-10 items-center justify-between gap-2 rounded-md border-[1.5px] px-3 text-xs font-extrabold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-1',
+                      on
+                        ? 'border-ink bg-cobalt text-on-cobalt'
+                        : 'border-ink/30 bg-paper text-ink-soft hover:border-ink hover:text-ink',
+                      focused && !on && 'border-ink text-ink'
                     )}
                   >
-                    {on ? 'On' : 'Off'}
-                  </span>
-                </span>
-                <span className={cn('mt-0.5 block truncate text-[0.68rem] font-medium leading-tight', on ? 'opacity-90' : 'text-ink-soft')}>
-                  {sub}
-                </span>
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                    <span className="truncate">{SLOT_LABEL[slot]}</span>
+                    <span
+                      className={cn(
+                        'grid h-4 w-4 shrink-0 place-items-center rounded-[3px] border',
+                        on ? 'border-current bg-paper/20 text-current' : 'border-ink/35 bg-paper text-transparent'
+                      )}
+                      aria-hidden
+                    >
+                      <Check className="h-2.5 w-2.5 stroke-[3]" />
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

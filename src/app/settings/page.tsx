@@ -14,7 +14,6 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { AvatarEditor } from '@/components/profile/avatar-editor';
-import { RandomStylesControl } from '@/components/cosmetics/random-styles-control';
 import { CATALOG, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { SocialClientError } from '@/lib/social-client';
 import { Button } from '@/components/ui/button';
@@ -288,7 +287,6 @@ export default function SettingsPage() {
             </button>
           ))}
         </div>
-        <RandomStylesControl className="mt-3" />
       </Section>
 
       {/* Sound */}

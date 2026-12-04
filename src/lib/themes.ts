@@ -705,12 +705,20 @@ html.theme-aero .home-mode-card {
 html.theme-aero .home-mode-card::after {
   content: '';
   position: absolute;
-  inset: 0 0 54% 0;
+  inset: 0 0 56% 0;
+  z-index: 2;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255,255,255,0.48) 0%, rgba(255,255,255,0.06) 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,0.34) 0%, rgba(255,255,255,0.04) 100%);
+}
+html.dark.theme-aero .sheet,
+html.dark.theme-aero .home-daily,
+html.dark.theme-aero .home-top-players,
+html.dark.theme-aero .home-mode-card {
+  border-color: rgba(120, 210, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(175, 232, 255, 0.28), 0 8px 20px rgba(0, 0, 0, 0.42), 3px 3px 0 var(--shadow-ink);
 }
 html.dark.theme-aero .home-mode-card::after {
-  background: linear-gradient(180deg, rgba(200,240,255,0.16) 0%, rgba(200,240,255,0.02) 100%);
+  background: linear-gradient(180deg, rgba(195,238,255,0.12) 0%, rgba(195,238,255,0.01) 100%);
 }
 html.theme-aero .home-mode-icon {
   border-radius: 999px;
@@ -992,9 +1000,10 @@ html.theme-vista .home-mode-card {
 html.theme-vista .home-mode-card::after {
   content: '';
   position: absolute;
-  inset: 0 0 52% 0;
+  inset: 0 0 54% 0;
+  z-index: 2;
   pointer-events: none;
-  background: linear-gradient(180deg, rgba(255,255,255,0.44) 0%, rgba(255,255,255,0.08) 100%);
+  background: linear-gradient(180deg, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0.05) 100%);
 }
 html.theme-vista .home-mode-card:hover {
   border-color: hsl(var(--pink));
@@ -1094,8 +1103,9 @@ html.theme-win7 .home-mode-card::after {
   content: '';
   position: absolute;
   inset: 0;
+  z-index: 2;
   pointer-events: none;
-  background: linear-gradient(128deg, rgba(255,255,255,0.48) 0 26%, transparent 26% 36%, rgba(255,255,255,0.26) 36% 44%, transparent 44%);
+  background: linear-gradient(128deg, rgba(255,255,255,0.34) 0 26%, transparent 26% 36%, rgba(255,255,255,0.18) 36% 44%, transparent 44%);
 }
 html.theme-win7 .home-mode-card:hover {
   border-color: #146FD1;
