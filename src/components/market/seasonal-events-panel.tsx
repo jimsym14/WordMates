@@ -18,6 +18,7 @@ import {
   type SeasonalEvent,
 } from '@/lib/rewards/events';
 import { evaluatePack, PACK_BY_ID } from '@/lib/rewards/packs';
+import { contrastInkForHex } from '@/lib/rewards/palettes';
 import { SocialClientError } from '@/lib/social-client';
 import { cn } from '@/lib/utils';
 
@@ -46,6 +47,37 @@ function stageRewardLabel(rewardId: string, bonusRewardId?: string): string {
   return `${mainSlot} + ${SLOT_LABELS[bonus.slot] ?? bonus.slot}`;
 }
 
+/** Signature holiday trim bar along the top edge of every seasonal event card. */
+function eventTopTrim(event: SeasonalEvent): string {
+  switch (event.id) {
+    case 'christmas':
+      return 'repeating-linear-gradient(-45deg, #C62828 0 9px, #FFFDF8 9px 17px, #146B3A 17px 26px, #FFFDF8 26px 34px)';
+    case 'halloween':
+      return 'repeating-linear-gradient(-45deg, #E85D04 0 10px, #1B0E2E 10px 20px, #7209B7 20px 30px)';
+    case 'vivamexico':
+      return 'linear-gradient(90deg, #0C7540 0 33.3%, #FFFDF8 33.3% 66.6%, #CE2029 66.6% 100%)';
+    case 'americana':
+      return 'repeating-linear-gradient(90deg, #1242A8 0 14px, #FFFFFF 14px 21px, #C41825 21px 35px, #FFFFFF 35px 42px)';
+    case 'pascha':
+      return 'repeating-linear-gradient(90deg, #0B5ED7 0 18px, #FFFFFF 18px 26px, #C82828 26px 34px, #FFFFFF 34px 42px)';
+    case 'apokries':
+      return 'repeating-linear-gradient(-45deg, #7B2CBF 0 10px, #F59E0B 10px 20px, #D63384 20px 30px)';
+    case 'muertos':
+      return 'repeating-linear-gradient(90deg, #E86A10 0 12px, #B5179E 12px 24px, #14B8C4 24px 36px, #FACC15 36px 48px)';
+    default:
+      return `linear-gradient(90deg, ${event.accent[0]} 0%, ${event.accent[1]} 100%)`;
+  }
+}
+
+function tileRadiusForKey(key: string): string {
+  if (key === 'christmas') return '30%';
+  if (key === 'halloween') return '44% 44% 16% 16%';
+  if (key === 'pascha') return '50% 50% 14% 14%';
+  if (key === 'spring') return '38% 12% 38% 12%';
+  if (key === 'valentine') return '34%';
+  return '6px';
+}
+
 type EventFilter = 'all' | 'live' | EventRegion;
 
 const FILTER_TABS: { id: EventFilter; label: string }[] = [
@@ -59,8 +91,8 @@ const FILTER_TABS: { id: EventFilter; label: string }[] = [
 
 /**
  * Seasonal Holiday Almanac & Event Pass inside Styles:
- * displays every recurring holiday's exact calendar window, countdown,
- * 6-piece reward pack preview, and 5-stage quest ladder.
+ * displays every recurring holiday's exact calendar window (outside the banner),
+ * full board/tile/keyboard style preview, rich editorial description, and 5-stage quest ladder.
  */
 export function SeasonalEventsPanel({
   tryDisabled,
@@ -197,7 +229,7 @@ export function SeasonalEventsPanel({
             onClick={() => setRegionFilter('all')}
             className="btn-press mt-3 h-9 bg-ink px-4 text-xs text-paper [--press:2px]"
           >
-            Show all 12 seasonal events
+            Show all {SEASONAL_EVENTS.length} seasonal events
           </button>
         </div>
       )}
@@ -205,7 +237,7 @@ export function SeasonalEventsPanel({
   );
 }
 
-/** Tear-off newspaper calendar block showing the exact recurring holiday dates. */
+/** Tear-off newspaper calendar block showing the exact recurring holiday dates (placed outside the banner). */
 function DateStamp({ event, active }: { event: SeasonalEvent; active: boolean }) {
   const startMonth = MONTH_UPPER[event.start.month - 1];
   const endMonth = MONTH_UPPER[event.end.month - 1];
@@ -214,8 +246,8 @@ function DateStamp({ event, active }: { event: SeasonalEvent; active: boolean })
   return (
     <div
       className={cn(
-        'flex w-[3.6rem] shrink-0 flex-col overflow-hidden rounded-md border-2 border-ink bg-paper text-center shadow-print-sm',
-        active && 'ring-2 ring-kelly/50'
+        'flex w-[3.75rem] shrink-0 flex-col overflow-hidden rounded-md border-2 border-ink bg-paper text-center shadow-print-sm',
+        active && 'ring-2 ring-kelly/60'
       )}
       aria-label={`Event dates ${startMonth} ${event.start.day} to ${endMonth} ${event.end.day}`}
     >
@@ -256,6 +288,10 @@ function EventCard({
   const pack = PACK_BY_ID.get(event.packId);
   const packStatus = pack ? evaluatePack(pack, state?.owned) : null;
   const counts = state?.eventProgress?.[season.seasonKey];
+
+  const themeItem = packStatus?.items.find((i) => i.slot === 'theme') ?? null;
+  const tilesItem = packStatus?.items.find((i) => i.slot === 'tiles') ?? null;
+  const keysItem = packStatus?.items.find((i) => i.slot === 'keys') ?? null;
 
   const completedStages = event.stages.filter((stage) => {
     const prog = stageProgress(stage, counts);
@@ -305,103 +341,201 @@ function EventCard({
     }
   };
 
+  const tileSwatches = tilesItem?.swatch.slice(0, 3) ?? ['#12A065', '#E8A317', '#6E748A'];
+  const tileRadius = tilesItem ? tileRadiusForKey(tilesItem.key) : '6px';
+
   return (
     <article
       className={cn(
         'flex flex-col overflow-hidden rounded-md border-2 border-ink bg-card transition-[transform,box-shadow] duration-150',
-        featured ? 'shadow-print' : 'shadow-print-sm',
-        held && 'scale-[1.01] shadow-[6px_6px_0_hsl(var(--pink))]'
+        held && 'scale-[1.01]'
       )}
+      style={{
+        boxShadow: held
+          ? `6px 6px 0 ${event.accent[0]}`
+          : featured
+            ? `5px 5px 0 ${event.accent[0]}`
+            : `4px 4px 0 ${event.accent[0]}`,
+      }}
     >
-      {/* Visual header: Full-bleed holiday Banner + perched Frame + tear-off DateStamp */}
+      {/* Signature holiday decorative trim bar */}
+      <div
+        className="h-2 w-full border-b-2 border-ink"
+        style={{ background: eventTopTrim(event) }}
+        aria-hidden
+      />
+
+      {/* Clean, unobstructed holiday Banner showcase with perched Frame */}
       <Banner
         banner={event.id}
         colors={customColors[`banner:${event.id}`] ?? null}
-        className={cn('relative flex items-center justify-between gap-2.5 px-3.5', featured ? 'py-4' : 'py-3')}
+        className={cn(
+          'relative flex items-center justify-between gap-3 border-b-2 border-ink px-3.5',
+          featured ? 'min-h-[6.4rem] py-3.5' : 'min-h-[5.4rem] py-2.5'
+        )}
       >
-        <div className="flex min-w-0 items-center gap-3">
-          <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
-            <ProfileFrame
-              name="WM"
-              frame={event.id}
-              colors={customColors[`frame:${event.id}`] ?? null}
-              size={featured ? 68 : 54}
-            />
-          </span>
-          <div className="min-w-0 rounded-md border-2 border-ink bg-paper/95 px-2.5 py-1.5 shadow-print-sm">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <h3 className={cn('truncate font-display font-extrabold leading-tight text-ink', featured ? 'text-lg sm:text-xl' : 'text-base')}>
-                {event.name}
-              </h3>
-              {event.region !== 'Global' && (
-                <span className="rounded-full border border-ink/30 bg-paper-sunk px-1.5 py-px text-[0.6rem] font-extrabold uppercase tracking-wide text-ink-soft">
-                  {event.region}
-                </span>
-              )}
-            </div>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[0.72rem] font-bold text-ink-soft">
-              <span className="inline-flex items-center gap-1 text-ink">
-                <Calendar className="h-3 w-3 shrink-0" aria-hidden />
-                {season.windowLabel}
-              </span>
-              <span aria-hidden>·</span>
-              <span className={cn('inline-flex items-center gap-1', season.active ? 'font-extrabold text-kelly-text' : 'text-ink-soft')}>
-                <Clock className="h-3 w-3 shrink-0" aria-hidden />
-                {season.active ? `${season.daysLeft}d left` : `In ${season.daysUntil}d`}
-              </span>
-            </p>
-          </div>
-        </div>
+        <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
+          <ProfileFrame
+            name="WM"
+            frame={event.id}
+            colors={customColors[`frame:${event.id}`] ?? null}
+            size={featured ? 68 : 56}
+          />
+        </span>
 
-        <DateStamp event={event} active={season.active} />
+        {/* Theme palette specimen card on the right — keeps banner pattern wide open & readable */}
+        {themeItem && (
+          <span
+            className="relative flex h-12 w-[4.5rem] shrink-0 overflow-hidden rounded-md border-2 border-ink shadow-print-sm"
+            aria-hidden
+          >
+            <span
+              className="flex flex-1 flex-col justify-between p-1.5"
+              style={{ background: themeItem.swatch[0] ?? '#FBF9F3', color: themeItem.swatch[1] ?? '#1B2140' }}
+            >
+              <span className="font-display text-xs font-black leading-none">Aa</span>
+              <span className="h-1.5 w-6 rounded-sm" style={{ background: themeItem.swatch[2] ?? event.accent[0] }} />
+            </span>
+            {themeItem.swatch[3] && (
+              <span
+                className="flex w-[38%] flex-col justify-between p-1.5"
+                style={{ background: themeItem.swatch[3], color: themeItem.swatch[0] ?? '#FBF9F3' }}
+              >
+                <span className="font-display text-[10px] font-black leading-none">Aa</span>
+                <span className="h-1.5 w-3 rounded-sm" style={{ background: themeItem.swatch[2] ?? event.accent[0] }} />
+              </span>
+            )}
+          </span>
+        )}
       </Banner>
 
-      {/* Body */}
-      <div className="flex flex-1 flex-col p-3.5">
-        <div className="flex items-start justify-between gap-2">
-          <p className="text-xs leading-snug text-ink-soft">{event.subtitle}</p>
-          <span
-            className={cn(
-              'numeral shrink-0 rounded-full border-[1.5px] border-ink px-2 py-0.5 text-[0.66rem] font-black',
-              season.active
-                ? 'bg-kelly text-on-kelly'
-                : completedStages === 5
-                  ? 'bg-sun text-on-sun'
-                  : 'bg-paper-sunk text-ink-soft'
-            )}
-          >
-            {season.active ? `${completedStages}/5 live` : `+${totalCoins}¢`}
-          </span>
-        </div>
+      {/* Event-styled Body wrapped in this event's OWN Board Paper */}
+      <div className={cn('flex flex-1 flex-col gap-3 p-3.5', `paper-swatch-${event.packId}`)}>
+        {/* Title, dates & DateStamp — cleanly OUTSIDE the banner on a crisp high-contrast card panel */}
+        <div className="rounded-md border-2 border-ink bg-paper/95 p-3 shadow-print-sm backdrop-blur-[2px]">
+          <div className="flex items-start justify-between gap-2.5">
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <h3 className={cn('font-display font-extrabold leading-tight text-ink', featured ? 'text-xl' : 'text-lg')}>
+                  {event.name}
+                </h3>
+                {event.region !== 'Global' && (
+                  <span
+                    className="rounded-full border border-ink px-1.5 py-px text-[0.6rem] font-black uppercase tracking-wide text-white"
+                    style={{ background: event.accent[1] }}
+                  >
+                    {event.region}
+                  </span>
+                )}
+              </div>
 
-        {/* 6-piece reward loot strip */}
-        {packStatus && (
-          <div className="mt-2.5 flex flex-wrap gap-1" aria-label="Pack pieces included in this event">
-            {packStatus.items.map((piece) => {
-              const pieceOwned = !state?.isDev && packStatus.ownedItems.some((o) => o.id === piece.id);
-              return (
+              {/* Exact annual calendar window + live status */}
+              <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.72rem] font-bold">
+                <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-paper-sunk px-2 py-0.5 text-ink">
+                  <Calendar className="h-3 w-3 shrink-0" style={{ color: event.accent[0] }} aria-hidden />
+                  {season.windowLabel}
+                </span>
                 <span
-                  key={piece.id}
                   className={cn(
-                    'inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[0.64rem] font-bold leading-none',
-                    pieceOwned ? 'border-kelly bg-kelly/15 text-ink' : 'border-ink/20 bg-paper text-ink-soft'
+                    'inline-flex items-center gap-1 rounded-full border px-2 py-0.5',
+                    season.active
+                      ? 'border-ink bg-kelly font-extrabold text-on-kelly'
+                      : 'border-ink/25 bg-card text-ink-soft'
                   )}
                 >
-                  {pieceOwned && <Check className="h-2.5 w-2.5 text-kelly" />}
-                  {SLOT_LABELS[piece.slot] ?? piece.slot}
+                  <Clock className="h-3 w-3 shrink-0" aria-hidden />
+                  {season.active ? `Live · ${season.daysLeft}d left` : `Returns in ${season.daysUntil}d`}
                 </span>
-              );
-            })}
+              </div>
+            </div>
+
+            <DateStamp event={event} active={season.active} />
           </div>
-        )}
+
+          {/* Rich editorial description */}
+          <p className="mt-2.5 text-xs leading-relaxed text-ink-soft">{event.description}</p>
+
+          {/* 6-piece reward loot strip */}
+          {packStatus && (
+            <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1" aria-label="Pack pieces included in this event">
+                {packStatus.items.map((piece) => {
+                  const pieceOwned = !state?.isDev && packStatus.ownedItems.some((o) => o.id === piece.id);
+                  return (
+                    <span
+                      key={piece.id}
+                      className={cn(
+                        'inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5 text-[0.64rem] font-bold leading-none',
+                        pieceOwned ? 'border-kelly bg-kelly/15 text-ink' : 'border-ink/20 bg-card text-ink-soft'
+                      )}
+                    >
+                      {pieceOwned && <Check className="h-2.5 w-2.5 text-kelly" />}
+                      {SLOT_LABELS[piece.slot] ?? piece.slot}
+                    </span>
+                  );
+                })}
+              </div>
+              <span
+                className={cn(
+                  'numeral shrink-0 rounded-full border-[1.5px] border-ink px-2 py-0.5 text-[0.66rem] font-black',
+                  season.active
+                    ? 'bg-kelly text-on-kelly'
+                    : completedStages === 5
+                      ? 'bg-sun text-on-sun'
+                      : 'bg-paper-sunk text-ink-soft'
+                )}
+              >
+                {season.active ? `${completedStages}/5 quests` : `+${totalCoins}¢`}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {/* Live Style Specimen resting directly on the event's Board Paper: Tiles + Keyboard */}
+        <div
+          className="flex items-center justify-between gap-2 rounded-md border-[1.5px] border-ink/45 bg-black/[0.04] px-3 py-2"
+          aria-hidden
+        >
+          <div className="flex items-center gap-1.5">
+            {tileSwatches.map((bg, idx) => (
+              <span
+                key={idx}
+                className="grid h-7 w-7 place-items-center border-2 border-ink font-display text-xs font-black shadow-[0_2px_0_var(--shadow-ink)]"
+                style={{
+                  backgroundColor: bg,
+                  color: contrastInkForHex(bg),
+                  borderRadius: tileRadius,
+                }}
+              >
+                {'WMS'[idx]}
+              </span>
+            ))}
+          </div>
+
+          {keysItem && (
+            <div className={cn('flex items-center gap-1', `keys-preview-${keysItem.key}`)}>
+              {['Q', 'W', 'E'].map((ch, idx) => (
+                <span
+                  key={ch}
+                  className={cn(
+                    'key-sample grid h-7 w-6 place-items-center text-[0.68rem] font-extrabold',
+                    idx === 2 && 'key-sample-wide w-8'
+                  )}
+                >
+                  {ch}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Featured overall quest progress bar */}
         {featured && season.active && (
-          <div className="mt-3 flex items-center gap-2.5">
+          <div className="flex items-center gap-2.5 rounded-md border-[1.5px] border-ink/35 bg-paper/95 px-3 py-2">
             <span className="h-2 flex-1 overflow-hidden rounded-full border border-ink/40 bg-paper-sunk" aria-hidden>
               <span
-                className="block h-full bg-kelly transition-[width] duration-300"
-                style={{ width: `${(completedStages / 5) * 100}%` }}
+                className="block h-full transition-[width] duration-300"
+                style={{ width: `${(completedStages / 5) * 100}%`, background: event.accent[0] }}
               />
             </span>
             <span className="numeral shrink-0 text-xs font-extrabold text-ink">
@@ -411,7 +545,7 @@ function EventCard({
         )}
 
         {/* Quick actions */}
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+        <div className="mt-auto flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={tryDisabled}
@@ -433,8 +567,8 @@ function EventCard({
             onKeyUp={(e) => (e.key === ' ' || e.key === 'Enter') && stopTry()}
             onBlur={stopTry}
             className={cn(
-              'relative inline-flex h-9 touch-none select-none items-center justify-center gap-1.5 overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold transition-colors [-webkit-touch-callout:none]',
-              held ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-ink/[0.05]'
+              'relative inline-flex h-9 touch-none select-none items-center justify-center gap-1.5 overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold shadow-[2px_2px_0_var(--shadow-ink)] transition-colors [-webkit-touch-callout:none]',
+              held ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-card'
             )}
           >
             <Eye className="h-3.5 w-3.5 shrink-0" />
@@ -461,7 +595,7 @@ function EventCard({
                 playSound('quick_pop');
                 setExpanded((v) => !v);
               }}
-              className="ml-auto inline-flex h-9 items-center gap-1 rounded-md px-2 text-xs font-bold text-ink-soft hover:text-ink"
+              className="ml-auto inline-flex h-9 items-center gap-1 rounded-md border-[1.5px] border-ink/35 bg-paper/95 px-2.5 text-xs font-bold text-ink hover:border-ink"
             >
               <span>{expanded ? 'Hide quests' : '5 quests'}</span>
               <ChevronDown className={cn('h-3.5 w-3.5 transition-transform', expanded && 'rotate-180')} aria-hidden />
@@ -471,7 +605,7 @@ function EventCard({
 
         {/* 5-stage challenge ladder */}
         {expanded && (
-          <ol className="mt-3.5 space-y-2 border-t border-ink/15 pt-3">
+          <ol className="space-y-2 rounded-md border-2 border-ink bg-paper/95 p-2.5 shadow-print-sm">
             {event.stages.map((stage) => {
               const prog = stageProgress(stage, counts);
               const ownedStage =
@@ -486,7 +620,7 @@ function EventCard({
                   key={stage.stage}
                   className={cn(
                     'rounded-md border-[1.5px] px-2.5 py-2 transition-colors',
-                    cleared ? 'border-kelly bg-kelly/10' : 'border-ink/20 bg-paper'
+                    cleared ? 'border-kelly bg-kelly/10' : 'border-ink/20 bg-card'
                   )}
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -509,7 +643,7 @@ function EventCard({
                     </div>
 
                     <span className="shrink-0 text-right">
-                      <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-card px-2 py-0.5 text-[0.65rem] font-extrabold text-ink">
+                      <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-paper px-2 py-0.5 text-[0.65rem] font-extrabold text-ink">
                         <Sparkles className="h-2.5 w-2.5 text-pink" aria-hidden />
                         {rewardText}
                       </span>
@@ -519,10 +653,10 @@ function EventCard({
 
                   {season.active && !cleared && (
                     <div className="mt-2 flex items-center gap-2">
-                      <span className="h-1.5 flex-1 overflow-hidden rounded-full border border-ink/30 bg-card" aria-hidden>
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full border border-ink/30 bg-paper-sunk" aria-hidden>
                         <span
-                          className="block h-full bg-cobalt transition-[width] duration-300"
-                          style={{ width: `${Math.round(prog.pct * 100)}%` }}
+                          className="block h-full transition-[width] duration-300"
+                          style={{ width: `${Math.round(prog.pct * 100)}%`, background: event.accent[0] }}
                         />
                       </span>
                       <span className="numeral shrink-0 text-[0.68rem] font-extrabold text-ink-soft">

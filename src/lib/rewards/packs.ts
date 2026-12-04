@@ -70,18 +70,18 @@ export const PACKS: StylePack[] = [
   aestheticPack('cat', 'Cat Café', 'Customisable kittens banner, perched cat ears, kitty tiles & toe-bean keys.', ['tiles:cat']),
 
   // Seasonal Holiday Event Packs (earned through annual multi-stage seasonal challenges)
-  seasonalPack('christmas', 'North Pole Press', 'Santa hat, fairy lights, candy-cane keys, ornament tiles & snowfall tartan.'),
-  seasonalPack('halloween', 'Midnight Haunt', 'Crooked witch hat, gravestones, glowing pumpkins & bubbling green magic potion.'),
-  seasonalPack('summer', 'Solstice Beach Club', 'Hibiscus lei & shades, striped cabana awning, pool caustics & surfboard keys.'),
-  seasonalPack('pascha', 'Greek Pascha', 'Lambada candle, crimson Easter eggs, Santorini blue dome & Cycladic marble.'),
-  seasonalPack('apokries', 'Apokries Carnival', 'Patras masquerade mask, Clean Monday kites (chartaetos) & carnival diamonds.'),
-  seasonalPack('muertos', 'Día de los Muertos', 'Cempasúchil marigold crown, papel picado banners, altar candles & ofrenda keys.'),
-  seasonalPack('vivamexico', 'Viva México', 'Embroidered sombrero, fiesta bunting, star piñata & Puebla Talavera tiles.'),
-  seasonalPack('americana', 'Star-Spangled Kitsch', 'Uncle Sam top hat, 50s neon diner chrome, Route 66 stars & firework frenzy.'),
-  seasonalPack('newyear', 'Midnight Countdown', 'Sparkling party hat, crystal ball drop, champagne starburst & tuxedo gold.'),
-  seasonalPack('valentine', 'Sweetheart Press', 'Scalloped doily heart halo, Cupid’s arrow, candy-heart keys & love letters.'),
-  seasonalPack('lunar', 'Lantern Festival', 'Red silk palace lanterns, golden dragon clouds, lacquer keys & lattice brocade.'),
-  seasonalPack('spring', 'Spring Equinox', 'Cherry blossom garland, butterflies, pressed-flower herbarium & petal keys.'),
+  seasonalPack('christmas', 'North Pole Press', 'Santa hat, woven tartan ornaments, candy-cane keys & falling snow.'),
+  seasonalPack('halloween', 'Midnight Haunt', 'Crooked witch hat, gravestones, glowing pumpkins & bubbling green potion.'),
+  seasonalPack('summer', 'Solstice Beach Club', 'Riviera parasols, citrus blooms, turquoise pool caustics & surfboard keys.'),
+  seasonalPack('pascha', 'Greek Pascha', 'Lambada candle, crimson kokkina avga eggs, Santorini domes & Cycladic marble.'),
+  seasonalPack('apokries', 'Apokries Carnival', 'Patras masquerade mask, Clean Monday chartaetos kites & harlequin brocade.'),
+  seasonalPack('muertos', 'Día de los Muertos', 'Folk-art sugar skulls, cempasúchil marigolds, papel picado & ofrenda keys.'),
+  seasonalPack('vivamexico', 'Viva México', 'Puebla Talavera ceramics, embroidered sombrero & festive fiesta glaze tiles.'),
+  seasonalPack('americana', 'Star-Spangled Kitsch', 'Uncle Sam top hat, 50s chrome diner shields, atomic starbursts & jukebox keys.'),
+  seasonalPack('newyear', 'Midnight Countdown', 'Gatsby Art Deco gold fans, crystal starbursts, champagne board & tuxedo keys.'),
+  seasonalPack('valentine', 'Sweetheart Press', 'Scalloped eyelet lace, wax-sealed letters, candy-heart keys & doily halo.'),
+  seasonalPack('lunar', 'Lantern Festival', 'Red silk palace lanterns, gilded dragon clouds, lacquer keys & jade seals.'),
+  seasonalPack('spring', 'Cherry Blossom Festival', 'Flowing sakura boughs, butterflies, pressed-flower herbarium & porcelain keys.'),
 
   // Curated Gazette multi-piece collections
   {

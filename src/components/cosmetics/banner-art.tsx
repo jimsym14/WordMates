@@ -18,12 +18,16 @@ export function BannerArt({
   c2,
   c3,
   c4,
+  c5,
+  c6,
 }: {
   pattern: string;
   c1: string;
   c2: string;
   c3?: string;
   c4?: string;
+  c5?: string;
+  c6?: string;
 }) {
   const rawId = useId();
   const id = `wm-ban-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
@@ -2180,51 +2184,107 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-xmas-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0E261C" />
-              <stop offset="65%" stopColor="#143D2B" />
-              <stop offset="100%" stopColor="#1D593C" />
-            </linearGradient>
-            <pattern id={`${id}-xmas-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Snowy pine tree silhouettes along the bottom */}
-              <path d="M18 72 L29 44 L40 72 Z M23 55 L29 40 L35 55 Z" fill={c2} stroke={INK} strokeWidth="0.9" />
-              <path d="M25 46 L29 40 L33 46 Z" fill="#FFFDF8" />
-              <path d="M88 72 L102 38 L116 72 Z M94 52 L102 32 L110 52 Z" fill={c2} stroke={INK} strokeWidth="0.9" />
-              <path d="M97 40 L102 32 L107 40 Z" fill="#FFFDF8" />
-              {/* Draped string of glowing fairy lights across the top */}
-              <path d="M0 10 Q36 28 72 10 Q108 28 144 10" fill="none" stroke="#0A1A12" strokeWidth="1.6" />
+            {/* Seamless woven holiday Scots Tartan micro-plaid ground */}
+            <pattern id={`${id}-xmas-tartan`} width="56" height="56" patternUnits="userSpaceOnUse">
+              <rect width="56" height="56" fill={deepC2} />
+              <rect x="0" y="0" width="56" height="16" fill={c2} opacity="0.55" />
+              <rect x="0" y="0" width="16" height="56" fill={c2} opacity="0.55" />
+              <rect x="24" y="0" width="8" height="56" fill={c1} opacity="0.34" />
+              <rect x="0" y="24" width="56" height="8" fill={c1} opacity="0.34" />
+              <line x1="28" y1="0" x2="28" y2="56" stroke="#F5C742" strokeWidth="1" opacity="0.45" />
+              <line x1="0" y1="28" x2="56" y2="28" stroke="#F5C742" strokeWidth="1" opacity="0.45" />
+              <line x1="8" y1="0" x2="8" y2="56" stroke="#FFFDF8" strokeWidth="0.6" strokeDasharray="2 3" opacity="0.22" />
+              <line x1="0" y1="8" x2="56" y2="8" stroke="#FFFDF8" strokeWidth="0.6" strokeDasharray="2 3" opacity="0.22" />
+            </pattern>
+            {/* Seamless 112x112 half-drop festive ornament, pine & filigree snowflake wallpaper */}
+            <pattern id={`${id}-xmas-pat`} width="112" height="112" patternUnits="userSpaceOnUse">
+              {/* Bauble Ornament & Holly Sprigs (half-drop pair) */}
               {[
-                { x: 18, y: 17, col: '#FFE066' },
-                { x: 36, y: 20, col: c1 },
-                { x: 54, y: 17, col: '#66D9FF' },
-                { x: 90, y: 17, col: '#FFE066' },
-                { x: 108, y: 20, col: c1 },
-                { x: 126, y: 17, col: '#5EEAD4' },
-              ].map((b, i) => (
-                <g key={i} transform={`translate(${b.x} ${b.y})`}>
-                  <circle r="6" fill={b.col} opacity="0.28" />
-                  <ellipse cy="2.6" rx="2.6" ry="3.8" fill={b.col} stroke={INK} strokeWidth="0.8" />
+                [28, 29],
+                [84, 85],
+              ].map(([cx, cy], idx) => (
+                <g key={`orb-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Twin holly leaves behind bauble */}
+                  <path d="M-2 -11 C-9 -17 -16 -14 -14 -6 C-10 -8 -6 -7 -2 -11 Z" fill={c2} stroke={INK} strokeWidth="0.95" />
+                  <path d="M2 -11 C9 -17 16 -14 14 -6 C10 -8 6 -7 2 -11 Z" fill={c2} stroke={INK} strokeWidth="0.95" />
+                  {/* Gilt crown cap & ring */}
+                  <circle cx="0" cy="-14.5" r="2.2" fill="none" stroke="#F5C742" strokeWidth="1.2" />
+                  <rect x="-3.5" y="-12.5" width="7" height="3.6" rx="1" fill="#F5C742" stroke={INK} strokeWidth="0.9" />
+                  {/* Glossy spherical bauble in c1 */}
+                  <circle cy="2" r="11.2" fill={c1} stroke={INK} strokeWidth="1.25" />
+                  <path d="M-10.2 0 Q0 4.5 10.2 0 M-9.6 5 Q0 9 9.6 5" fill="none" stroke="#F5C742" strokeWidth="1.5" opacity="0.9" />
+                  <circle cx="-4" cy="-3.5" r="2.5" fill="#FFFFFF" opacity="0.55" />
+                  <circle cx="-6" cy="-0.5" r="1" fill="#FFFFFF" opacity="0.5" />
+                  {/* Three scarlet holly berries at top */}
+                  <circle cx="-2.4" cy="-10.5" r="1.9" fill="#FF4B5C" stroke={INK} strokeWidth="0.7" />
+                  <circle cx="2.4" cy="-10.5" r="1.9" fill="#FF4B5C" stroke={INK} strokeWidth="0.7" />
+                  <circle cx="0" cy="-8.8" r="1.9" fill="#FF4B5C" stroke={INK} strokeWidth="0.7" />
                 </g>
               ))}
-              {/* Gentle falling snowflakes & golden Bethlehem star */}
-              <g stroke="#FFFDF8" strokeWidth="1" strokeLinecap="round" opacity="0.85">
-                <path d="M56 42 H64 M60 38 V46 M57 39 L63 45 M63 39 L57 45" />
-                <path d="M128 34 H134 M131 31 V37" />
-              </g>
-              <circle cx="14" cy="36" r="1.4" fill="#FFFDF8" opacity="0.7" />
-              <circle cx="74" cy="32" r="1.8" fill="#FFE066" />
-              <circle cx="136" cy="54" r="1.5" fill="#FFFDF8" opacity="0.65" />
-            </pattern>
-            <pattern id={`${id}-xmas-cane`} width="24" height="6" patternUnits="userSpaceOnUse">
-              <rect width="24" height="6" fill="#FFFDF8" />
-              <path d="M0 6 L6 0 H14 L8 6 Z" fill={c1} />
-              <path d="M16 6 L22 0 H24 V6 Z" fill={c2} />
+
+              {/* Snow-Dusted Mini Evergreen Tree with Bethlehem Star (half-drop pair) */}
+              {[
+                [84, 28],
+                [28, 84],
+              ].map(([cx, cy], idx) => (
+                <g key={`tree-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  <rect x="-2.4" y="9" width="4.8" height="6" rx="0.8" fill="#6E4427" stroke={INK} strokeWidth="0.9" />
+                  <path d="M0 -11 L13 10 H-13 Z" fill={c2} stroke={INK} strokeWidth="1.15" strokeLinejoin="round" />
+                  <path d="M0 -13 L10 3 H-10 Z" fill={c2} stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+                  <path d="M0 -15 L7 -4 H-7 Z" fill={c2} stroke={INK} strokeWidth="1.05" strokeLinejoin="round" />
+                  {/* Snow frosting on bough tips */}
+                  <path d="M-4.2 -7.2 Q0 -5 4.2 -7.2 M-7 0 Q0 2.6 7 0 M-9.6 7.4 Q0 10 9.6 7.4" fill="none" stroke="#FFFDF8" strokeWidth="1.4" strokeLinecap="round" opacity="0.9" />
+                  {/* Tiny twinkling baubles */}
+                  <circle cx="-3.5" cy="1" r="1.6" fill={c1} stroke={INK} strokeWidth="0.6" />
+                  <circle cx="4.2" cy="5.5" r="1.6" fill="#FFE066" stroke={INK} strokeWidth="0.6" />
+                  <circle cx="-5.5" cy="7" r="1.4" fill="#66D9FF" stroke={INK} strokeWidth="0.6" />
+                  {/* Golden star finial */}
+                  <polygon points="0,-21 1.6,-16.8 6,-16.6 2.5,-14 3.7,-9.8 0,-12.3 -3.7,-9.8 -2.5,-14 -6,-16.6 -1.6,-16.8" fill="#FFE066" stroke={INK} strokeWidth="0.75" />
+                </g>
+              ))}
+
+              {/* Seamless Edge-Wrapping 6-Point Filigree Snowflakes */}
+              {[
+                [0, 56],
+                [112, 56],
+                [56, 0],
+                [56, 112],
+              ].map(([sx, sy], idx) => (
+                <g key={`flk-${idx}`} transform={`translate(${sx} ${sy})`} stroke="#FFFDF8" strokeWidth="1.2" strokeLinecap="round" opacity="0.9">
+                  <line x1="-8" y1="0" x2="8" y2="0" />
+                  <line x1="-4" y1="-6.9" x2="4" y2="6.9" />
+                  <line x1="4" y1="-6.9" x2="-4" y2="6.9" />
+                  <circle r="2.2" fill="#FFFDF8" stroke="none" />
+                </g>
+              ))}
+
+              {/* Twinkling Golden 4-Point Stars at Center & Corners */}
+              {[
+                [56, 56],
+                [0, 0],
+                [112, 0],
+                [0, 112],
+                [112, 112],
+              ].map(([gx, gy], idx) => (
+                <path
+                  key={`st-${idx}`}
+                  d={`M${gx} ${gy - 6} L${gx + 1.8} ${gy - 1.8} L${gx + 6} ${gy} L${gx + 1.8} ${gy + 1.8} L${gx} ${gy + 6} L${gx - 1.8} ${gy + 1.8} L${gx - 6} ${gy} L${gx - 1.8} ${gy - 1.8} Z`}
+                  fill="#FFE066"
+                  stroke={INK}
+                  strokeWidth="0.65"
+                  opacity="0.92"
+                />
+              ))}
+              {/* Gentle snow flurries */}
+              {[
+                [12, 50], [45, 14], [100, 50], [67, 100], [12, 102], [100, 10],
+              ].map(([dx, dy], idx) => (
+                <circle key={`dot-${idx}`} cx={dx} cy={dy} r="1.5" fill="#FFFDF8" opacity="0.72" />
+              ))}
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill={`url(#${id}-xmas-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-xmas-tartan)`} />
           <rect width="100%" height="100%" fill={`url(#${id}-xmas-pat)`} />
-          <rect x="0" y="0" width="100%" height="5" fill={`url(#${id}-xmas-cane)`} />
-          <rect x="0" y="calc(100% - 5px)" width="100%" height="5" fill={`url(#${id}-xmas-cane)`} />
         </svg>
       );
 
@@ -2232,38 +2292,113 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-hal-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#140A24" />
-              <stop offset="55%" stopColor="#261142" />
-              <stop offset="100%" stopColor="#3B1940" />
+            <linearGradient id={`${id}-hal-sky`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#140924" />
+              <stop offset="50%" stopColor="#24103E" />
+              <stop offset="100%" stopColor="#190B2D" />
             </linearGradient>
-            <pattern id={`${id}-hal-pat`} width="160" height="72" patternUnits="userSpaceOnUse">
-              {/* Glowing full harvest moon */}
-              <circle cx="122" cy="24" r="17" fill="#FFF1B8" opacity="0.22" />
-              <circle cx="122" cy="24" r="12" fill="#FFE28A" stroke={INK} strokeWidth="0.9" />
-              {/* Spooky corner spiderweb */}
-              <g stroke="#E9D8FD" strokeWidth="0.7" opacity="0.35" fill="none">
-                <path d="M0 0 L28 12 M0 0 L18 26 M0 0 L6 30" />
-                <path d="M10 4 Q8 10 3 12 M18 8 Q14 17 5 20 M26 11 Q20 24 6 28" />
-              </g>
-              {/* Swooping bats across the harvest moon */}
-              <path d="M104 20 C102 17 98 17 96 20 C99 20 101 21 104 23 C107 21 109 20 112 20 C110 17 106 17 104 20 Z" fill="#12081F" />
-              <path d="M52 16 C49 12 44 12 42 16 C46 16 49 18 52 20 C55 18 58 16 62 16 C60 12 55 12 52 16 Z" fill="#12081F" />
-              {/* Crooked gravestone & glowing jack-o'-lantern along the foggy hill */}
-              <path d="M0 72 Q40 58 80 66 Q120 56 160 66 V72 Z" fill="#12081F" />
-              <path d="M22 66 V50 C22 44 34 44 34 50 V66 Z" fill="#4B445C" stroke="#12081F" strokeWidth="1.2" />
-              <path d="M28 49 V58 M25 53 H31" stroke="#12081F" strokeWidth="1" opacity="0.55" />
-              {/* Glowing carved pumpkin */}
-              <g transform="translate(76 61)">
-                <rect x="-1.4" y="-9.5" width="2.8" height="3.5" fill="#2B8A3E" />
-                <ellipse rx="9.5" ry="7.2" fill={c1} stroke="#12081F" strokeWidth="1.2" />
-                <polygon points="-4.5,-1 -2,-2.8 -2,0.5" fill="#FFF3B0" />
-                <polygon points="4.5,-1 2,-2.8 2,0.5" fill="#FFF3B0" />
-                <path d="M-4.8 2.2 L-2.4 3.8 L0 2.4 L2.4 3.8 L4.8 2.2 L3 4.6 L-3 4.6 Z" fill="#FFF3B0" />
-              </g>
-              {/* Bubbling green potion glow orb */}
-              <circle cx="142" cy="56" r="4" fill="#4ADE80" opacity="0.32" />
-              <circle cx="142" cy="56" r="2" fill="#4ADE80" />
+            {/* Seamless 112x112 Haunted Mansion Gothic Ogee Damask: Pumpkins, Green Potions & Bats */}
+            <pattern id={`${id}-hal-pat`} width="112" height="112" patternUnits="userSpaceOnUse">
+              {/* Interlocking Gothic Ogee Cobweb Lattice wrapping seamlessly on all 4 edges */}
+              <path
+                d="M0 56 C18 46, 38 18, 56 0 C74 18, 94 46, 112 56 C94 66, 74 94, 56 112 C38 94, 18 66, 0 56 Z"
+                fill="none"
+                stroke={c2}
+                strokeWidth="1.5"
+                opacity="0.52"
+              />
+              <path
+                d="M0 0 C18 18, 38 46, 56 56 C74 46, 94 18, 112 0 M0 112 C18 94, 38 66, 56 56 C74 66, 94 94, 112 112"
+                fill="none"
+                stroke={c2}
+                strokeWidth="1.15"
+                strokeDasharray="3 3"
+                opacity="0.38"
+              />
+              {/* Delicate spiderweb arcs at wrap vertices */}
+              {[
+                [56, 56],
+                [0, 0],
+                [112, 0],
+                [0, 112],
+                [112, 112],
+              ].map(([wx, wy], idx) => (
+                <g key={`web-${idx}`} transform={`translate(${wx} ${wy})`} stroke="#E9D8FD" strokeWidth="0.7" opacity="0.28" fill="none">
+                  <circle r="7" />
+                  <circle r="13" strokeDasharray="3 3" />
+                  <path d="M-13 0 H13 M0 -13 V13 M-9 -9 L9 9 M9 -9 L-9 9" />
+                </g>
+              ))}
+
+              {/* Glowing Carved Jack-o'-Lantern (half-drop pair) */}
+              {[
+                [28, 30],
+                [84, 86],
+              ].map(([cx, cy], idx) => (
+                <g key={`pum-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  <circle r="15" fill={c1} opacity="0.18" />
+                  {/* Curled green vine & stem */}
+                  <path d="M-1.5 -10 Q0 -15 3.5 -14.5" fill="none" stroke="#22C55E" strokeWidth="2.4" strokeLinecap="round" />
+                  <path d="M3 -13 Q8 -15 9 -10" fill="none" stroke="#4ADE80" strokeWidth="1.1" strokeLinecap="round" />
+                  {/* Ribbed pumpkin lobes */}
+                  <ellipse cx="-6.5" cy="0" rx="6.5" ry="9.5" fill={deepC1} stroke="#12081F" strokeWidth="1.1" />
+                  <ellipse cx="6.5" cy="0" rx="6.5" ry="9.5" fill={deepC1} stroke="#12081F" strokeWidth="1.1" />
+                  <ellipse cx="0" cy="0" rx="8.2" ry="10.4" fill={c1} stroke="#12081F" strokeWidth="1.2" />
+                  {/* Warm glowing carved face */}
+                  <polygon points="-5.2,-1.5 -2,-4.2 -1.6,-0.5" fill="#FFF3B0" />
+                  <polygon points="5.2,-1.5 2,-4.2 1.6,-0.5" fill="#FFF3B0" />
+                  <polygon points="0,-0.4 -1.4,1.6 1.4,1.6" fill="#FFE066" />
+                  <path d="M-5.8 3 L-3.2 4.8 L-1.2 3.2 L1.2 4.8 L3.2 3.2 L5.8 3 L3.8 6.4 L-3.8 6.4 Z" fill="#FFF3B0" />
+                </g>
+              ))}
+
+              {/* Bubbling Green Magic Potion Flask (half-drop pair) */}
+              {[
+                [84, 30],
+                [28, 86],
+              ].map(([cx, cy], idx) => (
+                <g key={`pot-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  <circle cy="2" r="14.5" fill="#22C55E" opacity="0.2" />
+                  {/* Rising luminous green bubbles */}
+                  <circle cx="-4" cy="-14" r="1.8" fill="#86EFAC" opacity="0.9" />
+                  <circle cx="3" cy="-16.5" r="2.3" fill="#4ADE80" stroke="#12081F" strokeWidth="0.65" />
+                  <circle cx="5.5" cy="-11" r="1.3" fill="#BBF7D0" />
+                  {/* Cork & bottle neck */}
+                  <rect x="-3" y="-11.5" width="6" height="3.8" rx="0.8" fill="#B07A48" stroke="#12081F" strokeWidth="0.9" />
+                  <rect x="-4.5" y="-8.2" width="9" height="3.5" rx="1" fill="#C4B5FD" stroke="#12081F" strokeWidth="0.95" />
+                  {/* Glass bulb filled with glowing magic green elixir */}
+                  <circle cy="3.2" r="9.6" fill="#1F1233" stroke="#E9D8FD" strokeWidth="1.2" />
+                  <path d="M-8.6 1.5 Q-4 -0.8 0 1.6 Q4 3.8 8.6 1.2 A9 9 0 1 1 -8.6 1.5 Z" fill="#22C55E" />
+                  <path d="M-7.8 3.2 Q-2 5.4 7.8 2.8 A8.4 8.4 0 0 1 -7.8 3.2 Z" fill="#4ADE80" opacity="0.7" />
+                  <circle cx="-3" cy="5.5" r="1.5" fill="#DCFCE7" />
+                  <circle cx="3.2" cy="7.2" r="1.1" fill="#DCFCE7" />
+                  {/* Crisp glass highlight */}
+                  <path d="M-5.5 -2.2 A7.2 7.2 0 0 1 -1 -5.2" fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />
+                </g>
+              ))}
+
+              {/* Crescent Moon & Swooping Bats tucked seamlessly into mid-edges */}
+              {[
+                [56, 12],
+                [56, 100],
+              ].map(([bx, by], idx) => (
+                <g key={`bat-${idx}`} transform={`translate(${bx} ${by})`}>
+                  <path
+                    d="M0 -1 C-3 -5 -8 -5 -11 -1 C-7 -0.5 -4.5 1.2 0 3.5 C4.5 1.2 7 -0.5 11 -1 C8 -5 3 -5 0 -1 Z"
+                    fill="#0D0618"
+                    stroke="#FDE68A"
+                    strokeWidth="0.6"
+                  />
+                </g>
+              ))}
+              {[
+                [0, 56],
+                [112, 56],
+              ].map(([mx, my], idx) => (
+                <g key={`moon-${idx}`} transform={`translate(${mx} ${my})`}>
+                  <path d="M-1 -7 A7 7 0 1 0 6 4 A5.4 5.4 0 1 1 -1 -7 Z" fill="#FFE28A" stroke="#12081F" strokeWidth="0.8" />
+                </g>
+              ))}
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${id}-hal-sky)`} />
@@ -2275,31 +2410,130 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-sum-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#2BB9E8" />
-              <stop offset="62%" stopColor="#6CE0F5" />
+            <linearGradient id={`${id}-sum-water`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={c1} />
+              <stop offset="50%" stopColor={paleC1} />
               <stop offset="100%" stopColor={c1} />
             </linearGradient>
-            <pattern id={`${id}-sum-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Striped cabana awning scallops across the top */}
-              {[0, 1, 2, 3, 4, 5, 6, 7].map((i) => (
+            {/* Seamless 56x56 sunlit pool-caustic ripple network */}
+            <pattern id={`${id}-sum-caustic`} width="56" height="56" patternUnits="userSpaceOnUse">
+              <path
+                d="M0 14 Q14 4 28 14 T56 14 M0 42 Q14 32 28 42 T56 42"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="1.6"
+                opacity="0.28"
+              />
+              <path
+                d="M14 0 Q24 14 14 28 T14 56 M42 0 Q52 14 42 28 T42 56"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="1.2"
+                opacity="0.2"
+              />
+            </pattern>
+            {/* Seamless 112x112 Riviera Beach Parasols, Citrus Wheels & Hibiscus Blooms */}
+            <pattern id={`${id}-sum-pat`} width="112" height="112" patternUnits="userSpaceOnUse">
+              {/* Top-Down Striped Riviera Beach Parasol (half-drop pair) */}
+              {[
+                [28, 28],
+                [84, 84],
+              ].map(([cx, cy], idx) => (
+                <g key={`umb-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Soft turquoise cast shadow on the pool water */}
+                  <circle cx="3" cy="3.5" r="15.5" fill={deepC1} opacity="0.28" />
+                  {/* 8 alternating coral & ivory parasol wedges */}
+                  {Array.from({ length: 8 }, (_, w) => {
+                    const a0 = (w * Math.PI) / 4;
+                    const a1 = ((w + 1) * Math.PI) / 4;
+                    const x0 = Math.cos(a0) * 15.5;
+                    const y0 = Math.sin(a0) * 15.5;
+                    const x1 = Math.cos(a1) * 15.5;
+                    const y1 = Math.sin(a1) * 15.5;
+                    return (
+                      <path
+                        key={w}
+                        d={`M0 0 L${x0.toFixed(1)} ${y0.toFixed(1)} A15.5 15.5 0 0 1 ${x1.toFixed(1)} ${y1.toFixed(1)} Z`}
+                        fill={w % 2 === 0 ? c2 : '#FFFDF8'}
+                        stroke={INK}
+                        strokeWidth="0.95"
+                        strokeLinejoin="round"
+                      />
+                    );
+                  })}
+                  <circle r="2.8" fill="#FAD046" stroke={INK} strokeWidth="0.9" />
+                </g>
+              ))}
+
+              {/* Sunlit Citrus Wheel & Tropical Hibiscus Bloom (half-drop pair) */}
+              {[
+                [84, 28],
+                [28, 84],
+              ].map(([cx, cy], idx) => (
+                <g key={`cit-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Twin tropical palm leaves tucked behind */}
+                  <path d="M-4 -4 C-16 -14 -18 -2 -6 4 Z" fill="#18A06E" stroke={INK} strokeWidth="0.9" />
+                  <path d="M6 2 C17 12 18 -1 6 -6 Z" fill="#18A06E" stroke={INK} strokeWidth="0.9" />
+                  {/* Segmented golden lemon/citrus slice */}
+                  <g transform="translate(-5 4)">
+                    <circle r="10.5" fill="#FAD046" stroke={INK} strokeWidth="1.05" />
+                    <circle r="8.2" fill="#FFFDF6" />
+                    {Array.from({ length: 6 }, (_, s) => {
+                      const a = s * 60;
+                      return (
+                        <path
+                          key={s}
+                          d="M0 0 L-2.6 -7.2 A7.4 7.4 0 0 1 2.6 -7.2 Z"
+                          fill="#F5B427"
+                          transform={`rotate(${a})`}
+                        />
+                      );
+                    })}
+                    <circle r="1.6" fill="#FFFDF6" />
+                  </g>
+                  {/* 5-petal coral hibiscus blossom */}
+                  <g transform="translate(7 -5)">
+                    {Array.from({ length: 5 }, (_, p) => (
+                      <ellipse
+                        key={p}
+                        cx="0"
+                        cy="-5.2"
+                        rx="3.8"
+                        ry="5.2"
+                        fill={c2}
+                        stroke={INK}
+                        strokeWidth="0.85"
+                        transform={`rotate(${p * 72})`}
+                      />
+                    ))}
+                    <circle r="2.6" fill="#FFE066" stroke={INK} strokeWidth="0.7" />
+                  </g>
+                </g>
+              ))}
+
+              {/* Shimmering sun-glint 4-point water sparkles */}
+              {[
+                [56, 56],
+                [0, 0],
+                [112, 0],
+                [0, 112],
+                [112, 112],
+                [56, 0],
+                [56, 112],
+                [0, 56],
+                [112, 56],
+              ].map(([sx, sy], idx) => (
                 <path
-                  key={i}
-                  d={`M${i * 18} 0 H${(i + 1) * 18} V12 A9 6 0 0 1 ${i * 18} 12 Z`}
-                  fill={i % 2 === 0 ? c2 : '#FFFDF8'}
-                  stroke={INK}
-                  strokeWidth="0.8"
+                  key={`gl-${idx}`}
+                  d={`M${sx} ${sy - 5} L${sx + 1.4} ${sy - 1.4} L${sx + 5} ${sy} L${sx + 1.4} ${sy + 1.4} L${sx} ${sy + 5} L${sx - 1.4} ${sy + 1.4} L${sx - 5} ${sy} L${sx - 1.4} ${sy - 1.4} Z`}
+                  fill="#FFFDF8"
+                  opacity={idx < 5 ? 0.9 : 0.65}
                 />
               ))}
-              {/* Radiant golden sun */}
-              <circle cx="116" cy="34" r="13" fill="#FAD046" opacity="0.3" />
-              <circle cx="116" cy="34" r="8.5" fill="#FAD046" stroke={INK} strokeWidth="0.9" />
-              {/* Sparkling pool wave bands */}
-              <path d="M0 54 Q18 48 36 54 T72 54 T108 54 T144 54 V72 H0 Z" fill={c1} opacity="0.85" />
-              <path d="M0 60 Q18 55 36 60 T72 60 T108 60 T144 60" fill="none" stroke="#FFFFFF" strokeWidth="1.6" opacity="0.65" />
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill={`url(#${id}-sum-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-sum-water)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-sum-caustic)`} />
           <rect width="100%" height="100%" fill={`url(#${id}-sum-pat)`} />
         </svg>
       );
@@ -2308,35 +2542,91 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-pas-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0A3A8C" />
-              <stop offset="65%" stopColor={c1} />
-              <stop offset="100%" stopColor="#4895EF" />
-            </linearGradient>
-            <pattern id={`${id}-pas-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Santorini whitewashed blue-dome chapel silhouette */}
-              <rect x="86" y="42" width="38" height="30" fill="#FFFFFF" stroke={INK} strokeWidth="1" />
-              <path d="M90 42 A15 15 0 0 1 120 42 Z" fill={c1} stroke={INK} strokeWidth="1" />
-              <path d="M105 20 V27 M102 23 H108" stroke="#F5C742" strokeWidth="1.6" strokeLinecap="round" />
-              <path d="M99 54 A6 7 0 0 1 111 54 V72 H99 Z" fill={c1} opacity="0.85" />
-              {/* Golden Anastasi fireworks & candle sparkles */}
+            {/* Seamless 96x96 Greek Pascha Cycladic Tile Mosaic: Blue Domes, Kokkina Avga & Olive Sprigs */}
+            <pattern id={`${id}-pas-pat`} width="96" height="96" patternUnits="userSpaceOnUse">
+              <rect width="96" height="96" fill="#F8FBFF" />
+              {/* Aegean cobalt tile frame & Greek meander border lines wrapping on all 4 edges */}
+              <rect x="0" y="0" width="96" height="96" fill="none" stroke={c1} strokeWidth="3" opacity="0.22" />
+              <path
+                d="M48 0 V96 M0 48 H96"
+                stroke={c1}
+                strokeWidth="1.15"
+                strokeDasharray="4 3"
+                opacity="0.4"
+              />
+              {/* Subtle Cycladic ceramic corner scrolls */}
               {[
-                { x: 34, y: 24 },
-                { x: 66, y: 18 },
-              ].map((fw, i) => (
-                <g key={i} transform={`translate(${fw.x} ${fw.y})`} stroke="#FFE066" strokeWidth="1.1" strokeLinecap="round">
-                  <line x1="-8" y1="0" x2="8" y2="0" />
-                  <line x1="0" y1="-8" x2="0" y2="8" />
-                  <line x1="-6" y1="-6" x2="6" y2="6" />
-                  <line x1="-6" y1="6" x2="6" y2="-6" />
+                [0, 0],
+                [96, 0],
+                [0, 96],
+                [96, 96],
+                [48, 48],
+              ].map(([cx, cy], idx) => (
+                <g key={`star-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  <path
+                    d="M0 -8 L2.2 -2.2 L8 0 L2.2 2.2 L0 8 L-2.2 2.2 L-8 0 L-2.2 -2.2 Z"
+                    fill="#F5C742"
+                    stroke={INK}
+                    strokeWidth="0.75"
+                  />
+                  <circle r="2" fill={c1} />
                 </g>
               ))}
-              {/* Crimson Kokkina Avga egg accent + Greek meander fret along bottom */}
-              <ellipse cx="44" cy="58" rx="5.5" ry="7" fill={c2} stroke={INK} strokeWidth="1" />
-              <path d="M0 67 H12 V63 H6 V65 H10 M18 67 H30 V63 H24 V65 H28 M126 67 H138 V63 H132 V65 H136" fill="none" stroke="#FFFFFF" strokeWidth="1.4" opacity="0.8" />
+
+              {/* Santorini Blue-Dome Arch Medallion (half-drop pair) */}
+              {[
+                [24, 25],
+                [72, 73],
+              ].map(([cx, cy], idx) => (
+                <g key={`dome-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Arched Cycladic niche */}
+                  <path
+                    d="M-15 15 V-3 A15 15 0 0 1 15 -3 V15 Z"
+                    fill={softC1}
+                    stroke={c1}
+                    strokeWidth="1.4"
+                  />
+                  {/* Radiating golden Anastasi rays behind dome */}
+                  <g stroke="#EAB308" strokeWidth="1" strokeLinecap="round" opacity="0.85">
+                    <line x1="0" y1="-12" x2="0" y2="-15" />
+                    <line x1="-8" y1="-9" x2="-10.5" y2="-11.5" />
+                    <line x1="8" y1="-9" x2="10.5" y2="-11.5" />
+                  </g>
+                  {/* Whitewashed chapel base + iconic cobalt blue dome */}
+                  <rect x="-10.5" y="1" width="21" height="14" fill="#FFFFFF" stroke={INK} strokeWidth="1.05" />
+                  <path d="M-10.5 1 A10.5 10.5 0 0 1 10.5 1 Z" fill={c1} stroke={INK} strokeWidth="1.05" />
+                  <path d="M-5.5 -4 A7 7 0 0 1 1 -7.5" fill="none" stroke="#FFFFFF" strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+                  {/* Golden cross finial */}
+                  <path d="M0 -13.5 V-9 M-2.4 -11.6 H2.4" stroke="#EAB308" strokeWidth="1.6" strokeLinecap="round" />
+                  {/* Arched chapel doorway */}
+                  <path d="M-3.5 15 V8.5 A3.5 3.5 0 0 1 3.5 8.5 V15 Z" fill={c1} />
+                </g>
+              ))}
+
+              {/* Crimson Kokkino Avgo (Greek Easter Egg) & Olive Branch (half-drop pair) */}
+              {[
+                [72, 24],
+                [24, 72],
+              ].map(([cx, cy], idx) => (
+                <g key={`egg-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Twin Aegean olive leaves cradling the egg */}
+                  <path d="M-2 10 C-12 10 -16 2 -11 -4 C-7 0 -5 5 -2 10 Z" fill="#2E8B57" stroke={INK} strokeWidth="0.9" />
+                  <path d="M2 10 C12 10 16 2 11 -4 C7 0 5 5 2 10 Z" fill="#2E8B57" stroke={INK} strokeWidth="0.9" />
+                  {/* Glossy crimson Pascha egg */}
+                  <path
+                    d="M0 -13 C6.5 -13 10 -3 9.2 4.5 C8.5 10.5 4.6 13.5 0 13.5 C-4.6 13.5 -8.5 10.5 -9.2 4.5 C-10 -3 -6.5 -13 0 -13 Z"
+                    fill={c2}
+                    stroke={INK}
+                    strokeWidth="1.2"
+                  />
+                  {/* Delicate gilt folk cross & shine */}
+                  <path d="M0 -5 V5.5 M-4 0 H4" stroke="#FFE066" strokeWidth="1.5" strokeLinecap="round" />
+                  <circle cx="0" cy="0" r="1.4" fill="#FFFDF8" />
+                  <path d="M-4.6 -7.5 C-6 -4 -6.4 -0.5 -5.5 2.5" fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" opacity="0.55" />
+                </g>
+              ))}
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill={`url(#${id}-pas-sky)`} />
           <rect width="100%" height="100%" fill={`url(#${id}-pas-pat)`} />
         </svg>
       );
@@ -2345,31 +2635,89 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-apo-sky`} x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor={c1} />
-              <stop offset="55%" stopColor="#9D4EDD" />
-              <stop offset="100%" stopColor="#D63384" />
-            </linearGradient>
-            <pattern id={`${id}-apo-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Soaring hexagonal Clean Monday Kites (Chartaetos) with ribbon tails */}
-              <g transform="translate(36 28) rotate(-14)">
-                <polygon points="0,-13 11,-4 8,10 -8,10 -11,-4" fill={c2} stroke={INK} strokeWidth="1.1" />
-                <path d="M0 -13 V10 M-11 -4 L11 -4" stroke={INK} strokeWidth="0.9" />
-                <path d="M0 10 Q10 22 4 36" fill="none" stroke="#FFFDF9" strokeWidth="1.4" strokeDasharray="3 3" />
-              </g>
-              <g transform="translate(110 24) rotate(12) scale(0.85)">
-                <polygon points="0,-13 11,-4 8,10 -8,10 -11,-4" fill="#38BDF8" stroke={INK} strokeWidth="1.1" />
-                <path d="M0 -13 V10 M-11 -4 L11 -4" stroke={INK} strokeWidth="0.9" />
-                <path d="M0 10 Q-8 24 -2 36" fill="none" stroke={c2} strokeWidth="1.4" strokeDasharray="3 3" />
-              </g>
-              {/* Carnival confetti streamers */}
-              <path d="M0 54 Q24 44 48 56 T96 52 T144 58" fill="none" stroke={c2} strokeWidth="2.2" opacity="0.8" />
-              <circle cx="72" cy="18" r="2.6" fill="#FACC15" />
-              <circle cx="82" cy="40" r="2.2" fill="#38BDF8" />
-              <circle cx="18" cy="48" r="2.4" fill="#FF6BB5" />
+            {/* Seamless 104x104 Patras Masquerade Harlequin Brocade & Clean Monday Kites */}
+            <pattern id={`${id}-apo-pat`} width="104" height="104" patternUnits="userSpaceOnUse">
+              <rect width="104" height="104" fill={c1} />
+              {/* Classic Harlequin alternating diamond facets wrapping seamlessly */}
+              <polygon points="52,0 104,52 52,104 0,52" fill={deepC1} opacity="0.62" />
+              <polygon points="26,0 52,26 26,52 0,26" fill="#FFFFFF" opacity="0.08" />
+              <polygon points="78,52 104,78 78,104 52,78" fill="#FFFFFF" opacity="0.08" />
+              {/* Gilt diamond brocade stitch lines */}
+              <path
+                d="M0 52 L52 0 L104 52 L52 104 Z M0 0 L104 104 M104 0 L0 104"
+                fill="none"
+                stroke={c2}
+                strokeWidth="1.15"
+                opacity="0.58"
+              />
+              {/* Ornate Patras Masquerade Mask (half-drop pair) */}
+              {[
+                [26, 26],
+                [78, 78],
+              ].map(([cx, cy], idx) => (
+                <g key={`mask-${idx}`} transform={`translate(${cx} ${cy}) rotate(-6)`}>
+                  {/* Festive carnival plumes behind crown */}
+                  <path d="M-4 -6 C-11 -16 -2 -18 0 -8" fill="#FF4D94" stroke={INK} strokeWidth="0.85" />
+                  <path d="M0 -7 C2 -18 11 -16 5 -6" fill="#38BDF8" stroke={INK} strokeWidth="0.85" />
+                  {/* Sculpted Venetian/Patras winged domino mask */}
+                  <path
+                    d="M-16 -3 C-12 -9 -4 -8 0 -4 C4 -8 12 -9 16 -3 C15 5 9 8 3 4.5 Q0 2.5 -3 4.5 C-9 8 -15 5 -16 -3 Z"
+                    fill={c2}
+                    stroke={INK}
+                    strokeWidth="1.2"
+                    strokeLinejoin="round"
+                  />
+                  {/* Cream trim & cat-eye cutouts */}
+                  <ellipse cx="-6.5" cy="-1.2" rx="4.2" ry="2.4" fill={deepC1} stroke="#FFFDF9" strokeWidth="1" transform="rotate(-8 -6.5 -1.2)" />
+                  <ellipse cx="6.5" cy="-1.2" rx="4.2" ry="2.4" fill={deepC1} stroke="#FFFDF9" strokeWidth="1" transform="rotate(8 6.5 -1.2)" />
+                  {/* Forehead jewel */}
+                  <polygon points="0,-7.5 2,-4.5 0,-1.5 -2,-4.5" fill="#FF4D94" stroke={INK} strokeWidth="0.7" />
+                </g>
+              ))}
+
+              {/* Clean Monday Hexagonal Kite — Chartaetos (half-drop pair) */}
+              {[
+                [78, 26],
+                [26, 78],
+              ].map(([cx, cy], idx) => (
+                <g key={`kite-${idx}`} transform={`translate(${cx} ${cy}) rotate(10)`}>
+                  {/* Fluttering bow-tail */}
+                  <path d="M0 11 Q6 17 -2 22" fill="none" stroke="#FFFDF9" strokeWidth="1.4" strokeLinecap="round" />
+                  <circle cx="3" cy="15.5" r="1.8" fill="#FF6BB5" stroke={INK} strokeWidth="0.6" />
+                  <circle cx="0" cy="19.5" r="1.6" fill={c2} stroke={INK} strokeWidth="0.6" />
+                  {/* 6-sided geometric Chartaetos kite */}
+                  <polygon points="0,-13 11.5,-6.5 11.5,6.5 0,13 -11.5,6.5 -11.5,-6.5" fill="#38BDF8" stroke={INK} strokeWidth="1.15" />
+                  <polygon points="0,-13 11.5,-6.5 0,0" fill={c2} />
+                  <polygon points="0,13 -11.5,6.5 0,0" fill={c2} />
+                  <polygon points="0,-13 -11.5,-6.5 0,0" fill="#FF4D94" />
+                  <polygon points="0,13 11.5,6.5 0,0" fill="#FF4D94" />
+                  <path d="M0 -13 V13 M-11.5 -6.5 L11.5 6.5 M11.5 -6.5 L-11.5 6.5" stroke={INK} strokeWidth="0.9" />
+                  <circle r="2.2" fill="#FFFDF9" stroke={INK} strokeWidth="0.8" />
+                </g>
+              ))}
+
+              {/* Gilt diamond intersection studs & confetti */}
+              {[
+                [52, 52],
+                [0, 52],
+                [104, 52],
+                [52, 0],
+                [52, 104],
+                [0, 0],
+                [104, 0],
+                [0, 104],
+                [104, 104],
+              ].map(([dx, dy], idx) => (
+                <polygon
+                  key={`gem-${idx}`}
+                  points={`${dx},${dy - 4} ${dx + 4},${dy} ${dx},${dy + 4} ${dx - 4},${dy}`}
+                  fill={idx % 2 === 0 ? c2 : '#FFFDF9'}
+                  stroke={INK}
+                  strokeWidth="0.75"
+                />
+              ))}
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill={`url(#${id}-apo-sky)`} />
           <rect width="100%" height="100%" fill={`url(#${id}-apo-pat)`} />
         </svg>
       );
@@ -2378,37 +2726,113 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-mue-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#1B0E2E" />
-              <stop offset="100%" stopColor="#321452" />
-            </linearGradient>
-            <pattern id={`${id}-mue-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* String of colorful Mexican Papel Picado cut-paper banners across top */}
-              <path d="M0 4 Q72 16 144 4" fill="none" stroke="#FFF8EB" strokeWidth="1.2" />
+            {/* Seamless 104x104 Día de los Muertos Papel Picado Lattice, Sugar Skulls & Cempasúchil Marigolds */}
+            <pattern id={`${id}-mue-pat`} width="104" height="104" patternUnits="userSpaceOnUse">
+              <rect width="104" height="104" fill="#1B0D2E" />
+              {/* Seamless Papel Picado scalloped diamond lace connecting all 4 edges */}
+              <path
+                d="M52 0 L104 52 L52 104 L0 52 Z"
+                fill="none"
+                stroke="#38BDF8"
+                strokeWidth="1.5"
+                strokeDasharray="4 3"
+                opacity="0.58"
+              />
+              <path
+                d="M52 8 L96 52 L52 96 L8 52 Z"
+                fill="none"
+                stroke={c2}
+                strokeWidth="1.1"
+                opacity="0.48"
+              />
+
+              {/* Folk-Art Sugar Skull (Calavera) Medallion (half-drop pair) */}
               {[
-                { x: 6, col: c1 },
-                { x: 42, col: c2 },
-                { x: 78, col: '#14B8C4' },
-                { x: 114, col: '#FACC15' },
-              ].map((p, i) => (
-                <g key={i} transform={`translate(${p.x} 8)`}>
-                  <path d="M0 0 H26 V22 Q20 27 13 22 Q6 27 0 22 Z" fill={p.col} stroke={INK} strokeWidth="0.9" />
-                  <circle cx="13" cy="11" r="4.2" fill="#1B0E2E" opacity="0.65" />
-                  <circle cx="13" cy="11" r="1.8" fill="#FFF8EB" />
+                [26, 26],
+                [78, 78],
+              ].map(([cx, cy], idx) => (
+                <g key={`skl-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Soft marigold halo */}
+                  <circle r="15" fill={c2} opacity="0.2" />
+                  {/* Sculpted ivory Calavera */}
+                  <path
+                    d="M-11 -2 C-11 -11 -6 -14 0 -14 C6 -14 11 -11 11 -2 C11 3 8.5 5 7 6.5 V11.5 C7 13 5 14 0 14 C-5 14 -7 13 -7 11.5 V6.5 C-8.5 5 -11 3 -11 -2 Z"
+                    fill="#FFF9EE"
+                    stroke={INK}
+                    strokeWidth="1.2"
+                  />
+                  {/* Forehead turquoise & gold flower */}
+                  <polygon points="0,-11.2 2.4,-8.6 0,-6 -2.4,-8.6" fill="#14B8C4" />
+                  <circle cx="-4.5" cy="-8.6" r="1.2" fill={c1} />
+                  <circle cx="4.5" cy="-8.6" r="1.2" fill={c1} />
+                  {/* Scalloped magenta marigold eyes */}
+                  <circle cx="-4.6" cy="-1.5" r="3.4" fill={c2} />
+                  <circle cx="-4.6" cy="-1.5" r="1.7" fill="#1B0D2E" />
+                  <circle cx="4.6" cy="-1.5" r="3.4" fill={c2} />
+                  <circle cx="4.6" cy="-1.5" r="1.7" fill="#1B0D2E" />
+                  {/* Inverted heart nose & cheerful stitched smile */}
+                  <polygon points="0,2 -1.6,4.5 1.6,4.5" fill="#1B0D2E" />
+                  <path d="M-4.5 8.5 H4.5 M-2.5 7 V10 M0 7 V10 M2.5 7 V10" stroke="#1B0D2E" strokeWidth="1" strokeLinecap="round" />
+                  {/* Rosy folk cheek dots */}
+                  <circle cx="-8" cy="3" r="1.3" fill={c1} />
+                  <circle cx="8" cy="3" r="1.3" fill={c1} />
                 </g>
               ))}
-              {/* Blooming marigold rosettes & glowing altar candles along bottom */}
-              {[24, 72, 120].map((cx, i) => (
-                <g key={i} transform={`translate(${cx} 56)`}>
-                  <circle r="7.5" fill={c1} stroke={INK} strokeWidth="0.9" />
-                  <circle r="3.8" fill="#FFD166" />
+
+              {/* Lush Layered Cempasúchil Marigold Rosette (half-drop pair) */}
+              {[
+                [78, 26],
+                [26, 78],
+              ].map(([cx, cy], idx) => (
+                <g key={`mar-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Teal altar leaves */}
+                  <ellipse cx="-11" cy="7" rx="5.5" ry="2.8" fill="#14B8C4" stroke={INK} strokeWidth="0.8" transform="rotate(-32 -11 7)" />
+                  <ellipse cx="11" cy="-7" rx="5.5" ry="2.8" fill="#14B8C4" stroke={INK} strokeWidth="0.8" transform="rotate(-32 11 -7)" />
+                  {/* Outer ruffled marigold petals */}
+                  {Array.from({ length: 10 }, (_, p) => (
+                    <ellipse
+                      key={p}
+                      cx="0"
+                      cy="-8.5"
+                      rx="3.4"
+                      ry="5"
+                      fill={c1}
+                      stroke={INK}
+                      strokeWidth="0.8"
+                      transform={`rotate(${p * 36})`}
+                    />
+                  ))}
+                  {/* Inner bright golden petals */}
+                  {Array.from({ length: 8 }, (_, p) => (
+                    <ellipse
+                      key={p}
+                      cx="0"
+                      cy="-4.5"
+                      rx="2.3"
+                      ry="3.4"
+                      fill="#FFD166"
+                      transform={`rotate(${p * 45 + 22})`}
+                    />
+                  ))}
+                  <circle r="3" fill={c2} stroke="#FFF8EB" strokeWidth="0.9" />
                 </g>
               ))}
-              <circle cx="48" cy="48" r="2.2" fill="#FACC15" />
-              <circle cx="96" cy="48" r="2.2" fill="#FACC15" />
+
+              {/* Glowing altar candle flame gems at wrap vertices */}
+              {[
+                [52, 52],
+                [52, 0],
+                [52, 104],
+                [0, 52],
+                [104, 52],
+              ].map(([fx, fy], idx) => (
+                <g key={`fl-${idx}`} transform={`translate(${fx} ${fy})`}>
+                  <circle r="5" fill="#FACC15" opacity="0.24" />
+                  <path d="M0 -5 C3 -1 3 3 0 5 C-3 3 -3 -1 0 -5 Z" fill="#FACC15" stroke={INK} strokeWidth="0.7" />
+                </g>
+              ))}
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill={`url(#${id}-mue-sky)`} />
           <rect width="100%" height="100%" fill={`url(#${id}-mue-pat)`} />
         </svg>
       );
@@ -2417,47 +2841,91 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-vm-bg`} x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor={c1} />
-              <stop offset="34%" stopColor={c1} />
-              <stop offset="34%" stopColor="#FFFDF8" />
-              <stop offset="66%" stopColor="#FFFDF8" />
-              <stop offset="66%" stopColor={c2} />
-              <stop offset="100%" stopColor={c2} />
-            </linearGradient>
-            <pattern id={`${id}-vm-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Festive tricolor bunting triangles */}
-              {[0, 1, 2, 3, 4, 5].map((i) => (
+            {/* Seamless 96x96 Authentic Puebla Talavera Majolica Ceramic & Fiesta Star Rosette */}
+            <pattern id={`${id}-vm-pat`} width="96" height="96" patternUnits="userSpaceOnUse">
+              <rect width="96" height="96" fill="#FFFBF2" />
+              {/* Interlocking hand-painted Talavera ogee quatrefoil lattice */}
+              <path
+                d="M0 48 C18 38, 38 18, 48 0 C58 18, 78 38, 96 48 C78 58, 58 78, 48 96 C38 78, 18 58, 0 48 Z"
+                fill={softC1}
+                stroke={c1}
+                strokeWidth="2.2"
+              />
+              <path
+                d="M0 48 C18 38, 38 18, 48 0 C58 18, 78 38, 96 48 C78 58, 58 78, 48 96 C38 78, 18 58, 0 48 Z"
+                fill="none"
+                stroke={INK}
+                strokeWidth="0.7"
+              />
+              {/* Center 8-Petal Talavera Sun-Flower & Star Piñata Rosette */}
+              <g transform="translate(48 48)">
+                {Array.from({ length: 8 }, (_, p) => (
+                  <path
+                    key={p}
+                    d="M0 -4 C4 -10 5 -18 0 -22 C-5 -18 -4 -10 0 -4 Z"
+                    fill={p % 2 === 0 ? c2 : c1}
+                    stroke={INK}
+                    strokeWidth="0.9"
+                    transform={`rotate(${p * 45})`}
+                  />
+                ))}
+                {/* Hand-painted cobalt & gold ceramic dots between petals */}
+                {Array.from({ length: 8 }, (_, p) => {
+                  const rad = ((p * 45 + 22.5) * Math.PI) / 180;
+                  return (
+                    <circle
+                      key={`d-${p}`}
+                      cx={(Math.cos(rad) * 18.5).toFixed(1)}
+                      cy={(Math.sin(rad) * 18.5).toFixed(1)}
+                      r="2.1"
+                      fill={p % 2 === 0 ? '#1D4ED8' : '#EAB308'}
+                    />
+                  );
+                })}
+                <circle r="8.5" fill="#F5C43D" stroke={INK} strokeWidth="1" />
+                <circle r="4.2" fill={c2} stroke="#FFFDF8" strokeWidth="1" />
+              </g>
+
+              {/* Four Seamless Corner Quarter-Blossoms (unite across every tile seam!) */}
+              {[
+                [0, 0],
+                [96, 0],
+                [0, 96],
+                [96, 96],
+              ].map(([cx, cy], idx) => (
+                <g key={`c-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {Array.from({ length: 8 }, (_, p) => (
+                    <path
+                      key={p}
+                      d="M0 -3 C3.5 -8 4 -14 0 -17 C-4 -14 -3.5 -8 0 -3 Z"
+                      fill={p % 2 === 0 ? '#1D4ED8' : '#EAB308'}
+                      stroke={INK}
+                      strokeWidth="0.8"
+                      transform={`rotate(${p * 45})`}
+                    />
+                  ))}
+                  <circle r="6.5" fill={c1} stroke={INK} strokeWidth="0.9" />
+                  <circle r="3" fill="#FFFDF8" />
+                </g>
+              ))}
+
+              {/* Tricolor fiesta pennant diamonds at mid-edges */}
+              {[
+                [48, 0],
+                [48, 96],
+                [0, 48],
+                [96, 48],
+              ].map(([mx, my], idx) => (
                 <polygon
-                  key={i}
-                  points={`${i * 24},0 ${(i + 1) * 24},0 ${i * 24 + 12},15`}
-                  fill={i % 3 === 0 ? c1 : i % 3 === 1 ? '#F5C43D' : c2}
+                  key={`m-${idx}`}
+                  points={`${mx},${my - 5} ${mx + 5},${my} ${mx},${my + 5} ${mx - 5},${my}`}
+                  fill={idx < 2 ? c2 : c1}
                   stroke={INK}
-                  strokeWidth="0.8"
+                  strokeWidth="0.85"
                 />
               ))}
-              {/* Hanging festive star piñata in the center */}
-              <g transform="translate(72 42)">
-                <line x1="0" y1="-28" x2="0" y2="-11" stroke={INK} strokeWidth="1" />
-                <polygon points="0,-13 4,-4 13,-4 6,2 9,11 0,6 -9,11 -6,2 -13,-4 -4,-4" fill="#F5C43D" stroke={INK} strokeWidth="1" />
-                <circle r="5.5" fill={c2} stroke={INK} strokeWidth="0.9" />
-              </g>
-              {/* Bursting golden fireworks */}
-              <g transform="translate(24 44)" stroke="#F5C43D" strokeWidth="1.2" strokeLinecap="round">
-                <line x1="-8" y1="0" x2="8" y2="0" />
-                <line x1="0" y1="-8" x2="0" y2="8" />
-                <line x1="-5" y1="-5" x2="5" y2="5" />
-                <line x1="-5" y1="5" x2="5" y2="-5" />
-              </g>
-              <g transform="translate(120 44)" stroke="#FFFDF8" strokeWidth="1.2" strokeLinecap="round">
-                <line x1="-8" y1="0" x2="8" y2="0" />
-                <line x1="0" y1="-8" x2="0" y2="8" />
-                <line x1="-5" y1="-5" x2="5" y2="5" />
-                <line x1="-5" y1="5" x2="5" y2="-5" />
-              </g>
             </pattern>
           </defs>
-          <rect width="100%" height="100%" fill={`url(#${id}-vm-bg)`} opacity="0.92" />
           <rect width="100%" height="100%" fill={`url(#${id}-vm-pat)`} />
         </svg>
       );
@@ -2466,34 +2934,97 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <pattern id={`${id}-usa-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Bold 50s retro diner red-and-white stripes */}
-              <rect width="144" height="72" fill="#FFFFFF" />
-              <rect y="0" width="144" height="12" fill={c1} />
-              <rect y="24" width="144" height="12" fill={c1} />
-              <rect y="48" width="144" height="12" fill={c1} />
-              {/* Star-spangled cobalt canton & neon diner starburst */}
-              <rect width="62" height="38" fill={c2} stroke={INK} strokeWidth="1" />
+            {/* Seamless 112x112 50s Retro Diner Kitsch, Chrome Star Shields & Atomic Firework Starbursts */}
+            <pattern id={`${id}-usa-pat`} width="112" height="112" patternUnits="userSpaceOnUse">
+              <rect width="112" height="112" fill="#FFFDF7" />
+              {/* Diagonal vintage Americana awning stripes wrapping seamlessly at 45° */}
+              <path
+                d="M-28 28 L28 -28 M-28 84 L84 -28 M-28 140 L140 -28 M28 140 L140 28 M84 140 L140 84"
+                stroke={c1}
+                strokeWidth="12"
+                opacity="0.16"
+              />
+              <path
+                d="M-28 56 L56 -28 M-28 112 L112 -28 M0 140 L140 0 M56 140 L140 56"
+                stroke={c2}
+                strokeWidth="2.5"
+                opacity="0.18"
+              />
+
+              {/* Star-Spangled Chrome Diner Crest / Shield (half-drop pair) */}
               {[
-                [12, 10], [31, 10], [50, 10],
-                [21, 20], [41, 20],
-                [12, 30], [31, 30], [50, 30],
-              ].map(([x, y], i) => (
-                <circle key={i} cx={x} cy={y} r="2.2" fill="#FFFFFF" />
+                [28, 28],
+                [84, 84],
+              ].map(([cx, cy], idx) => (
+                <g key={`sh-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Retro silver-chrome speed wings */}
+                  <path d="M-19 -4 H-10 L-12 3 H-17 Z M19 -4 H10 L12 3 H17 Z" fill="#CBD5E1" stroke={INK} strokeWidth="0.95" />
+                  <path d="M-17 0 H-11 M17 0 H11" stroke="#FFFFFF" strokeWidth="1" />
+                  {/* Shield body */}
+                  <path
+                    d="M-12 -13 H12 V1 C12 9 6 13 0 15.5 C-6 13 -12 9 -12 1 Z"
+                    fill="#FFFDF7"
+                    stroke={INK}
+                    strokeWidth="1.25"
+                  />
+                  {/* Red lower stripes */}
+                  <path d="M-8 -1 V10.5 M0 -1 V14.5 M8 -1 V10.5" stroke={c1} strokeWidth="3.2" />
+                  {/* Cobalt star canton across top of shield */}
+                  <path d="M-12 -13 H12 V-1 H-12 Z" fill={c2} stroke={INK} strokeWidth="1.1" />
+                  <circle cx="-6" cy="-7" r="1.6" fill="#FFFFFF" />
+                  <circle cx="0" cy="-7" r="1.9" fill="#FACC15" />
+                  <circle cx="6" cy="-7" r="1.6" fill="#FFFFFF" />
+                </g>
               ))}
-              {/* Loud kitsch gold 4th-of-July firework burst */}
-              <g transform="translate(106 34)">
+
+              {/* Mid-Century Atomic Jukebox Starburst & Firework Pinwheel (half-drop pair) */}
+              {[
+                [84, 28],
+                [28, 84],
+              ].map(([cx, cy], idx) => (
+                <g key={`sb-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Atomic starburst rays */}
+                  <g stroke={c2} strokeWidth="1.3" strokeLinecap="round">
+                    <line x1="-16" y1="0" x2="16" y2="0" />
+                    <line x1="0" y1="-16" x2="0" y2="16" />
+                    <line x1="-11" y1="-11" x2="11" y2="11" />
+                    <line x1="-11" y1="11" x2="11" y2="-11" />
+                  </g>
+                  <circle cx="-16" cy="0" r="2" fill={c1} />
+                  <circle cx="16" cy="0" r="2" fill={c1} />
+                  <circle cx="0" cy="-16" r="2" fill="#FACC15" />
+                  <circle cx="0" cy="16" r="2" fill="#FACC15" />
+                  {/* Bold kitsch 8-point gold firework star */}
+                  <polygon
+                    points="0,-12 3,-4 12,-4 5,1.5 7.8,10.5 0,5.2 -7.8,10.5 -5,1.5 -12,-4 -3,-4"
+                    fill="#FACC15"
+                    stroke={INK}
+                    strokeWidth="1.15"
+                    strokeLinejoin="round"
+                  />
+                  <circle r="3.6" fill={c1} stroke="#FFFDF7" strokeWidth="1" />
+                </g>
+              ))}
+
+              {/* Seamless 5-Point Stars & Retro Diner Confetti at Wrap Vertices */}
+              {[
+                [56, 56],
+                [0, 56],
+                [112, 56],
+                [56, 0],
+                [56, 112],
+                [0, 0],
+                [112, 0],
+                [0, 112],
+                [112, 112],
+              ].map(([sx, sy], idx) => (
                 <polygon
-                  points="0,-16 4,-5 16,-5 6,2 10,14 0,7 -10,14 -6,2 -16,-5 -4,-5"
-                  fill="#FACC15"
+                  key={`st-${idx}`}
+                  points={`${sx},${sy - 5.5} ${sx + 1.6},${sy - 1.6} ${sx + 5.5},${sy - 1.6} ${sx + 2.3},${sy + 0.9} ${sx + 3.5},${sy + 4.8} ${sx},${sy + 2.4} ${sx - 3.5},${sy + 4.8} ${sx - 2.3},${sy + 0.9} ${sx - 5.5},${sy - 1.6} ${sx - 1.6},${sy - 1.6}`}
+                  fill={idx % 2 === 0 ? c2 : c1}
                   stroke={INK}
-                  strokeWidth="1.2"
+                  strokeWidth="0.65"
                 />
-                <circle r="4.5" fill={c2} />
-              </g>
-              {/* Retro 50s diner black-and-white checkerboard floor strip */}
-              {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((i) => (
-                <rect key={i} x={i * 12} y="62" width="12" height="10" fill={i % 2 === 0 ? INK : '#FFFFFF'} />
               ))}
             </pattern>
           </defs>
@@ -2505,38 +3036,88 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-ny-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#090C1A" />
-              <stop offset="100%" stopColor={c2} />
+            <linearGradient id={`${id}-ny-sky`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#080B1A" />
+              <stop offset="50%" stopColor={deepC2} />
+              <stop offset="100%" stopColor="#0B1024" />
             </linearGradient>
-            <pattern id={`${id}-ny-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Art Deco sunburst rays */}
-              <g stroke={c1} strokeWidth="0.9" opacity="0.32">
-                <line x1="72" y1="72" x2="0" y2="0" />
-                <line x1="72" y1="72" x2="36" y2="0" />
-                <line x1="72" y1="72" x2="72" y2="0" />
-                <line x1="72" y1="72" x2="108" y2="0" />
-                <line x1="72" y1="72" x2="144" y2="0" />
-              </g>
-              {/* Glowing midnight crystal ball drop */}
-              <line x1="72" y1="0" x2="72" y2="20" stroke={c1} strokeWidth="1.8" />
-              <circle cx="72" cy="30" r="13" fill={c1} opacity="0.24" />
-              <circle cx="72" cy="30" r="9" fill={c1} stroke="#FFFDF8" strokeWidth="1.1" />
-              {/* Champagne fireworks & falling gold confetti */}
-              <g transform="translate(26 24)" stroke="#FFFDF8" strokeWidth="1.1" strokeLinecap="round">
-                <line x1="-9" y1="0" x2="9" y2="0" />
-                <line x1="0" y1="-9" x2="0" y2="9" />
-                <line x1="-6" y1="-6" x2="6" y2="6" />
-                <line x1="-6" y1="6" x2="6" y2="-6" />
-              </g>
-              <g transform="translate(118 22)" stroke={c1} strokeWidth="1.2" strokeLinecap="round">
-                <line x1="-9" y1="0" x2="9" y2="0" />
-                <line x1="0" y1="-9" x2="0" y2="9" />
-                <line x1="-6" y1="-6" x2="6" y2="6" />
-                <line x1="-6" y1="6" x2="6" y2="-6" />
-              </g>
-              <rect x="44" y="52" width="4" height="4" fill={c1} transform="rotate(24 46 54)" />
-              <rect x="102" y="48" width="4" height="4" fill="#FFFDF8" transform="rotate(-18 104 50)" />
+            {/* Seamless 96x96 1920s Art Deco Gatsby Champagne Fan & Crystal Starburst Wallpaper */}
+            <pattern id={`${id}-ny-pat`} width="96" height="96" patternUnits="userSpaceOnUse">
+              {/* Brick-staggered interlocking Art Deco Sunburst Fans wrapping seamlessly on X & Y */}
+              {[
+                [48, 48],
+                [0, 0],
+                [96, 0],
+                [0, 96],
+                [96, 96],
+              ].map(([fx, fy], idx) => (
+                <g key={`fan-${idx}`} transform={`translate(${fx} ${fy})`}>
+                  {/* Outer gilded fan shell */}
+                  <path
+                    d="M-44 0 A44 44 0 0 1 44 0 Z"
+                    fill={deepC2}
+                    stroke={c1}
+                    strokeWidth="1.5"
+                  />
+                  <path
+                    d="M-36 0 A36 36 0 0 1 36 0"
+                    fill="none"
+                    stroke={c1}
+                    strokeWidth="0.85"
+                    opacity="0.65"
+                  />
+                  {/* Radiating Art Deco pleats */}
+                  {[-72, -54, -36, -18, 0, 18, 36, 54, 72].map((deg) => {
+                    const rad = ((deg - 90) * Math.PI) / 180;
+                    return (
+                      <line
+                        key={deg}
+                        x1="0"
+                        y1="0"
+                        x2={(Math.cos(rad) * 43).toFixed(1)}
+                        y2={(Math.sin(rad) * 43).toFixed(1)}
+                        stroke={c1}
+                        strokeWidth={deg === 0 ? '1.3' : '0.85'}
+                        opacity={deg % 36 === 0 ? 0.78 : 0.42}
+                      />
+                    );
+                  })}
+                  {/* Faceted midnight crystal-ball starburst at fan heart */}
+                  <circle cy="-12" r="8.5" fill={c1} opacity="0.22" />
+                  <polygon
+                    points="0,-20 2.5,-14.5 8,-12 2.5,-9.5 0,-4 -2.5,-9.5 -8,-12 -2.5,-14.5"
+                    fill="#FFF6D6"
+                    stroke={c1}
+                    strokeWidth="0.9"
+                  />
+                  <circle cy="-12" r="2.2" fill={c1} />
+                </g>
+              ))}
+              {/* Second staggered row of arches centered at (0,48), (96,48), (48,96), (48,0) */}
+              {[
+                [0, 48],
+                [96, 48],
+                [48, 96],
+                [48, 0],
+              ].map(([fx, fy], idx) => (
+                <g key={`fan2-${idx}`} transform={`translate(${fx} ${fy})`}>
+                  <path d="M-24 0 A24 24 0 0 1 24 0" fill="none" stroke={c1} strokeWidth="1.2" opacity="0.7" />
+                  <circle cy="-24" r="2.6" fill="#FFFDF8" stroke={c1} strokeWidth="0.9" />
+                  <circle cx="-11" cy="-16" r="1.4" fill={c1} opacity="0.85" />
+                  <circle cx="11" cy="-16" r="1.4" fill={c1} opacity="0.85" />
+                </g>
+              ))}
+              {/* Floating champagne bubbles & metallic diamond confetti */}
+              {[
+                [24, 24], [72, 24], [24, 72], [72, 72],
+              ].map(([cx, cy], idx) => (
+                <polygon
+                  key={`cf-${idx}`}
+                  points={`${cx},${cy - 4.5} ${cx + 3.5},${cy} ${cx},${cy + 4.5} ${cx - 3.5},${cy}`}
+                  fill={idx % 2 === 0 ? c1 : '#FFFDF8'}
+                  opacity="0.88"
+                />
+              ))}
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${id}-ny-sky)`} />
@@ -2548,20 +3129,63 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <pattern id={`${id}-val-pat`} width="96" height="72" patternUnits="userSpaceOnUse">
-              <rect width="96" height="72" fill={softC2} />
-              {/* Scalloped lace border along top & bottom */}
-              {[0, 1, 2, 3, 4, 5].map((i) => (
-                <circle key={i} cx={i * 16 + 8} cy="2" r="7" fill="#FFFDF9" stroke={c1} strokeWidth="0.9" />
+            {/* Seamless 96x96 Sweetheart Eyelet Lace Trellis, Wax-Sealed Letters & Cupid Hearts */}
+            <pattern id={`${id}-val-pat`} width="96" height="96" patternUnits="userSpaceOnUse">
+              <rect width="96" height="96" fill={softC2} />
+              {/* Seamless eyelet-lace diamond trellis */}
+              <path
+                d="M48 0 L96 48 L48 96 L0 48 Z"
+                fill="none"
+                stroke="#FFFDF9"
+                strokeWidth="2.4"
+              />
+              <path
+                d="M48 0 L96 48 L48 96 L0 48 Z"
+                fill="none"
+                stroke={c1}
+                strokeWidth="0.9"
+                strokeDasharray="2.5 3.5"
+                opacity="0.65"
+              />
+              {/* Wax-Sealed Love Letter (half-drop pair) */}
+              {[
+                [24, 24],
+                [72, 72],
+              ].map(([cx, cy], idx) => (
+                <g key={`env-${idx}`} transform={`translate(${cx} ${cy}) rotate(-8)`}>
+                  <rect x="-13" y="-8.5" width="26" height="17" rx="2.4" fill="#FFFDF9" stroke={INK} strokeWidth="1.1" />
+                  <path d="M-12.5 -8 L0 1.5 L12.5 -8" fill="none" stroke={c1} strokeWidth="1.2" />
+                  <path d="M-12.5 8 L-4 0.5 M12.5 8 L4 0.5" fill="none" stroke={c2} strokeWidth="0.9" opacity="0.65" />
+                  <path d="M0 -0.2 C-2 -3.2 -5.5 -1 -3.2 2 L0 4.8 L3.2 2 C5.5 -1 2 -3.2 0 -0.2 Z" fill={c1} stroke={INK} strokeWidth="0.7" />
+                </g>
               ))}
-              {/* Floating vintage letterpress hearts & love-note stamp */}
-              <path d="M24 32 C20 26 14 30 18 36 L24 42 L30 36 C34 30 28 26 24 32 Z" fill={c1} stroke={INK} strokeWidth="1" />
-              <path d="M72 24 C69 20 65 23 68 27 L72 31 L76 27 C79 23 75 20 72 24 Z" fill={c2} stroke={INK} strokeWidth="0.9" />
-              <g transform="translate(64 46) rotate(-8)">
-                <rect x="-12" y="-8" width="24" height="16" rx="2" fill="#FFFDF9" stroke={INK} strokeWidth="1" />
-                <path d="M-12 -8 L0 1 L12 -8" fill="none" stroke={c1} strokeWidth="1.2" />
-                <circle cy="1" r="2.2" fill={c1} />
-              </g>
+              {/* Cupid's Arrow-Pierced Heart (half-drop pair) */}
+              {[
+                [72, 24],
+                [24, 72],
+              ].map(([cx, cy], idx) => (
+                <g key={`hrt-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  <line x1="-13" y1="8" x2="13" y2="-8" stroke="#D4A017" strokeWidth="1.7" strokeLinecap="round" />
+                  <polygon points="14.5,-9 9.5,-8.5 12,-4.5" fill="#D4A017" stroke={INK} strokeWidth="0.6" />
+                  <path
+                    d="M0 -4 C-5 -12 -15 -6 -10 3 L0 12 L10 3 C15 -6 5 -12 0 -4 Z"
+                    fill={c1}
+                    stroke={INK}
+                    strokeWidth="1.15"
+                  />
+                  <path d="M-5.5 -3.5 C-7 -1 -6.5 1.5 -5 3" fill="none" stroke="#FFFFFF" strokeWidth="1.3" strokeLinecap="round" opacity="0.6" />
+                </g>
+              ))}
+              {/* Eyelet lace vertex hearts */}
+              {[
+                [48, 48],
+                [48, 0],
+                [48, 96],
+                [0, 48],
+                [96, 48],
+              ].map(([hx, hy], idx) => (
+                <circle key={`ld-${idx}`} cx={hx} cy={hy} r="3" fill="#FFFDF9" stroke={c1} strokeWidth="1.1" />
+              ))}
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${id}-val-pat)`} />
@@ -2572,32 +3196,77 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-lun-bg`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#8E1117" />
-              <stop offset="100%" stopColor={c1} />
+            <linearGradient id={`${id}-lun-bg`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={deepC1} />
+              <stop offset="50%" stopColor={c1} />
+              <stop offset="100%" stopColor={deepC1} />
             </linearGradient>
-            <pattern id={`${id}-lun-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Auspicious golden clouds */}
-              <path d="M10 56 Q18 46 28 52 Q36 44 46 52 Q54 48 60 56 Z" fill={c2} opacity="0.3" />
-              <path d="M88 58 Q98 48 108 54 Q118 46 128 54 Q136 50 142 58 Z" fill={c2} opacity="0.3" />
-              {/* Strung palace silk lanterns with gold tassels */}
-              <path d="M0 10 Q72 20 144 10" fill="none" stroke={c2} strokeWidth="1.3" />
-              {[36, 108].map((lx, i) => (
-                <g key={i} transform={`translate(${lx} 28)`}>
-                  <line x1="0" y1="-15" x2="0" y2="-9" stroke={c2} strokeWidth="1.4" />
-                  <rect x="-5" y="-9" width="10" height="3" fill={c2} stroke={INK} strokeWidth="0.8" />
-                  <ellipse rx="11" ry="9" fill={c1} stroke={c2} strokeWidth="1.5" />
-                  <ellipse rx="5" ry="9" fill="none" stroke={c2} strokeWidth="0.9" />
-                  <rect x="-4" y="8" width="8" height="3" fill={c2} stroke={INK} strokeWidth="0.8" />
-                  <line x1="0" y1="11" x2="0" y2="20" stroke={c2} strokeWidth="2" strokeLinecap="round" />
+            {/* Seamless 48x48 Imperial Palace Lattice Fretwork */}
+            <pattern id={`${id}-lun-lat`} width="48" height="48" patternUnits="userSpaceOnUse">
+              <rect x="0" y="0" width="48" height="48" fill="none" stroke={c2} strokeWidth="0.9" opacity="0.22" />
+              <path d="M12 0 V12 H0 M36 0 V12 H48 M12 48 V36 H0 M36 48 V36 H48" fill="none" stroke={c2} strokeWidth="0.9" opacity="0.28" />
+            </pattern>
+            {/* Seamless 96x96 Palace Silk Lanterns, Xiangyun Clouds & Lucky Coins */}
+            <pattern id={`${id}-lun-pat`} width="96" height="96" patternUnits="userSpaceOnUse">
+              {/* Ornate Palace Silk Lantern (half-drop pair) */}
+              {[
+                [24, 24],
+                [72, 72],
+              ].map(([cx, cy], idx) => (
+                <g key={`lan-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  <circle r="15" fill={c2} opacity="0.2" />
+                  <line x1="0" y1="-16" x2="0" y2="-11" stroke={c2} strokeWidth="1.5" />
+                  <rect x="-5.5" y="-11" width="11" height="3.2" rx="0.8" fill={c2} stroke={INK} strokeWidth="0.85" />
+                  <ellipse rx="11.5" ry="9.5" fill={c1} stroke={c2} strokeWidth="1.6" />
+                  <ellipse rx="5.5" ry="9.5" fill="none" stroke={c2} strokeWidth="1" opacity="0.85" />
+                  <line x1="0" y1="-9.5" x2="0" y2="9.5" stroke={c2} strokeWidth="0.9" opacity="0.7" />
+                  <rect x="-4.5" y="8.2" width="9" height="3.2" rx="0.8" fill={c2} stroke={INK} strokeWidth="0.85" />
+                  {/* Flowing gold tassel */}
+                  <line x1="0" y1="11.4" x2="0" y2="18.5" stroke={c2} strokeWidth="2.4" strokeLinecap="round" />
+                  <line x1="-2" y1="13" x2="-3" y2="18" stroke={c2} strokeWidth="1.1" strokeLinecap="round" />
+                  <line x1="2" y1="13" x2="3" y2="18" stroke={c2} strokeWidth="1.1" strokeLinecap="round" />
                 </g>
               ))}
-              {/* Golden coin sparkle */}
-              <circle cx="72" cy="36" r="5" fill={c2} stroke={INK} strokeWidth="0.9" />
-              <rect x="70" y="34" width="4" height="4" fill={c1} />
+
+              {/* Auspicious Xiangyun Swirling Cloud & Lucky Coin Medallion (half-drop pair) */}
+              {[
+                [72, 24],
+                [24, 72],
+              ].map(([cx, cy], idx) => (
+                <g key={`cld-${idx}`} transform={`translate(${cx} ${cy})`}>
+                  {/* Lucky coin with square center hole */}
+                  <circle cy="-3" r="8" fill={c2} stroke={INK} strokeWidth="1" />
+                  <circle cy="-3" r="5.8" fill="none" stroke={deepC1} strokeWidth="0.75" />
+                  <rect x="-2.4" y="-5.4" width="4.8" height="4.8" fill={c1} stroke={INK} strokeWidth="0.7" />
+                  {/* Swirling gilt Xiangyun cloud below */}
+                  <path
+                    d="M-13 9 C-13 4 -7 3 -5 6 C-3 1 4 1 6 6 C9 3 14 5 13 9 C10 11 -10 11 -13 9 Z"
+                    fill={c2}
+                    stroke={INK}
+                    strokeWidth="0.9"
+                  />
+                </g>
+              ))}
+
+              {/* Gilt diamond sparkles at seamless intersections */}
+              {[
+                [48, 48],
+                [0, 48],
+                [96, 48],
+                [48, 0],
+                [48, 96],
+              ].map(([sx, sy], idx) => (
+                <path
+                  key={`sp-${idx}`}
+                  d={`M${sx} ${sy - 4.5} L${sx + 1.4} ${sy - 1.4} L${sx + 4.5} ${sy} L${sx + 1.4} ${sy + 1.4} L${sx} ${sy + 4.5} L${sx - 1.4} ${sy + 1.4} L${sx - 4.5} ${sy} L${sx - 1.4} ${sy - 1.4} Z`}
+                  fill={c2}
+                  opacity="0.88"
+                />
+              ))}
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${id}-lun-bg)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-lun-lat)`} />
           <rect width="100%" height="100%" fill={`url(#${id}-lun-pat)`} />
         </svg>
       );
@@ -2606,29 +3275,117 @@ export function BannerArt({
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-spr-sky`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FCE7F0" />
-              <stop offset="100%" stopColor="#E4F5E8" />
+            <linearGradient id={`${id}-spr-sky`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor={softC1} />
+              <stop offset="52%" stopColor="#FFF9FB" />
+              <stop offset="100%" stopColor={softC2} />
             </linearGradient>
-            <pattern id={`${id}-spr-pat`} width="144" height="72" patternUnits="userSpaceOnUse">
-              {/* Sweeping sakura branch with 5-petal blossoms */}
-              <path d="M0 16 Q48 8 92 26 Q118 36 144 22" fill="none" stroke="#5C3D2E" strokeWidth="2.4" strokeLinecap="round" />
+            {/* Seamless 112x112 Cherry Blossom (Sakura) Flowing Boughs, Notched Blossoms & Butterfly */}
+            <pattern id={`${id}-spr-pat`} width="112" height="112" patternUnits="userSpaceOnUse">
+              {/* Subtle spring botanical lattice mist dots */}
               {[
-                [24, 14], [56, 16], [88, 25], [122, 27],
-              ].map(([bx, by], i) => (
-                <g key={i} transform={`translate(${bx} ${by})`}>
-                  <circle cx="-4" cy="-2" r="3.4" fill={c1} opacity="0.85" />
-                  <circle cx="4" cy="-2" r="3.4" fill={c1} opacity="0.85" />
-                  <circle cx="0" cy="-5" r="3.4" fill="#FFFDF9" />
-                  <circle cx="-2.5" cy="3.5" r="3.4" fill="#FFFDF9" />
-                  <circle cx="2.5" cy="3.5" r="3.4" fill={c1} opacity="0.85" />
-                  <circle r="2" fill="#FACC15" />
+                [14, 14], [56, 14], [98, 14], [35, 56], [77, 56], [14, 98], [56, 98], [98, 98],
+              ].map(([dx, dy], idx) => (
+                <circle key={`md-${idx}`} cx={dx} cy={dy} r="1.2" fill={c2} opacity="0.22" />
+              ))}
+
+              {/* Continuous seamless S-curving cherry blossom bough wrapping X=0 ↔ X=112 and Y=0 ↔ Y=112 */}
+              <path
+                d="M0 56 C22 26, 46 28, 62 54 C78 80, 94 82, 112 56"
+                fill="none"
+                stroke="#614034"
+                strokeWidth="2.6"
+                strokeLinecap="round"
+              />
+              <path
+                d="M42 36 C48 20, 56 10, 62 0 M62 112 C68 100, 74 88, 78 74"
+                fill="none"
+                stroke="#614034"
+                strokeWidth="2"
+                strokeLinecap="round"
+              />
+              {/* Fresh spring leaves sprouting along the bough */}
+              {[
+                { x: 18, y: 40, rot: -42 },
+                { x: 48, y: 26, rot: 22 },
+                { x: 70, y: 68, rot: -18 },
+                { x: 96, y: 74, rot: 36 },
+                { x: 64, y: 98, rot: -30 },
+              ].map((lf, idx) => (
+                <path
+                  key={`lf-${idx}`}
+                  d="M0 0 C5 -7 12 -6 14 0 C12 6 5 7 0 0 Z"
+                  fill={c2}
+                  stroke={INK}
+                  strokeWidth="0.8"
+                  transform={`translate(${lf.x} ${lf.y}) rotate(${lf.rot})`}
+                />
+              ))}
+
+              {/* Lush 5-Petal Notched Sakura Cherry Blossoms clustered along the wrapping boughs */}
+              {[
+                { x: 26, y: 36, s: 1.08 },
+                { x: 60, y: 52, s: 0.96 },
+                { x: 88, y: 76, s: 1.06 },
+                { x: 56, y: 12, s: 0.85 },
+                { x: 14, y: 88, s: 0.92 },
+              ].map((fl, idx) => (
+                <g key={`sak-${idx}`} transform={`translate(${fl.x} ${fl.y}) scale(${fl.s})`}>
+                  {Array.from({ length: 5 }, (_, p) => (
+                    <path
+                      key={p}
+                      d="M0 -1.5 C-3.6 -4 -5.4 -9.5 -2.2 -11.8 L0 -9.6 L2.2 -11.8 C5.4 -9.5 3.6 -4 0 -1.5 Z"
+                      fill={idx % 2 === 0 ? '#FFFDF9' : paleC1}
+                      stroke={c1}
+                      strokeWidth="0.95"
+                      strokeLinejoin="round"
+                      transform={`rotate(${p * 72})`}
+                    />
+                  ))}
+                  {/* Blush sakura throat & golden stamen burst */}
+                  <circle r="3.4" fill={c1} opacity="0.52" />
+                  {[0, 72, 144, 216, 288].map((a) => {
+                    const rad = (a * Math.PI) / 180;
+                    return (
+                      <circle
+                        key={a}
+                        cx={(Math.cos(rad) * 3.1).toFixed(1)}
+                        cy={(Math.sin(rad) * 3.1).toFixed(1)}
+                        r="0.95"
+                        fill="#EAB308"
+                      />
+                    );
+                  })}
+                  <circle r="1.4" fill="#FACC15" />
                 </g>
               ))}
-              {/* Drifting petals & meadow tufts */}
-              <ellipse cx="42" cy="48" rx="3.8" ry="2.2" fill={c1} opacity="0.7" transform="rotate(28 42 48)" />
-              <ellipse cx="106" cy="54" rx="3.4" ry="2" fill={c1} opacity="0.7" transform="rotate(-20 106 54)" />
-              <path d="M0 72 Q36 58 72 68 Q108 58 144 68 V72 Z" fill={c2} opacity="0.45" />
+
+              {/* Graceful Spring Swallowtail Butterfly */}
+              <g transform="translate(88 26) rotate(14)">
+                <path d="M-1 -1 C-8 -10 -15 -4 -10 2 C-6 5 -2 3 -1 0 Z" fill={c1} stroke={INK} strokeWidth="0.9" />
+                <path d="M1 -1 C8 -10 15 -4 10 2 C6 5 2 3 1 0 Z" fill={c1} stroke={INK} strokeWidth="0.9" />
+                <path d="M-1 1 C-7 3 -9 10 -4 10 C-1 9 0 5 -1 1 Z" fill={paleC1} stroke={INK} strokeWidth="0.85" />
+                <path d="M1 1 C7 3 9 10 4 10 C1 9 0 5 1 1 Z" fill={paleC1} stroke={INK} strokeWidth="0.85" />
+                <circle cx="-6" cy="-2" r="1.5" fill="#FFFDF9" />
+                <circle cx="6" cy="-2" r="1.5" fill="#FFFDF9" />
+                <ellipse cy="1" rx="1.2" ry="5.5" fill={INK} />
+              </g>
+
+              {/* Drifting notched cherry petals */}
+              {[
+                { x: 10, y: 18, rot: 28 },
+                { x: 40, y: 78, rot: -32 },
+                { x: 102, y: 46, rot: 48 },
+                { x: 78, y: 100, rot: -18 },
+              ].map((pt, idx) => (
+                <path
+                  key={`pt-${idx}`}
+                  d="M0 0 C-2.2 -2 -3 -5 -1.1 -6.4 L0 -5.2 L1.1 -6.4 C3 -5 2.2 -2 0 0 Z"
+                  fill={c1}
+                  opacity="0.72"
+                  transform={`translate(${pt.x} ${pt.y}) rotate(${pt.rot})`}
+                />
+              ))}
             </pattern>
           </defs>
           <rect width="100%" height="100%" fill={`url(#${id}-spr-sky)`} />
@@ -2673,144 +3430,167 @@ export function BannerArt({
 
     case 'cat': {
       const cat1Coat = c1;
-      const cat1Spots = c2;
+      const cat1Spot1 = c2;
+      const cat1Spot2 = c5 ?? '#FFFDF9';
       const cat2Coat = c3 ?? '#4A4554';
-      const cat2Spots = c4 ?? '#FFFDF9';
+      const cat2Spot1 = c4 ?? '#FFFDF9';
+      const cat2Spot2 = c6 ?? '#E58F54';
       return (
         <svg className="h-full w-full" aria-hidden>
           <defs>
-            <linearGradient id={`${id}-cat-wall`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#FFF7EE" />
-              <stop offset="76%" stopColor="#FBECE0" />
-              <stop offset="76%" stopColor="#EBD5C1" />
-              <stop offset="100%" stopColor="#DEC0A6" />
-            </linearGradient>
+            <clipPath id={`${id}-c1-body`}>
+              <ellipse cx="0" cy="14" rx="18" ry="11.5" />
+            </clipPath>
             <clipPath id={`${id}-c1-head`}>
-              <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" />
+              <ellipse cx="0" cy="-2" rx="17" ry="13.8" />
             </clipPath>
             <clipPath id={`${id}-c2-body`}>
-              <ellipse cx="4" cy="5" rx="17" ry="10.5" />
+              <ellipse cx="4" cy="6" rx="18.5" ry="11.5" />
             </clipPath>
             <clipPath id={`${id}-c2-head`}>
-              <ellipse cx="0" cy="-1" rx="12.5" ry="10.2" />
+              <ellipse cx="0" cy="-1" rx="13.5" ry="11" />
             </clipPath>
-            <pattern id={`${id}-cat-pat`} width="176" height="72" patternUnits="userSpaceOnUse">
-              <rect width="176" height="72" fill={`url(#${id}-cat-wall)`} />
-              {/* Subtle cozy cafe wallpaper stripes & sunlit window sill rule */}
-              <path d="M22 0 V55 M66 0 V55 M110 0 V55 M154 0 V55" stroke="#E8C9B0" strokeWidth="1" opacity="0.4" />
-              <line x1="0" y1="55" x2="176" y2="55" stroke={INK} strokeWidth="1.1" opacity="0.22" />
+            {/* Seamless 184x108 cozy Cat Café wallpaper with two customizable 3-colour kitties */}
+            <pattern id={`${id}-cat-pat`} width="184" height="108" patternUnits="userSpaceOnUse">
+              <rect width="184" height="108" fill="#FFF7EE" />
+              {/* Soft vertical café wallpaper stripes wrapping seamlessly on X & Y */}
+              {[0, 23, 46, 69, 92, 115, 138, 161].map((x, idx) => (
+                <rect key={x} x={x} y="0" width="11.5" height="108" fill={idx % 2 === 0 ? '#FBECE0' : '#FFFBF5'} opacity="0.72" />
+              ))}
 
-              {/* Soft floating hearts, sparkles & dainty paw prints */}
-              <path d="M84 19 C81.6 15.8 77.8 18 80 21.5 L84 25.5 L88 21.5 C90.2 18 86.4 15.8 84 19 Z" fill="#FF7EA8" stroke={INK} strokeWidth="0.7" opacity="0.9" />
-              <g transform="translate(14 16) rotate(-14)" opacity="0.42">
-                <ellipse cy="1.2" rx="2.8" ry="2" fill="#C47864" />
+              {/* Floating pastel hearts, yarn ball & dainty paw prints */}
+              <path d="M90 22 C87.4 18.4 83.2 20.8 85.6 24.8 L90 29.2 L94.4 24.8 C96.8 20.8 92.6 18.4 90 22 Z" fill="#FF7EA8" stroke={INK} strokeWidth="0.75" opacity="0.92" />
+              <path d="M18 86 C16.2 83.6 13.4 85.2 15 87.8 L18 90.8 L21 87.8 C22.6 85.2 19.8 83.6 18 86 Z" fill="#FFA6C9" opacity="0.8" />
+              <g transform="translate(15 18) rotate(-14)" opacity="0.4">
+                <ellipse cy="1.3" rx="3" ry="2.1" fill="#C47864" />
+                <circle cx="-2.6" cy="-1.7" r="1.2" fill="#C47864" />
+                <circle cx="0" cy="-2.6" r="1.2" fill="#C47864" />
+                <circle cx="2.6" cy="-1.7" r="1.2" fill="#C47864" />
+              </g>
+              <g transform="translate(166 20) rotate(16)" opacity="0.4">
+                <ellipse cy="1.3" rx="3" ry="2.1" fill="#C47864" />
+                <circle cx="-2.6" cy="-1.7" r="1.2" fill="#C47864" />
+                <circle cx="0" cy="-2.6" r="1.2" fill="#C47864" />
+                <circle cx="2.6" cy="-1.7" r="1.2" fill="#C47864" />
+              </g>
+              <g transform="translate(92 92) rotate(10)" opacity="0.35">
+                <ellipse cy="1.3" rx="2.8" ry="2" fill="#C47864" />
                 <circle cx="-2.4" cy="-1.6" r="1.1" fill="#C47864" />
                 <circle cx="0" cy="-2.4" r="1.1" fill="#C47864" />
                 <circle cx="2.4" cy="-1.6" r="1.1" fill="#C47864" />
               </g>
-              <g transform="translate(158 17) rotate(16)" opacity="0.42">
-                <ellipse cy="1.2" rx="2.8" ry="2" fill="#C47864" />
-                <circle cx="-2.4" cy="-1.6" r="1.1" fill="#C47864" />
-                <circle cx="0" cy="-2.4" r="1.1" fill="#C47864" />
-                <circle cx="2.4" cy="-1.6" r="1.1" fill="#C47864" />
-              </g>
 
-              {/* ── CAT 1 (Left): Playful peeking kitty — Coat (c1) + Spots (c2, default black) ── */}
-              <g transform="translate(42 46)">
-                {/* Playful swishing tail with spotted tip */}
-                <path d="M16 11 C25 6 27 -5 21 -9" fill="none" stroke={INK} strokeWidth="6" strokeLinecap="round" />
-                <path d="M16 11 C25 6 27 -5 21 -9" fill="none" stroke={cat1Coat} strokeWidth="3.8" strokeLinecap="round" />
-                <circle cx="21.2" cy="-8.6" r="2.1" fill={cat1Spots} />
+              {/* Soft cushion shadows beneath both kitties */}
+              <ellipse cx="45" cy="79" rx="26" ry="5.5" fill="#E3C3A8" opacity="0.55" />
+              <ellipse cx="138" cy="80" rx="28" ry="5.5" fill="#E3C3A8" opacity="0.55" />
 
-                {/* Cozy shoulders peeking over the sill */}
-                <path d="M-16 14 C-16 4 16 4 16 14 Z" fill={cat1Coat} stroke={INK} strokeWidth="1.3" />
-                <ellipse cx="-8" cy="11" rx="5.5" ry="3.5" fill={cat1Spots} opacity="0.95" />
+              {/* ── CAT 1 (Left): Playful seated kitty — Coat (c1) + Spots 1 (c2, default black) + Spots 2 (c5, default white) ── */}
+              <g transform="translate(44 55)">
+                {/* Playful swishing tail with Spot 1 tip */}
+                <path d="M17 14 C27 9 29 -5 22 -10" fill="none" stroke={INK} strokeWidth="6.4" strokeLinecap="round" />
+                <path d="M17 14 C27 9 29 -5 22 -10" fill="none" stroke={cat1Coat} strokeWidth="4.2" strokeLinecap="round" />
+                <circle cx="22.4" cy="-9.4" r="2.5" fill={cat1Spot1} />
 
-                {/* Pointy ears (left ear dipped in Cat 1's spot color!) */}
-                <polygon points="-15,-7 -13,-23 -2,-13" fill={cat1Spots} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
-                <polygon points="-12.5,-9 -11.5,-18.5 -5.5,-13" fill="#FFA6C2" />
-                <polygon points="15,-7 13,-23 2,-13" fill={cat1Coat} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
-                <polygon points="12.5,-9 11.5,-18.5 5.5,-13" fill="#FFA6C2" />
-
-                {/* Plump kitty head + clipped organic spots in c2 */}
-                <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" fill={cat1Coat} />
-                <g clipPath={`url(#${id}-c1-head)`}>
-                  {/* Cute forehead patch & cheek spot in c2 (black by default) */}
-                  <ellipse cx="-9.5" cy="-10.5" rx="9" ry="7.2" fill={cat1Spots} />
-                  <ellipse cx="12" cy="4.5" rx="6.5" ry="5.5" fill={cat1Spots} />
-                  <circle cx="4.5" cy="-12.5" r="3.6" fill={cat1Spots} />
+                {/* Plump seated body with Spot 1 shoulder patch & Spot 2 chest bib */}
+                <ellipse cx="0" cy="14" rx="18" ry="11.5" fill={cat1Coat} />
+                <g clipPath={`url(#${id}-c1-body)`}>
+                  <ellipse cx="-11.5" cy="12" rx="8.5" ry="6.5" fill={cat1Spot1} />
+                  <ellipse cx="0" cy="13.5" rx="8" ry="7.2" fill={cat1Spot2} />
+                  <ellipse cx="13" cy="17" rx="6.5" ry="5" fill={cat1Spot1} />
                 </g>
-                <ellipse cx="0" cy="-2" rx="16.5" ry="13.5" fill="none" stroke={INK} strokeWidth="1.35" />
+                <ellipse cx="0" cy="14" rx="18" ry="11.5" fill="none" stroke={INK} strokeWidth="1.35" />
 
-                {/* Expressive glossy eyes with soft sclera halo so they read clearly on dark coats too */}
-                <circle cx="-6" cy="-2.8" r="2.9" fill="#FFFDF9" />
-                <circle cx="-6" cy="-2.8" r="2.2" fill="#18161F" />
-                <circle cx="-6.8" cy="-3.6" r="0.85" fill="#FFFFFF" />
-                <circle cx="6" cy="-2.8" r="2.9" fill="#FFFDF9" />
-                <circle cx="6" cy="-2.8" r="2.2" fill="#18161F" />
-                <circle cx="5.2" cy="-3.6" r="0.85" fill="#FFFFFF" />
+                {/* Pointy ears: left ear in Spot 1, right ear in Coat */}
+                <polygon points="-15.5,-7 -13.5,-24 -2,-13.5" fill={cat1Spot1} stroke={INK} strokeWidth="1.35" strokeLinejoin="round" />
+                <polygon points="-13,-9.5 -12,-19 -5.5,-13.5" fill="#FFA6C2" />
+                <polygon points="15.5,-7 13.5,-24 2,-13.5" fill={cat1Coat} stroke={INK} strokeWidth="1.35" strokeLinejoin="round" />
+                <polygon points="13,-9.5 12,-19 5.5,-13.5" fill="#FFA6C2" />
+
+                {/* Plump kitty head + clipped Spot 1 (black) & Spot 2 (white) markings */}
+                <ellipse cx="0" cy="-2" rx="17" ry="13.8" fill={cat1Coat} />
+                <g clipPath={`url(#${id}-c1-head)`}>
+                  {/* Spot 1 markings (default black): forehead patch + right cheek spot */}
+                  <ellipse cx="-10" cy="-10.5" rx="9.5" ry="7.6" fill={cat1Spot1} />
+                  <ellipse cx="12.8" cy="4.2" rx="6.8" ry="5.4" fill={cat1Spot1} />
+                  {/* Spot 2 markings (default white): cute muzzle blaze + crown spot */}
+                  <ellipse cx="0" cy="6.2" rx="8.6" ry="5.6" fill={cat1Spot2} />
+                  <ellipse cx="6.2" cy="-12.2" rx="5.6" ry="4.4" fill={cat1Spot2} />
+                </g>
+                <ellipse cx="0" cy="-2" rx="17" ry="13.8" fill="none" stroke={INK} strokeWidth="1.35" />
+
+                {/* Expressive glossy eyes with soft sclera halo for readability on any coat */}
+                <circle cx="-6.2" cy="-3" r="3" fill="#FFFDF9" />
+                <circle cx="-6.2" cy="-3" r="2.25" fill="#18161F" />
+                <circle cx="-7" cy="-3.8" r="0.9" fill="#FFFFFF" />
+                <circle cx="6.2" cy="-3" r="3" fill="#FFFDF9" />
+                <circle cx="6.2" cy="-3" r="2.25" fill="#18161F" />
+                <circle cx="5.4" cy="-3.8" r="0.9" fill="#FFFFFF" />
 
                 {/* Rosy cheeks, tiny pink nose & :3 smile */}
-                <ellipse cx="-10.5" cy="1.2" rx="2.6" ry="1.35" fill="#FF99B8" opacity="0.72" />
-                <ellipse cx="10.5" cy="1.2" rx="2.6" ry="1.35" fill="#FF99B8" opacity="0.72" />
-                <polygon points="-2,-0.2 2,-0.2 0,1.8" fill="#FF84AA" stroke={INK} strokeWidth="0.6" />
-                <path d="M-3.6 2.8 Q-1.8 4.8 0 2.5 Q1.8 4.8 3.6 2.8" fill="none" stroke={INK} strokeWidth="1.15" strokeLinecap="round" />
+                <ellipse cx="-11" cy="1.2" rx="2.7" ry="1.4" fill="#FF99B8" opacity="0.72" />
+                <ellipse cx="11" cy="1.2" rx="2.7" ry="1.4" fill="#FF99B8" opacity="0.72" />
+                <polygon points="-2.1,-0.2 2.1,-0.2 0,1.9" fill="#FF84AA" stroke={INK} strokeWidth="0.6" />
+                <path d="M-3.8 2.9 Q-1.9 4.9 0 2.6 Q1.9 4.9 3.8 2.9" fill="none" stroke={INK} strokeWidth="1.15" strokeLinecap="round" />
 
                 {/* Dainty whiskers */}
-                <path d="M-13.5 -0.8 L-20.5 -2.4 M-13.5 2 L-20.5 3 M13.5 -0.8 L20.5 -2.4 M13.5 2 L20.5 3" stroke={INK} strokeWidth="0.95" strokeLinecap="round" opacity="0.75" />
+                <path d="M-14 -0.8 L-21.5 -2.5 M-14 2.2 L-21.5 3.2 M14 -0.8 L21.5 -2.5 M14 2.2 L21.5 3.2" stroke={INK} strokeWidth="0.95" strokeLinecap="round" opacity="0.75" />
 
-                {/* Cute resting paws (one spotted!) */}
-                <ellipse cx="-8.5" cy="13" rx="4.4" ry="3" fill={cat1Coat} stroke={INK} strokeWidth="1.15" />
-                <ellipse cx="8.5" cy="13" rx="4.4" ry="3" fill={cat1Spots} stroke={INK} strokeWidth="1.15" />
+                {/* Cute resting paws (Spot 2 mittens!) */}
+                <ellipse cx="-8.5" cy="22.5" rx="4.6" ry="3.1" fill={cat1Spot2} stroke={INK} strokeWidth="1.2" />
+                <ellipse cx="8.5" cy="22.5" rx="4.6" ry="3.1" fill={cat1Spot2} stroke={INK} strokeWidth="1.2" />
               </g>
 
               {/* Rolling pastel yarn ball between the two kitties */}
-              <g transform="translate(86 55)">
-                <circle r="6.8" fill="#FF84AA" stroke={INK} strokeWidth="1.15" />
-                <path d="M-5.5 -2 Q0 2 5.5 -2.5 M-4.5 2.5 Q1 -1 4.5 3.5 M-2 -6 Q2 0 -2 6" fill="none" stroke="#FFFDF9" strokeWidth="0.95" opacity="0.8" />
-                <path d="M5.5 3 Q10 6 13 3" fill="none" stroke="#FF84AA" strokeWidth="1.3" strokeLinecap="round" />
+              <g transform="translate(91 71)">
+                <circle r="7.2" fill="#FF84AA" stroke={INK} strokeWidth="1.2" />
+                <path d="M-5.8 -2 Q0 2.2 5.8 -2.5 M-4.8 2.6 Q1 -1.2 4.8 3.6 M-2.2 -6.2 Q2 0 -2.2 6.2" fill="none" stroke="#FFFDF9" strokeWidth="1" opacity="0.82" />
+                <path d="M6 3.2 Q11 6.5 14.5 3" fill="none" stroke="#FF84AA" strokeWidth="1.4" strokeLinecap="round" />
               </g>
 
-              {/* ── CAT 2 (Right): Cozy snuggled kitty — Coat (c3) + Spots (c4, default white) ── */}
-              <g transform="translate(128 48)">
-                {/* Curled tail with c4 (white) tip */}
-                <path d="M16 5 C25 3 27 -8 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={INK} strokeWidth="5.8" strokeLinecap="round" />
-                <path d="M16 5 C25 3 27 -8 20 -11 C17 -12 16 -8 19 -6" fill="none" stroke={cat2Coat} strokeWidth="3.6" strokeLinecap="round" />
-                <circle cx="19.5" cy="-7" r="2.2" fill={cat2Spots} />
+              {/* ── CAT 2 (Right): Cozy snuggled kitty — Coat (c3) + Spots 1 (c4, default white) + Spots 2 (c6, default ginger) ── */}
+              <g transform="translate(135 58)">
+                {/* Curled tail with Spot 2 tip */}
+                <path d="M18 6 C28 4 30 -8 22 -12 C18.5 -13.5 17.5 -9 20.5 -6.8" fill="none" stroke={INK} strokeWidth="6.2" strokeLinecap="round" />
+                <path d="M18 6 C28 4 30 -8 22 -12 C18.5 -13.5 17.5 -9 20.5 -6.8" fill="none" stroke={cat2Coat} strokeWidth="4" strokeLinecap="round" />
+                <circle cx="21.2" cy="-7.6" r="2.5" fill={cat2Spot2} />
 
-                {/* Snuggled loaf body + c4 (white) saddle & belly spots */}
-                <ellipse cx="4" cy="5" rx="17" ry="10.5" fill={cat2Coat} />
+                {/* Snuggled loaf body + Spot 2 saddle & Spot 1 belly */}
+                <ellipse cx="4" cy="6" rx="18.5" ry="11.5" fill={cat2Coat} />
                 <g clipPath={`url(#${id}-c2-body)`}>
-                  <ellipse cx="11" cy="2.5" rx="7.5" ry="5.5" fill={cat2Spots} />
-                  <ellipse cx="-2" cy="11" rx="9" ry="5" fill={cat2Spots} />
+                  <ellipse cx="12.5" cy="2" rx="8.5" ry="6.2" fill={cat2Spot2} />
+                  <ellipse cx="-1" cy="13" rx="10.5" ry="5.5" fill={cat2Spot1} />
+                  <ellipse cx="18" cy="10" rx="6" ry="5" fill={cat2Spot1} />
                 </g>
-                <ellipse cx="4" cy="5" rx="17" ry="10.5" fill="none" stroke={INK} strokeWidth="1.3" />
+                <ellipse cx="4" cy="6" rx="18.5" ry="11.5" fill="none" stroke={INK} strokeWidth="1.35" />
 
                 {/* Cozy head tucked left */}
-                <g transform="translate(-8 -4)">
-                  <polygon points="-11,-5 -9.5,-17.5 -2,-9.5" fill={cat2Coat} stroke={INK} strokeWidth="1.25" strokeLinejoin="round" />
-                  <polygon points="-9,-7 -8.4,-14 -4,-9" fill="#FFA6C2" />
-                  <polygon points="11,-5 9.5,-17.5 2,-9.5" fill={cat2Spots} stroke={INK} strokeWidth="1.25" strokeLinejoin="round" />
-                  <polygon points="9,-7 8.4,-14 4,-9" fill="#FFA6C2" />
+                <g transform="translate(-8 -4.5)">
+                  <polygon points="-12,-5.5 -10.2,-19 -2,-10" fill={cat2Spot2} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+                  <polygon points="-9.8,-7.8 -9,-15 -4.2,-9.5" fill="#FFA6C2" />
+                  <polygon points="12,-5.5 10.2,-19 2,-10" fill={cat2Spot1} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+                  <polygon points="9.8,-7.8 9,-15 4.2,-9.5" fill="#FFA6C2" />
 
-                  <ellipse cx="0" cy="-1" rx="12.5" ry="10.2" fill={cat2Coat} />
+                  <ellipse cx="0" cy="-1" rx="13.5" ry="11" fill={cat2Coat} />
                   <g clipPath={`url(#${id}-c2-head)`}>
-                    {/* Cute tuxedo/blaze muzzle & forehead patch in c4 (white by default) */}
-                    <ellipse cx="0" cy="5.5" rx="8.5" ry="5.6" fill={cat2Spots} />
-                    <ellipse cx="7.5" cy="-7.5" rx="6.5" ry="5.5" fill={cat2Spots} />
+                    {/* Spot 1 (default white): tuxedo muzzle blaze + right forehead patch */}
+                    <ellipse cx="0" cy="6" rx="9.2" ry="5.8" fill={cat2Spot1} />
+                    <ellipse cx="8.2" cy="-8" rx="6.6" ry="5.6" fill={cat2Spot1} />
+                    {/* Spot 2 (default ginger): left brow patch + cheek spot */}
+                    <ellipse cx="-8.5" cy="-7.2" rx="6.8" ry="5.5" fill={cat2Spot2} />
+                    <ellipse cx="10.5" cy="3.8" rx="4.5" ry="3.8" fill={cat2Spot2} />
                   </g>
-                  <ellipse cx="0" cy="-1" rx="12.5" ry="10.2" fill="none" stroke={INK} strokeWidth="1.3" />
+                  <ellipse cx="0" cy="-1" rx="13.5" ry="11" fill="none" stroke={INK} strokeWidth="1.35" />
 
                   {/* Happy cozy eyes with soft halo for dark-coat visibility */}
-                  <path d="M-7 -1.2 Q-4.8 -4 -2.6 -1.2 M2.6 -1.2 Q4.8 -4 7 -1.2" fill="none" stroke="#FFFDF9" strokeWidth="2.5" strokeLinecap="round" opacity="0.6" />
-                  <path d="M-7 -1.2 Q-4.8 -4 -2.6 -1.2 M2.6 -1.2 Q4.8 -4 7 -1.2" fill="none" stroke="#18161F" strokeWidth="1.35" strokeLinecap="round" />
-                  <polygon points="-1.6,1.2 1.6,1.2 0,2.8" fill="#FF84AA" stroke={INK} strokeWidth="0.55" />
-                  <path d="M-2.8 3.6 Q-1.4 5.2 0 3.4 Q1.4 5.2 2.8 3.6" fill="none" stroke={INK} strokeWidth="1" strokeLinecap="round" />
+                  <path d="M-7.4 -1.4 Q-5.1 -4.4 -2.8 -1.4 M2.8 -1.4 Q5.1 -4.4 7.4 -1.4" fill="none" stroke="#FFFDF9" strokeWidth="2.6" strokeLinecap="round" opacity="0.65" />
+                  <path d="M-7.4 -1.4 Q-5.1 -4.4 -2.8 -1.4 M2.8 -1.4 Q5.1 -4.4 7.4 -1.4" fill="none" stroke="#18161F" strokeWidth="1.4" strokeLinecap="round" />
+                  <polygon points="-1.7,1.2 1.7,1.2 0,2.9" fill="#FF84AA" stroke={INK} strokeWidth="0.55" />
+                  <path d="M-3 3.7 Q-1.5 5.4 0 3.5 Q1.5 5.4 3 3.7" fill="none" stroke={INK} strokeWidth="1.05" strokeLinecap="round" />
                 </g>
 
-                {/* Cute c4 (white) front mittens tucked neatly */}
-                <ellipse cx="-9" cy="13.5" rx="4" ry="2.6" fill={cat2Spots} stroke={INK} strokeWidth="1.1" />
-                <ellipse cx="-1" cy="14" rx="4" ry="2.6" fill={cat2Spots} stroke={INK} strokeWidth="1.1" />
+                {/* Cute Spot 1 front mittens tucked neatly */}
+                <ellipse cx="-9.5" cy="15.5" rx="4.2" ry="2.8" fill={cat2Spot1} stroke={INK} strokeWidth="1.15" />
+                <ellipse cx="-1" cy="16" rx="4.2" ry="2.8" fill={cat2Spot1} stroke={INK} strokeWidth="1.15" />
               </g>
             </pattern>
           </defs>

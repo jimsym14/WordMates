@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { Calendar, Check, Eye, Gift, Layers, Lock, Shuffle } from 'lucide-react';
+import { Calendar, Check, Clock, Eye, Gift, Layers, Lock, Shuffle } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
 import { useFx } from '@/components/fx/fx-provider';
@@ -12,6 +12,7 @@ import { useToast } from '@/hooks/use-toast';
 import { DEFAULT_EQUIPPED, isLocalSlot, LOCAL_SLOTS, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { evaluatePack, type StylePack } from '@/lib/rewards/packs';
 import { getEventSeasonStatus, SEASONAL_EVENT_BY_ID } from '@/lib/rewards/events';
+import { contrastInkForHex } from '@/lib/rewards/palettes';
 import { SocialClientError } from '@/lib/social-client';
 import { cn } from '@/lib/utils';
 
@@ -106,6 +107,7 @@ export function PackCard({
   const frameItem = status.items.find((i) => i.slot === 'frame');
   const paperItem = status.items.find((i) => i.slot === 'paper');
   const keysItem = status.items.find((i) => i.slot === 'keys');
+  const tilesItem = status.items.find((i) => i.slot === 'tiles');
 
   const startTry = useCallback(() => {
     if (tryDisabled) return;
@@ -183,8 +185,23 @@ export function PackCard({
   const themeAccent = themeItem?.swatch[2] ?? '#FF3E8A';
   const themeDark = themeItem?.swatch[3];
 
-  const hasCustomKeyPreview =
-    keysItem && !['classic', 'typewriter', 'linotype', 'neon', 'teamo'].includes(keysItem.key);
+  const packPaperClass = paperItem && paperItem.key !== 'plain' ? `paper-swatch-${paperItem.key}` : '';
+  const useStyledCardBoard = Boolean(packPaperClass);
+  const tileSwatches = tilesItem?.swatch.slice(0, 3) ?? null;
+  const tileRadius =
+    tilesItem?.key === 'typewriter'
+      ? '999px'
+      : tilesItem?.key === 'christmas' || tilesItem?.key === 'candy'
+        ? '30%'
+        : tilesItem?.key === 'halloween'
+          ? '44% 44% 16% 16%'
+          : tilesItem?.key === 'pascha'
+            ? '50% 50% 14% 14%'
+            : tilesItem?.key === 'spring'
+              ? '38% 12% 38% 12%'
+              : tilesItem?.key === 'cat'
+                ? '7px'
+                : '3px';
 
   const showWearPrimary = room === 'locker' || status.complete;
   const showBuyPrimary = room === 'market' && status.buyableMissing.length > 0;
@@ -198,7 +215,8 @@ export function PackCard({
     <li className="animate-press-in" style={{ '--d': `${Math.min(index, 12) * 35}ms` } as CSSProperties}>
       <div
         className={cn(
-          'relative flex h-full flex-col rounded-md border-2 border-ink bg-card p-3 transition-[transform,box-shadow] duration-150',
+          'relative flex h-full flex-col rounded-md border-2 border-ink p-3 transition-[transform,box-shadow] duration-150',
+          useStyledCardBoard ? packPaperClass : 'bg-card',
           fullyWearing || (room === 'locker' && allOwnedWorn)
             ? 'shadow-[4px_4px_0_hsl(var(--kelly))]'
             : room === 'locker' && packShuffled
@@ -206,6 +224,11 @@ export function PackCard({
               : 'shadow-print-sm',
           held && 'scale-[1.02] shadow-[6px_6px_0_hsl(var(--pink))]'
         )}
+        style={
+          !held && !(fullyWearing || (room === 'locker' && allOwnedWorn)) && !(room === 'locker' && packShuffled) && seasonalEvent
+            ? { boxShadow: `4px 4px 0 ${seasonalEvent.accent[0]}` }
+            : undefined
+        }
       >
         {(fullyWearing || (room === 'locker' && allOwnedWorn)) && (
           <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-kelly px-2 py-0.5 text-xs font-bold text-on-kelly animate-stamp-in">
@@ -222,20 +245,9 @@ export function PackCard({
             −{pack.discountPct}%
           </span>
         )}
-        {room === 'market' && eventSeason && (
-          <span
-            className={cn(
-              'absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink px-2 py-0.5 text-xs font-black shadow-print-sm',
-              eventSeason.active ? 'bg-kelly text-on-kelly' : 'bg-paper text-ink'
-            )}
-          >
-            <Calendar className="h-3 w-3 shrink-0" />
-            {eventSeason.active ? `Live · ${eventSeason.daysLeft}d` : eventSeason.windowLabel}
-          </span>
-        )}
 
         {/* Composite aesthetic showcase: Banner + Frame + Theme swatch + Board + Keyboard */}
-        <div className="overflow-hidden rounded-md border-2 border-ink bg-paper-sunk">
+        <div className="overflow-hidden rounded-md border-2 border-ink bg-paper-sunk shadow-print-sm">
           <div className="relative h-20 w-full">
             {bannerItem ? (
               <Banner
@@ -287,84 +299,116 @@ export function PackCard({
             )}
           </div>
 
-          {/* Board paper & mini keyboard strip */}
+          {/* Board paper & mini tiles + keyboard strip */}
           <div
             className={cn(
               'flex h-9 items-center justify-between gap-2 border-t-2 border-ink bg-paper-raised px-2.5',
-              paperItem && paperItem.key !== 'plain' && `paper-swatch-${paperItem.key}`
+              packPaperClass
             )}
             aria-hidden
           >
             <span className="flex items-center gap-1">
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-ink bg-kelly font-display text-[10px] font-black text-on-kelly">
-                W
-              </span>
-              <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-ink bg-sun font-display text-[10px] font-black text-on-sun">
-                M
-              </span>
+              {tileSwatches ? (
+                tileSwatches.map((bg, idx) => (
+                  <span
+                    key={idx}
+                    className="inline-flex h-5 w-5 items-center justify-center border border-ink font-display text-[10px] font-black"
+                    style={{
+                      backgroundColor: bg,
+                      color: contrastInkForHex(bg),
+                      borderRadius: tileRadius,
+                    }}
+                  >
+                    {'WMS'[idx]}
+                  </span>
+                ))
+              ) : (
+                <>
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-ink bg-kelly font-display text-[10px] font-black text-on-kelly">
+                    W
+                  </span>
+                  <span className="inline-flex h-5 w-5 items-center justify-center rounded-[3px] border border-ink bg-sun font-display text-[10px] font-black text-on-sun">
+                    M
+                  </span>
+                </>
+              )}
             </span>
             {keysItem && (
-              <span className={cn('flex items-center gap-1', hasCustomKeyPreview && `keys-preview-${keysItem.key}`)}>
-                {['Q', 'W', 'E'].map((ch, idx) =>
-                  hasCustomKeyPreview ? (
-                    <span
-                      key={ch}
-                      className={cn(
-                        'key-sample grid h-6 w-5 place-items-center text-[10px] font-extrabold',
-                        idx === 2 && 'key-sample-wide'
-                      )}
-                    >
-                      {ch}
-                    </span>
-                  ) : (
-                    <span
-                      key={ch}
-                      className="grid h-6 w-5 place-items-center rounded-[3px] border text-[10px] font-bold"
-                      style={{
-                        background: keysItem.swatch[0] ?? '#FBF9F3',
-                        color: keysItem.swatch[1] ?? '#1B2140',
-                        borderColor: keysItem.swatch[1] ?? '#1B2140',
-                      }}
-                    >
-                      {ch}
-                    </span>
-                  )
-                )}
+              <span className={cn('flex items-center gap-1', `keys-preview-${keysItem.key}`)}>
+                {['Q', 'W', 'E'].map((ch, idx) => (
+                  <span
+                    key={ch}
+                    className={cn(
+                      'key-sample grid h-6 w-5 place-items-center text-[10px] font-extrabold',
+                      idx === 2 && 'key-sample-wide'
+                    )}
+                  >
+                    {ch}
+                  </span>
+                ))}
               </span>
             )}
           </div>
         </div>
 
-        {/* Title, tagline & ownership count */}
-        <div className="mt-2.5 flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <p className="truncate font-display text-lg font-extrabold leading-tight">{pack.name}</p>
-            <p className="mt-0.5 line-clamp-2 text-xs leading-snug text-ink-soft">{pack.tagline}</p>
+        {/* Title, dates (outside the banner!), rich description & piece pills on a crisp readable panel */}
+        <div
+          className={cn(
+            'mt-2.5 flex flex-1 flex-col',
+            useStyledCardBoard && 'rounded-md border-[1.5px] border-ink/35 bg-paper/94 p-2.5 shadow-sm backdrop-blur-[2px]'
+          )}
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="truncate font-display text-lg font-extrabold leading-tight text-ink">{pack.name}</p>
+              {seasonalEvent && eventSeason && (
+                <div className="mt-1 flex flex-wrap items-center gap-1 text-[0.68rem] font-bold">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-paper-sunk px-2 py-0.5 text-ink">
+                    <Calendar className="h-2.5 w-2.5 shrink-0" style={{ color: seasonalEvent.accent[0] }} aria-hidden />
+                    {eventSeason.windowLabel}
+                  </span>
+                  <span
+                    className={cn(
+                      'inline-flex items-center gap-0.5 rounded-full border px-2 py-0.5',
+                      eventSeason.active
+                        ? 'border-ink bg-kelly font-extrabold text-on-kelly'
+                        : 'border-ink/20 bg-card text-ink-soft'
+                    )}
+                  >
+                    <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden />
+                    {eventSeason.active ? `Live · ${eventSeason.daysLeft}d left` : `In ${eventSeason.daysUntil}d`}
+                  </span>
+                </div>
+              )}
+              <p className="mt-1 line-clamp-3 text-xs leading-snug text-ink-soft">
+                {seasonalEvent ? seasonalEvent.description : pack.tagline}
+              </p>
+            </div>
+            <span className="numeral shrink-0 rounded-full border border-ink/25 bg-paper px-2 py-0.5 text-[11px] font-bold text-ink-soft">
+              {status.ownedItems.length}/{status.items.length}
+            </span>
           </div>
-          <span className="numeral shrink-0 rounded-full border border-ink/25 bg-paper px-2 py-0.5 text-[11px] font-bold text-ink-soft">
-            {status.ownedItems.length}/{status.items.length}
-          </span>
-        </div>
 
-        {/* Piece pills */}
-        <div className="mt-2 flex flex-wrap gap-1">
-          {status.items.map((piece) => {
-            const isOwned = status.ownedItems.some((o) => o.id === piece.id);
-            return (
-              <span
-                key={piece.id}
-                className={cn(
-                  'inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none',
-                  isOwned
-                    ? 'border-ink/40 bg-kelly/15 text-ink'
-                    : 'border-ink/20 bg-paper text-ink-soft'
-                )}
-              >
-                {isOwned && <Check className="h-2.5 w-2.5 text-kelly" />}
-                {SLOT_SHORT[piece.slot]}
-              </span>
-            );
-          })}
+          {/* Piece pills */}
+          <div className="mt-2 flex flex-wrap gap-1">
+            {status.items.map((piece) => {
+              const isOwned = status.ownedItems.some((o) => o.id === piece.id);
+              return (
+                <span
+                  key={piece.id}
+                  className={cn(
+                    'inline-flex items-center gap-0.5 rounded-full border px-1.5 py-0.5 text-[10px] font-bold leading-none',
+                    isOwned
+                      ? 'border-ink/40 bg-kelly/15 text-ink'
+                      : 'border-ink/20 bg-card text-ink-soft'
+                  )}
+                >
+                  {isOwned && <Check className="h-2.5 w-2.5 text-kelly" />}
+                  {SLOT_SHORT[piece.slot]}
+                </span>
+              );
+            })}
+          </div>
         </div>
 
         {/* Actions */}
@@ -391,8 +435,8 @@ export function PackCard({
             onBlur={stopTry}
             aria-label={`Hold to try ${pack.name} pack`}
             className={cn(
-              'relative h-9 w-full touch-none select-none overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold transition-colors [-webkit-touch-callout:none] sm:text-sm',
-              held ? 'bg-ink text-paper' : 'bg-paper hover:bg-ink/[0.05]'
+              'relative h-9 w-full touch-none select-none overflow-hidden rounded-md border-2 border-ink px-3 text-xs font-bold shadow-[2px_2px_0_var(--shadow-ink)] transition-colors [-webkit-touch-callout:none] sm:text-sm',
+              held ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-card'
             )}
           >
             <span className={cn('absolute inset-y-0 left-0 bg-pink/30', held ? 'w-full transition-[width] duration-500' : 'w-0')} aria-hidden />
@@ -405,7 +449,14 @@ export function PackCard({
           <div className={cn('grid gap-1.5', canGiftPack && onGiftPack ? 'grid-cols-[1fr_auto]' : 'grid-cols-1')}>
             {showWearPrimary ? (
               allOwnedWorn ? (
-                <span className="grid h-10 place-items-center text-center text-xs font-semibold text-ink-soft">
+                <span
+                  className={cn(
+                    'grid h-10 place-items-center text-center text-xs font-semibold',
+                    useStyledCardBoard
+                      ? 'rounded-md border border-ink/30 bg-paper/92 px-2 text-ink'
+                      : 'text-ink-soft'
+                  )}
+                >
                   {status.complete ? 'All pieces on now' : `Wearing all ${status.ownedItems.length} owned pieces`}
                 </span>
               ) : (
@@ -452,13 +503,20 @@ export function PackCard({
                 )}
               </button>
             ) : (
-              <span className="inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold text-ink-soft">
+              <span
+                className={cn(
+                  'inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold',
+                  useStyledCardBoard
+                    ? 'rounded-md border border-ink/30 bg-paper/92 px-2.5 text-ink'
+                    : 'text-ink-soft'
+                )}
+              >
                 {eventSeason ? (
                   <>
                     <Calendar className="h-3.5 w-3.5 shrink-0 text-pink" />
                     {eventSeason.active
-                      ? `Live event · ${eventSeason.daysLeft}d left`
-                      : `Seasonal event · ${eventSeason.windowLabel}`}
+                      ? `Earn in Live Event · ${eventSeason.daysLeft}d left`
+                      : `Earn in Event · ${eventSeason.windowLabel}`}
                   </>
                 ) : (
                   <>

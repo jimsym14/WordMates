@@ -12,31 +12,109 @@ import {
   INK_PRESETS,
   INK_SWATCHES,
   isCustomizableItem,
-  isFourColorItem,
+  isSixColorItem,
   normalizeHex,
+  type InkSwatch,
   type PatternColors,
 } from '@/lib/rewards/palettes';
 import { CATALOG_BY_ID, type CatalogItem } from '@/lib/rewards/catalog';
 import { useSound } from '@/components/sound-provider';
 import { cn } from '@/lib/utils';
 
-type InkChannel = 'primary' | 'secondary' | 'tertiary' | 'quaternary';
+type InkChannel = 'primary' | 'secondary' | 'tertiary' | 'quaternary' | 'quinary' | 'senary';
 
-interface FourInkPreset {
+interface SixInkPreset {
   id: string;
   name: string;
   primary: string;
   secondary: string;
+  quinary: string;
   tertiary: string;
   quaternary: string;
+  senary: string;
 }
 
-const CAT_PRESETS: FourInkPreset[] = [
-  { id: 'calico-void', name: 'Calico & Tuxedo', primary: '#F5DFC4', secondary: '#1E1B24', tertiary: '#1E1B24', quaternary: '#FFFDF9' },
-  { id: 'marmalade-cream', name: 'Ginger & Cream', primary: '#E87A35', secondary: '#5C3A21', tertiary: '#F5DFC4', quaternary: '#FFFDF9' },
-  { id: 'silver-siamese', name: 'Silver & Siamese', primary: '#8F96A8', secondary: '#1E1B24', tertiary: '#E9DAC4', quaternary: '#5C3A21' },
-  { id: 'mocha-snow', name: 'Mocha & Snow', primary: '#7A5238', secondary: '#1E1B24', tertiary: '#FFFDF9', quaternary: '#E58F54' },
-  { id: 'berry-cafe', name: 'Berry Café', primary: '#F29BB5', secondary: '#5C3A21', tertiary: '#8B7EC8', quaternary: '#FFFDF9' },
+/** Natural cat-coat tones + café accents arranged cleanly for the 6-channel Cat Studio. */
+const CAT_SWATCHES: InkSwatch[] = [
+  { name: 'Snow white', hex: '#FFFDF9' },
+  { name: 'Warm cream', hex: '#F5DFC4' },
+  { name: 'Biscuit sand', hex: '#E2B986' },
+  { name: 'Ginger', hex: '#E58F54' },
+  { name: 'Cinnamon', hex: '#B85A2A' },
+  { name: 'Chocolate', hex: '#5C3A21' },
+  { name: 'Silver tabby', hex: '#9CA3AF' },
+  { name: 'Charcoal', hex: '#4A4554' },
+  { name: 'Tuxedo black', hex: '#1E1B24' },
+  { name: 'Soft peach', hex: '#FFB5A7' },
+  { name: 'Blush pink', hex: '#F29BB5' },
+  { name: 'Lavender', hex: '#9B87F5' },
+  { name: 'Sky blue', hex: '#38BDF8' },
+  { name: 'Mint', hex: '#14B8A6' },
+  { name: 'Honey yellow', hex: '#FFC21A' },
+  { name: 'Crimson', hex: '#D91E41' },
+];
+
+const CAT_PRESETS: SixInkPreset[] = [
+  {
+    id: 'calico-tux',
+    name: 'Calico & Tuxedo',
+    primary: '#FFFDF9',
+    secondary: '#1E1B24',
+    quinary: '#E58F54',
+    tertiary: '#1E1B24',
+    quaternary: '#FFFDF9',
+    senary: '#4A4554',
+  },
+  {
+    id: 'tortie-siamese',
+    name: 'Tortie & Siamese',
+    primary: '#1E1B24',
+    secondary: '#E58F54',
+    quinary: '#F5DFC4',
+    tertiary: '#F5DFC4',
+    quaternary: '#5C3A21',
+    senary: '#E2B986',
+  },
+  {
+    id: 'tabby-snow',
+    name: 'Tabby & Snow',
+    primary: '#9CA3AF',
+    secondary: '#4A4554',
+    quinary: '#FFFDF9',
+    tertiary: '#FFFDF9',
+    quaternary: '#F5DFC4',
+    senary: '#E58F54',
+  },
+  {
+    id: 'marmalade-void',
+    name: 'Marmalade & Void',
+    primary: '#E58F54',
+    secondary: '#B85A2A',
+    quinary: '#F5DFC4',
+    tertiary: '#1E1B24',
+    quaternary: '#FFFDF9',
+    senary: '#4A4554',
+  },
+  {
+    id: 'mocha-cream',
+    name: 'Mocha & Cream',
+    primary: '#5C3A21',
+    secondary: '#1E1B24',
+    quinary: '#F5DFC4',
+    tertiary: '#F5DFC4',
+    quaternary: '#FFFDF9',
+    senary: '#B85A2A',
+  },
+  {
+    id: 'pastel-cafe',
+    name: 'Pastel Café',
+    primary: '#F5DFC4',
+    secondary: '#F29BB5',
+    quinary: '#FFFDF9',
+    tertiary: '#9B87F5',
+    quaternary: '#FFFDF9',
+    senary: '#38BDF8',
+  },
 ];
 
 function sameColors(a: PatternColors | null, b: PatternColors | null): boolean {
@@ -46,7 +124,9 @@ function sameColors(a: PatternColors | null, b: PatternColors | null): boolean {
     a.primary.toUpperCase() === b.primary.toUpperCase() &&
     a.secondary.toUpperCase() === b.secondary.toUpperCase() &&
     (a.tertiary?.toUpperCase() ?? '') === (b.tertiary?.toUpperCase() ?? '') &&
-    (a.quaternary?.toUpperCase() ?? '') === (b.quaternary?.toUpperCase() ?? '')
+    (a.quaternary?.toUpperCase() ?? '') === (b.quaternary?.toUpperCase() ?? '') &&
+    (a.quinary?.toUpperCase() ?? '') === (b.quinary?.toUpperCase() ?? '') &&
+    (a.senary?.toUpperCase() ?? '') === (b.senary?.toUpperCase() ?? '')
   );
 }
 
@@ -116,51 +196,64 @@ export function InkStudioDialog({
   const itemId = item.id;
   const catalogItem = CATALOG_BY_ID.get(itemId) ?? item;
   const customizable = isCustomizableItem(slot, itemKey);
-  const fourColor = isFourColorItem(slot, itemKey);
+  const sixColor = isSixColorItem(slot, itemKey);
 
   const fallbackPrimary = normalizeHex(catalogItem?.swatch?.[0]) ?? '#FF3E8A';
   const fallbackSecondary = normalizeHex(catalogItem?.swatch?.[1]) ?? '#FFC21A';
-  const extraDefaults = fourColor ? DEFAULT_BANNER_EXTRA_COLORS[itemKey] : undefined;
+  const extraDefaults = sixColor ? DEFAULT_BANNER_EXTRA_COLORS[itemKey] : undefined;
   const fallbackTertiary = normalizeHex(extraDefaults?.[0]) ?? '#4A4554';
   const fallbackQuaternary = normalizeHex(extraDefaults?.[1]) ?? '#FFFDF9';
+  const fallbackQuinary = normalizeHex(extraDefaults?.[2]) ?? '#FFFDF9';
+  const fallbackSenary = normalizeHex(extraDefaults?.[3]) ?? '#E58F54';
 
   const displayPrimary = draft?.primary ?? fallbackPrimary;
   const displaySecondary = draft?.secondary ?? fallbackSecondary;
   const displayTertiary = draft?.tertiary ?? fallbackTertiary;
   const displayQuaternary = draft?.quaternary ?? fallbackQuaternary;
+  const displayQuinary = draft?.quinary ?? fallbackQuinary;
+  const displaySenary = draft?.senary ?? fallbackSenary;
 
   const isDefault = draft === null;
   const dirty = !sameColors(draft, savedColors);
 
-  const channels: { id: InkChannel; label: string; hex: string }[] = fourColor
-    ? [
-        { id: 'primary', label: 'Cat 1 coat', hex: displayPrimary },
-        { id: 'secondary', label: 'Cat 1 spots', hex: displaySecondary },
-        { id: 'tertiary', label: 'Cat 2 coat', hex: displayTertiary },
-        { id: 'quaternary', label: 'Cat 2 spots', hex: displayQuaternary },
-      ]
-    : slot === 'keys'
+  const cat1Channels: { id: InkChannel; shortLabel: string; fullLabel: string; hex: string }[] = [
+    { id: 'primary', shortLabel: 'Coat', fullLabel: 'Left Kitty · Coat', hex: displayPrimary },
+    { id: 'secondary', shortLabel: 'Spots 1', fullLabel: 'Left Kitty · Spots 1', hex: displaySecondary },
+    { id: 'quinary', shortLabel: 'Spots 2', fullLabel: 'Left Kitty · Spots 2', hex: displayQuinary },
+  ];
+  const cat2Channels: { id: InkChannel; shortLabel: string; fullLabel: string; hex: string }[] = [
+    { id: 'tertiary', shortLabel: 'Coat', fullLabel: 'Right Kitty · Coat', hex: displayTertiary },
+    { id: 'quaternary', shortLabel: 'Spots 1', fullLabel: 'Right Kitty · Spots 1', hex: displayQuaternary },
+    { id: 'senary', shortLabel: 'Spots 2', fullLabel: 'Right Kitty · Spots 2', hex: displaySenary },
+  ];
+
+  const standardChannels: { id: InkChannel; shortLabel: string; fullLabel: string; hex: string }[] =
+    slot === 'keys'
       ? [
-          { id: 'primary', label: 'Keycaps', hex: displayPrimary },
-          { id: 'secondary', label: 'Wide & border', hex: displaySecondary },
+          { id: 'primary', shortLabel: 'Keycaps', fullLabel: 'Keycaps', hex: displayPrimary },
+          { id: 'secondary', shortLabel: 'Wide & border', fullLabel: 'Wide & border', hex: displaySecondary },
         ]
       : [
-          { id: 'primary', label: 'Ink 1', hex: displayPrimary },
-          { id: 'secondary', label: 'Ink 2', hex: displaySecondary },
+          { id: 'primary', shortLabel: 'Ink 1', fullLabel: 'Ink 1', hex: displayPrimary },
+          { id: 'secondary', shortLabel: 'Ink 2', fullLabel: 'Ink 2', hex: displaySecondary },
         ];
 
-  const activeChannelObj = channels.find((c) => c.id === channel) ?? channels[0];
+  const allChannels = sixColor ? [...cat1Channels, ...cat2Channels] : standardChannels;
+  const activeChannelObj = allChannels.find((c) => c.id === channel) ?? allChannels[0];
   const activeHex = activeChannelObj.hex;
+  const activeSwatches = sixColor ? CAT_SWATCHES : INK_SWATCHES;
 
   const setHexLive = (hex: string, sound: boolean) => {
     const clean = normalizeHex(hex);
     if (!clean) return;
-    const base: PatternColors = fourColor
+    const base: PatternColors = sixColor
       ? {
           primary: displayPrimary,
           secondary: displaySecondary,
           tertiary: displayTertiary,
           quaternary: displayQuaternary,
+          quinary: displayQuinary,
+          senary: displaySenary,
         }
       : { primary: displayPrimary, secondary: displaySecondary };
     const next: PatternColors = { ...base, [channel]: clean };
@@ -177,12 +270,14 @@ export function InkStudioDialog({
 
   const swap = () => {
     playSound('click_pallo');
-    if (fourColor) {
+    if (sixColor) {
       setDraft({
         primary: displayTertiary,
         secondary: displayQuaternary,
+        quinary: displaySenary,
         tertiary: displayPrimary,
         quaternary: displaySecondary,
+        senary: displayQuinary,
       });
     } else {
       setDraft({ primary: displaySecondary, secondary: displayPrimary });
@@ -192,21 +287,24 @@ export function InkStudioDialog({
 
   const shuffle = () => {
     playSound('pop_tap');
+    const pool = activeSwatches;
     const pick = (exclude: string[]) => {
-      let chosen = INK_SWATCHES[Math.floor(Math.random() * INK_SWATCHES.length)].hex;
+      let chosen = pool[Math.floor(Math.random() * pool.length)].hex;
       let tries = 0;
       while (exclude.includes(chosen) && tries < 24) {
-        chosen = INK_SWATCHES[Math.floor(Math.random() * INK_SWATCHES.length)].hex;
+        chosen = pool[Math.floor(Math.random() * pool.length)].hex;
         tries += 1;
       }
       return chosen;
     };
     const a = pick([]);
     const b = pick([a]);
-    if (fourColor) {
+    if (sixColor) {
       const c = pick([a, b]);
-      const d = pick([a, b, c]);
-      setDraft({ primary: a, secondary: b, tertiary: c, quaternary: d });
+      const d = pick([]);
+      const e = pick([d]);
+      const f = pick([d, e]);
+      setDraft({ primary: a, secondary: b, quinary: c, tertiary: d, quaternary: e, senary: f });
     } else {
       setDraft({ primary: a, secondary: b });
     }
@@ -262,10 +360,10 @@ export function InkStudioDialog({
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && !saving && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-lg flex-col gap-0 overflow-hidden p-0">
+      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-xl flex-col gap-0 overflow-hidden p-0">
         <DialogHeader className="border-b-2 border-ink bg-paper px-5 py-3.5 text-left">
-          <div className="flex items-center gap-2 pr-8">
-            <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border-2 border-ink bg-pink text-on-pink shadow-print-sm">
+          <div className="flex items-center gap-2.5 pr-8">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-md border-2 border-ink bg-pink text-on-pink shadow-print-sm">
               <Palette className="h-4 w-4" />
             </span>
             <div className="min-w-0">
@@ -276,8 +374,8 @@ export function InkStudioDialog({
                 {owned
                   ? slot === 'keys'
                     ? 'Customise keycap and wide-key colours live — or reset to its original palette anytime.'
-                    : fourColor
-                      ? 'Paint both cats’ coats and spots independently — everyone sees your saved colours.'
+                    : sixColor
+                      ? 'Paint each kitty with 3 independent colours (coat + two spot sets) — synced to your profile.'
                       : `Customise your ${slotNoun} inks live — everyone sees your saved colours.`
                   : `Preview custom colours on this ${slotNoun} before unlocking.`}
               </DialogDescription>
@@ -286,7 +384,7 @@ export function InkStudioDialog({
         </DialogHeader>
 
         {/* Live preview bay */}
-        <div className="border-b-2 border-ink bg-paper-sunk/60 p-4">
+        <div className="border-b-2 border-ink bg-paper-sunk/70 px-5 py-3.5">
           {slot === 'keys' ? (
             <div className="board-paper overflow-hidden rounded-lg border-2 border-ink p-3.5 shadow-print-sm">
               <div
@@ -344,7 +442,7 @@ export function InkStudioDialog({
               <Banner
                 banner={previewBannerKey}
                 colors={previewBannerColors}
-                className="flex min-h-[6.6rem] items-center gap-3 p-3.5 sm:min-h-[7rem] sm:gap-4 sm:p-4"
+                className="flex min-h-[6.8rem] items-center gap-3 p-3.5 sm:min-h-[7.2rem] sm:gap-4 sm:p-4"
               >
                 <div
                   className={cn(
@@ -390,9 +488,9 @@ export function InkStudioDialog({
             </div>
           )}
 
-          <div className="mt-2 flex items-center justify-between gap-2 text-[0.72rem] font-semibold text-ink-soft">
+          <div className="mt-2.5 flex items-center justify-between gap-2 text-[0.72rem] font-semibold text-ink-soft">
             <div className="flex items-center gap-2">
-              <span>Live preview</span>
+              <span className="font-bold text-ink">Live preview</span>
               {slot === 'banner' && (
                 <button
                   type="button"
@@ -402,7 +500,7 @@ export function InkStudioDialog({
                     setHideProfile((v) => !v);
                   }}
                   className={cn(
-                    'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] px-2 text-[0.68rem] font-bold transition-colors',
+                    'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-bold transition-colors',
                     hideProfile
                       ? 'border-ink bg-ink text-paper'
                       : 'border-ink/30 bg-card text-ink hover:border-ink'
@@ -413,96 +511,193 @@ export function InkStudioDialog({
                 </button>
               )}
             </div>
-            <span className="truncate">
-              {isDefault
-                ? slot === 'banner'
-                  ? 'Original banner inks'
-                  : slot === 'keys'
-                    ? 'Original keyboard colours'
-                    : 'Matching your active theme'
-                : fourColor
-                  ? `${displayPrimary.toUpperCase()} · ${displaySecondary.toUpperCase()} / ${displayTertiary.toUpperCase()} · ${displayQuaternary.toUpperCase()}`
-                  : `${displayPrimary.toUpperCase()} · ${displaySecondary.toUpperCase()}`}
-            </span>
+
+            <div className="flex items-center gap-1.5">
+              <span className="flex items-center -space-x-1" aria-hidden>
+                {allChannels.map((c) => (
+                  <span
+                    key={c.id}
+                    className="ink-swatch h-3.5 w-3.5 rounded-full border border-ink"
+                    style={{ backgroundColor: c.hex }}
+                  />
+                ))}
+              </span>
+              <span className="text-[0.7rem] font-bold">
+                {isDefault
+                  ? slot === 'frame'
+                    ? 'Theme default'
+                    : 'Original'
+                  : 'Custom'}
+              </span>
+            </div>
           </div>
         </div>
 
         {/* Ink studio controls */}
         {customizable ? (
           <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
-            {/* Channel selector + custom picker + quick actions */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="flex flex-wrap items-center gap-1.5" role="radiogroup" aria-label="Ink channel">
-                {channels.map(({ id, label, hex }) => {
-                  const active = channel === id;
+            {/* Step 1: Structured Channel Selector */}
+            {sixColor ? (
+              <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2" role="radiogroup" aria-label="Cat colour channels">
+                {(
+                  [
+                    { title: 'Left Kitty', list: cat1Channels },
+                    { title: 'Right Kitty', list: cat2Channels },
+                  ] as const
+                ).map((group) => {
+                  const groupActive = group.list.some((c) => c.id === channel);
+                  return (
+                    <div
+                      key={group.title}
+                      className={cn(
+                        'rounded-lg border-2 p-2.5 transition-colors',
+                        groupActive ? 'border-ink bg-paper shadow-print-sm' : 'border-ink/25 bg-card/70'
+                      )}
+                    >
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <span className="font-display text-xs font-extrabold uppercase tracking-wider text-ink">
+                          {group.title}
+                        </span>
+                        <span className="flex items-center -space-x-1" aria-hidden>
+                          {group.list.map((c) => (
+                            <span
+                              key={c.id}
+                              className="ink-swatch h-3.5 w-3.5 rounded-full border border-ink"
+                              style={{ backgroundColor: c.hex }}
+                            />
+                          ))}
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-3 gap-1.5">
+                        {group.list.map((c) => {
+                          const active = channel === c.id;
+                          return (
+                            <button
+                              key={c.id}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => {
+                                playSound('click_pallo');
+                                setChannel(c.id);
+                              }}
+                              className={cn(
+                                'flex flex-col items-center gap-1 rounded-md border-2 px-1.5 py-2 text-[0.7rem] font-bold transition-[transform,box-shadow,background-color]',
+                                active
+                                  ? 'border-ink bg-ink text-paper shadow-[2px_2px_0_hsl(var(--pink))]'
+                                  : 'border-ink/25 bg-card text-ink hover:border-ink'
+                              )}
+                            >
+                              <span
+                                className="ink-swatch h-5 w-5 rounded-full border-[1.5px] border-paper/90 ring-1 ring-ink"
+                                style={{ backgroundColor: c.hex }}
+                                aria-hidden
+                              />
+                              <span className="leading-none">{c.shortLabel}</span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5" role="radiogroup" aria-label="Colour channels">
+                {standardChannels.map((c) => {
+                  const active = channel === c.id;
                   return (
                     <button
-                      key={id}
+                      key={c.id}
                       type="button"
                       role="radio"
                       aria-checked={active}
                       onClick={() => {
                         playSound('click_pallo');
-                        setChannel(id);
+                        setChannel(c.id);
                       }}
                       className={cn(
-                        'inline-flex h-9 items-center gap-1.5 rounded-full border-2 px-3 text-xs font-bold transition-[transform,box-shadow]',
+                        'flex items-center gap-2.5 rounded-lg border-2 px-3 py-2.5 text-left transition-[transform,box-shadow,background-color]',
                         active
-                          ? 'border-ink bg-ink text-paper shadow-[2px_2px_0_hsl(var(--pink))]'
-                          : 'border-ink/40 bg-card text-ink hover:border-ink'
+                          ? 'border-ink bg-ink text-paper shadow-[3px_3px_0_hsl(var(--pink))]'
+                          : 'border-ink/30 bg-card text-ink hover:border-ink'
                       )}
                     >
                       <span
-                        className="ink-swatch h-4 w-4 shrink-0 rounded-full border-[1.5px] border-paper/90 ring-1 ring-ink"
-                        style={{ backgroundColor: hex }}
+                        className="ink-swatch h-7 w-7 shrink-0 rounded-full border-2 border-paper/90 ring-1 ring-ink"
+                        style={{ backgroundColor: c.hex }}
                         aria-hidden
                       />
-                      {label}
+                      <span className="min-w-0">
+                        <span className="block truncate text-xs font-extrabold leading-tight">{c.shortLabel}</span>
+                        <span
+                          className={cn(
+                            'numeral mt-0.5 block text-[0.68rem] font-bold uppercase',
+                            active ? 'text-paper/75' : 'text-ink-soft'
+                          )}
+                        >
+                          {c.hex.toUpperCase()}
+                        </span>
+                      </span>
                     </button>
                   );
                 })}
+              </div>
+            )}
 
+            {/* Step 2: Active-channel custom pipette + utility bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border-[1.5px] border-ink/25 bg-paper-sunk/55 px-3 py-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <span
+                  className="ink-swatch h-4 w-4 shrink-0 rounded-full border border-ink"
+                  style={{ backgroundColor: activeHex }}
+                  aria-hidden
+                />
+                <span className="truncate text-xs font-extrabold text-ink">{activeChannelObj.fullLabel}</span>
+                <span className="numeral hidden text-[0.7rem] font-semibold text-ink-soft sm:inline">
+                  {activeHex.toUpperCase()}
+                </span>
+              </div>
+
+              <div className="flex items-center gap-1.5">
                 <label
-                  className="relative inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border-2 border-ink bg-card px-3 text-xs font-bold text-ink hover:bg-ink/[0.05] focus-within:ring-2 focus-within:ring-cobalt"
-                  title="Pick any custom colour"
+                  className="relative inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-md border-2 border-ink bg-card px-2.5 text-xs font-bold text-ink hover:bg-paper focus-within:ring-2 focus-within:ring-cobalt"
+                  title="Pick any custom hex colour"
                 >
-                  <Pipette className="h-3.5 w-3.5" />
+                  <Pipette className="h-3.5 w-3.5 text-pink" />
                   <span>Custom</span>
                   <input
                     type="color"
                     value={activeHex}
                     onInput={(e) => setHexLive((e.target as HTMLInputElement).value, false)}
                     onChange={(e) => setHexLive(e.target.value, false)}
-                    aria-label={`Custom colour for ${activeChannelObj.label}`}
+                    aria-label={`Custom colour for ${activeChannelObj.fullLabel}`}
                     className="sr-only"
                   />
                 </label>
-              </div>
-
-              <div className="ml-auto flex items-center gap-1.5">
                 <button
                   type="button"
                   onClick={swap}
-                  className="grid h-9 w-9 place-items-center rounded-md border-2 border-ink/40 bg-card text-ink hover:border-ink hover:bg-ink/[0.05]"
-                  aria-label={fourColor ? 'Swap Cat 1 and Cat 2 colours' : 'Swap primary and secondary colours'}
-                  title={fourColor ? 'Swap Cat 1 & Cat 2' : 'Swap colours'}
+                  className="grid h-8 w-8 place-items-center rounded-md border-2 border-ink/35 bg-card text-ink hover:border-ink hover:bg-paper"
+                  aria-label={sixColor ? 'Swap Left Kitty and Right Kitty' : 'Swap primary and secondary colours'}
+                  title={sixColor ? 'Swap kitties' : 'Swap colours'}
                 >
-                  <ArrowLeftRight className="h-4 w-4" />
+                  <ArrowLeftRight className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={shuffle}
-                  className="grid h-9 w-9 place-items-center rounded-md border-2 border-ink/40 bg-card text-ink hover:border-ink hover:bg-ink/[0.05]"
+                  className="grid h-8 w-8 place-items-center rounded-md border-2 border-ink/35 bg-card text-ink hover:border-ink hover:bg-paper"
                   aria-label="Random colour pairing"
                   title="Random colours"
                 >
-                  <Dices className="h-4 w-4" />
+                  <Dices className="h-3.5 w-3.5" />
                 </button>
                 <button
                   type="button"
                   onClick={() => applyPair(null)}
                   disabled={isDefault}
-                  className="grid h-9 w-9 place-items-center rounded-md border-2 border-ink/40 bg-card text-ink hover:border-ink hover:bg-ink/[0.05] disabled:opacity-35"
+                  className="grid h-8 w-8 place-items-center rounded-md border-2 border-ink/35 bg-card text-ink hover:border-ink hover:bg-paper disabled:opacity-35"
                   aria-label={
                     slot === 'banner'
                       ? 'Reset to original banner colours'
@@ -512,18 +707,22 @@ export function InkStudioDialog({
                   }
                   title={slot === 'frame' ? 'Match theme' : 'Original colours'}
                 >
-                  <RotateCcw className="h-4 w-4" />
+                  <RotateCcw className="h-3.5 w-3.5" />
                 </button>
               </div>
             </div>
 
-            {/* Curated Riso Ink Swatches */}
+            {/* Step 3: Clean, aligned Swatch Grid */}
             <div>
               <p className="mb-2 text-xs font-bold text-ink-soft">
-                Swatches ({activeChannelObj.label})
+                {sixColor ? 'Coat & café colours' : 'Curated ink swatches'}
               </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Ink colour swatches">
-                {INK_SWATCHES.map((sw) => {
+              <div
+                className="grid grid-cols-8 gap-2 sm:grid-cols-8"
+                role="group"
+                aria-label="Ink colour swatches"
+              >
+                {activeSwatches.map((sw) => {
                   const selected = !isDefault && activeHex.toUpperCase() === sw.hex.toUpperCase();
                   return (
                     <button
@@ -534,7 +733,7 @@ export function InkStudioDialog({
                       aria-label={`${sw.name}${selected ? ' (selected)' : ''}`}
                       aria-pressed={selected}
                       className={cn(
-                        'ink-swatch relative grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-ink transition-transform hover:scale-110 active:scale-95',
+                        'ink-swatch relative mx-auto grid h-8 w-8 place-items-center rounded-full border-2 border-ink transition-transform hover:scale-110 active:scale-95',
                         selected && 'scale-110 ring-2 ring-cobalt ring-offset-2 ring-offset-paper'
                       )}
                       style={{ backgroundColor: sw.hex }}
@@ -553,10 +752,10 @@ export function InkStudioDialog({
               </div>
             </div>
 
-            {/* Quick pairings */}
+            {/* Step 4: Quick pairings */}
             <div>
               <p className="mb-2 text-xs font-bold text-ink-soft">
-                {fourColor ? 'Cat pairings' : 'Quick pairings'}
+                {sixColor ? 'Cat pairings' : 'Quick pairings'}
               </p>
               <div className="flex flex-wrap gap-1.5" aria-label="Quick colour pairings">
                 <button
@@ -571,14 +770,16 @@ export function InkStudioDialog({
                 >
                   {slot === 'frame' ? 'Theme auto' : 'Original'}
                 </button>
-                {fourColor
+                {sixColor
                   ? CAT_PRESETS.map((p) => {
                       const active =
                         !isDefault &&
                         displayPrimary.toUpperCase() === p.primary.toUpperCase() &&
                         displaySecondary.toUpperCase() === p.secondary.toUpperCase() &&
+                        displayQuinary.toUpperCase() === p.quinary.toUpperCase() &&
                         displayTertiary.toUpperCase() === p.tertiary.toUpperCase() &&
-                        displayQuaternary.toUpperCase() === p.quaternary.toUpperCase();
+                        displayQuaternary.toUpperCase() === p.quaternary.toUpperCase() &&
+                        displaySenary.toUpperCase() === p.senary.toUpperCase();
                       return (
                         <button
                           key={p.id}
@@ -587,8 +788,10 @@ export function InkStudioDialog({
                             applyPair({
                               primary: p.primary,
                               secondary: p.secondary,
+                              quinary: p.quinary,
                               tertiary: p.tertiary,
                               quaternary: p.quaternary,
+                              senary: p.senary,
                             })
                           }
                           className={cn(
@@ -598,13 +801,20 @@ export function InkStudioDialog({
                               : 'border-ink/35 bg-card text-ink hover:border-ink'
                           )}
                         >
-                          <span
-                            className="ink-swatch h-3.5 w-3.5 shrink-0 rounded-full border border-ink"
-                            style={{
-                              background: `conic-gradient(${p.primary} 0 90deg, ${p.secondary} 90deg 180deg, ${p.tertiary} 180deg 270deg, ${p.quaternary} 270deg 360deg)`,
-                            }}
-                            aria-hidden
-                          />
+                          <span className="flex items-center -space-x-1" aria-hidden>
+                            <span
+                              className="ink-swatch h-3.5 w-3.5 shrink-0 rounded-full border border-ink"
+                              style={{
+                                background: `conic-gradient(${p.primary} 0 120deg, ${p.secondary} 120deg 240deg, ${p.quinary} 240deg 360deg)`,
+                              }}
+                            />
+                            <span
+                              className="ink-swatch h-3.5 w-3.5 shrink-0 rounded-full border border-ink"
+                              style={{
+                                background: `conic-gradient(${p.tertiary} 0 120deg, ${p.quaternary} 120deg 240deg, ${p.senary} 240deg 360deg)`,
+                              }}
+                            />
+                          </span>
                           {p.name}
                         </button>
                       );

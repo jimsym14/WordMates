@@ -7,9 +7,11 @@
 export interface PatternColors {
   primary: string;
   secondary: string;
-  /** Optional 3rd & 4th ink channels for multi-character patterns (e.g. `banner:cat`). */
+  /** Optional extra ink channels for multi-character patterns (e.g. 3 colours per cat on `banner:cat`). */
   tertiary?: string;
   quaternary?: string;
+  quinary?: string;
+  senary?: string;
 }
 
 export const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
@@ -29,11 +31,15 @@ export function normalizePatternColors(raw: unknown): PatternColors | null {
   if (!primary || !secondary) return null;
   const tertiary = normalizeHex(obj.tertiary);
   const quaternary = normalizeHex(obj.quaternary);
+  const quinary = normalizeHex(obj.quinary);
+  const senary = normalizeHex(obj.senary);
   return {
     primary,
     secondary,
     ...(tertiary ? { tertiary } : {}),
     ...(quaternary ? { quaternary } : {}),
+    ...(quinary ? { quinary } : {}),
+    ...(senary ? { senary } : {}),
   };
 }
 
@@ -55,8 +61,8 @@ export function isCustomizableItem(slot: string, key: string): boolean {
   return false;
 }
 
-/** Patterns that expose 4 independent ink channels in Ink Studio (e.g. two cats with distinct coat + spot inks). */
-export function isFourColorItem(slot: string, key: string): boolean {
+/** Patterns that expose 6 independent ink channels in Ink Studio (3 colours per cat on `banner:cat`). */
+export function isSixColorItem(slot: string, key: string): boolean {
   return slot === 'banner' && key === 'cat';
 }
 
@@ -260,9 +266,9 @@ export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
   spring: ['#D95B86', '#2D8A5E'],
 };
 
-/** Optional 3rd & 4th default colours for 4-channel banners (e.g. Cat 2 coat + white spots). */
-export const DEFAULT_BANNER_EXTRA_COLORS: Record<string, [string, string]> = {
-  cat: ['#4A4554', '#FFFDF9'],
+/** Extra default colours for multi-channel banners: `[c3 (Cat 2 coat), c4 (Cat 2 spots 1), c5 (Cat 1 spots 2), c6 (Cat 2 spots 2)]`. */
+export const DEFAULT_BANNER_EXTRA_COLORS: Record<string, [string, string, string, string]> = {
+  cat: ['#4A4554', '#FFFDF9', '#FFFDF9', '#E58F54'],
 };
 
 /** Resolve active CSS colours for a banner, frame, or keyboard. Banners always stay theme-independent. */
@@ -270,7 +276,7 @@ export function resolvePatternColors(
   slot: 'frame' | 'banner' | 'keys',
   key: string | null | undefined,
   custom?: PatternColors | null
-): { c1: string; c2: string; c3?: string; c4?: string } {
+): { c1: string; c2: string; c3?: string; c4?: string; c5?: string; c6?: string } {
   const norm = normalizePatternColors(custom);
   const k = key ?? (slot === 'frame' ? 'postmark' : 'plain');
   const extraDefaults = slot === 'banner' ? DEFAULT_BANNER_EXTRA_COLORS[k] : undefined;
@@ -280,6 +286,8 @@ export function resolvePatternColors(
       c2: norm.secondary,
       c3: norm.tertiary ?? extraDefaults?.[0],
       c4: norm.quaternary ?? extraDefaults?.[1],
+      c5: norm.quinary ?? extraDefaults?.[2],
+      c6: norm.senary ?? extraDefaults?.[3],
     };
   }
   if (slot === 'keys') {
@@ -291,6 +299,6 @@ export function resolvePatternColors(
   return {
     c1,
     c2,
-    ...(extraDefaults ? { c3: extraDefaults[0], c4: extraDefaults[1] } : {}),
+    ...(extraDefaults ? { c3: extraDefaults[0], c4: extraDefaults[1], c5: extraDefaults[2], c6: extraDefaults[3] } : {}),
   };
 }

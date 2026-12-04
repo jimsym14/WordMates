@@ -783,9 +783,11 @@ function MarketCard({
               className="ink-swatch mt-1 h-4 w-4 shrink-0 rounded-full border-[1.5px] border-ink"
               style={{
                 background:
-                  cardColors.tertiary && cardColors.quaternary
-                    ? `conic-gradient(${cardColors.primary} 0 90deg, ${cardColors.secondary} 90deg 180deg, ${cardColors.tertiary} 180deg 270deg, ${cardColors.quaternary} 270deg 360deg)`
-                    : `linear-gradient(135deg, ${cardColors.primary} 50%, ${cardColors.secondary} 50%)`,
+                  cardColors.tertiary && cardColors.quaternary && cardColors.quinary && cardColors.senary
+                    ? `conic-gradient(${cardColors.primary} 0 60deg, ${cardColors.secondary} 60deg 120deg, ${cardColors.quinary} 120deg 180deg, ${cardColors.tertiary} 180deg 240deg, ${cardColors.quaternary} 240deg 300deg, ${cardColors.senary} 300deg 360deg)`
+                    : cardColors.tertiary && cardColors.quaternary
+                      ? `conic-gradient(${cardColors.primary} 0 90deg, ${cardColors.secondary} 90deg 180deg, ${cardColors.tertiary} 180deg 270deg, ${cardColors.quaternary} 270deg 360deg)`
+                      : `linear-gradient(135deg, ${cardColors.primary} 50%, ${cardColors.secondary} 50%)`,
               }}
               title="Custom inks saved"
               aria-label="Custom inks saved"

@@ -36,11 +36,11 @@ export function Banner({
   children?: ReactNode;
 }) {
   const pattern = banner && banner !== 'none' ? banner : 'plain';
-  const { c1, c2, c3, c4 } = resolvePatternColors('banner', pattern, colors);
+  const { c1, c2, c3, c4, c5, c6 } = resolvePatternColors('banner', pattern, colors);
   return (
     <div className={cn('banner', className)}>
       <span aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden rounded-[inherit]">
-        <BannerArt pattern={pattern} c1={c1} c2={c2} c3={c3} c4={c4} />
+        <BannerArt pattern={pattern} c1={c1} c2={c2} c3={c3} c4={c4} c5={c5} c6={c6} />
       </span>
       {children}
     </div>
