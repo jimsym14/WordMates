@@ -803,6 +803,9 @@ export function RewardsProvider({ children }: { children: ReactNode }) {
     previewActiveRef.current = true;
     const list = Array.isArray(itemIds) ? itemIds : [itemIds];
     const next = { ...base };
+    if (Array.isArray(itemIds) && list.length >= 2) {
+      for (const s of LOCAL_SLOTS) next[s] = DEFAULT_EQUIPPED[s];
+    }
     for (const id of list) {
       const item = CATALOG_BY_ID.get(id);
       if (item) next[item.slot] = item.key;

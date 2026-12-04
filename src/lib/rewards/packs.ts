@@ -27,12 +27,12 @@ const aestheticPack = (key: string, name: string, tagline: string, extraItems: s
   discountPct: 15,
 });
 
-const seasonalPack = (key: string, name: string, tagline: string, extraItems: string[] = []): StylePack => ({
+const seasonalPack = (key: string, name: string, tagline: string): StylePack => ({
   id: key,
   name,
   tagline,
   eventId: key,
-  items: [`theme:${key}`, `banner:${key}`, `frame:${key}`, `paper:${key}`, `keys:${key}`, ...extraItems],
+  items: [`theme:${key}`, `banner:${key}`, `frame:${key}`, `paper:${key}`, `keys:${key}`, `tiles:${key}`],
 });
 
 export const PACKS: StylePack[] = [
@@ -70,8 +70,8 @@ export const PACKS: StylePack[] = [
   aestheticPack('cat', 'Cat Café', 'Customisable kittens banner, perched cat ears, kitty tiles & toe-bean keys.', ['tiles:cat']),
 
   // Seasonal Holiday Event Packs (earned through annual multi-stage seasonal challenges)
-  seasonalPack('christmas', 'North Pole Press', 'Santa hat, fairy lights, candy-cane keys, ornament tiles & snowfall tartan.', ['tiles:christmas']),
-  seasonalPack('halloween', 'Midnight Haunt', 'Crooked witch hat, gravestones, glowing pumpkins & bubbling green magic potion.', ['tiles:halloween']),
+  seasonalPack('christmas', 'North Pole Press', 'Santa hat, fairy lights, candy-cane keys, ornament tiles & snowfall tartan.'),
+  seasonalPack('halloween', 'Midnight Haunt', 'Crooked witch hat, gravestones, glowing pumpkins & bubbling green magic potion.'),
   seasonalPack('summer', 'Solstice Beach Club', 'Hibiscus lei & shades, striped cabana awning, pool caustics & surfboard keys.'),
   seasonalPack('pascha', 'Greek Pascha', 'Lambada candle, crimson Easter eggs, Santorini blue dome & Cycladic marble.'),
   seasonalPack('apokries', 'Apokries Carnival', 'Patras masquerade mask, Clean Monday kites (chartaetos) & carnival diamonds.'),

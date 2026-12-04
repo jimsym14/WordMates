@@ -145,8 +145,8 @@ export const THEMES: ThemeDef[] = [
     },
     // Without hue, "present" also gets a diagonal hatch so it never reads as grey.
     css: `
-html.theme-mono:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='present'],
-html.theme-mono:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .key[data-state='present'] {
+html.theme-mono:not([class*="tiles-"]) .tile[data-state='present'],
+html.theme-mono:not([class*="tiles-"]) .key[data-state='present'] {
   background-image: repeating-linear-gradient(-45deg, transparent 0 4px, hsl(var(--ink) / 0.28) 4px 6px);
 }
 html.theme-mono .masthead { text-shadow: 2px 2px 0 hsl(var(--ink) / 0.18); }
@@ -728,8 +728,8 @@ html.theme-aero .masthead {
   text-shadow: 0 2px 12px hsl(var(--pink) / 0.3), 2px 2px 0 hsl(var(--cobalt) / 0.45);
 }
 html.theme-aero .btn-press,
-html.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='correct'],
-html.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='present'] {
+html.theme-aero:not([class*="tiles-"]) .tile[data-state='correct'],
+html.theme-aero:not([class*="tiles-"]) .tile[data-state='present'] {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.42) 0%, hsl(0 0% 100% / 0.14) 46%, transparent 50%, hsl(var(--ink) / 0.06) 100%);
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), 3px 3px 0 var(--shadow-ink);
 }
@@ -737,8 +737,8 @@ html.theme-aero .tile[data-filled='true']:not([data-state]) {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.55) 0%, transparent 52%);
 }
 html.dark.theme-aero .btn-press,
-html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='correct'],
-html.dark.theme-aero:not(.tiles-candy):not(.tiles-teamo):not(.tiles-halloween):not(.tiles-minecraft):not(.tiles-christmas):not(.tiles-cat) .tile[data-state='present'] {
+html.dark.theme-aero:not([class*="tiles-"]) .tile[data-state='correct'],
+html.dark.theme-aero:not([class*="tiles-"]) .tile[data-state='present'] {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.24) 0%, hsl(0 0% 100% / 0.06) 46%, transparent 50%, hsl(0 0% 0% / 0.12) 100%);
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.35), 3px 3px 0 var(--shadow-ink);
 }

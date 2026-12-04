@@ -266,78 +266,80 @@ function Styles() {
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
       <PageBar
-        title={roomTitle}
+        title=""
         dockSettingsOnly
-        rightSlot={
-          <div className="flex shrink-0 items-center gap-1.5">
-            {showTopRoomToggle && (
-              <div
-                role="navigation"
-                aria-label="Switch between Locker and Market"
-                className="animate-press-in inline-flex h-9 items-center rounded-full border-2 border-ink bg-card p-0.5 shadow-print-sm"
-              >
-                <button
-                  type="button"
-                  aria-current={room === 'locker' ? 'page' : undefined}
-                  onClick={() => {
-                    if (room === 'locker') return;
-                    playSound('click_pallo');
-                    goRoom('locker');
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition-colors',
-                    room === 'locker' ? 'bg-kelly text-on-kelly' : 'text-ink-soft hover:text-ink'
-                  )}
-                >
-                  <Shirt className="h-3.5 w-3.5 shrink-0" />
-                  <span>Locker</span>
-                </button>
-                <button
-                  type="button"
-                  aria-current={room === 'market' ? 'page' : undefined}
-                  onClick={() => {
-                    if (room === 'market') return;
-                    playSound('click_pallo');
-                    goRoom('market');
-                  }}
-                  className={cn(
-                    'inline-flex h-7 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition-colors',
-                    room === 'market' ? 'bg-pink text-on-pink' : 'text-ink-soft hover:text-ink'
-                  )}
-                >
-                  <Store className="h-3.5 w-3.5 shrink-0" />
-                  <span>Market</span>
-                </button>
-              </div>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                playSound('click_pallo');
-                triggerHaptic('light');
-                setTheme(isDark ? 'light' : 'dark');
-              }}
-              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-              className="btn-press h-10 w-10 shrink-0 bg-card px-0 text-xs text-ink [--press:3px] sm:w-auto sm:gap-1.5 sm:px-3"
+        centerSlot={
+          showTopRoomToggle ? (
+            <div
+              role="navigation"
+              aria-label="Switch between Locker and Market"
+              className="animate-press-in inline-flex h-10 items-center rounded-full border-2 border-ink bg-card p-0.5 shadow-print-sm"
             >
-              {isDark ? (
-                <Sun className="h-4 w-4 shrink-0 text-[hsl(var(--sun-text))]" />
-              ) : (
-                <Moon className="h-4 w-4 shrink-0 text-cobalt" />
-              )}
-              <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
-            </button>
-          </div>
+              <button
+                type="button"
+                aria-current={room === 'locker' ? 'page' : undefined}
+                onClick={() => {
+                  if (room === 'locker') return;
+                  playSound('click_pallo');
+                  goRoom('locker');
+                }}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 transition-colors',
+                  room === 'locker' ? 'bg-kelly text-on-kelly' : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <Shirt className="h-3.5 w-3.5 shrink-0" />
+                <span className="masthead text-[1.22rem] leading-none tracking-normal">Locker</span>
+              </button>
+              <button
+                type="button"
+                aria-current={room === 'market' ? 'page' : undefined}
+                onClick={() => {
+                  if (room === 'market') return;
+                  playSound('click_pallo');
+                  goRoom('market');
+                }}
+                className={cn(
+                  'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 transition-colors',
+                  room === 'market' ? 'bg-pink text-on-pink' : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                <Store className="h-3.5 w-3.5 shrink-0" />
+                <span className="masthead text-[1.22rem] leading-none tracking-normal">Market</span>
+              </button>
+            </div>
+          ) : (
+            <span className="sr-only">{roomTitle}</span>
+          )
+        }
+        rightSlot={
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click_pallo');
+              triggerHaptic('light');
+              setTheme(isDark ? 'light' : 'dark');
+            }}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="btn-press h-10 w-10 shrink-0 bg-card px-0 text-xs text-ink [--press:3px] sm:w-auto sm:gap-1.5 sm:px-3"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4 shrink-0 text-[hsl(var(--sun-text))]" />
+            ) : (
+              <Moon className="h-4 w-4 shrink-0 text-cobalt" />
+            )}
+            <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
+          </button>
         }
       />
       <div className="rule-thick" />
-      <header className="py-2.5 text-center">
-        <div className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-3 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-[0.12em] text-ink shadow-print-sm">
+      <header className="py-2 text-center">
+        <h1 className="masthead text-[clamp(2.8rem,11vw,4.6rem)] leading-[0.95]">{roomTitle}</h1>
+        <p className="mt-1.5 inline-flex items-center gap-1.5 font-display text-sm italic text-ink-soft">
           <span className={cn('h-2 w-2 rounded-full', room === 'locker' ? 'bg-kelly' : 'bg-pink')} aria-hidden />
           <span>{roomTagline}</span>
-        </div>
-        <h1 className="masthead mt-1 text-[clamp(2.5rem,10vw,4.3rem)] leading-[0.95]">{roomTitle}</h1>
+        </p>
       </header>
       <div className="rule-double" />
       <div ref={roomSwitchRef}>

@@ -195,6 +195,16 @@ export const CATALOG: CatalogItem[] = [
   item('tiles', 'cat', 'Kitty Tiles', ['#34B87A', '#F5B436', '#8A859C'], { price: 200 }),
   item('tiles', 'christmas', 'Holly Ornaments', ['#146B3A', '#E6A817', '#6E7D74'], { event: 'christmas', eventStage: 2 }),
   item('tiles', 'halloween', 'Potion, Pumpkin & Grave', ['#22C55E', '#E85D04', '#58516A'], { event: 'halloween', eventStage: 2 }),
+  item('tiles', 'summer', 'Pool & Sun Tiles', ['#14A89E', '#F5B436', '#5C7B8E'], { event: 'summer', eventStage: 2 }),
+  item('tiles', 'pascha', 'Cycladic Arch Tiles', ['#1463D4', '#E8AE20', '#64768E'], { event: 'pascha', eventStage: 2 }),
+  item('tiles', 'apokries', 'Carnival Harlequin', ['#189464', '#F5B014', '#6E5682'], { event: 'apokries', eventStage: 2 }),
+  item('tiles', 'muertos', 'Marigold Ofrenda Tiles', ['#14A8B8', '#F28518', '#523C6E'], { event: 'muertos', eventStage: 2 }),
+  item('tiles', 'vivamexico', 'Talavera Glaze Tiles', ['#0F7F46', '#EBAA1C', '#827366'], { event: 'vivamexico', eventStage: 2 }),
+  item('tiles', 'americana', 'Jukebox Chrome Tiles', ['#18945E', '#F5C418', '#30487D'], { event: 'americana', eventStage: 2 }),
+  item('tiles', 'newyear', 'Art Deco Champagne', ['#1B9162', '#E8B828', '#303654'], { event: 'newyear', eventStage: 2 }),
+  item('tiles', 'valentine', 'Sweetheart Candy Tiles', ['#2EAB78', '#EB4278', '#9C6C80'], { event: 'valentine', eventStage: 2 }),
+  item('tiles', 'lunar', 'Jade & Lacquer Seals', ['#188A52', '#EBA818', '#6B3836'], { event: 'lunar', eventStage: 2 }),
+  item('tiles', 'spring', 'Sakura Petal Tiles', ['#2A9666', '#F2BA2E', '#748C7E'], { event: 'spring', eventStage: 2 }),
   item('tiles', 'teamo', 'Te amo', ['#FF2E88', '#FFB3D1'], { secret: true }),
 
   // Keyboard skins.

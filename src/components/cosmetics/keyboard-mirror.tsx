@@ -2,7 +2,8 @@ import { CornerDownLeft, Delete } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
-const SAMPLES: { letter: string; state: 'correct' | 'present' | 'absent' }[] = [
+const SAMPLES: { letter: string; state?: 'correct' | 'present' | 'absent' }[] = [
+  { letter: 'A' },
   { letter: 'W', state: 'correct' },
   { letter: 'O', state: 'present' },
   { letter: 'R', state: 'absent' },

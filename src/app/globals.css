@@ -854,6 +854,72 @@ html.tiles-cat .tile[data-state='present'] {
   box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.5), inset 0 -4px 0 rgba(130, 74, 0, 0.22), 0 3px 0 #6B3D06;
 }
 
+/* ── Remaining 10 Holiday Pack Distinct Tile Skins ─────────────────────── */
+/* Summer: shimmering pool-tile caustics & sunny surfboard gloss */
+:root.tiles-summer { --tile-correct: 172 78% 36%; --tile-correct-ink: 0 0% 100%; --tile-present: 38 94% 54%; --tile-present-ink: 24 65% 12%; --tile-absent: 204 22% 46%; --tile-absent-ink: 0 0% 98%; }
+:root.dark.tiles-summer { --tile-correct: 174 72% 40%; --tile-correct-ink: 185 80% 8%; --tile-present: 40 94% 58%; --tile-present-ink: 24 70% 10%; --tile-absent: 206 28% 28%; --tile-absent-ink: 200 40% 94%; }
+html.tiles-summer .tile { border-radius: 0.7rem; box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 3px 0 #0A5378; }
+html.tiles-summer .tile[data-state='correct'] { background-image: radial-gradient(circle at 28% 26%, rgba(255,255,255,0.45) 0 6px, transparent 10px), linear-gradient(180deg, #22C7B8 0%, #0D8C85 100%); }
+html.tiles-summer .tile[data-state='present'] { background-image: linear-gradient(180deg, #FFD24C 0%, #F29A18 100%); }
+
+/* Greek Pascha: arched Cycladic blue-dome tiles & golden beeswax glow */
+:root.tiles-pascha { --tile-correct: 215 84% 44%; --tile-correct-ink: 0 0% 100%; --tile-present: 42 86% 52%; --tile-present-ink: 24 65% 12%; --tile-absent: 216 18% 48%; --tile-absent-ink: 0 0% 98%; }
+:root.dark.tiles-pascha { --tile-correct: 214 82% 52%; --tile-correct-ink: 0 0% 100%; --tile-present: 43 90% 58%; --tile-present-ink: 24 65% 10%; --tile-absent: 218 24% 28%; --tile-absent-ink: 215 40% 94%; }
+html.tiles-pascha .tile { border-radius: 44% 44% 4px 4px; border-color: #0B5ED7; box-shadow: inset 0 2px 0 rgba(255,255,255,0.55), 0 3px 0 #0B3A8C; }
+html.tiles-pascha .tile[data-state='correct'] { background-image: linear-gradient(180deg, #2278F2 0%, #0B4FC2 100%); box-shadow: inset 0 2px 0 rgba(245,199,66,0.72), 0 3px 0 #082B6B; }
+html.tiles-pascha .tile[data-state='present'] { background-image: radial-gradient(circle at 50% 24%, rgba(255,250,210,0.6) 0 6px, transparent 12px), linear-gradient(180deg, #F7C948 0%, #D99B16 100%); }
+
+/* Greek Apokries: carnival diamond harlequin & gold rim */
+:root.tiles-apokries { --tile-correct: 158 72% 34%; --tile-correct-ink: 0 0% 100%; --tile-present: 40 94% 52%; --tile-present-ink: 26 65% 10%; --tile-absent: 274 20% 42%; --tile-absent-ink: 280 40% 96%; }
+:root.dark.tiles-apokries { --tile-correct: 158 68% 40%; --tile-correct-ink: 165 65% 8%; --tile-present: 42 95% 58%; --tile-present-ink: 26 70% 10%; --tile-absent: 274 24% 28%; --tile-absent-ink: 280 40% 94%; }
+html.tiles-apokries .tile { border-radius: 0.6rem; border: 2px solid #7B2CBF; box-shadow: inset 0 0 0 1.5px rgba(250,204,21,0.45), 0 3px 0 #4C1D78; }
+html.tiles-apokries .tile[data-state='correct'] { background-image: linear-gradient(135deg, rgba(255,255,255,0.22) 25%, transparent 25% 50%, rgba(255,255,255,0.12) 50% 75%, transparent 75%), linear-gradient(180deg, #1DA874 0%, #12754F 100%); }
+html.tiles-apokries .tile[data-state='present'] { background-image: linear-gradient(180deg, #FACC15 0%, #E08E0B 100%); }
+
+/* Día de los Muertos: glowing marigold & fiesta papel-picado tiles */
+:root.tiles-muertos { --tile-correct: 186 78% 36%; --tile-correct-ink: 0 0% 100%; --tile-present: 28 95% 50%; --tile-present-ink: 24 70% 10%; --tile-absent: 270 26% 34%; --tile-absent-ink: 42 60% 95%; }
+:root.dark.tiles-muertos { --tile-correct: 186 76% 42%; --tile-correct-ink: 190 75% 8%; --tile-present: 30 96% 56%; --tile-present-ink: 24 75% 10%; --tile-absent: 270 28% 26%; --tile-absent-ink: 42 60% 94%; }
+html.tiles-muertos .tile { border-radius: 0.45rem; border: 2px solid #FF9E2C; box-shadow: inset 0 0 0 1.5px rgba(181,23,158,0.45), 0 3px 0 #1C0D30; }
+html.tiles-muertos .tile[data-state='correct'] { background-image: radial-gradient(circle at 50% 50%, rgba(255,255,255,0.2) 0 4px, transparent 5px), linear-gradient(180deg, #1CC4D4 0%, #0C8494 100%); }
+html.tiles-muertos .tile[data-state='present'] { background-image: radial-gradient(circle at 25% 25%, rgba(255,235,160,0.45) 0 5px, transparent 9px), linear-gradient(180deg, #FFA62E 0%, #DF6408 100%); }
+
+/* Viva México: glazed Puebla Talavera ceramic tiles */
+:root.tiles-vivamexico { --tile-correct: 150 78% 28%; --tile-correct-ink: 0 0% 100%; --tile-present: 40 90% 50%; --tile-present-ink: 24 70% 10%; --tile-absent: 26 16% 46%; --tile-absent-ink: 42 60% 96%; }
+:root.dark.tiles-vivamexico { --tile-correct: 150 68% 36%; --tile-correct-ink: 0 0% 100%; --tile-present: 42 92% 56%; --tile-present-ink: 24 70% 10%; --tile-absent: 150 16% 26%; --tile-absent-ink: 42 60% 94%; }
+html.tiles-vivamexico .tile { border-radius: 0.35rem; border: 2px solid #0C7540; box-shadow: inset 0 0 0 2px rgba(255,253,248,0.38), 0 3px 0 #8E141B; }
+html.tiles-vivamexico .tile[data-state='correct'] { background-image: linear-gradient(180deg, #169454 0%, #0A6336 100%); }
+html.tiles-vivamexico .tile[data-state='present'] { background-image: linear-gradient(180deg, #F7C43D 0%, #D98E10 100%); }
+
+/* Star-Spangled Kitsch: gleaming 50s chrome-diner jukebox tiles */
+:root.tiles-americana { --tile-correct: 154 72% 34%; --tile-correct-ink: 0 0% 100%; --tile-present: 45 94% 52%; --tile-present-ink: 226 60% 12%; --tile-absent: 224 44% 34%; --tile-absent-ink: 0 0% 98%; }
+:root.dark.tiles-americana { --tile-correct: 154 68% 40%; --tile-correct-ink: 160 70% 8%; --tile-present: 46 96% 56%; --tile-present-ink: 226 65% 10%; --tile-absent: 224 38% 26%; --tile-absent-ink: 0 0% 96%; }
+html.tiles-americana .tile { border-radius: 0.5rem; border: 2px solid #1242A8; box-shadow: inset 0 2px 0 rgba(255,255,255,0.62), 0 3px 0 #C41825; }
+html.tiles-americana .tile[data-state='correct'] { background-image: linear-gradient(180deg, rgba(255,255,255,0.36) 0 46%, transparent 50%), linear-gradient(180deg, #1CA86B 0%, #107046 100%); }
+html.tiles-americana .tile[data-state='present'] { background-image: linear-gradient(180deg, rgba(255,255,255,0.44) 0 46%, transparent 50%), linear-gradient(180deg, #FACC15 0%, #D99B08 100%); }
+
+/* New Year's Eve: Art Deco champagne-gold & obsidian tuxedo tiles */
+:root.tiles-newyear { --tile-correct: 156 68% 34%; --tile-correct-ink: 45 100% 97%; --tile-present: 44 88% 54%; --tile-present-ink: 230 50% 10%; --tile-absent: 228 28% 26%; --tile-absent-ink: 45 70% 92%; }
+:root.dark.tiles-newyear { --tile-correct: 156 64% 40%; --tile-correct-ink: 165 65% 8%; --tile-present: 45 92% 58%; --tile-present-ink: 230 55% 10%; --tile-absent: 228 30% 22%; --tile-absent-ink: 45 70% 90%; }
+html.tiles-newyear .tile { border-radius: 0.25rem; border: 2px solid #D4A017; box-shadow: inset 0 0 0 1.5px rgba(247,210,89,0.5), 0 3px 0 #0B0E1D; }
+html.tiles-newyear .tile[data-state='present'] { background-image: linear-gradient(135deg, #FFF0A8 0%, #E5B024 45%, #B8800C 100%); }
+
+/* Valentine's Day: plump pastel conversation-heart candy tiles */
+:root.tiles-valentine { --tile-correct: 156 58% 42%; --tile-correct-ink: 0 0% 100%; --tile-present: 342 82% 58%; --tile-present-ink: 0 0% 100%; --tile-absent: 334 18% 52%; --tile-absent-ink: 340 60% 98%; }
+:root.dark.tiles-valentine { --tile-correct: 156 56% 46%; --tile-correct-ink: 160 65% 8%; --tile-present: 342 84% 64%; --tile-present-ink: 340 60% 10%; --tile-absent: 334 22% 30%; --tile-absent-ink: 340 50% 94%; }
+html.tiles-valentine .tile { border-radius: 36%; border: 2px solid #D92662; box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), inset 0 -4px 0 rgba(140,20,64,0.18), 0 3px 0 #8E1642; }
+
+/* Lunar New Year: imperial red lacquer & jade-gold seal tiles */
+:root.tiles-lunar { --tile-correct: 152 68% 32%; --tile-correct-ink: 45 100% 96%; --tile-present: 42 90% 52%; --tile-present-ink: 10 60% 12%; --tile-absent: 4 32% 32%; --tile-absent-ink: 42 75% 94%; }
+:root.dark.tiles-lunar { --tile-correct: 152 62% 38%; --tile-correct-ink: 45 100% 96%; --tile-present: 44 92% 58%; --tile-present-ink: 10 65% 10%; --tile-absent: 4 36% 24%; --tile-absent-ink: 42 75% 92%; }
+html.tiles-lunar .tile { border-radius: 0.25rem; border: 2px solid #E5A214; box-shadow: inset 0 0 0 1.5px rgba(250,208,70,0.52), 0 3px 0 #5C0B0F; }
+html.tiles-lunar .tile[data-state='correct'] { background-image: linear-gradient(180deg, #1E945A 0%, #11663D 100%); }
+html.tiles-lunar .tile[data-state='present'] { background-image: linear-gradient(180deg, #FAD046 0%, #D99610 100%); }
+
+/* Spring Equinox: dewy sakura-leaf porcelain tiles */
+:root.tiles-spring { --tile-correct: 152 56% 38%; --tile-correct-ink: 0 0% 100%; --tile-present: 42 90% 56%; --tile-present-ink: 26 60% 12%; --tile-absent: 146 14% 52%; --tile-absent-ink: 0 0% 98%; }
+:root.dark.tiles-spring { --tile-correct: 152 54% 44%; --tile-correct-ink: 155 65% 8%; --tile-present: 44 92% 60%; --tile-present-ink: 26 65% 10%; --tile-absent: 148 18% 28%; --tile-absent-ink: 140 35% 94%; }
+html.tiles-spring .tile { border-radius: 38% 12% 38% 12%; border: 2px solid #D95B86; box-shadow: inset 0 2px 0 rgba(255,255,255,0.6), 0 3px 0 #227C54; }
+
 /* ── Keyboard skins (html.keys-*) ────────────────────────────────────── */
 /* Key skins change shape and finish; their colours come from the theme, so any
    skin sits right on any theme in light or dark. */

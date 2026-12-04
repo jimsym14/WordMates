@@ -19,6 +19,7 @@ export function PageBar({
   onBack,
   backLabel = 'Back to front page',
   extra,
+  centerSlot,
   rightSlot,
   dockSettingsOnly = false,
   alwaysShowTitle = false,
@@ -29,6 +30,8 @@ export function PageBar({
   backLabel?: string;
   /** Small controls after the back button (e.g. refresh). */
   extra?: ReactNode;
+  /** Optional center element rendered in place of the scrolled title text. */
+  centerSlot?: ReactNode;
   /** Controls placed on the right side right before the dock. */
   rightSlot?: ReactNode;
   /** Hide sound and friends buttons in the dock, keeping only settings. */
@@ -72,15 +75,19 @@ export function PageBar({
           <ArrowLeft className="h-5 w-5" />
         </button>
         {extra}
-        <p
-          className={cn(
-            'masthead min-w-0 flex-1 truncate pl-1 text-[1.6rem] leading-none transition-[opacity,transform] duration-200',
-            showTitle ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'
-          )}
-          aria-hidden={!showTitle}
-        >
-          {title}
-        </p>
+        {centerSlot ? (
+          <div className="flex min-w-0 flex-1 items-center justify-center px-1">{centerSlot}</div>
+        ) : (
+          <p
+            className={cn(
+              'masthead min-w-0 flex-1 truncate pl-1 text-[1.6rem] leading-none transition-[opacity,transform] duration-200',
+              showTitle ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-1 opacity-0'
+            )}
+            aria-hidden={!showTitle}
+          >
+            {title}
+          </p>
+        )}
         {rightSlot}
         <InlineDock className="shrink-0" settingsOnly={dockSettingsOnly} />
       </div>

@@ -78,11 +78,10 @@ const stageList = (
   s2: Omit<EventStage, 'stage' | 'rewardId' | 'coins'>,
   s3: Omit<EventStage, 'stage' | 'rewardId' | 'coins'>,
   s4: Omit<EventStage, 'stage' | 'rewardId' | 'coins'>,
-  s5: Omit<EventStage, 'stage' | 'rewardId' | 'coins'>,
-  stage2Bonus?: string
+  s5: Omit<EventStage, 'stage' | 'rewardId' | 'coins'>
 ): [EventStage, EventStage, EventStage, EventStage, EventStage] => [
   { stage: 1, ...s1, rewardId: `paper:${id}`, coins: 20 },
-  { stage: 2, ...s2, rewardId: `keys:${id}`, ...(stage2Bonus ? { bonusRewardId: stage2Bonus } : {}), coins: 25 },
+  { stage: 2, ...s2, rewardId: `keys:${id}`, bonusRewardId: `tiles:${id}`, coins: 25 },
   { stage: 3, ...s3, rewardId: `banner:${id}`, coins: 35 },
   { stage: 4, ...s4, rewardId: `frame:${id}`, coins: 45 },
   { stage: 5, ...s5, rewardId: `theme:${id}`, coins: 100 },
@@ -104,8 +103,7 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
       { title: 'Festive Mornings', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
       { title: 'Sharp Elf', description: 'Solve 4 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 4 },
       { title: 'Sleigh-Speed Sprint', description: 'Solve 7+ words in a single Speed run', metric: 'speedBest', target: 7 },
-      { title: 'North Pole Champion', description: 'Win 12 matches during December', metric: 'wins', target: 12 },
-      'tiles:christmas'
+      { title: 'North Pole Champion', description: 'Win 12 matches during December', metric: 'wins', target: 12 }
     ),
   },
   {
@@ -285,8 +283,7 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
       { title: 'Midnight Reader', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
       { title: 'Dark Spellcaster', description: 'Find a 7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
       { title: 'Witching Hour', description: 'Solve 3 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 3 },
-      { title: 'Lord of the Haunt', description: 'Beat the Sharp bot or win a Ranked match', metric: 'sharpWins', target: 1 },
-      'tiles:halloween'
+      { title: 'Lord of the Haunt', description: 'Beat the Sharp bot or win a Ranked match', metric: 'sharpWins', target: 1 }
     ),
   },
   {

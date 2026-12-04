@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { ArrowLeftRight, Check, Coins, Dices, Palette, Pipette, RotateCcw } from 'lucide-react';
+import { ArrowLeftRight, Check, Coins, Dices, Eye, EyeOff, Palette, Pipette, RotateCcw } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
@@ -70,6 +70,7 @@ export function InkStudioDialog({
   const { playSound } = useSound();
   const [channel, setChannel] = useState<'primary' | 'secondary'>('primary');
   const [draft, setDraft] = useState<PatternColors | null>(savedColors);
+  const [hideProfile, setHideProfile] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -78,6 +79,7 @@ export function InkStudioDialog({
     if (!open || !item) return;
     setDraft(savedColors);
     setChannel('primary');
+    setHideProfile(false);
     setSaving(false);
     setError(null);
   }, [open, item, savedColors]);
@@ -197,44 +199,73 @@ export function InkStudioDialog({
             <Banner
               banner={previewBannerKey}
               colors={previewBannerColors}
-              className="flex items-center gap-3 p-3.5 sm:gap-4 sm:p-4"
+              className="flex min-h-[6.6rem] items-center gap-3 p-3.5 sm:min-h-[7rem] sm:gap-4 sm:p-4"
             >
-              <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
-                <ProfileFrame
-                  name={previewProfile.username}
-                  src={previewProfile.photoURL}
-                  frame={previewFrameKey}
-                  colors={previewFrameColors}
-                  size={74}
-                />
-              </span>
-              <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-2 shadow-print-sm">
-                <p className="truncate font-display text-lg font-extrabold leading-tight sm:text-xl">
-                  <NameInk ink={previewProfile.inkKey}>{previewProfile.username ?? 'You'}</NameInk>
-                </p>
-                <TitleLine title={previewProfile.titleKey} />
-                {typeof previewProfile.level === 'number' && (
-                  <div className="mt-1 flex items-center gap-2 text-xs">
-                    <span className="shrink-0 font-bold">Level {previewProfile.level}</span>
-                    <span className="relative h-2 flex-1 overflow-hidden rounded-full border border-ink bg-card" aria-hidden>
-                      <span
-                        className="absolute inset-y-0 left-0 bg-pink"
-                        style={{ width: `${(previewProfile.levelPct ?? 0) * 100}%` }}
-                      />
-                    </span>
+              <div
+                className={cn(
+                  'flex w-full items-center gap-3 transition-opacity duration-150 sm:gap-4',
+                  slot === 'banner' && hideProfile && 'pointer-events-none opacity-0'
+                )}
+                aria-hidden={slot === 'banner' && hideProfile}
+              >
+                <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
+                  <ProfileFrame
+                    name={previewProfile.username}
+                    src={previewProfile.photoURL}
+                    frame={previewFrameKey}
+                    colors={previewFrameColors}
+                    size={74}
+                  />
+                </span>
+                <div className="relative min-w-0 flex-1 rounded-md border-2 border-ink bg-paper/95 px-3 py-2 shadow-print-sm">
+                  <p className="truncate font-display text-lg font-extrabold leading-tight sm:text-xl">
+                    <NameInk ink={previewProfile.inkKey}>{previewProfile.username ?? 'You'}</NameInk>
+                  </p>
+                  <TitleLine title={previewProfile.titleKey} />
+                  {typeof previewProfile.level === 'number' && (
+                    <div className="mt-1 flex items-center gap-2 text-xs">
+                      <span className="shrink-0 font-bold">Level {previewProfile.level}</span>
+                      <span className="relative h-2 flex-1 overflow-hidden rounded-full border border-ink bg-card" aria-hidden>
+                        <span
+                          className="absolute inset-y-0 left-0 bg-pink"
+                          style={{ width: `${(previewProfile.levelPct ?? 0) * 100}%` }}
+                        />
+                      </span>
+                    </div>
+                  )}
+                </div>
+                {typeof previewProfile.coins === 'number' && (
+                  <div className="relative hidden shrink-0 items-center gap-1 rounded-md border-2 border-ink bg-sun px-2.5 py-1.5 text-on-sun shadow-print-sm min-[420px]:flex">
+                    <Coins className="h-3.5 w-3.5" />
+                    <span className="numeral text-base font-black">{previewProfile.coins}</span>
                   </div>
                 )}
               </div>
-              {typeof previewProfile.coins === 'number' && (
-                <div className="relative hidden shrink-0 items-center gap-1 rounded-md border-2 border-ink bg-sun px-2.5 py-1.5 text-on-sun shadow-print-sm min-[420px]:flex">
-                  <Coins className="h-3.5 w-3.5" />
-                  <span className="numeral text-base font-black">{previewProfile.coins}</span>
-                </div>
-              )}
             </Banner>
           </div>
-          <div className="mt-2 flex items-center justify-between text-[0.72rem] font-semibold text-ink-soft">
-            <span>Live preview</span>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[0.72rem] font-semibold text-ink-soft">
+            <div className="flex items-center gap-2">
+              <span>Live preview</span>
+              {slot === 'banner' && (
+                <button
+                  type="button"
+                  aria-pressed={hideProfile}
+                  onClick={() => {
+                    playSound('quick_pop');
+                    setHideProfile((v) => !v);
+                  }}
+                  className={cn(
+                    'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] px-2 text-[0.68rem] font-bold transition-colors',
+                    hideProfile
+                      ? 'border-ink bg-ink text-paper'
+                      : 'border-ink/30 bg-card text-ink hover:border-ink'
+                  )}
+                >
+                  {hideProfile ? <Eye className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                  <span>{hideProfile ? 'Show user box' : 'Hide user box'}</span>
+                </button>
+              )}
+            </div>
             <span>
               {isDefault
                 ? slot === 'banner'
