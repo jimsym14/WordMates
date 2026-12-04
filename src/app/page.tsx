@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { WordsTitle } from '@/components/words-title';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Compass, HelpCircle, MessageCircle, Palette, Puzzle, Route, Shuffle, Swords, Trophy, User, Zap, type LucideIcon } from 'lucide-react';
+import { ArrowRight, Compass, Drama, Grid2x2, HelpCircle, MessageCircle, Palette, Puzzle, Route, Shuffle, Swords, Trophy, User, Zap, type LucideIcon } from 'lucide-react';
 import { WORD_GAMES, type WordGameId } from '@/lib/play/modes';
 import { usePlayLauncher } from '@/components/play/play-launcher';
 import { useRewards } from '@/components/rewards-provider';
@@ -200,7 +200,7 @@ export default function FrontPage() {
               <span className="text-xs text-ink-soft">Pick your poison</span>
             </h3>
             {/* On desktop this row takes up any height the right column has over the left, so both end on one line */}
-            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4 sm:gap-4 lg:flex-1 lg:auto-rows-fr short:mt-2.5">
+            <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:flex-1 lg:auto-rows-fr short:mt-2.5">
               {WORD_GAMES.map((g, i) => (
                 <ModeCard
                   key={g.id}
@@ -218,6 +218,20 @@ export default function FrontPage() {
                   art={<ModeArt mode={g.id} className="origin-left scale-90" />}
                 />
               ))}
+              <ModeCard
+                icon={<Drama className="h-5 w-5" />}
+                title="Imposter"
+                body="Blend in, don’t blink"
+                accent="tomato"
+                onClick={() => {
+                  playSound('pop_tap');
+                  launcher.openImposter();
+                }}
+                tilt={0.7}
+                idle={8}
+                compact
+                art={<ModeArt mode="imposter" className="origin-left scale-90" />}
+              />
             </ul>
 
           </section>
@@ -261,6 +275,7 @@ const GAME_ICONS: Record<WordGameId, React.ReactNode> = {
   trail: <Route className="h-5 w-5" />,
   splice: <Puzzle className="h-5 w-5" />,
   asks: <HelpCircle className="h-5 w-5" />,
+  crossword: <Grid2x2 className="h-5 w-5" />,
 };
 
 /** Equal-height play card: icon and arrow share the top line so the title always has the full width. */

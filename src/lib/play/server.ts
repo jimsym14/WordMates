@@ -4,7 +4,7 @@
  * the dictionary, timed games stop accepting words when the clock runs out, and the
  * Twenty-One secret never leaves the server until the game is over.
  */
-import { randomInt } from 'node:crypto';
+import { createHash, randomInt } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 
 import { adminDb } from '@/lib/firebase-admin';
@@ -35,6 +35,7 @@ import {
   GUESS_ANSWERS,
   newDuel,
   QUESTION_ANSWER_IDS,
+  type CrosswordVariant,
   type DuelMethod,
   type DuelState,
   openScore,
@@ -47,6 +48,22 @@ import {
   type PlayGameId,
   type PlayStyle,
 } from './modes';
+import { botCrosswordRun, crosswordScore, makeCrosswordBoard } from './crossword';
+import {
+  cleanImposterConfig,
+  clueLeaksSecret,
+  IMPOSTER_CHAT_MAX,
+  IMPOSTER_CLUE_MAX,
+  IMPOSTER_DECK,
+  IMPOSTER_MIN_PLAYERS,
+  matchesSecretWord,
+  newImposterServerState,
+  tallyImposterVotes,
+  type ImposterClientState,
+  type ImposterConfig,
+  type ImposterRoundOutcome,
+  type ImposterServerState,
+} from './imposter';
 import { cleanSpeedSetup, SPEED_TRIES, speedDeadline, speedSolved, speedTries, speedWord, type SpeedSetup } from './speed';
 import { fiveLetterWords, playDictionary } from './dictionary.server';
 import { recordPair } from './pairs.server';
@@ -102,6 +119,12 @@ export interface PlayDoc {
   speed?: SpeedSetup & { log: Record<string, number[]> };
   /** Anything duel, after the round: each player's answer to "swap roles?". */
   next?: { votes: Record<string, NextVote>; outcome?: 'swap' | 'keep' | 'dice' } | null;
+  /** Crossword: Dictionary ('clues') or Codeword ('cipher'), solved entry IDs, and reveal counts. */
+  crosswordVariant?: CrosswordVariant;
+  cwSolved?: Record<string, string[]>;
+  cwReveals?: Record<string, number>;
+  /** Imposter party table state (server-authoritative, secrets stripped in readPlay). */
+  imposter?: ImposterServerState | null;
 }
 
 /** After a round the table suggests swapping. Both swap: they swap. Both keep: same asker. Split: dice. */
@@ -143,6 +166,10 @@ async function createPlayRef() {
   return adminDb.collection(PLAYS).doc();
 }
 
+function hashPasscode(raw: string): string {
+  return createHash('sha256').update(raw.trim()).digest('hex');
+}
+
 export async function createPlay(
   user: RequestUser,
   input: {
@@ -153,6 +180,9 @@ export async function createPlay(
     wordForThem?: string | null;
     seed?: string;
     variant?: AsksVariant;
+    crosswordVariant?: CrosswordVariant;
+    imposterConfig?: Partial<ImposterConfig> | null;
+    passcode?: string | null;
     speed?: Partial<SpeedSetup> | null;
   }
 ) {
@@ -161,7 +191,15 @@ export async function createPlay(
   // An open round needs a person on the other side to answer.
   // Twenty-One has no co-op: one secret, one asker. Treat an old co-op request as versus.
   // Speed comes here only to race a friend; solo Speed stays on its own page.
-  const style: PlayStyle = open || game === 'speed' || (game === 'asks' && input.style === 'coop') ? 'pvp' : input.style;
+  // Imposter is always a party table (3–10 players).
+  const style: PlayStyle =
+    game === 'imposter'
+      ? 'party'
+      : open || game === 'speed' || (game === 'asks' && input.style === 'coop')
+        ? 'pvp'
+        : input.style === 'party'
+          ? 'solo'
+          : input.style;
   const seed = input.seed ?? newSeed();
   const now = new Date().toISOString();
   const doc: PlayDoc = {
@@ -178,7 +216,7 @@ export async function createPlay(
     status: style === 'solo' || style === 'bot' ? 'live' : 'open',
     day: today(),
     createdAt: now,
-    startedAt: {},
+    startedAt: game === 'crossword' ? { [user.uid]: Date.now() } : {},
     finishedAt: {},
     words: {},
     result: null,
@@ -187,6 +225,19 @@ export async function createPlay(
 
   if (game === 'speed') {
     doc.speed = { ...cleanSpeedSetup(input.speed), log: {} };
+  } else if (game === 'crossword') {
+    doc.crosswordVariant = input.crosswordVariant === 'cipher' ? 'cipher' : 'clues';
+    doc.cwSolved = {};
+    doc.cwReveals = {};
+  } else if (game === 'imposter') {
+    const cfg = cleanImposterConfig(input.imposterConfig);
+    const rawCode = typeof input.passcode === 'string' ? input.passcode.trim() : '';
+    const passcodeHash = cfg.visibility === 'private' && rawCode ? hashPasscode(rawCode) : null;
+    if (cfg.visibility === 'private' && !passcodeHash) {
+      cfg.visibility = 'public';
+    }
+    doc.imposter = newImposterServerState(cfg, passcodeHash);
+    doc.imposter.scores[user.uid] = 0;
   } else if (open) {
     doc.variant = 'open';
     doc.qa = {};
@@ -227,13 +278,39 @@ export async function createPlay(
   return ref.id;
 }
 
-export async function joinPlay(user: RequestUser, id: string, wordForThem?: string | null) {
+export async function joinPlay(user: RequestUser, id: string, wordForThem?: string | null, passcode?: string | null) {
   const ref = adminDb.collection(PLAYS).doc(id);
   const words5 = await fiveLetterWords();
   await adminDb.runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data() as PlayDoc | undefined;
     if (!d) throw new ApiError(404, 'This game no longer exists');
     if (d.players.includes(user.uid)) return;
+
+    if (d.game === 'imposter' && d.imposter) {
+      if (d.imposter.phase !== 'lobby' && d.imposter.phase !== 'reveal') {
+        throw new ApiError(409, 'Round is in progress — catch the next one', { code: 'in_progress' });
+      }
+      if (d.players.length >= d.imposter.config.maxPlayers) {
+        throw new ApiError(409, 'This table is full', { code: 'full' });
+      }
+      if (d.imposter.passcodeHash) {
+        const raw = String(passcode ?? '').trim();
+        const ok = raw === d.imposter.passcodeHash || (raw.length > 0 && hashPasscode(raw) === d.imposter.passcodeHash);
+        if (!ok) throw new ApiError(403, 'Wrong table passcode', { code: 'bad_passcode' });
+      }
+      const patch: Patch = {
+        players: [...d.players, user.uid],
+        activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+        absentClosesAt: null,
+        [`names.${user.uid}`]: nameOf(user),
+      };
+      if (d.imposter.scores?.[user.uid] === undefined) {
+        patch[`imposter.scores.${user.uid}`] = 0;
+      }
+      tx.update(ref, patch);
+      return;
+    }
+
     if (d.status !== 'open' || d.players.length >= 2) throw new ApiError(409, 'This game is full', { code: 'full' });
     if (d.invitee && d.invitee !== user.uid) throw new ApiError(403, 'This invite is for someone else', { code: 'not_invited' });
     const patch: Patch = {
@@ -243,7 +320,9 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       [`names.${user.uid}`]: nameOf(user),
       status: 'live',
     };
-    if (d.variant === 'open' && d.duel) {
+    if (d.game === 'crossword') {
+      patch[`startedAt.${user.uid}`] = Date.now();
+    } else if (d.variant === 'open' && d.duel) {
       // Nothing to write yet: the table decides who picks the secret.
     } else if (d.variant === 'open') {
       patch[`secrets.${user.uid}`] = d.pendingSecret;
@@ -275,6 +354,35 @@ export async function leavePlay(user: RequestUser, id: string): Promise<{ delete
     if (remaining.length === 0 && d.status !== 'done') {
       tx.delete(ref);
       deleted = true;
+      return;
+    }
+    if (d.game === 'imposter' && d.imposter) {
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      const patch: Patch = {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+      };
+      if (d.createdBy === user.uid && remaining.length > 0) {
+        patch.createdBy = remaining[0];
+      }
+      if (d.imposter.phase === 'briefing') {
+        const nextReady = d.imposter.readyIds.filter((p) => p !== user.uid);
+        patch['imposter.readyIds'] = nextReady;
+        if (remaining.length >= 2 && remaining.every((p) => nextReady.includes(p))) {
+          patch['imposter.phase'] = 'clues';
+        }
+      } else if (d.imposter.phase === 'clues') {
+        const curSpeaker = d.imposter.turnOrder[d.imposter.turnIndex % Math.max(1, d.imposter.turnOrder.length)];
+        if (curSpeaker === user.uid) {
+          const nextIdx = d.imposter.turnIndex + 1;
+          patch['imposter.turnIndex'] = nextIdx;
+          if (nextIdx >= d.imposter.turnOrder.length * d.imposter.config.clueRounds) {
+            patch['imposter.phase'] = 'vote';
+          }
+        }
+      }
+      tx.update(ref, patch);
       return;
     }
     if (d.status === 'open') {
@@ -368,7 +476,7 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   const word = String(raw ?? '').toLowerCase().trim();
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
-  if (d.game === 'asks' || d.game === 'speed') throw new ApiError(400, 'Wrong game');
+  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter') throw new ApiError(400, 'Wrong game');
   if (d.finishedAt[user.uid]) throw new ApiError(409, 'Your round is over', { code: 'finished' });
   const started = d.startedAt[user.uid];
   const secs = secondsOf(d.game);
@@ -521,6 +629,457 @@ export async function finishPlay(user: RequestUser, id: string) {
     await ref.update(patch);
   } else if (!d.finishedAt[user.uid]) await ref.update({ [`finishedAt.${user.uid}`]: Date.now() });
   await maybeFinalize(id);
+}
+
+/* ── Crossword ────────────────────────────────────────────────────────── */
+
+export async function submitCrosswordWord(user: RequestUser, id: string, entryId: string, rawWord: string) {
+  const word = String(rawWord ?? '').toLowerCase().trim();
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let allDone = false;
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    mustPlay(d, user.uid);
+    if (d.game !== 'crossword') throw new ApiError(400, 'Wrong game');
+    if (d.finishedAt[user.uid] || d.status === 'done') return;
+
+    const board = makeCrosswordBoard(d.seed);
+    const entry = board.entries.find((e) => e.id === entryId);
+    if (!entry || entry.word !== word) throw new ApiError(400, 'Not the right word', { code: 'not_word' });
+
+    const prevSolved = d.cwSolved?.[user.uid] ?? [];
+    if (prevSolved.includes(entryId)) return;
+    const nextSolved = [...prevSolved, entryId];
+    const prevWords = d.words[user.uid] ?? [];
+    const nextWords = prevWords.includes(entry.word) ? prevWords : [...prevWords, entry.word];
+    const now = Date.now();
+    const patch: Patch = {
+      [`cwSolved.${user.uid}`]: nextSolved,
+      [`words.${user.uid}`]: nextWords,
+    };
+    if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = now;
+
+    // Check if the entire grid is now solved (individually, or together in co-op).
+    const solvedUnion = new Set<string>(nextSolved);
+    if (d.style === 'coop') {
+      for (const [p, list] of Object.entries(d.cwSolved ?? {})) {
+        if (p !== user.uid) for (const x of list) solvedUnion.add(x);
+      }
+    }
+    if (solvedUnion.size >= board.entries.length) {
+      allDone = true;
+      const finishers = d.style === 'coop' ? d.players : [user.uid];
+      for (const p of finishers) {
+        if (!d.finishedAt[p]) patch[`finishedAt.${p}`] = now;
+      }
+    }
+    tx.update(ref, patch);
+  });
+  if (allDone) await maybeFinalize(id);
+  return { ok: true as const, done: allDone };
+}
+
+export async function revealCrosswordHint(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    mustPlay(d, user.uid);
+    if (d.game !== 'crossword') throw new ApiError(400, 'Wrong game');
+    if (d.finishedAt[user.uid] || d.status === 'done') return;
+    const prev = d.cwReveals?.[user.uid] ?? 0;
+    const patch: Patch = { [`cwReveals.${user.uid}`]: prev + 1 };
+    if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = Date.now();
+    tx.update(ref, patch);
+  });
+  return { ok: true as const };
+}
+
+/* ── Imposter party table ─────────────────────────────────────────────── */
+
+function cryptoShuffle<T>(arr: readonly T[]): T[] {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = randomInt(i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function resolveImposterTally(d: PlayDoc, imp: ImposterServerState, votes: Record<string, string>): Patch {
+  const { tally, votedOutId, tie } = tallyImposterVotes(votes);
+  const patch: Patch = { 'imposter.votes': votes };
+
+  // If an imposter was clearly voted out, give them one desperate shot to steal!
+  if (votedOutId && imp.imposterIds.includes(votedOutId)) {
+    patch['imposter.phase'] = 'last_guess';
+    patch['imposter.caughtImposterId'] = votedOutId;
+    return patch;
+  }
+
+  // Otherwise imposters survive the vote!
+  const pointsAwarded: Record<string, number> = {};
+  const nextScores: Record<string, number> = { ...imp.scores };
+  for (const p of d.players) {
+    let pts = 0;
+    if (imp.imposterIds.includes(p)) {
+      pts = 250;
+    } else if (votes[p] && imp.imposterIds.includes(votes[p])) {
+      // Sharp crewmate who still spotted the imposter even though the table missed.
+      pts = 100;
+    }
+    pointsAwarded[p] = pts;
+    nextScores[p] = (nextScores[p] ?? 0) + pts;
+  }
+  const outcome: ImposterRoundOutcome = {
+    winner: 'imposter',
+    reason: tie ? 'tie' : 'survived',
+    votedOutId,
+    tally,
+    lastGuess: null,
+    pointsAwarded,
+  };
+  patch['imposter.phase'] = 'reveal';
+  patch['imposter.scores'] = nextScores;
+  patch['imposter.outcome'] = outcome;
+  patch['imposter.caughtImposterId'] = null;
+  return patch;
+}
+
+export async function imposterUpdateConfig(user: RequestUser, id: string, rawConfig: unknown, passcode?: string | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change table rules');
+    if (d.imposter.phase !== 'lobby' && d.imposter.phase !== 'reveal') {
+      throw new ApiError(409, 'Finish this round before changing rules');
+    }
+    const cfg = cleanImposterConfig({ ...d.imposter.config, ...(rawConfig && typeof rawConfig === 'object' ? rawConfig : {}) });
+    const patch: Patch = { 'imposter.config': cfg };
+    if (cfg.visibility === 'public') {
+      patch['imposter.passcodeHash'] = null;
+    } else if (typeof passcode === 'string' && passcode.trim().length > 0) {
+      patch['imposter.passcodeHash'] = hashPasscode(passcode);
+    } else if (!d.imposter.passcodeHash) {
+      cfg.visibility = 'public';
+      patch['imposter.config'] = cfg;
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function imposterStart(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can deal the cards');
+    if (d.imposter.phase !== 'lobby' && d.imposter.phase !== 'reveal') {
+      throw new ApiError(409, 'A round is already running');
+    }
+    if (d.players.length < IMPOSTER_MIN_PLAYERS) {
+      throw new ApiError(409, `Need at least ${IMPOSTER_MIN_PLAYERS} players to deal`);
+    }
+
+    const cfg = d.imposter.config;
+    const categoryPool =
+      cfg.category === 'All mixed'
+        ? IMPOSTER_DECK
+        : IMPOSTER_DECK.filter((w) => w.category === cfg.category);
+    const used = new Set(d.imposter.usedWords ?? []);
+    let fresh = categoryPool.filter((w) => !used.has(w.word));
+    let nextUsed = [...(d.imposter.usedWords ?? [])];
+    if (fresh.length === 0) {
+      fresh = categoryPool.length ? categoryPool : IMPOSTER_DECK;
+      nextUsed = [];
+    }
+    const chosen = fresh[randomInt(fresh.length)];
+    nextUsed.push(chosen.word);
+
+    const impCount = d.players.length >= 6 ? Math.min(2, cfg.imposterCount) : 1;
+    const imposterIds = cryptoShuffle(d.players).slice(0, impCount);
+    const turnOrder = cryptoShuffle(d.players);
+    const scores = { ...d.imposter.scores };
+    for (const p of d.players) if (scores[p] === undefined) scores[p] = 0;
+
+    tx.update(ref, {
+      status: 'live',
+      'imposter.phase': 'briefing',
+      'imposter.round': (d.imposter.round ?? 0) + 1,
+      'imposter.usedWords': nextUsed,
+      'imposter.secretWord': chosen.word,
+      'imposter.secretCategory': chosen.category,
+      'imposter.imposterIds': imposterIds,
+      'imposter.readyIds': [],
+      'imposter.turnOrder': turnOrder,
+      'imposter.turnIndex': 0,
+      'imposter.clues': [],
+      'imposter.votes': {},
+      'imposter.caughtImposterId': null,
+      'imposter.outcome': null,
+      'imposter.scores': scores,
+    });
+  });
+}
+
+export async function imposterReady(user: RequestUser, id: string, forceStart = false) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    if (d.imposter.phase !== 'briefing') return;
+    const ready = Array.from(new Set([...d.imposter.readyIds, user.uid]));
+    const patch: Patch = { 'imposter.readyIds': ready };
+    const allReady = d.players.every((p) => ready.includes(p));
+    if (allReady || (forceStart && d.createdBy === user.uid)) {
+      patch['imposter.phase'] = 'clues';
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function imposterClue(user: RequestUser, id: string, rawText: unknown) {
+  const text = cleanText(rawText, IMPOSTER_CLUE_MAX);
+  if (text.length < 1 || !/[\p{L}\p{N}]/u.test(text)) {
+    throw new ApiError(400, 'Write a clue first');
+  }
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const imp = d.imposter;
+    if (imp.phase !== 'clues') throw new ApiError(409, 'Not clue time right now');
+    const order = imp.turnOrder.filter((p) => d.players.includes(p));
+    if (!order.length) throw new ApiError(409, 'No active players');
+    const speaker = order[imp.turnIndex % order.length];
+    if (speaker !== user.uid) throw new ApiError(403, 'Wait for your turn');
+
+    const isImposter = imp.imposterIds.includes(user.uid);
+    if (!isImposter && imp.secretWord && clueLeaksSecret(text, imp.secretWord)) {
+      throw new ApiError(400, 'Careful — your clue contains the secret word!');
+    }
+
+    const lap = Math.floor(imp.turnIndex / order.length) + 1;
+    const nextClues = [...imp.clues, { uid: user.uid, round: lap, text, at: Date.now() }];
+    const nextIdx = imp.turnIndex + 1;
+    const patch: Patch = {
+      'imposter.clues': nextClues,
+      'imposter.turnIndex': nextIdx,
+    };
+    if (nextIdx >= order.length * imp.config.clueRounds) {
+      patch['imposter.phase'] = 'vote';
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function imposterSkipTurn(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const imp = d.imposter;
+    if (imp.phase !== 'clues') return;
+    const order = imp.turnOrder.filter((p) => d.players.includes(p));
+    if (!order.length) return;
+    const speaker = order[imp.turnIndex % order.length];
+    if (user.uid !== speaker && user.uid !== d.createdBy) {
+      throw new ApiError(403, 'Only the host or speaker can skip this turn');
+    }
+    const lap = Math.floor(imp.turnIndex / order.length) + 1;
+    const nextClues = [...imp.clues, { uid: speaker, round: lap, text: 'passed', skipped: true, at: Date.now() }];
+    const nextIdx = imp.turnIndex + 1;
+    const patch: Patch = {
+      'imposter.clues': nextClues,
+      'imposter.turnIndex': nextIdx,
+    };
+    if (nextIdx >= order.length * imp.config.clueRounds) {
+      patch['imposter.phase'] = 'vote';
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function imposterVote(user: RequestUser, id: string, rawTarget: unknown) {
+  const target = String(rawTarget ?? '').trim();
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const imp = d.imposter;
+    if (imp.phase !== 'vote') throw new ApiError(409, 'Voting is closed');
+    if (target !== 'skip' && (!d.players.includes(target) || target === user.uid)) {
+      throw new ApiError(400, 'Pick someone else at the table, or skip');
+    }
+    const votes = { ...imp.votes, [user.uid]: target };
+    const everyoneVoted = d.players.every((p) => Boolean(votes[p]));
+    if (everyoneVoted) {
+      tx.update(ref, resolveImposterTally(d, imp, votes));
+    } else {
+      tx.update(ref, { 'imposter.votes': votes });
+    }
+  });
+}
+
+export async function imposterTallyNow(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can close the ballot early');
+    if (d.imposter.phase !== 'vote') return;
+    tx.update(ref, resolveImposterTally(d, d.imposter, d.imposter.votes));
+  });
+}
+
+export async function imposterLastGuess(user: RequestUser, id: string, rawGuess: unknown, giveUp = false) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const imp = d.imposter;
+    if (imp.phase !== 'last_guess') throw new ApiError(409, 'Not accepting a last guess right now');
+    const isCaught = user.uid === imp.caughtImposterId;
+    if (!isCaught && !(giveUp && user.uid === d.createdBy)) {
+      throw new ApiError(403, 'Only the unmasked imposter gets the last guess');
+    }
+
+    const guess = giveUp ? '' : cleanText(rawGuess, 40);
+    if (!giveUp && guess.length < 1) throw new ApiError(400, 'Type your guess first');
+    const correct = !giveUp && Boolean(imp.secretWord && matchesSecretWord(guess, imp.secretWord));
+    const { tally, votedOutId } = tallyImposterVotes(imp.votes);
+
+    const pointsAwarded: Record<string, number> = {};
+    const nextScores: Record<string, number> = { ...imp.scores };
+    for (const p of d.players) {
+      let pts = 0;
+      if (correct) {
+        if (imp.imposterIds.includes(p)) pts = 200;
+        else if (imp.votes[p] && imp.imposterIds.includes(imp.votes[p])) pts = 50;
+      } else {
+        if (!imp.imposterIds.includes(p)) {
+          pts = 100 + (imp.votes[p] && imp.imposterIds.includes(imp.votes[p]) ? 100 : 0);
+        }
+      }
+      pointsAwarded[p] = pts;
+      nextScores[p] = (nextScores[p] ?? 0) + pts;
+    }
+
+    const outcome: ImposterRoundOutcome = {
+      winner: correct ? 'imposter' : 'crew',
+      reason: correct ? 'stolen' : 'caught',
+      votedOutId,
+      tally,
+      lastGuess: imp.caughtImposterId ? { uid: imp.caughtImposterId, guess: giveUp ? '(gave up)' : guess, correct } : null,
+      pointsAwarded,
+    };
+
+    tx.update(ref, {
+      'imposter.phase': 'reveal',
+      'imposter.scores': nextScores,
+      'imposter.outcome': outcome,
+    });
+  });
+}
+
+export async function imposterChat(user: RequestUser, id: string, rawText: unknown) {
+  const text = cleanText(rawText, IMPOSTER_CHAT_MAX);
+  if (!text) return;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const imp = d.imposter;
+    const liveRound = imp.phase === 'briefing' || imp.phase === 'clues' || imp.phase === 'vote' || imp.phase === 'last_guess';
+    const isImposter = imp.imposterIds.includes(user.uid);
+    if (liveRound && !isImposter && imp.secretWord && clueLeaksSecret(text, imp.secretWord)) {
+      throw new ApiError(400, 'Whoa — don’t type the secret word in chat!');
+    }
+    const msg = { id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`, uid: user.uid, text, at: Date.now() };
+    const nextChat = [...(imp.chat ?? []), msg].slice(-60);
+    tx.update(ref, { 'imposter.chat': nextChat });
+  });
+}
+
+export async function imposterKick(user: RequestUser, id: string, targetUid: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can free a seat');
+    if (targetUid === user.uid) return;
+    if (d.imposter.phase !== 'lobby' && d.imposter.phase !== 'reveal') {
+      throw new ApiError(409, 'Wait until the round ends');
+    }
+    tx.update(ref, {
+      players: d.players.filter((p) => p !== targetUid),
+      activePlayers: (d.activePlayers ?? []).filter((p) => p !== targetUid),
+    });
+  });
+}
+
+export interface ImposterLobbySummary {
+  id: string;
+  hostId: string;
+  hostName: string;
+  playersCount: number;
+  activeCount: number;
+  maxPlayers: number;
+  category: string;
+  clueRounds: number;
+  imposterCount: number;
+  imposterHint: boolean;
+  hasPasscode: boolean;
+  phase: 'lobby' | 'reveal';
+  round: number;
+  createdAt: string;
+}
+
+/** Open Imposter tables for /lobbies. Single-field equality filter so no composite index is required. */
+export async function listOpenImposterLobbies(): Promise<ImposterLobbySummary[]> {
+  const snap = await adminDb.collection(PLAYS).where('game', '==', 'imposter').limit(80).get();
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  const now = Date.now();
+  const out: ImposterLobbySummary[] = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as PlayDoc;
+    const imp = d.imposter;
+    if (!imp || d.status === 'done') continue;
+    if (imp.phase !== 'lobby' && imp.phase !== 'reveal') continue;
+    if (!d.players?.length) continue;
+    const createdMs = Date.parse(d.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs < cutoff) continue;
+    if (d.absentClosesAt && now >= d.absentClosesAt && (d.activePlayers?.length ?? 0) === 0) continue;
+
+    out.push({
+      id: doc.id,
+      hostId: d.createdBy,
+      hostName: d.names?.[d.createdBy] ?? 'Host',
+      playersCount: d.players.length,
+      activeCount: (d.activePlayers ?? []).length,
+      maxPlayers: imp.config.maxPlayers,
+      category: imp.config.category,
+      clueRounds: imp.config.clueRounds,
+      imposterCount: imp.config.imposterCount,
+      imposterHint: imp.config.imposterHint,
+      hasPasscode: Boolean(imp.passcodeHash),
+      phase: imp.phase,
+      round: imp.round ?? 0,
+      createdAt: d.createdAt,
+    });
+  }
+
+  out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return out;
 }
 
 /* ── Anything duel: deciding who asks ─────────────────────────────────── */
@@ -682,7 +1241,7 @@ async function sweepAbsence(id: string, d: PlayDoc) {
   if (Date.now() < d.absentClosesAt) return false;
 
   const ref = adminDb.collection(PLAYS).doc(id);
-  if (d.status === 'open') {
+  if (d.status === 'open' || d.game === 'imposter') {
     await ref.update({ status: 'done', absentClosesAt: null });
     return true;
   }
@@ -714,7 +1273,7 @@ async function sweepClocks(id: string, d: PlayDoc) {
 
 async function maybeFinalize(id: string) {
   const { ref, d } = await load(id);
-  if (d.status === 'done') return;
+  if (d.status === 'done' || d.game === 'imposter') return;
   const humans = d.players;
   const needed = d.style === 'pvp' || d.style === 'coop' ? 2 : 1;
   if (humans.length < needed || !humans.every((p) => d.finishedAt[p])) return;
@@ -736,6 +1295,28 @@ async function maybeFinalize(id: string) {
     winner = 'draw';
   } else if (d.game === 'speed') {
     for (const p of humans) scores[p] = speedSolved(d.speed?.log[p] ?? []);
+  } else if (d.game === 'crossword') {
+    const board = makeCrosswordBoard(d.seed);
+    if (d.style === 'coop') {
+      const teamSolved = [...new Set(humans.flatMap((p) => d.cwSolved?.[p] ?? []))];
+      const teamReveals = humans.reduce((sum, p) => sum + (d.cwReveals?.[p] ?? 0), 0);
+      const startMin = Math.min(...humans.map((p) => d.startedAt[p] ?? Date.now()));
+      const endMax = Math.max(...humans.map((p) => d.finishedAt[p] ?? Date.now()));
+      const elapsedSec = Math.max(0, Math.round((endMax - startMin) / 1000));
+      const s = crosswordScore(board, teamSolved, teamReveals, elapsedSec);
+      for (const p of humans) scores[p] = s;
+    } else {
+      for (const p of humans) {
+        const solvedIds = d.cwSolved?.[p] ?? [];
+        const reveals = d.cwReveals?.[p] ?? 0;
+        const elapsedSec = Math.max(0, Math.round(((d.finishedAt[p] ?? Date.now()) - (d.startedAt[p] ?? Date.now())) / 1000));
+        scores[p] = crosswordScore(board, solvedIds, reveals, elapsedSec);
+      }
+    }
+    if (d.style === 'bot') {
+      const run = botCrosswordRun(board, d.seed, d.bot ?? 'steady');
+      bot = { score: run.score, words: run.steps.map((s) => s.word) };
+    }
   } else if (d.variant === 'open') {
     for (const p of humans) scores[p] = openScore(d.qa?.[p] ?? []);
   } else if (d.game === 'asks') {
@@ -821,10 +1402,61 @@ export async function readPlay(uid: string, id: string) {
   }
   const other = d.players.find((p) => p !== uid) ?? null;
   const open = d.variant === 'open';
+  const cwSolved: Record<string, string[]> = {};
+  if (d.cwSolved) {
+    for (const [p, list] of Object.entries(d.cwSolved)) {
+      if (p === uid || done || d.style === 'coop' || meDone) cwSolved[p] = list;
+      else cwSolved[p] = [];
+    }
+  }
+  let imposter: ImposterClientState | null = null;
+  if (d.game === 'imposter' && d.imposter) {
+    const imp = d.imposter;
+    const seated = d.players.includes(uid);
+    const isImposter = seated && imp.imposterIds.includes(uid);
+    const isReveal = imp.phase === 'reveal';
+    const isLastGuess = imp.phase === 'last_guess';
+    const order = imp.turnOrder.filter((p) => d.players.includes(p));
+    const currentSpeaker =
+      imp.phase === 'clues' && order.length > 0 ? order[imp.turnIndex % order.length] : null;
+    const currentClueLap = order.length > 0 ? Math.floor(imp.turnIndex / order.length) + 1 : 1;
+    imposter = {
+      phase: imp.phase,
+      config: imp.config,
+      hasPasscode: Boolean(imp.passcodeHash),
+      round: imp.round ?? 0,
+      myRole: !seated || imp.phase === 'lobby' ? null : isImposter ? 'imposter' : 'crew',
+      // Secret word is ONLY revealed to crewmates (and to everyone once phase === 'reveal').
+      secretWord: isReveal || (seated && !isImposter && imp.phase !== 'lobby') ? imp.secretWord : null,
+      category:
+        isReveal || (seated && imp.phase !== 'lobby' && (!isImposter || imp.config.imposterHint))
+          ? imp.secretCategory
+          : null,
+      fellowImposters: isImposter ? imp.imposterIds.filter((p) => p !== uid) : [],
+      imposterIds: isReveal ? imp.imposterIds : isLastGuess && imp.caughtImposterId ? [imp.caughtImposterId] : [],
+      readyIds: imp.readyIds ?? [],
+      turnOrder: order,
+      turnIndex: imp.turnIndex ?? 0,
+      currentSpeaker,
+      currentClueLap,
+      clues: imp.clues ?? [],
+      votedIds: Object.keys(imp.votes ?? {}),
+      myVote: seated ? (imp.votes?.[uid] ?? null) : null,
+      votes: isReveal || isLastGuess ? (imp.votes ?? {}) : null,
+      caughtImposterId: imp.caughtImposterId ?? null,
+      scores: imp.scores ?? {},
+      outcome: isReveal ? imp.outcome : null,
+      chat: imp.chat ?? [],
+    };
+  }
   return {
     id,
     game: d.game,
     variant: (d.variant ?? 'letters') as AsksVariant,
+    crosswordVariant: (d.crosswordVariant ?? 'clues') as CrosswordVariant,
+    cwSolved,
+    cwReveals: d.cwReveals ?? {},
+    imposter,
     /** Open round: every question both ways (each side answers the other's). */
     qa: open ? (d.qa ?? {}) : {},
     /** Open round: what I wrote for the other player to find, so I can answer. */
@@ -880,6 +1512,7 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
     invitee: d.style === 'pvp' || d.style === 'coop' ? other : null,
     wordForThem,
     variant: d.variant,
+    crosswordVariant: d.crosswordVariant,
     speed: d.speed ? { min: d.speed.min, letters: d.speed.letters, ...(d.speed.difficulty ? { difficulty: d.speed.difficulty } : {}) } : null,
   });
   await ref.update({ rematchId: newId });

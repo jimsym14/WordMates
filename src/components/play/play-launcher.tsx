@@ -6,6 +6,7 @@ import { SettingsModal } from '@/components/settings-modal';
 import type { PlayStyle, WordGameId } from '@/lib/play/modes';
 
 import { SpeedModal } from './speed-kit';
+import { ImposterModal } from './imposter-modal';
 import { WordGameModal } from './word-game-modal';
 import type { PickedFriend } from './friend-picker';
 
@@ -18,6 +19,8 @@ interface Launcher {
   openClassic: (type: 'solo' | 'multiplayer', opts?: { invitee?: PickedFriend }) => void;
   /** With a friend: straight to Speed versus, them picked. */
   openSpeed: (opts?: { invitee?: PickedFriend }) => void;
+  /** Open the Imposter party-table setup. */
+  openImposter: () => void;
 }
 
 const Ctx = createContext<Launcher | null>(null);
@@ -30,7 +33,9 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
   const openClassic = useCallback<Launcher['openClassic']>((type, opts) => setClassic({ type, ...opts }), []);
   const [speed, setSpeed] = useState<{ invitee?: PickedFriend } | null>(null);
   const openSpeed = useCallback<Launcher['openSpeed']>((opts) => setSpeed({ ...opts }), []);
-  const value = useMemo(() => ({ openWordGame, openClassic, openSpeed }), [openWordGame, openClassic, openSpeed]);
+  const [imposter, setImposter] = useState(false);
+  const openImposter = useCallback<Launcher['openImposter']>(() => setImposter(true), []);
+  const value = useMemo(() => ({ openWordGame, openClassic, openSpeed, openImposter }), [openWordGame, openClassic, openSpeed, openImposter]);
 
   return (
     <Ctx.Provider value={value}>
@@ -44,6 +49,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
         inviteFriendUsername={classic?.invitee?.name}
       />
       <SpeedModal open={Boolean(speed)} invitee={speed?.invitee ?? null} onClose={() => setSpeed(null)} />
+      <ImposterModal open={imposter} onClose={() => setImposter(false)} />
     </Ctx.Provider>
   );
 }

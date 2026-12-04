@@ -2,7 +2,37 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { requireRequestUser } from '@/lib/social/auth';
 import { ApiError, handleApiError } from '@/lib/social/errors';
-import { answerOpen, askOpen, askQuestion, duelAgree, duelMethod, duelNext, duelRoll, duelSecret, finishPlay, joinPlay, leavePlay, markPlayPresence, readPlay, rematch, speedStep, startPlay, submitWord } from '@/lib/play/server';
+import {
+  answerOpen,
+  askOpen,
+  askQuestion,
+  duelAgree,
+  duelMethod,
+  duelNext,
+  duelRoll,
+  duelSecret,
+  finishPlay,
+  imposterChat,
+  imposterClue,
+  imposterKick,
+  imposterLastGuess,
+  imposterReady,
+  imposterSkipTurn,
+  imposterStart,
+  imposterTallyNow,
+  imposterUpdateConfig,
+  imposterVote,
+  joinPlay,
+  leavePlay,
+  markPlayPresence,
+  readPlay,
+  rematch,
+  revealCrosswordHint,
+  speedStep,
+  startPlay,
+  submitCrosswordWord,
+  submitWord,
+} from '@/lib/play/server';
 import { parseAsk } from '@/lib/play/engine';
 
 export const dynamic = 'force-dynamic';
@@ -19,13 +49,14 @@ export async function GET(request: NextRequest, { params }: Ctx) {
   }
 }
 
-/** One endpoint for every move: join, start, word, ask, question, answer, finish, rematch. */
+/** One endpoint for every move across all word games, Speed, Crossword, and Imposter. */
 export async function POST(request: NextRequest, { params }: Ctx) {
   try {
     const user = await requireRequestUser(request);
     const { id } = await params;
     const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
     const wordForThem = typeof body.wordForThem === 'string' ? body.wordForThem : null;
+    const passcode = typeof body.passcode === 'string' ? body.passcode : null;
     switch (body.action) {
       case 'leave':
         return NextResponse.json(await leavePlay(user, id));
@@ -34,13 +65,49 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       case 'away':
         return NextResponse.json(await markPlayPresence(user, id, false));
       case 'join':
-        await joinPlay(user, id, wordForThem);
+        await joinPlay(user, id, wordForThem, passcode);
         break;
       case 'start':
         await startPlay(user, id);
         break;
       case 'word':
         return NextResponse.json(await submitWord(user, id, String(body.word ?? '')));
+      case 'cw_word':
+        await submitCrosswordWord(user, id, String(body.entryId ?? ''), String(body.word ?? ''));
+        break;
+      case 'cw_reveal':
+        await revealCrosswordHint(user, id);
+        break;
+      case 'imp_config':
+        await imposterUpdateConfig(user, id, body.config, passcode);
+        break;
+      case 'imp_start':
+        await imposterStart(user, id);
+        break;
+      case 'imp_ready':
+        await imposterReady(user, id, body.forceStart === true);
+        break;
+      case 'imp_clue':
+        await imposterClue(user, id, body.text);
+        break;
+      case 'imp_skip':
+        await imposterSkipTurn(user, id);
+        break;
+      case 'imp_vote':
+        await imposterVote(user, id, body.target);
+        break;
+      case 'imp_tally':
+        await imposterTallyNow(user, id);
+        break;
+      case 'imp_guess':
+        await imposterLastGuess(user, id, body.guess, body.giveUp === true);
+        break;
+      case 'imp_chat':
+        await imposterChat(user, id, body.text);
+        break;
+      case 'imp_kick':
+        await imposterKick(user, id, String(body.target ?? ''));
+        break;
       case 'speed': {
         const r = await speedStep(user, id, Number(body.index), Number(body.tries), body.guess);
         return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });

@@ -4,9 +4,12 @@ import { Flame, Trophy } from 'lucide-react';
 
 import {
   DemoBubbles,
+  DemoCipher,
   DemoClock,
   DemoCounter,
+  DemoCrossword,
   DemoGuess,
+  DemoImposter,
   DemoMarks,
   DemoPlayers,
   DemoPoints,
@@ -19,7 +22,18 @@ import {
   type HowStep,
 } from './mode-kit';
 
-export type HowToId = 'solo' | 'multiplayer' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks-letters' | 'asks-open';
+export type HowToId =
+  | 'solo'
+  | 'multiplayer'
+  | 'speed'
+  | 'rack'
+  | 'trail'
+  | 'splice'
+  | 'asks-letters'
+  | 'asks-open'
+  | 'crossword-clues'
+  | 'crossword-cipher'
+  | 'imposter';
 
 /** Three short steps per mode, each shown next to a moving piece of the game. */
 export function howToSteps(id: HowToId): HowStep[] {
@@ -71,6 +85,24 @@ export function howToSteps(id: HowToId): HowStep[] {
         { visual: <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-sun text-xl font-black text-on-sun">?</span>, text: 'Your friend picks a person, place or thing.' },
         { visual: <DemoBubbles q="Is it alive?" a="No" />, text: 'Ask anything in your own words. They answer.' },
         { visual: <DemoCounter />, text: 'Name it within 21 questions to win.' },
+      ];
+    case 'crossword-clues':
+      return [
+        { visual: <DemoCrossword />, text: 'Every seed builds a fresh interlocking crossword grid.' },
+        { visual: <DemoBubbles q="1 Across" a="2nd def →" />, text: 'Read the dictionary clue. Flip to a 2nd or 3rd definition whenever more exist.' },
+        { visual: <DemoPoints />, text: 'Correct words snap green and lock their crossing letters.' },
+      ];
+    case 'crossword-cipher':
+      return [
+        { visual: <DemoCipher />, text: 'Zero clues. Every number stands for the same letter across the grid.' },
+        { visual: <DemoCrossword />, text: 'Three starter letters open the door. Fill one square to fill every match.' },
+        { visual: <DemoPoints />, text: 'Crack every word cleanly for a sweep bonus.' },
+      ];
+    case 'imposter':
+      return [
+        { visual: <DemoImposter />, text: 'Everyone at the table gets the same secret word — except the Imposter.' },
+        { visual: <DemoBubbles q="Clue #1" a="Warm" />, text: 'Take turns dropping short clues. Too vague looks shady; too obvious hands it over.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Vote out the bluffer. Caught imposters get one last shot to guess the word.' },
       ];
   }
 }

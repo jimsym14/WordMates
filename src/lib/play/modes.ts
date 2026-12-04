@@ -8,10 +8,10 @@
  *   coop  – you and a friend share one score (and, in Twenty-One, one question budget)
  */
 
-export type WordGameId = 'rack' | 'trail' | 'splice' | 'asks';
-/** Everything a play document can hold: the word games, plus Speed against a friend. */
-export type PlayGameId = WordGameId | 'speed';
-export type PlayStyle = 'solo' | 'bot' | 'pvp' | 'coop';
+export type WordGameId = 'rack' | 'trail' | 'splice' | 'asks' | 'crossword';
+/** Everything a play document can hold: the word games, Speed against a friend, and Imposter party tables. */
+export type PlayGameId = WordGameId | 'speed' | 'imposter';
+export type PlayStyle = 'solo' | 'bot' | 'pvp' | 'coop' | 'party';
 export type BotLevel = 'easy' | 'steady' | 'sharp';
 
 export interface WordGameDef {
@@ -19,7 +19,7 @@ export interface WordGameDef {
   name: string;
   blurb: string;
   rules: string[];
-  accent: 'sun' | 'kelly' | 'cobalt' | 'pink';
+  accent: 'sun' | 'kelly' | 'cobalt' | 'pink' | 'tomato';
   /** Seconds on the clock; null for untimed games. */
   seconds: number | null;
 }
@@ -65,12 +65,25 @@ export const WORD_GAMES: WordGameDef[] = [
     accent: 'pink',
     seconds: null,
   },
+  {
+    id: 'crossword',
+    name: 'Crossword',
+    blurb: 'Endless little grids',
+    rules: [
+      'Dictionary: solve crossing words from real definitions. Unlock extra definitions as you go.',
+      'Codeword: zero clues. Same number means same letter across the whole grid.',
+      'Fresh seeded puzzle every round. Clear the grid cleanly for a bonus.',
+    ],
+    accent: 'cobalt',
+    seconds: null,
+  },
 ];
 
 export const WORD_GAME_BY_ID = new Map<string, WordGameDef>(WORD_GAMES.map((g) => [g.id, g]));
 
-/** Display name for any play game id ('speed' included). */
-export const playGameName = (id: string) => (id === 'speed' ? 'Speed' : (WORD_GAME_BY_ID.get(id)?.name ?? id));
+/** Display name for any play game id ('speed' and 'imposter' included). */
+export const playGameName = (id: string) =>
+  id === 'speed' ? 'Speed' : id === 'imposter' ? 'Imposter' : (WORD_GAME_BY_ID.get(id)?.name ?? id);
 
 export const isWordGameId = (v: unknown): v is WordGameId => typeof v === 'string' && WORD_GAME_BY_ID.has(v as WordGameId);
 
@@ -79,7 +92,38 @@ export const STYLE_LABEL: Record<PlayStyle, string> = {
   bot: 'Vs bot',
   pvp: 'Vs friend',
   coop: 'Co-op',
+  party: 'Table',
 };
+
+/**
+ * Crossword has two ways to play the same infinite seeded grid:
+ *   clues  – dictionary definitions, unlocking 2nd & 3rd definitions as you progress
+ *   cipher – no clues at all: matching numbers share the same letter (codeword)
+ */
+export type CrosswordVariant = 'clues' | 'cipher';
+
+export const CROSSWORD_VARIANTS: { id: CrosswordVariant; name: string; blurb: string; rules: string[] }[] = [
+  {
+    id: 'clues',
+    name: 'Dictionary',
+    blurb: 'Real clues, extra defs on tap',
+    rules: [
+      'Type across or down to fill the grid from dictionary clues.',
+      'Stuck? Flip to a 2nd or 3rd definition when the dictionary has more.',
+      'Correct words snap green and lock their crossing letters.',
+    ],
+  },
+  {
+    id: 'cipher',
+    name: 'Codeword',
+    blurb: 'No clues. Crack the numbers.',
+    rules: [
+      'Every number stands for one letter across the entire grid.',
+      'A few letters start decoded to give you a foothold.',
+      'Fill one square and every matching number updates live.',
+    ],
+  },
+];
 
 export const BOT_LEVELS: { id: BotLevel; name: string }[] = [
   { id: 'easy', name: 'Easy' },

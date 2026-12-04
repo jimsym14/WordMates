@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, onSnapshot, query, where } from 'firebase/firestore';
-import { ArrowDown, ArrowLeft, Check, Copy, Gamepad2, Gift, HelpCircle, Loader2, MoreHorizontal, Puzzle, Reply, Route, Send, Shuffle, Swords, UserPlus, X, Zap } from 'lucide-react';
+import { ArrowDown, ArrowLeft, Check, Copy, Gamepad2, Gift, Grid2x2, HelpCircle, Loader2, MoreHorizontal, Puzzle, Reply, Route, Send, Shuffle, Swords, UserPlus, X, Zap } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useFirebase } from '@/components/firebase-provider';
@@ -513,6 +513,7 @@ const GAME_CHOICES: { id: ChatGame; name: string; body: string; Icon: typeof Swo
   { id: 'trail', name: 'Trail', body: 'Draw some words', Icon: Route },
   { id: 'splice', name: 'Splice', body: 'Word surgery', Icon: Puzzle },
   { id: 'asks', name: 'Twenty-One', body: 'Be very nosy', Icon: HelpCircle },
+  { id: 'crossword', name: 'Crossword', body: 'Endless little grids', Icon: Grid2x2 },
 ];
 
 /** The Play button and its game menu, shared by every one-to-one chat header. */

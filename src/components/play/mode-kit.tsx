@@ -373,6 +373,65 @@ export function DemoTrophy({ children }: { children: ReactNode }) {
   return <span className="grid h-10 w-10 place-items-center rounded-full border-2 border-ink bg-sun text-on-sun animate-bump">{children}</span>;
 }
 
+export function DemoCrossword() {
+  const f = useLoop(6, 560);
+  const word = 'WORD';
+  const typed = word.slice(0, Math.min(4, f));
+  const done = f >= 4;
+  return (
+    <span className="grid grid-cols-4 gap-[2px] rounded-[4px] border-[1.5px] border-ink bg-ink p-[2px]">
+      {Array.from({ length: 4 }, (_, i) => (
+        <MiniTile key={`a${i}`} ch={typed[i]} state={done ? 'correct' : typed[i] ? 'filled' : undefined} size={17} />
+      ))}
+      <span className="h-[17px] w-[17px] bg-ink" />
+      <MiniTile ch="A" state="present" size={17} />
+      <span className="h-[17px] w-[17px] bg-ink" />
+      <MiniTile ch="E" state={done ? 'correct' : 'filled'} size={17} />
+    </span>
+  );
+}
+
+export function DemoCipher() {
+  const f = useLoop(4, 720);
+  const ch = f >= 2 ? 'E' : '';
+  return (
+    <span className="flex items-center gap-1">
+      {[7, 3, 7, 9].map((n, i) => (
+        <span
+          key={i}
+          className={cn(
+            'relative grid h-6 w-6 place-items-center rounded-[4px] border-[1.5px] border-ink font-display text-xs font-black',
+            n === 7 ? (f >= 2 ? 'bg-kelly text-on-kelly' : 'bg-sun text-on-sun') : 'bg-card text-ink'
+          )}
+        >
+          <span className="absolute left-[2px] top-[1px] font-sans text-[0.42rem] font-extrabold opacity-75">{n}</span>
+          <span className="translate-y-[2px]">{n === 7 ? ch : n === 3 ? 'Y' : ''}</span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
+export function DemoImposter() {
+  const f = useLoop(4, 760);
+  const flipped = f >= 2;
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="grid h-8 w-8 place-items-center rounded-md border-[1.5px] border-ink bg-card font-display text-xs font-black text-ink">
+        TEA
+      </span>
+      <span
+        className={cn(
+          'grid h-8 w-8 place-items-center rounded-md border-[1.5px] border-ink font-display text-xs font-black transition-colors duration-300',
+          flipped ? '-rotate-6 bg-tomato text-on-tomato' : 'bg-sun text-on-sun'
+        )}
+      >
+        {flipped ? '?!' : '???'}
+      </span>
+    </span>
+  );
+}
+
 /* ── Pickers ───────────────────────────────────────────────────────────── */
 
 /** Word length as rows of blank tiles: you can see how long the word is. */

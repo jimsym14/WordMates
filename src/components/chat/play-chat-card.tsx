@@ -104,10 +104,20 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
   const r = view.result;
   const done = view.status === 'done';
   const live = view.status === 'live';
+  const isImposter = view.game === 'imposter' && Boolean(view.imposter);
 
   let status = '';
   let action: string | null = null;
-  if (done) {
+  if (isImposter && view.imposter) {
+    const imp = view.imposter;
+    status =
+      imp.phase === 'lobby'
+        ? `${players.length}/${imp.config.maxPlayers} seated · ${imp.config.category}`
+        : imp.phase === 'reveal'
+          ? `Round ${imp.round} unmasked · ${players.length} at the table`
+          : `Round ${imp.round} in progress · ${players.length} at the table`;
+    action = amPlayer ? 'Rejoin table' : imp.phase === 'lobby' || imp.phase === 'reveal' ? 'Sit down' : 'Peek';
+  } else if (done) {
     action = 'See how it went';
     if (duel?.asker) {
       const log = view.qa?.[duel.asker] ?? [];

@@ -15,6 +15,8 @@ import { SpliceBoard } from '@/components/play/splice-board';
 import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
 import { AnythingRoom } from '@/components/play/duel/anything-room';
+import { CrosswordBoard } from '@/components/play/crossword-board';
+import { ImposterRoom } from '@/components/play/imposter-room';
 import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
 import { GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dialog';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
@@ -24,15 +26,17 @@ import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import type { WordVerdict } from '@/components/play/board-kit';
 import { loadPlayDictionary } from '@/lib/play/dictionary';
 import { botPlays, fitsBoard, isCommon, makeBoard, scoreOf, solve, type Board } from '@/lib/play/engine';
+import { botCrosswordRun, crosswordScore } from '@/lib/play/crossword';
+import { IMPOSTER_RULES } from '@/lib/play/imposter';
 import { useToast } from '@/hooks/use-toast';
 import { useRewards } from '@/components/rewards-provider';
-import { ASKS_VARIANTS, BOT_LEVELS, openSolved, playGameName, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints, type WordGameId } from '@/lib/play/modes';
+import { ASKS_VARIANTS, BOT_LEVELS, CROSSWORD_VARIANTS, openSolved, playGameName, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints, type WordGameId } from '@/lib/play/modes';
 import { SPEED_RULES } from '@/lib/play/speed';
 import { SpeedVersus } from '@/components/play/speed-versus';
 import { cn } from '@/lib/utils';
 import { socialPost, socialRequest } from '@/lib/social-client';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
-import { ACCENT, DemoBubbles, DemoRack, DemoSplice, DemoTrail, ModeInfoPanel } from '@/components/play/mode-kit';
+import { ACCENT, DemoBubbles, DemoCipher, DemoCrossword, DemoRack, DemoSplice, DemoTrail, ModeInfoPanel } from '@/components/play/mode-kit';
 import { howToSteps, type HowToId } from '@/components/play/how-to';
 
 const BOT_ID = 'bot';
@@ -96,14 +100,15 @@ export default function PlayPage() {
         userId &&
         view.players.includes(userId) &&
         view.status !== 'done' &&
-        (view.status === 'open' || view.players.length <= 1)
+        (view.game === 'imposter' || view.status === 'open' || view.players.length <= 1)
     );
+    const dest = view?.game === 'imposter' ? '/lobbies?section=imposter' : '/';
     if (shouldDeleteOrLeave) {
       void socialPost(`/api/play/${encodeURIComponent(id)}`, { action: 'leave' })
         .catch(() => undefined)
-        .finally(() => router.push('/'));
+        .finally(() => router.push(dest));
     } else {
-      router.push('/');
+      router.push(dest);
     }
   }, [id, router, userId, view, setLeaveDialogOpen]);
 
@@ -156,6 +161,11 @@ export default function PlayPage() {
   useGameDock(dock);
   const seated = Boolean(!givingUp && view && userId && view.players.includes(userId));
   useActiveGameMarker(seated && view && name ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : name } : null, view?.status === 'done');
+
+  // Imposter party table: full-viewport room with live clues, dossier peek, ballot, and table talk.
+  if (view?.game === 'imposter' && view.imposter && userId) {
+    return <ImposterRoom view={view} me={userId} act={act} here={here} onLeave={leave} />;
+  }
 
   // Speed against a friend: its own screens, same live channel.
   if (view?.game === 'speed' && view.speed && userId) {
@@ -228,7 +238,7 @@ function withReadableNames(view: PlayView, me: string | null, myName?: string | 
   return { ...view, names };
 }
 
-const STYLE_ICON = { solo: User, bot: Bot, pvp: Swords, coop: Handshake } as const;
+const STYLE_ICON = { solo: User, bot: Bot, pvp: Swords, coop: Handshake, party: Users } as const;
 
 /** Who is seated: me first, then the other seat (a friend, the bot, or an empty seat). Solo games show nobody. */
 function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>): BannerPlayer[] | undefined {
@@ -257,13 +267,16 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
 function modeDetail(view: PlayView, seconds?: number | null) {
   if (seconds) return seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds}s`;
   if (view.game === 'asks') return view.variant === 'open' ? 'Anything goes' : '5 letters';
+  if (view.game === 'crossword') return view.crosswordVariant === 'cipher' ? 'Codeword' : 'Dictionary';
   return null;
 }
 
-/** The rules for this round: Twenty-One's depend on which kind it is. */
+/** The rules for this round: Twenty-One's and Crossword's depend on which kind it is. */
 function rulesFor(view: PlayView) {
   if (view.game === 'speed') return SPEED_RULES;
+  if (view.game === 'imposter') return IMPOSTER_RULES;
   if (view.game === 'asks') return ASKS_VARIANTS.find((v) => v.id === view.variant)?.rules ?? [];
+  if (view.game === 'crossword') return CROSSWORD_VARIANTS.find((v) => v.id === view.crosswordVariant)?.rules ?? [];
   return WORD_GAME_BY_ID.get(view.game)?.rules ?? [];
 }
 
@@ -291,7 +304,7 @@ function Game({
   const other = view.players.find((p) => p !== me) ?? null;
   const [dict, setDict] = useState<Set<string> | null>(null);
   useEffect(() => {
-    if (view.game !== 'asks') void loadPlayDictionary().then(setDict);
+    if (view.game !== 'asks' && view.game !== 'crossword') void loadPlayDictionary().then(setDict);
   }, [view.game]);
 
   if (!isPlayer) {
@@ -321,7 +334,7 @@ function Game({
   if (view.variant === 'open') return <OpenPlaying view={view} me={me} other={other} act={act} here={here} />;
   if (view.finishedAt[me]) return <Waiting view={view} me={me} other={other} here={other ? here[other] : false} onLeave={onLeave} />;
   const otherHere = other ? Boolean(here[other]) : undefined;
-  if (!view.startedAt[me] && view.game !== 'asks') return <Ready view={view} me={me} other={other} act={act} here={otherHere} onLeave={onLeave} />;
+  if (!view.startedAt[me] && view.game !== 'asks' && view.game !== 'crossword') return <Ready view={view} me={me} other={other} act={act} here={otherHere} onLeave={onLeave} />;
 
   return <Playing view={view} me={me} board={board} dict={dict} act={act} sendWord={sendWord} ask={ask} social={social} def={def} otherHere={otherHere} />;
 }
@@ -430,9 +443,32 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
   const [info, setInfo] = useState(false);
   useScrollLock(count !== null || info);
   const accent = def.accent;
-  const howId: HowToId = view.game === 'asks' ? (view.variant === 'open' ? 'asks-open' : 'asks-letters') : view.game;
+  const howId: HowToId =
+    view.game === 'asks'
+      ? view.variant === 'open'
+        ? 'asks-open'
+        : 'asks-letters'
+      : view.game === 'crossword'
+        ? view.crosswordVariant === 'cipher'
+          ? 'crossword-cipher'
+          : 'crossword-clues'
+        : (view.game as 'rack' | 'trail' | 'splice');
   const demo =
-    view.game === 'rack' ? <DemoRack /> : view.game === 'trail' ? <DemoTrail /> : view.game === 'splice' ? <DemoSplice /> : <DemoBubbles q={view.variant === 'open' ? 'Is it alive?' : 'Has an E?'} a={view.variant === 'open' ? 'No' : 'Yes, 1'} />;
+    view.game === 'rack' ? (
+      <DemoRack />
+    ) : view.game === 'trail' ? (
+      <DemoTrail />
+    ) : view.game === 'splice' ? (
+      <DemoSplice />
+    ) : view.game === 'crossword' ? (
+      view.crosswordVariant === 'cipher' ? (
+        <DemoCipher />
+      ) : (
+        <DemoCrossword />
+      )
+    ) : (
+      <DemoBubbles q={view.variant === 'open' ? 'Is it alive?' : 'Has an E?'} a={view.variant === 'open' ? 'No' : 'Yes, 1'} />
+    );
   const begin = () => {
     playSound('ready');
     setCount(3);
@@ -540,10 +576,10 @@ function Playing({
   const ended = useRef(false);
 
   useEffect(() => {
-    if (!deadline) return;
-    const t = window.setInterval(() => setNow(Date.now()), 200);
+    if (!deadline && view.game !== 'crossword') return;
+    const t = window.setInterval(() => setNow(Date.now()), deadline ? 200 : 1000);
     return () => window.clearInterval(t);
-  }, [deadline]);
+  }, [deadline, view.game]);
 
   const leftMs = deadline ? Math.max(0, deadline - now) : null;
   const lastWarn = useRef(0);
@@ -603,6 +639,72 @@ function Playing({
 
   const myScore = scoreOf(found);
   const teamScore = scoreOf([...new Set([...found, ...team])]);
+
+  if (board.kind === 'crossword') {
+    const cwMe = view.cwSolved?.[me] ?? [];
+    const cwTeam = view.style === 'coop' ? view.players.filter((p) => p !== me).flatMap((p) => view.cwSolved?.[p] ?? []) : [];
+    const cwReveals = view.cwReveals?.[me] ?? 0;
+    const cwBot = view.style === 'bot' ? botCrosswordRun(board, view.seed, view.bot ?? 'steady') : null;
+    const elapsedMs = started ? Math.max(0, now - started) : 0;
+    const cwBotSoFar = cwBot ? cwBot.steps.filter((s) => s.at <= elapsedMs) : [];
+    const livePts = crosswordScore(
+      board,
+      view.style === 'coop' ? [...cwMe, ...cwTeam] : cwMe,
+      cwReveals,
+      Math.round(elapsedMs / 1000)
+    );
+
+    return (
+      <div className="mt-2 flex flex-1 flex-col">
+        {view.status === 'open' && social && (
+          <div className="mb-3">
+            <InvitePanel view={view} />
+          </div>
+        )}
+        <div className="mb-2 flex items-center justify-between gap-2 px-1">
+          <span className="text-xs font-bold text-ink-soft">
+            Seed <span className="font-code font-bold text-ink">#{view.seed.slice(0, 6).toUpperCase()}</span>
+          </span>
+          <span className="text-right">
+            <span className="numeral text-xl font-black leading-none">{livePts.toLocaleString()}</span>
+            <span className="ml-1 text-[0.7rem] font-bold text-ink-soft">{view.style === 'coop' ? 'team' : 'pts'}</span>
+          </span>
+        </div>
+        {cwBot && (
+          <div className="mb-2 flex items-center justify-between rounded-md border-[1.5px] border-ink/25 bg-card px-3 py-1.5 text-xs">
+            <span className="flex items-center gap-1.5 font-bold">
+              <Bot className="h-3.5 w-3.5" /> Bot progress
+            </span>
+            <span className="numeral font-black">
+              {cwBotSoFar.length}/{board.entries.length} words
+            </span>
+          </div>
+        )}
+        <CrosswordBoard
+          key={view.id}
+          board={board}
+          variant={view.crosswordVariant}
+          solved={cwMe}
+          teamSolved={cwTeam}
+          reveals={cwReveals}
+          disabled={false}
+          onSolveWord={async (entryId, w) => {
+            await act('cw_word', { entryId, word: w });
+          }}
+          onReveal={async () => {
+            await act('cw_reveal');
+          }}
+        />
+        <button
+          type="button"
+          onClick={() => void act('finish')}
+          className="mx-auto mt-3 mb-6 block text-sm text-ink-soft underline underline-offset-4"
+        >
+          Finish & see answers
+        </button>
+      </div>
+    );
+  }
 
   if (board.kind === 'asks') {
     const key = view.style === 'coop' ? 'team' : me;
@@ -724,7 +826,17 @@ function OpenPlaying({
 /* ── after play ───────────────────────────────────────────────────────── */
 
 function Waiting({ view, me, other, here, onLeave }: { view: PlayView; me: string; other: string | null; here?: boolean; onLeave: () => void }) {
-  const score = view.game === 'asks' ? null : scoreOf(view.words[me] ?? []);
+  const score =
+    view.game === 'asks'
+      ? null
+      : view.game === 'crossword'
+        ? (view.cwSolved?.[me] ?? []).reduce((t, id) => {
+            const b = makeBoard('crossword', view.seed);
+            if (b.kind !== 'crossword') return t;
+            const e = b.entries.find((x) => x.id === id);
+            return t + (e ? e.word.length * 200 : 0);
+          }, 0)
+        : scoreOf(view.words[me] ?? []);
   return (
     <section className="mx-auto mt-8 w-full max-w-md space-y-5 text-center">
       <p className="font-display text-3xl font-extrabold">Your round is in</p>
@@ -810,8 +922,12 @@ function Results({
   const mine = words(left);
   const theirs = words(right);
   const missed = useMemo(() => {
-    if (isAsks || !dict) return [];
+    if (isAsks) return [];
     const got = new Set([...mine, ...theirs]);
+    if (board.kind === 'crossword') {
+      return board.entries.map((e) => e.word).filter((w) => !got.has(w));
+    }
+    if (!dict) return [];
     return solve(board, dict)
       .filter((w) => !got.has(w) && isCommon(w))
       .slice(0, 18);
@@ -894,6 +1010,7 @@ function Results({
           <WordColumns
             left={{ name: view.style === 'coop' ? 'You' : nameOf(left), words: mine }}
             right={right ? { name: nameOf(right), words: theirs } : null}
+            pointsFor={view.game === 'crossword' ? (w) => w.length * 200 : (w) => wordPoints(w.length)}
           />
           {missed.length > 0 && (
             <div>
@@ -948,7 +1065,12 @@ function Results({
               onClick={() => void rematch()}
               className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]"
             >
-              <RotateCcw className="h-4 w-4" /> {view.style === 'solo' || view.style === 'bot' ? 'Play again' : 'Rematch'}
+              <RotateCcw className="h-4 w-4" />{' '}
+              {view.game === 'crossword' && (view.style === 'solo' || view.style === 'bot')
+                ? 'Next puzzle'
+                : view.style === 'solo' || view.style === 'bot'
+                  ? 'Play again'
+                  : 'Rematch'}
             </button>
           )}
           <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
@@ -974,7 +1096,15 @@ function askLine(view: PlayView, p: string | null) {
   return log.some((l) => l.ask.kind === 'guess' && l.yes) ? `found it in ${log.length}` : 'didn’t find it';
 }
 
-function WordColumns({ left, right }: { left: { name: string; words: string[] }; right: { name: string; words: string[] } | null }) {
+function WordColumns({
+  left,
+  right,
+  pointsFor = (w) => wordPoints(w.length),
+}: {
+  left: { name: string; words: string[] };
+  right: { name: string; words: string[] } | null;
+  pointsFor?: (w: string) => number;
+}) {
   const both = new Set(left.words.filter((w) => right?.words.includes(w)));
   const col = (c: { name: string; words: string[] }) => (
     <div className="min-w-0">
@@ -985,7 +1115,7 @@ function WordColumns({ left, right }: { left: { name: string; words: string[] };
           .map((w) => (
             <li key={w} className="flex items-baseline justify-between gap-2 text-sm">
               <span className={cn('font-bold uppercase', both.has(w) && 'text-ink-soft line-through decoration-ink/30')}>{w}</span>
-              <span className="numeral text-xs text-ink-soft">{wordPoints(w.length)}</span>
+              <span className="numeral text-xs text-ink-soft">{pointsFor(w)}</span>
             </li>
           ))}
       </ul>

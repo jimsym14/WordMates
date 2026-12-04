@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { Grid3x3, HelpCircle, MessageCircleQuestion, Puzzle, Route, Shuffle, Zap, type LucideIcon } from 'lucide-react';
+import { Drama, Grid2x2, Grid3x3, HelpCircle, MessageCircleQuestion, Puzzle, Route, Shuffle, Zap, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
  * Keys: 'classic', 'speed', the word games ('rack', 'trail', 'splice', 'asks'),
  * and 'anything' (Twenty-One played as a chat).
  */
-export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything';
+export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything' | 'crossword' | 'imposter';
 
 export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: string; tint: string; dot: string }> = {
   classic: { name: 'Classic', Icon: Grid3x3, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
@@ -23,8 +23,10 @@ export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: 
   splice: { name: 'Splice', Icon: Puzzle, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
   asks: { name: 'Twenty-One', Icon: HelpCircle, band: 'bg-pink text-on-pink', tint: 'bg-pink/10', dot: 'hsl(var(--pink))' },
   anything: { name: 'Anything', Icon: MessageCircleQuestion, band: 'bg-ink text-paper', tint: 'bg-ink/[0.05]', dot: 'hsl(var(--ink))' },
+  crossword: { name: 'Crossword', Icon: Grid2x2, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
+  imposter: { name: 'Imposter', Icon: Drama, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
 };
-export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything'];
+export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything', 'crossword', 'imposter'];
 export const modeMeta = (k: string) => MODE_META[(k in MODE_META ? k : 'classic') as ModeKey];
 
 /** A thumbnail of each game's board, drawn small. Decorative. */
@@ -92,6 +94,30 @@ export function ModeArt({ mode, className }: { mode: ModeKey; className?: string
             {c}
           </span>
         ))}
+      </span>
+    );
+  if (mode === 'crossword')
+    return (
+      <span className={cn(wrap, 'grid grid-cols-4 gap-[2px] rounded-[4px] bg-ink p-[2px]')} aria-hidden>
+        {['W', 'O', 'R', 'D', '#', 'W', '#', 'A', 'P', 'L', 'A', 'Y', '#', 'S', '#', '#'].map((c, i) => (
+          <span
+            key={i}
+            className={cn(
+              'grid h-3.5 w-3.5 place-items-center rounded-[2px] font-display text-[0.52rem] font-black leading-none',
+              c === '#' ? 'bg-ink' : i < 4 ? 'bg-kelly text-on-kelly' : 'bg-paper text-ink'
+            )}
+          >
+            {c === '#' ? '' : c}
+          </span>
+        ))}
+      </span>
+    );
+  if (mode === 'imposter')
+    return (
+      <span className={cn(wrap, 'flex items-center gap-1')} aria-hidden>
+        <span className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper font-display text-xs font-black text-ink">C</span>
+        <span className="-rotate-6 grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-tomato font-display text-xs font-black text-on-tomato shadow-[1.5px_1.5px_0_hsl(var(--ink))]">?</span>
+        <span className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper font-display text-xs font-black text-ink">C</span>
       </span>
     );
   return (

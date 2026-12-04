@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Dices, Handshake, HelpCircle, Link2, MessageCircleQuestion, CaseSensitive, Puzzle, Route, Shuffle, Swords, User, UserPlus, type LucideIcon } from 'lucide-react';
+import { BookOpen, Bot, Dices, Grid2x2, Handshake, HelpCircle, KeyRound, Link2, MessageCircleQuestion, CaseSensitive, Puzzle, Route, Shuffle, Swords, User, UserPlus, type LucideIcon } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
@@ -10,17 +10,17 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { socialPost } from '@/lib/social-client';
-import { ASKS_VARIANTS, BOT_LEVELS, STYLE_LABEL, WORD_GAME_BY_ID, type AsksVariant, type BotLevel, type PlayStyle, type WordGameId } from '@/lib/play/modes';
+import { ASKS_VARIANTS, BOT_LEVELS, CROSSWORD_VARIANTS, STYLE_LABEL, WORD_GAME_BY_ID, type AsksVariant, type BotLevel, type CrosswordVariant, type PlayStyle, type WordGameId } from '@/lib/play/modes';
 import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
 import { FriendPicker, type PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
-import { ACCENT, MiniTile, ModeHeader, ModeInfoPanel, OptionCard, useLoop } from './mode-kit';
+import { ACCENT, DemoCipher, DemoCrossword, MiniTile, ModeHeader, ModeInfoPanel, OptionCard, useLoop } from './mode-kit';
 import { PrintScroll } from '@/components/print-scroll';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 
-const GAME_ICON: Record<WordGameId, LucideIcon> = { rack: Shuffle, trail: Route, splice: Puzzle, asks: HelpCircle };
+const GAME_ICON: Record<WordGameId, LucideIcon> = { rack: Shuffle, trail: Route, splice: Puzzle, asks: HelpCircle, crossword: Grid2x2 };
 
 const STYLES: { id: PlayStyle; Icon: typeof User }[] = [
   { id: 'solo', Icon: User },
@@ -56,6 +56,7 @@ export function WordGameModal({
   const [friend, setFriend] = useState<PickedFriend | null>(null);
   const [word, setWord] = useState('');
   const [variant, setVariant] = useState<AsksVariant>('letters');
+  const [cwVariant, setCwVariant] = useState<CrosswordVariant>('clues');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -68,6 +69,7 @@ export function WordGameModal({
     setHow(guest ? 'link' : 'friend');
     setWord('');
     setVariant('letters');
+    setCwVariant('clues');
     setErr(null);
     setInfo(false);
   }, [game, invitee, initialStyle, guest]);
@@ -95,6 +97,7 @@ export function WordGameModal({
         game,
         style: effStyle,
         variant: game === 'asks' ? variant : undefined,
+        crosswordVariant: game === 'crossword' ? cwVariant : undefined,
         bot: effStyle === 'bot' ? bot : undefined,
         invitee: social && how === 'friend' ? friend?.uid : undefined,
         wordForThem: needsWord ? word : undefined,
@@ -158,6 +161,37 @@ export function WordGameModal({
         )}
 
         <PrintScroll key={game} contentClassName="space-y-5 px-5 py-5">
+          {game === 'crossword' && (
+            <div className="space-y-2">
+              <p className="text-[0.95rem] font-semibold">How you crack it</p>
+              <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Crossword style">
+                {CROSSWORD_VARIANTS.map((v) => {
+                  const on = cwVariant === v.id;
+                  return (
+                    <OptionCard
+                      key={v.id}
+                      on={on}
+                      accent={accent}
+                      icon={v.id === 'clues' ? <BookOpen className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
+                      title={v.name}
+                      body={pickQuip(v.id === 'clues' ? 'crossword-clues' : 'crossword-cipher', seed)}
+                      visual={
+                        <span className="flex h-10 items-center justify-center rounded-md border-[1.5px] border-ink/20 bg-paper px-2 text-ink">
+                          {v.id === 'clues' ? <DemoCrossword /> : <DemoCipher />}
+                        </span>
+                      }
+                      onClick={() => {
+                        if (on) return;
+                        playSound('click_pallo');
+                        setCwVariant(v.id);
+                      }}
+                    />
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           {game === 'asks' && (
             <div className="space-y-2">
               <p className="text-[0.95rem] font-semibold">What you’re finding</p>
@@ -300,7 +334,17 @@ export function WordGameModal({
             onClose={() => setInfo(false)}
             accent={accent}
             title={def.name}
-            steps={howToSteps(game === 'asks' ? (variant === 'open' ? 'asks-open' : 'asks-letters') : (game as 'rack' | 'trail' | 'splice'))}
+            steps={howToSteps(
+              game === 'asks'
+                ? variant === 'open'
+                  ? 'asks-open'
+                  : 'asks-letters'
+                : game === 'crossword'
+                  ? cwVariant === 'cipher'
+                    ? 'crossword-cipher'
+                    : 'crossword-clues'
+                  : (game as 'rack' | 'trail' | 'splice')
+            )}
           />
         )}
       </DialogContent>

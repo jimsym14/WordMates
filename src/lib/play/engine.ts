@@ -8,6 +8,7 @@ import answers6 from '@/data/words/answers-6.json';
 import answers4 from '@/data/words/answers-4.json';
 
 import { wordPoints, type BotLevel, type WordGameId } from './modes';
+import { makeCrosswordBoard, type CrosswordBoard } from './crossword';
 
 /* ── seeded randomness ────────────────────────────────────────────────── */
 
@@ -50,7 +51,7 @@ export interface TrailBoard { kind: 'trail'; grid: string[] } // 16 cells, row-m
 export interface SplicePiece { id: number; letters: string; dir: 'h' | 'v' | null; x: number; y: number }
 export interface SpliceBoard { kind: 'splice'; cols: number; rows: number; pieces: SplicePiece[] }
 export interface AsksBoard { kind: 'asks'; length: number }
-export type Board = RackBoard | TrailBoard | SpliceBoard | AsksBoard;
+export type Board = RackBoard | TrailBoard | SpliceBoard | AsksBoard | CrosswordBoard;
 
 const ANS4 = answers4 as string[];
 const ANS5 = answers5 as string[];
@@ -78,6 +79,8 @@ export function makeBoard(game: WordGameId, seed: string): Board {
       return makeSplice(r);
     case 'asks':
       return { kind: 'asks', length: 5 };
+    case 'crossword':
+      return makeCrosswordBoard(seed);
   }
 }
 
@@ -223,6 +226,7 @@ export function fitsBoard(board: Board, word: string) {
     case 'splice':
       return canSpellFrom(board.pieces.map((p) => p.letters).join(''), word);
     case 'asks':
+    case 'crossword':
       return false;
   }
 }
@@ -298,7 +302,7 @@ const BOT_TARGET: Record<BotLevel, Record<'rack' | 'trail' | 'splice', number>> 
 
 /** The bot's run on a board: which words it finds and when. Deterministic per seed. */
 export function botPlays(game: WordGameId, seed: string, level: BotLevel, all: string[], seconds: number): BotPlay[] {
-  if (game === 'asks') return [];
+  if (game === 'asks' || game === 'crossword') return [];
   const r = rng(`bot:${game}:${seed}:${level}`);
   const pool = all.filter(isCommon);
   // Shorter words are found first and more often; sharp bots reach for longer ones.
