@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from 're
 import { Calendar, Check, Eye, Gift, Layers, Lock, Shuffle } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
+import { useFx } from '@/components/fx/fx-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
@@ -66,6 +67,7 @@ export function PackCard({
   onGiftPack?: (pack: StylePack) => void;
 }) {
   const { state, equipped, randomStyles, customColors, available, buyPack, equipPack, preview } = useRewards();
+  const fx = useFx();
   const { playSound, triggerHaptic } = useSound();
   const { toast } = useToast();
 
@@ -154,12 +156,19 @@ export function PackCard({
     }
     setBusy(true);
     try {
+      const boughtCount = status.buyableMissing.length;
       await buyPack(pack.id);
       await equipPack(pack.id);
-      playSound('success_green');
+      void fx.fire({
+        kind: 'packUnlock',
+        packId: pack.id,
+        packName: pack.name,
+        tagline: pack.tagline,
+        itemCount: boughtCount,
+      });
       toast({
         title: `${pack.name} unlocked & equipped!`,
-        description: `All ${status.buyableMissing.length} pieces added to your locker.`,
+        description: `All ${boughtCount} pieces added to your locker.`,
       });
     } catch (e) {
       toast({ variant: 'destructive', title: e instanceof SocialClientError ? e.message : 'Couldn’t buy pack' });
@@ -393,88 +402,91 @@ export function PackCard({
             </span>
           </button>
 
-          {showWearPrimary ? (
-            allOwnedWorn ? (
-              <span className="grid h-10 place-items-center text-center text-xs font-semibold text-ink-soft">
-                {status.complete ? 'All pieces on now' : `Wearing all ${status.ownedItems.length} owned pieces`}
-              </span>
-            ) : (
+          <div className={cn('grid gap-1.5', canGiftPack && onGiftPack ? 'grid-cols-[1fr_auto]' : 'grid-cols-1')}>
+            {showWearPrimary ? (
+              allOwnedWorn ? (
+                <span className="grid h-10 place-items-center text-center text-xs font-semibold text-ink-soft">
+                  {status.complete ? 'All pieces on now' : `Wearing all ${status.ownedItems.length} owned pieces`}
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  disabled={busy || !available}
+                  onClick={() => void handleWearPack()}
+                  className="btn-press h-10 bg-kelly text-sm text-on-kelly [--press:3px]"
+                >
+                  <Layers className="h-4 w-4 shrink-0" />
+                  {busy
+                    ? 'Applying…'
+                    : packShuffled
+                      ? 'Pin pack'
+                      : status.complete
+                        ? 'Wear pack'
+                        : `Wear ${status.ownedItems.length} owned`}
+                </button>
+              )
+            ) : showBuyPrimary ? (
               <button
                 type="button"
-                disabled={busy || !available}
-                onClick={() => void handleWearPack()}
-                className="btn-press h-10 bg-kelly text-sm text-on-kelly [--press:3px]"
+                onClick={() => void handleBuyPack()}
+                onBlur={() => setConfirm(false)}
+                disabled={busy || !available || !affordable}
+                className={cn(
+                  'btn-press h-10 text-sm [--press:3px]',
+                  confirm ? 'bg-sun text-on-sun' : 'bg-pink text-on-pink'
+                )}
               >
-                <Layers className="h-4 w-4 shrink-0" />
-                {busy
-                  ? 'Applying…'
-                  : packShuffled
-                    ? 'Pin pack'
-                    : status.complete
-                      ? 'Wear pack'
-                      : `Wear ${status.ownedItems.length} owned`}
-              </button>
-            )
-          ) : showBuyPrimary ? (
-            <button
-              type="button"
-              onClick={() => void handleBuyPack()}
-              onBlur={() => setConfirm(false)}
-              disabled={busy || !available || !affordable}
-              className={cn(
-                'btn-press h-10 text-sm [--press:3px]',
-                confirm ? 'bg-sun text-on-sun' : 'bg-pink text-on-pink'
-              )}
-            >
-              {busy ? (
-                'Unlocking…'
-              ) : confirm ? (
-                `Spend ${status.bundlePrice}¢ & wear`
-              ) : (
-                <span className="inline-flex items-center gap-1.5">
-                  <span>
-                    {status.ownedItems.length > 0 ? 'Complete pack' : 'Buy pack'}, {status.bundlePrice}¢
+                {busy ? (
+                  'Unlocking…'
+                ) : confirm ? (
+                  `Spend ${status.bundlePrice}¢ & wear`
+                ) : (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span>
+                      {status.ownedItems.length > 0 ? 'Complete pack' : 'Buy pack'}, {status.bundlePrice}¢
+                    </span>
+                    {status.savedCoins > 0 && (
+                      <span className="text-xs line-through opacity-75">{status.rawPrice}¢</span>
+                    )}
                   </span>
-                  {status.savedCoins > 0 && (
-                    <span className="text-xs line-through opacity-75">{status.rawPrice}¢</span>
-                  )}
-                </span>
-              )}
-            </button>
-          ) : (
-            <span className="inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold text-ink-soft">
-              {eventSeason ? (
-                <>
-                  <Calendar className="h-3.5 w-3.5 shrink-0 text-pink" />
-                  {eventSeason.active
-                    ? `Live event · ${eventSeason.daysLeft}d left`
-                    : `Seasonal event · ${eventSeason.windowLabel}`}
-                </>
-              ) : (
-                <>
-                  <Lock className="h-3.5 w-3.5 shrink-0" />
-                  {available ? lockedSummary(status.lockedMissing) : 'Make an account to unlock'}
-                </>
-              )}
-            </span>
-          )}
+                )}
+              </button>
+            ) : (
+              <span className="inline-flex h-10 items-center justify-center gap-1 text-center text-xs font-semibold text-ink-soft">
+                {eventSeason ? (
+                  <>
+                    <Calendar className="h-3.5 w-3.5 shrink-0 text-pink" />
+                    {eventSeason.active
+                      ? `Live event · ${eventSeason.daysLeft}d left`
+                      : `Seasonal event · ${eventSeason.windowLabel}`}
+                  </>
+                ) : (
+                  <>
+                    <Lock className="h-3.5 w-3.5 shrink-0" />
+                    {available ? lockedSummary(status.lockedMissing) : 'Make an account to unlock'}
+                  </>
+                )}
+              </span>
+            )}
 
-          {canGiftPack && onGiftPack && (
-            <button
-              type="button"
-              onClick={() => {
-                playSound('pop_tap');
-                onGiftPack(pack);
-              }}
-              className={cn(
-                'btn-press h-9 w-full text-xs [--press:2px]',
-                state?.isDev ? 'bg-sun text-on-sun' : 'bg-paper text-ink hover:bg-pink/10'
-              )}
-            >
-              <Gift className="h-3.5 w-3.5 shrink-0 text-pink" />
-              {state?.isDev ? 'Gift to friend · Free' : 'Gift to friend'}
-            </button>
-          )}
+            {canGiftPack && onGiftPack && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('pop_tap');
+                  onGiftPack(pack);
+                }}
+                aria-label={state?.isDev ? `Gift ${pack.name} for free` : `Gift ${pack.name} to a friend`}
+                title={state?.isDev ? 'Gift to friend · Free' : 'Gift to friend'}
+                className={cn(
+                  'btn-press h-10 shrink-0 px-2.5 text-xs [--press:3px]',
+                  state?.isDev ? 'bg-sun text-on-sun' : 'bg-paper text-pink hover:bg-pink/10'
+                )}
+              >
+                <Gift className="h-4 w-4 shrink-0" />
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </li>

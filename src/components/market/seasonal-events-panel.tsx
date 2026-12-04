@@ -141,6 +141,7 @@ function EventCard({
   const completedStages = event.stages.filter((stage) => {
     const prog = stageProgress(stage, counts);
     const ownedAlready =
+      !state?.isDev &&
       Boolean(state?.owned.includes(stage.rewardId)) &&
       (!stage.bonusRewardId || Boolean(state?.owned.includes(stage.bonusRewardId)));
     return prog.done || ownedAlready;
@@ -311,6 +312,7 @@ function EventCard({
             {event.stages.map((stage) => {
               const prog = stageProgress(stage, counts);
               const ownedStage =
+                !state?.isDev &&
                 Boolean(state?.owned.includes(stage.rewardId)) &&
                 (!stage.bonusRewardId || Boolean(state?.owned.includes(stage.bonusRewardId)));
               const cleared = prog.done || ownedStage;

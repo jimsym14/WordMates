@@ -1,0 +1,375 @@
+'use client';
+
+import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
+
+import { Banner } from '@/components/cosmetics/looks';
+import { StreakLine, WeekStrip } from '@/components/home/podium';
+import { ProfileFrame } from '@/components/profile-frame';
+import { useRewards } from '@/components/rewards-provider';
+import { useSound } from '@/components/sound-provider';
+import { CATALOG_BY_ID } from '@/lib/rewards/catalog';
+import {
+  getActiveSeasonalEvents,
+  stageProgress,
+  type EventSeasonStatus,
+  type SeasonalEvent,
+} from '@/lib/rewards/events';
+import { cn } from '@/lib/utils';
+
+type DailyRecord = { result: 'won' | 'lost'; guesses?: number };
+
+const STAGE_SLOT_SHORT: Record<string, string> = {
+  paper: 'Board',
+  keys: 'Keys',
+  tiles: 'Tiles',
+  banner: 'Banner',
+  frame: 'Frame',
+  theme: 'Theme',
+};
+
+function shortRewardTag(rewardId: string, bonusRewardId?: string): string {
+  const main = CATALOG_BY_ID.get(rewardId);
+  const bonus = bonusRewardId ? CATALOG_BY_ID.get(bonusRewardId) : null;
+  if (main?.slot === 'frame') {
+    if (main.key === 'christmas') return 'Santa Hat';
+    if (main.key === 'halloween') return 'Witch Hat';
+    if (main.key === 'vivamexico') return 'Sombrero';
+    if (main.key === 'americana') return 'Top Hat';
+  }
+  const a = main ? STAGE_SLOT_SHORT[main.slot] ?? main.slot : 'Reward';
+  if (!bonus) return a;
+  return `${a}+${STAGE_SLOT_SHORT[bonus.slot] ?? bonus.slot}`;
+}
+
+export interface DailyCardProps {
+  edition: number;
+  dailyDate: string;
+  history: Record<string, DailyRecord> | undefined;
+  today: DailyRecord | undefined;
+  streak: number;
+  maxStreak: number;
+  solvedTotal: number;
+  canViewStats: boolean;
+  onOpenDaily: () => void;
+}
+
+/**
+ * Top-right front-page Gazette card. Renders The Daily Word newspaper card,
+ * and whenever a seasonal holiday event is live, adds crisp left/right arrow
+ * controls to flip cleanly between The Daily Word and the live Event quest card.
+ */
+export function FrontPageDeck({
+  edition,
+  dailyDate,
+  history,
+  today,
+  streak,
+  maxStreak,
+  solvedTotal,
+  canViewStats,
+  onOpenDaily,
+}: DailyCardProps) {
+  const router = useRouter();
+  const { playSound, triggerHaptic } = useSound();
+  const { state, customColors } = useRewards();
+
+  const activeEvents = useMemo(() => getActiveSeasonalEvents(), []);
+  const totalSlides = 1 + activeEvents.length;
+  const [slide, setSlide] = useState(0);
+
+  const safeSlide = slide >= totalSlides ? 0 : slide;
+  const activeEventEntry = safeSlide > 0 ? activeEvents[safeSlide - 1] ?? null : null;
+
+  const stepSlide = (delta: number) => {
+    if (totalSlides <= 1) return;
+    playSound('click_pallo');
+    triggerHaptic('light');
+    setSlide((cur) => (cur + delta + totalSlides) % totalSlides);
+  };
+
+  const lead = today
+    ? today.result === 'won'
+      ? { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See results' }
+      : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See the answer' }
+    : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'Play' };
+
+  return (
+    <div className="sheet daily-paper home-daily relative overflow-hidden p-5 short:p-4">
+      <span
+        className="halftone idle-drift pointer-events-none absolute -right-7 -top-7 h-28 w-28 rounded-full opacity-55"
+        aria-hidden
+      />
+
+      {/* Card flipper bar when one or more seasonal holiday events are live */}
+      {totalSlides > 1 && (
+        <div className="relative mb-2.5 flex items-center justify-between gap-2 border-b border-ink/15 pb-2">
+          <button
+            type="button"
+            onClick={() => stepSlide(-1)}
+            aria-label="Previous newspaper card"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <div className="flex min-w-0 items-center justify-center gap-1.5" role="tablist" aria-label="Front page cards">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={safeSlide === 0}
+              onClick={() => {
+                if (safeSlide === 0) return;
+                playSound('click_pallo');
+                setSlide(0);
+              }}
+              className={cn(
+                'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
+                safeSlide === 0
+                  ? 'border-ink bg-ink text-paper'
+                  : 'border-ink/25 bg-paper text-ink-soft hover:border-ink hover:text-ink'
+              )}
+            >
+              Daily
+            </button>
+            {activeEvents.map(({ event }, i) => {
+              const idx = i + 1;
+              const on = safeSlide === idx;
+              return (
+                <button
+                  key={event.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={on}
+                  onClick={() => {
+                    if (on) return;
+                    playSound('click_pallo');
+                    setSlide(idx);
+                  }}
+                  className={cn(
+                    'inline-flex h-6 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
+                    on
+                      ? 'border-ink bg-pink text-on-pink'
+                      : 'border-ink/30 bg-paper text-ink hover:border-ink'
+                  )}
+                >
+                  <span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-current' : 'bg-kelly')} aria-hidden />
+                  <span className="truncate max-w-[9.5rem]">{event.name}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => stepSlide(1)}
+            aria-label="Next newspaper card"
+            className="grid h-7 w-7 shrink-0 place-items-center rounded border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+        </div>
+      )}
+
+      {safeSlide === 0 || !activeEventEntry ? (
+        <div key="daily-card" className="animate-press-in">
+          {/* Printed edition folio bar */}
+          <div className="relative flex items-center justify-between gap-2 pb-2">
+            <span className="flex flex-col gap-0.5">
+              <span className="kicker text-[0.98rem] leading-none">{lead.kicker}</span>
+              <span className="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-ink-soft/80 leading-none">
+                Daily Edition
+              </span>
+            </span>
+            {today && (
+              <span
+                className={cn(
+                  'stamp daily-stamp flex-col gap-0.5 text-center leading-none',
+                  today.result === 'won' ? 'text-kelly' : 'text-tomato'
+                )}
+              >
+                <span className="text-[0.72rem] font-black uppercase tracking-[0.06em]">
+                  {today.result === 'won' ? 'Solved' : 'Missed'}
+                </span>
+                {today.result === 'won' && today.guesses != null && (
+                  <span className="numeral w-full border-t border-current/35 pt-0.5 text-[0.66rem] font-extrabold italic">
+                    in {today.guesses}
+                  </span>
+                )}
+              </span>
+            )}
+          </div>
+          <div className="daily-rule relative" aria-hidden />
+
+          <h2
+            id="daily-heading"
+            className="relative mt-2.5 font-display text-[clamp(1.9rem,6vw,2.45rem)] font-extrabold leading-[1.02] tracking-[-0.015em] [font-variation-settings:'SOFT'_50,'opsz'_144] lg:text-[2.15rem] short:mt-2 short:text-[1.85rem]"
+          >
+            {lead.headline}
+          </h2>
+
+          <WeekStrip history={history} todayKey={dailyDate} className="relative mt-3.5 short:mt-2.5" />
+
+          <div className="relative mt-3 border-t border-dashed border-ink/20 pt-2.5 short:mt-2.5 short:pt-2">
+            <StreakLine
+              streak={streak}
+              best={maxStreak}
+              solved={solvedTotal}
+              action={
+                canViewStats ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      router.push('/statistics');
+                    }}
+                    className="shrink-0 self-center text-sm font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-pink"
+                  >
+                    All stats
+                  </button>
+                ) : null
+              }
+            />
+          </div>
+
+          <button
+            type="button"
+            onClick={onOpenDaily}
+            className="btn-press group relative mt-3.5 h-12 w-full bg-pink px-5 text-on-pink [--press:4px] short:mt-2.5 short:h-11"
+          >
+            {lead.cta}
+            <span className={cn(!today && 'idle-lean')}>
+              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+            </span>
+          </button>
+        </div>
+      ) : (
+        <LiveEventCard
+          key={activeEventEntry.event.id}
+          event={activeEventEntry.event}
+          season={activeEventEntry.status}
+          counts={state?.eventProgress?.[activeEventEntry.status.seasonKey]}
+          owned={state?.owned}
+          isDev={state?.isDev}
+          customBannerColors={customColors[`banner:${activeEventEntry.event.id}`] ?? null}
+          customFrameColors={customColors[`frame:${activeEventEntry.event.id}`] ?? null}
+          onOpenEvent={() => {
+            playSound('pop_tap');
+            router.push('/styles?tab=market&shelf=events');
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function LiveEventCard({
+  event,
+  season,
+  counts,
+  owned,
+  isDev,
+  customBannerColors,
+  customFrameColors,
+  onOpenEvent,
+}: {
+  event: SeasonalEvent;
+  season: EventSeasonStatus;
+  counts?: Partial<Record<string, number>>;
+  owned?: string[];
+  isDev?: boolean;
+  customBannerColors: { primary: string; secondary: string } | null;
+  customFrameColors: { primary: string; secondary: string } | null;
+  onOpenEvent: () => void;
+}) {
+  const completedCount = event.stages.filter((stage) => {
+    const prog = stageProgress(stage, counts);
+    const ownedStage =
+      !isDev &&
+      Boolean(owned?.includes(stage.rewardId)) &&
+      (!stage.bonusRewardId || Boolean(owned?.includes(stage.bonusRewardId)));
+    return prog.done || ownedStage;
+  }).length;
+
+  return (
+    <div className="animate-press-in">
+      {/* Compact festive masthead strip */}
+      <Banner
+        banner={event.id}
+        colors={customBannerColors}
+        className="relative flex items-center gap-2.5 rounded-md border-2 border-ink px-2.5 py-2 shadow-print-sm"
+      >
+        <span className="relative shrink-0 rounded-full bg-paper/95 p-0.5 shadow-print-sm">
+          <ProfileFrame name="WM" frame={event.id} colors={customFrameColors} size={46} />
+        </span>
+        <div className="min-w-0 flex-1 rounded border-[1.5px] border-ink bg-paper/95 px-2.5 py-1">
+          <p className="truncate font-display text-base font-extrabold leading-tight text-ink">
+            {event.name}
+          </p>
+          <p className="mt-0.5 flex items-center gap-1 text-[0.68rem] font-bold text-ink-soft">
+            <Clock className="h-3 w-3 shrink-0" aria-hidden />
+            <span>{season.windowLabel}</span>
+            <span>·</span>
+            <span className="font-extrabold text-kelly-text">{season.daysLeft}d left</span>
+          </p>
+        </div>
+        <span className="numeral shrink-0 rounded-full border-2 border-ink bg-sun px-2 py-0.5 text-[0.68rem] font-black text-on-sun shadow-print-sm">
+          {completedCount}/5
+        </span>
+      </Banner>
+
+      {/* Compact 5-quest checklist */}
+      <ol className="relative mt-2.5 space-y-1.5">
+        {event.stages.map((stage) => {
+          const prog = stageProgress(stage, counts);
+          const ownedStage =
+            !isDev &&
+            Boolean(owned?.includes(stage.rewardId)) &&
+            (!stage.bonusRewardId || Boolean(owned?.includes(stage.bonusRewardId)));
+          const cleared = prog.done || ownedStage;
+          const rewardTag = shortRewardTag(stage.rewardId, stage.bonusRewardId);
+
+          return (
+            <li
+              key={stage.stage}
+              className={cn(
+                'flex items-center gap-2 rounded border-[1.5px] px-2 py-1 text-xs',
+                cleared ? 'border-kelly bg-kelly/10' : 'border-ink/20 bg-paper/90'
+              )}
+            >
+              <span
+                className={cn(
+                  'grid h-4 w-4 shrink-0 place-items-center rounded-full border text-[0.6rem] font-black',
+                  cleared ? 'border-ink bg-kelly text-on-kelly' : 'border-ink/35 bg-paper-sunk text-ink-soft'
+                )}
+                aria-hidden
+              >
+                {cleared ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : stage.stage}
+              </span>
+              <span className={cn('min-w-0 flex-1 truncate font-semibold leading-tight', cleared && 'line-through opacity-75')}>
+                {stage.description}
+              </span>
+              <span className="numeral shrink-0 text-[0.68rem] font-extrabold text-ink-soft">
+                {cleared ? 'Done' : `${prog.value}/${prog.target}`}
+              </span>
+              <span className="hidden shrink-0 items-center gap-0.5 rounded-full border border-ink/25 bg-card px-1.5 py-px text-[0.62rem] font-extrabold text-ink sm:inline-flex">
+                <Sparkles className="h-2.5 w-2.5 text-pink" aria-hidden />
+                {rewardTag}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <button
+        type="button"
+        onClick={onOpenEvent}
+        className="btn-press group relative mt-3 h-11 w-full bg-cobalt px-4 text-sm text-on-cobalt [--press:4px] short:mt-2.5"
+      >
+        <span>Preview pack & all events</span>
+        <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+      </button>
+    </div>
+  );
+}

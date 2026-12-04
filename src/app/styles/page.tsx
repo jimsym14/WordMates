@@ -81,7 +81,8 @@ function Styles() {
     () => true,
     () => false
   );
-  const [slot, setSlot] = useState<Shelf>('packs');
+  const initialShelf = params?.get('shelf') === 'events' ? 'events' : 'packs';
+  const [slot, setSlot] = useState<Shelf>(initialShelf);
   const [filter, setFilter] = useState<Filter>('all');
   // Hold-to-try preview (supports either one item or a whole Pack; isolated from Customize modal)
   const [tryingItems, setTryingItems] = useState<CatalogItem[] | null>(null);

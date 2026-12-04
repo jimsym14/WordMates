@@ -2059,3 +2059,43 @@ html.wm-keyboard .tabbar { display: none; }
 @keyframes vote-l { 0% { transform: translateX(-40px) rotate(-12deg); opacity: 0; } 60% { transform: translateX(6px) rotate(3deg); opacity: 1; } 100% { transform: rotate(-3deg); } }
 @keyframes vote-r { 0% { transform: translateX(40px) rotate(12deg); opacity: 0; } 60% { transform: translateX(-6px) rotate(-3deg); opacity: 1; } 100% { transform: rotate(3deg); } }
 @media (prefers-reduced-motion: reduce) { .seat-turn, .seat-empty, .vote-l, .vote-r { animation: none; } }
+
+/* ── Cute Seasonal Snowfall Overlay (non-interactive, GPU-composited) ── */
+@keyframes wm-snow-fall {
+  0%   { transform: translate3d(0, -8vh, 0); }
+  100% { transform: translate3d(0, 108vh, 0); }
+}
+@keyframes wm-snow-sway {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50%      { transform: translate3d(var(--sway-x, 14px), 0, 0) rotate(42deg); }
+}
+.snow-drop {
+  position: absolute;
+  top: 0;
+  will-change: transform;
+  animation: wm-snow-fall var(--fall-dur, 12s) linear var(--fall-delay, 0s) infinite;
+}
+.snow-flake {
+  opacity: var(--flake-op, 0.55);
+  will-change: transform;
+  animation: wm-snow-sway var(--sway-dur, 4.2s) ease-in-out infinite;
+}
+.snow-crystal {
+  color: #FFFFFF;
+  filter: drop-shadow(0 1px 1.5px rgba(20, 62, 110, 0.34));
+}
+.dark .snow-crystal {
+  color: #F4FAFF;
+  filter: drop-shadow(0 0 3px rgba(180, 232, 255, 0.48));
+}
+.snow-puff {
+  background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #E8F6FF 72%, rgba(205, 234, 255, 0.45) 100%);
+  box-shadow: 0 1px 2px rgba(20, 62, 110, 0.25);
+}
+.dark .snow-puff {
+  background: radial-gradient(circle at 35% 35%, #FFFFFF 0%, #DCEFFF 75%, rgba(180, 230, 255, 0.25) 100%);
+  box-shadow: 0 0 4px rgba(180, 232, 255, 0.35);
+}
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-snow { display: none; }
+}

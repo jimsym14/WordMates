@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Check, Gift, Heart, Layers, Loader2, Sparkles } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
+import { useFx } from '@/components/fx/fx-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
@@ -51,6 +52,7 @@ export function GiftChatCard({
   onOpen: (href: string) => void;
 }) {
   const { state, equipped, refresh, equipPack } = useRewards();
+  const fx = useFx();
   const { playSound, playCue, triggerHaptic } = useSound();
   const { toast } = useToast();
 
@@ -99,10 +101,23 @@ export function GiftChatCard({
 
       setLocallyClaimed(true);
       setJustOpened(true);
-      playCue({ kind: 'unlock' });
-      playSound('success_green');
       triggerHaptic('heavy');
       await refresh();
+
+      if (!res.alreadyClaimed) {
+        void fx.fire({
+          kind: 'packUnlock',
+          packId: gift.packId,
+          packName: res.packName,
+          tagline: pack?.tagline,
+          fromName: gift.senderName,
+          note: gift.note,
+          itemCount: res.addedItems.length || gift.itemCount,
+        });
+      } else {
+        playCue({ kind: 'unlock' });
+        playSound('success_green');
+      }
 
       toast({
         title: res.alreadyClaimed ? 'Already opened' : `${res.packName} unwrapped!`,

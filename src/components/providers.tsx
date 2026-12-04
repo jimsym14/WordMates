@@ -9,6 +9,7 @@ import { RealtimeProvider } from '@/components/realtime-provider';
 import { NotificationsProvider } from '@/components/notifications-provider';
 import { SoundProvider } from '@/components/sound-provider';
 import { FxProvider } from '@/components/fx/fx-provider';
+import { SeasonalAmbient } from '@/components/fx/seasonal-ambient';
 import { RewardsProvider } from '@/components/rewards-provider';
 import { DockProvider } from '@/components/dock/corner-dock';
 import { PlayLauncherProvider } from '@/components/play/play-launcher';
@@ -24,6 +25,7 @@ export function Providers({ children }: { children: ReactNode }) {
               <SoundProvider>
                 <FxProvider>
                   <RewardsProvider>
+                    <SeasonalAmbient />
                     <PlayLauncherProvider>
                       <FriendsModalProvider>
                         <DockProvider>
