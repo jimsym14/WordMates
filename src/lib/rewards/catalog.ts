@@ -17,6 +17,12 @@ import type { PatternColors } from '@/lib/rewards/palettes';
  */
 export type Slot = 'theme' | 'frame' | 'tiles' | 'keys' | 'paper' | 'ink' | 'title' | 'banner';
 
+/** Slots only you see (applied as classes on <html>), never shown to other players. */
+export type LocalSlot = 'theme' | 'tiles' | 'keys' | 'paper';
+export const LOCAL_SLOTS: readonly LocalSlot[] = ['theme', 'tiles', 'keys', 'paper'] as const;
+export const isLocalSlot = (slot: string): slot is LocalSlot =>
+  slot === 'theme' || slot === 'tiles' || slot === 'keys' || slot === 'paper';
+
 export interface CatalogItem {
   id: string; // `${slot}:${key}`
   slot: Slot;
@@ -303,6 +309,13 @@ export type Looks = Partial<Pick<Record<Slot, string>, 'frame' | 'ink' | 'title'
 export const titleName = (key?: string | null) => (key && key !== 'none' ? CATALOG_BY_ID.get(`title:${key}`)?.name ?? null : null);
 
 export const FREE_ITEMS = CATALOG.filter((i) => !i.level && !i.price && !i.elo && !i.achievement && !i.secret).map((i) => i.id);
+const FREE_SET = new Set(FREE_ITEMS);
+
+/** Owned item keys for a client-only slot (free defaults + anything in `owned`). */
+export function ownedKeysForSlot(slot: LocalSlot, owned?: readonly string[] | null): string[] {
+  const ownedSet = owned ? new Set(owned) : FREE_SET;
+  return CATALOG.filter((i) => i.slot === slot && (FREE_SET.has(i.id) || ownedSet.has(i.id))).map((i) => i.key);
+}
 
 /** XP needed to reach `level` from zero: 50, 150, 300, 500… (triangular × 50). */
 export const xpForLevel = (level: number) => (50 * (level - 1) * level) / 2;

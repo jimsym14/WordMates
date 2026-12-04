@@ -14,6 +14,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { AvatarEditor } from '@/components/profile/avatar-editor';
+import { RandomStylesControl } from '@/components/cosmetics/random-styles-control';
 import { CATALOG, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { SocialClientError } from '@/lib/social-client';
 import { Button } from '@/components/ui/button';
@@ -33,6 +34,7 @@ import { isUsernameAvailable, isUsernameValid, sanitizeUsername, upsertProfile }
 import { DEFAULT_PREFERENCES, isGuestProfile } from '@/types/user';
 import { PageBar } from '@/components/page-bar';
 import { PingsSection } from '@/components/settings-pings';
+import { FeedbackSection } from '@/components/settings-feedback';
 import { cn } from '@/lib/utils';
 
 const passwordField = z
@@ -233,6 +235,7 @@ export default function SettingsPage() {
                   ['s-sound', 'Sound'],
                   ['s-pings', 'Pings'],
                   ['s-locker', 'Market'],
+                  ['s-feedback', 'Feedback'],
                   ['s-code', 'Code'],
                   ['s-account', 'Account'],
                 ] as const
@@ -285,6 +288,7 @@ export default function SettingsPage() {
             </button>
           ))}
         </div>
+        <RandomStylesControl className="mt-3" />
       </Section>
 
       {/* Sound */}
@@ -341,6 +345,10 @@ export default function SettingsPage() {
           </button>
         </Section>
       </div>
+
+      <Section id="s-feedback" title="Feedback">
+        <FeedbackSection />
+      </Section>
 
       <div id="s-code" className="scroll-mt-6">
         <CodeBox />

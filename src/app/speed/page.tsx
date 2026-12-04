@@ -103,6 +103,7 @@ export default function SpeedPage() {
     setRun(settings);
     used.current = new Set();
     runId.current = (crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`).replace(/[^a-z0-9-]/gi, '');
+    rewards.rollRandomForMatch(`speed:${runId.current}`);
     setSolved([]);
     setMissed([]);
     setStreak(0);
@@ -111,7 +112,7 @@ export default function SpeedPage() {
     setPrevBest(readSpeedBest(settings));
     setCount(3);
     setPhase('countdown');
-  }, [playSound, settings]);
+  }, [playSound, rewards, settings]);
 
   // Started from the front page's Speed popup: skip the intro and count in.
   useEffect(() => {

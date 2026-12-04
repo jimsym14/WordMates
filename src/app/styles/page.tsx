@@ -1,8 +1,9 @@
 'use client';
 
-import { Suspense, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { Check, Coins, Eye, Layers, Lock, Palette, Shirt, Store } from 'lucide-react';
+import { useTheme } from 'next-themes';
+import { Check, Coins, Eye, Layers, Lock, Moon, Palette, Shirt, Shuffle, Store, Sun } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useRewards } from '@/components/rewards-provider';
@@ -11,8 +12,9 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { ItemPreview, requirement } from '@/components/market/item-preview';
 import { InkStudioDialog } from '@/components/market/ink-studio';
 import { PackCard } from '@/components/market/pack-card';
+import { RandomStylesControl } from '@/components/cosmetics/random-styles-control';
 import { useToast } from '@/hooks/use-toast';
-import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { CATALOG, CATALOG_BY_ID, DEFAULT_EQUIPPED, isLocalSlot, levelProgress, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { evaluatePack, PACKS } from '@/lib/rewards/packs';
 import { isCustomizableItem, type PatternColors } from '@/lib/rewards/palettes';
 import { ACHIEVEMENTS, EMPTY_COUNTS } from '@/lib/rewards/achievements';
@@ -71,8 +73,14 @@ function Styles() {
   const room: Room = params?.get('tab') === 'market' ? 'market' : 'locker';
   const { profile } = useFirebase();
   const { state, equipped, customColors, available, preview, buy, equip, customize } = useRewards();
-  const { playSound } = useSound();
+  const { resolvedTheme, setTheme } = useTheme();
+  const { playSound, triggerHaptic } = useSound();
   const { toast } = useToast();
+  const mounted = useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false
+  );
   const [slot, setSlot] = useState<Shelf>('packs');
   const [filter, setFilter] = useState<Filter>('all');
   // Hold-to-try preview (supports either one item or a whole Pack; isolated from Customize modal)
@@ -240,29 +248,50 @@ function Styles() {
 
   const nextRoom: Room = room === 'locker' ? 'market' : 'locker';
   const NextRoomIcon = nextRoom === 'market' ? Store : Shirt;
+  const isDark = mounted && resolvedTheme === 'dark';
 
   return (
     <div className="mx-auto min-h-[100dvh] w-full max-w-5xl px-4 pb-safe sm:px-6">
       <PageBar
         title="Styles"
         extra={
-          showTopRoomToggle ? (
+          <div className="flex shrink-0 items-center gap-1.5">
             <button
               type="button"
               onClick={() => {
                 playSound('click_pallo');
-                goRoom(nextRoom);
+                triggerHaptic('light');
+                setTheme(isDark ? 'light' : 'dark');
               }}
-              aria-label={`Switch to ${nextRoom === 'market' ? 'Market' : 'Locker'}`}
-              className={cn(
-                'btn-press animate-press-in h-8 shrink-0 gap-1.5 rounded-full px-2.5 text-xs [--press:2px]',
-                nextRoom === 'market' ? 'bg-pink text-on-pink' : 'bg-kelly text-on-kelly'
-              )}
+              aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+              className="btn-press h-8 w-8 shrink-0 rounded-full bg-card text-xs text-ink [--press:2px] sm:w-auto sm:gap-1.5 sm:px-2.5"
             >
-              <NextRoomIcon className="h-3.5 w-3.5 shrink-0" />
-              <span>{nextRoom === 'market' ? 'Market' : 'Locker'}</span>
+              {isDark ? (
+                <Sun className="h-3.5 w-3.5 shrink-0 text-[hsl(var(--sun-text))]" />
+              ) : (
+                <Moon className="h-3.5 w-3.5 shrink-0 text-cobalt" />
+              )}
+              <span className="hidden sm:inline">{isDark ? 'Light' : 'Dark'}</span>
             </button>
-          ) : null
+            {showTopRoomToggle && (
+              <button
+                type="button"
+                onClick={() => {
+                  playSound('click_pallo');
+                  goRoom(nextRoom);
+                }}
+                aria-label={`Switch to ${nextRoom === 'market' ? 'Market' : 'Locker'}`}
+                className={cn(
+                  'btn-press animate-press-in h-8 shrink-0 gap-1.5 rounded-full px-2.5 text-xs [--press:2px]',
+                  nextRoom === 'market' ? 'bg-pink text-on-pink' : 'bg-kelly text-on-kelly'
+                )}
+              >
+                <NextRoomIcon className="h-3.5 w-3.5 shrink-0" />
+                <span>{nextRoom === 'market' ? 'Market' : 'Locker'}</span>
+              </button>
+            )}
+          </div>
         }
       />
       <div className="rule-thick" />
@@ -384,6 +413,10 @@ function Styles() {
             ? 'Every pack matches one aesthetic across Theme, Banner, Frame, Board and Keyboard — Hold to try the whole look, or save 15% buying the bundle.'
             : 'Equip an entire matching aesthetic in one tap. Packs appear here as soon as you own two or more pieces.'}
         </p>
+      )}
+
+      {room === 'locker' && (slot === 'packs' || isLocalSlot(slot)) && (
+        <RandomStylesControl focusedSlot={isLocalSlot(slot) ? slot : undefined} className="mt-3.5" />
       )}
 
       {(slot === 'frame' || slot === 'banner') && (
@@ -576,7 +609,7 @@ function MarketCard({
   onCustomize: () => void;
   onTry: (i: CatalogItem | null) => void;
 }) {
-  const { state, equipped, available, equip, buy, preview } = useRewards();
+  const { state, equipped, randomStyles, available, equip, buy, preview } = useRewards();
   const { playSound, triggerHaptic } = useSound();
   const { toast } = useToast();
   const [busy, setBusy] = useState(false);
@@ -585,6 +618,9 @@ function MarketCard({
   const owned = isFree(item) || Boolean(state?.owned.includes(item.id));
   // Before an account (or the server) says otherwise, the defaults are what's on.
   const worn = (equipped ?? DEFAULT_EQUIPPED)[item.slot] === item.key;
+  const slotRandomOn = isLocalSlot(item.slot) && randomStyles.enabled[item.slot];
+  const pinnedWorn = worn && !slotRandomOn;
+  const randomWorn = worn && slotRandomOn;
   const affordable = (state?.coins ?? 0) >= (item.price ?? Infinity);
   const customizable = isCustomizableItem(item.slot, item.key);
   const holdTimer = useRef<number | null>(null);
@@ -633,28 +669,39 @@ function MarketCard({
     }
   };
 
-  const action = worn
+  const action = pinnedWorn
     ? null
-    : owned
-      ? 'Wear'
-      : item.price
-        ? confirm
-          ? `Spend ${item.price}¢`
-          : `Buy, ${item.price}¢`
-        : null;
+    : randomWorn
+      ? 'Pin this'
+      : owned
+        ? 'Wear'
+        : item.price
+          ? confirm
+            ? `Spend ${item.price}¢`
+            : `Buy, ${item.price}¢`
+          : null;
 
   return (
     <li className="animate-press-in" style={{ '--d': `${Math.min(index, 12) * 40}ms` } as CSSProperties}>
       <div
         className={cn(
           'relative flex h-full min-h-[16rem] flex-col rounded-md border-2 border-ink bg-card p-3 transition-[transform,box-shadow] duration-150',
-          worn ? 'shadow-[4px_4px_0_hsl(var(--kelly))]' : 'shadow-print-sm',
+          pinnedWorn
+            ? 'shadow-[4px_4px_0_hsl(var(--kelly))]'
+            : randomWorn
+              ? 'shadow-[4px_4px_0_hsl(var(--cobalt))]'
+              : 'shadow-print-sm',
           held && 'scale-[1.03] shadow-[6px_6px_0_hsl(var(--pink))]'
         )}
       >
-        {worn && (
+        {pinnedWorn && (
           <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-kelly px-2 py-0.5 text-xs font-bold text-on-kelly animate-stamp-in">
             <Check className="h-3 w-3" /> Wearing
+          </span>
+        )}
+        {randomWorn && (
+          <span className="absolute -right-2 -top-2 z-10 inline-flex items-center gap-1 rounded-full border-2 border-ink bg-cobalt px-2 py-0.5 text-xs font-bold text-on-cobalt animate-stamp-in">
+            <Shuffle className="h-3 w-3" /> Shuffled
           </span>
         )}
         <div className="grid h-24 w-full place-items-center rounded border border-ink/15 bg-paper-sunk/60 px-2">

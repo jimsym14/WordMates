@@ -8,7 +8,7 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
-import { DEFAULT_EQUIPPED, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
+import { DEFAULT_EQUIPPED, isLocalSlot, type CatalogItem, type Slot } from '@/lib/rewards/catalog';
 import { evaluatePack, type StylePack } from '@/lib/rewards/packs';
 import { SocialClientError } from '@/lib/social-client';
 import { cn } from '@/lib/utils';
@@ -62,7 +62,7 @@ export function PackCard({
   tryDisabled: boolean;
   onTryPack: (items: CatalogItem[] | null) => void;
 }) {
-  const { state, equipped, customColors, available, buyPack, equipPack, preview } = useRewards();
+  const { state, equipped, randomStyles, customColors, available, buyPack, equipPack, preview } = useRewards();
   const { playSound, triggerHaptic } = useSound();
   const { toast } = useToast();
 
@@ -76,7 +76,7 @@ export function PackCard({
 
   const allOwnedWorn =
     status.ownedItems.length > 0 &&
-    status.ownedItems.every((i) => activeEq[i.slot] === i.key);
+    status.ownedItems.every((i) => activeEq[i.slot] === i.key && !(isLocalSlot(i.slot) && randomStyles.enabled[i.slot]));
   const fullyWearing = status.complete && allOwnedWorn;
   const affordable = (state?.coins ?? 0) >= status.bundlePrice;
 

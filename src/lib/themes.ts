@@ -742,18 +742,18 @@ html.theme-luna .sheet {
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.72), inset 1px 0 0 hsl(0 0% 100% / 0.45), 4px 4px 0 var(--shadow-ink);
 }
 html.theme-luna .btn-press,
-html.theme-luna .key:not([data-state='absent']) {
+html.theme-luna:not([class*='keys-']) .key:not([data-state='absent']) {
   background-image: linear-gradient(180deg, hsl(0 0% 100% / 0.32) 0%, transparent 45%, hsl(var(--ink) / 0.08) 100%);
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), inset 0 -1px 0 hsl(var(--ink) / 0.16), var(--press, 3px) var(--press, 3px) 0 var(--shadow-ink);
 }
-html.theme-luna .key:not([data-state='absent']) {
+html.theme-luna:not([class*='keys-']) .key:not([data-state='absent']) {
   box-shadow: inset 0 1px 0 hsl(0 0% 100% / 0.65), inset 0 -1px 0 hsl(var(--ink) / 0.16), 0 2.5px 0 var(--shadow-ink);
 }
 html.dark.theme-luna .sheet {
   box-shadow: inset 0 1px 0 hsl(215 80% 85% / 0.2), 4px 4px 0 var(--shadow-ink);
 }
 html.dark.theme-luna .btn-press,
-html.dark.theme-luna .key:not([data-state='absent']) {
+html.dark.theme-luna:not([class*='keys-']) .key:not([data-state='absent']) {
   background-image: linear-gradient(180deg, hsl(215 80% 85% / 0.16) 0%, transparent 48%, hsl(0 0% 0% / 0.18) 100%);
 }
 html.theme-luna .btn-press:active:not(:disabled),

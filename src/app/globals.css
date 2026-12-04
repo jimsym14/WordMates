@@ -684,13 +684,26 @@ html.keys-luna .key, .keys-preview-luna .key-sample {
   border: 1.5px solid #003C74;
   box-shadow: inset 0 1px 0 #FFFFFF, inset 0 -2px 0 #C9C4AF, 0 2px 0 #7F9DB9;
 }
+html.dark.keys-luna .key:not([data-state]) {
+  background: linear-gradient(180deg, #324770 0%, #243456 54%, #1B2742 100%);
+  color: #F2F6FF;
+  border-color: #5C94EB;
+  box-shadow: inset 0 1px 0 rgba(210, 232, 255, 0.36), inset 0 -2px 0 rgba(8, 16, 36, 0.55), 0 2px 0 #091224;
+}
 html.keys-luna .key.key-wide, .keys-preview-luna .key-sample-wide {
   background: linear-gradient(180deg, #4B8AF5 0%, #1F5FD9 52%, #0046C7 100%);
   color: #FFFFFF;
   border-color: #002C7A;
   box-shadow: inset 0 1px 0 #A5C8FF, 0 2px 0 #002C7A;
 }
+html.dark.keys-luna .key.key-wide:not([data-state]) {
+  background: linear-gradient(180deg, #4E8EF7 0%, #2667DF 52%, #134BB8 100%);
+  color: #FFFFFF;
+  border-color: #82B3FF;
+  box-shadow: inset 0 1px 0 rgba(200, 224, 255, 0.5), 0 2px 0 #091224;
+}
 html.keys-luna .key[data-state] { background: var(--key-bg); color: var(--key-fg); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 2px 0 #003C74; }
+html.dark.keys-luna .key[data-state] { background: var(--key-bg); color: var(--key-fg); box-shadow: inset 0 1px 0 rgba(210, 232, 255, 0.28), 0 2px 0 #091224; }
 
 html.keys-heian .key, .keys-preview-heian .key-sample {
   border-radius: 0.45rem;

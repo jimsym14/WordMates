@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dialog';
 import { ProfileFrame } from '@/components/profile-frame';
 import { Banner, NameInk, TitleLine } from '@/components/cosmetics/looks';
+import { RandomStylesControl } from '@/components/cosmetics/random-styles-control';
 import { useRewards } from '@/components/rewards-provider';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -332,6 +333,7 @@ export function UserMenu({ className, variant = 'chip', onOpen, afterAvatar, chi
                   );
                 })}
               </div>
+              <RandomStylesControl variant="compact" className="mt-2.5" />
             </section>
 
             {/* Sound, Haptics & Language */}
