@@ -304,7 +304,15 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
       subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{online ? (friend.activity?.kind === 'playing' ? 'In a game' : 'Online') : lastSeenLabel(presence?.lastSeen ?? null)}</span>}
       avatar={
         <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
-          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} colors={friend.cosmetics?.frameColors} size={38} online={online} />
+          <ProfileFrame
+            uid={friend.userId}
+            name={name}
+            src={friend.photoURL ?? undefined}
+            frame={friend.cosmetics?.frame || undefined}
+            colors={friend.cosmetics?.frameColors ?? undefined}
+            size={42}
+            online={online}
+          />
         </button>
       }
       actions={
@@ -319,6 +327,15 @@ function Conversation({ friend, presence, onBack }: { friend: FriendSummary; pre
         />
       }
       partnerId={friend.userId}
+      partnerLooks={{
+        photo: friend.photoURL ?? null,
+        frame: friend.cosmetics?.frame,
+        frameColors: friend.cosmetics?.frameColors ?? null,
+        banner: friend.cosmetics?.banner,
+        bannerColors: friend.cosmetics?.bannerColors ?? null,
+        ink: friend.cosmetics?.ink,
+        title: friend.cosmetics?.title,
+      }}
       names={{ [friend.userId]: name }}
       placeholder={`Message ${name}`}
       onJoinLink={(href) => router.push(href)}

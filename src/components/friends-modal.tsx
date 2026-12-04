@@ -553,7 +553,15 @@ function ChatView({
       subtitle={<span className={online ? 'text-kelly' : 'text-ink-soft'}>{activityLabel(friend.activity, presence)}</span>}
       avatar={
         <button type="button" onClick={() => openProfile(friend.userId, name)} className="rounded-full" aria-label={`View ${name}’s profile`}>
-          <ProfileFrame uid={friend.userId} name={name} frame={friend.cosmetics?.frame} colors={friend.cosmetics?.frameColors} size={38} online={online} />
+          <ProfileFrame
+            uid={friend.userId}
+            name={name}
+            src={friend.photoURL ?? undefined}
+            frame={friend.cosmetics?.frame || undefined}
+            colors={friend.cosmetics?.frameColors ?? undefined}
+            size={42}
+            online={online}
+          />
         </button>
       }
       // The dialog's close button sits top right: keep Play clear of it.
@@ -563,6 +571,15 @@ function ChatView({
         </span>
       }
       partnerId={friend.userId}
+      partnerLooks={{
+        photo: friend.photoURL ?? null,
+        frame: friend.cosmetics?.frame,
+        frameColors: friend.cosmetics?.frameColors ?? null,
+        banner: friend.cosmetics?.banner,
+        bannerColors: friend.cosmetics?.bannerColors ?? null,
+        ink: friend.cosmetics?.ink,
+        title: friend.cosmetics?.title,
+      }}
       names={{ [friend.userId]: name }}
       placeholder={`Message ${name}`}
       onJoinLink={onJoinLink}

@@ -37,6 +37,8 @@ export type FriendSummary = {
     frameColors?: PatternColors | null;
     banner?: string;
     bannerColors?: PatternColors | null;
+    ink?: string;
+    title?: string;
     theme?: string;
   } | null;
 };

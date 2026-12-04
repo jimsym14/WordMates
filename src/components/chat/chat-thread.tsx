@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { ArrowDown, ArrowLeft, Copy, MoreHorizontal, Reply, Send, SmilePlus, X } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
+import { useRewards } from '@/components/rewards-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
@@ -12,9 +13,13 @@ import { ChatMediaBubble } from '@/components/chat/chat-media';
 import { MediaPicker } from '@/components/chat/media-picker';
 import { PLAY_LINK, PlayChatCard } from '@/components/chat/play-chat-card';
 import { PairProvider, RivalryStrip } from '@/components/chat/rivalry';
-import { useLooks } from '@/components/cosmetics/use-looks';
+import { BannerArt } from '@/components/cosmetics/banner-art';
+import { useLooks, type PlayerLooks } from '@/components/cosmetics/use-looks';
 import { NameInk, TitleLine } from '@/components/cosmetics/looks';
+import { ProfileFrame } from '@/components/profile-frame';
 import { ModeArt, MODE_META } from '@/components/play/mode-meta';
+import { DEFAULT_EQUIPPED } from '@/lib/rewards/catalog';
+import { resolvePatternColors } from '@/lib/rewards/palettes';
 import { socialPost } from '@/lib/social-client';
 import {
   compressStickerBlob,
@@ -59,6 +64,7 @@ export function ChatThread({
   overlay,
   names,
   partnerId,
+  partnerLooks,
   placeholder,
   emptyState,
   onJoinLink,
@@ -82,6 +88,8 @@ export function ChatThread({
   names?: Record<string, string>;
   /** In a one-to-one chat: whose read receipt and typing to show. */
   partnerId?: string;
+  /** Optional initial look snapshot (e.g. from friend summary) so the header renders immediately. */
+  partnerLooks?: Partial<PlayerLooks> | null;
   placeholder?: string;
   emptyState?: ReactNode;
   onJoinLink?: (href: string) => void;
@@ -92,6 +100,7 @@ export function ChatThread({
   className?: string;
 }) {
   const { userId } = useFirebase();
+  const { equipped } = useRewards();
   const { playSound } = useSound();
   const { toast } = useToast();
   const { keyboardOpen } = useVisualViewport();
@@ -275,11 +284,45 @@ export function ChatThread({
   const lastMine = [...messages].reverse().find((m) => m.senderId === userId && !m.pending);
   const seen = Boolean(partnerId && lastMine?.sentAt && new Date(lastMine.sentAt).getTime() <= theirRead);
   const typingIds = (typingUsers ?? []).map((u: { userId?: string } | string) => (typeof u === 'string' ? u : u.userId)).filter((u): u is string => Boolean(u) && u !== userId);
-  // One-to-one: dress the header in their banner, name colour and title.
-  const looks = useLooks(partnerId ?? null);
-  const dressed = Boolean(looks);
+  // One-to-one: always dress the header in the other player's banner, custom colours, frame, name colour and title.
+  const fetchedLooks = useLooks(partnerId ?? null);
+  const looks = useMemo<PlayerLooks | null>(() => {
+    if (!partnerId) return null;
+    if (!fetchedLooks && !partnerLooks) return null;
+    return {
+      photo: fetchedLooks?.photo ?? partnerLooks?.photo ?? null,
+      frame: fetchedLooks?.frame ?? partnerLooks?.frame ?? 'none',
+      frameColors: fetchedLooks?.frameColors !== undefined ? fetchedLooks.frameColors : partnerLooks?.frameColors ?? null,
+      ink: fetchedLooks?.ink ?? partnerLooks?.ink ?? 'plain',
+      title: fetchedLooks?.title ?? partnerLooks?.title ?? 'none',
+      banner: fetchedLooks?.banner ?? partnerLooks?.banner ?? 'none',
+      bannerColors: fetchedLooks?.bannerColors !== undefined ? fetchedLooks.bannerColors : partnerLooks?.bannerColors ?? null,
+      paper: fetchedLooks?.paper ?? partnerLooks?.paper,
+    };
+  }, [fetchedLooks, partnerId, partnerLooks]);
+
+  const dressed = Boolean(partnerId);
+  const bannerPattern = looks?.banner && looks.banner !== 'none' ? looks.banner : 'plain';
+  const bannerColors = dressed ? resolvePatternColors('banner', bannerPattern, looks?.bannerColors) : null;
   const titleCls = cn('block truncate leading-tight', dressed ? 'font-display font-extrabold' : 'font-bold', keyboardOpen ? 'text-[0.95rem]' : dressed ? 'text-lg' : 'text-base');
-  const board = looks?.paper && looks.paper !== 'plain' ? looks.paper : null;
+
+  // Always show *my* equipped board paper as the chat background.
+  const myPaper = equipped?.paper ?? DEFAULT_EQUIPPED.paper;
+  const myBoard = myPaper && myPaper !== 'plain' ? myPaper : null;
+
+  // Fallback avatar in 1-to-1 chats if the caller didn't supply a custom avatar node (e.g. in-game ChatDock).
+  const resolvedAvatar =
+    avatar ??
+    (partnerId ? (
+      <ProfileFrame
+        uid={partnerId}
+        name={names?.[partnerId] ?? (typeof title === 'string' ? title : undefined)}
+        src={looks?.photo ?? undefined}
+        frame={looks?.frame && looks.frame !== 'none' ? looks.frame : undefined}
+        colors={looks?.frameColors}
+        size={42}
+      />
+    ) : null);
 
   return (
     <PairProvider other={partnerId}>
@@ -287,17 +330,17 @@ export function ChatThread({
       <header
         className={cn(
           'relative flex shrink-0 items-center gap-2 border-b-2 border-ink px-2 transition-[padding] duration-150',
-          keyboardOpen ? 'py-1' : dressed ? 'py-3' : 'py-2.5'
+          keyboardOpen ? 'py-1.5' : dressed ? 'py-3' : 'py-2.5'
         )}
       >
-        {/* Their banner, as a layer so menus can still hang out of the header */}
-        {/* .banner sets position: relative, so pin the layer with inline styles */}
-        {dressed && (
+        {/* Their SVG banner in custom two-ink colours, clipped cleanly behind the header so menus can still hang outside */}
+        {dressed && bannerColors && (
           <span
             aria-hidden
-            className={cn('banner pointer-events-none', `banner-${looks!.banner && looks!.banner !== 'none' ? looks!.banner : 'plain'}`)}
-            style={{ position: 'absolute', inset: 0 }}
-          />
+            className="pointer-events-none absolute inset-0 overflow-hidden"
+          >
+            <BannerArt pattern={bannerPattern} c1={bannerColors.c1} c2={bannerColors.c2} />
+          </span>
         )}
         {onBack && (
           <button type="button" onClick={onBack} className={cn('relative grid h-10 w-10 shrink-0 place-items-center rounded-md', dressed ? 'border-2 border-ink bg-paper/95 shadow-print-sm' : 'hover:bg-ink/[0.06]')} aria-label={backLabel}>
@@ -305,10 +348,10 @@ export function ChatThread({
           </button>
         )}
         <div className={cn('relative flex min-w-0 flex-1 items-center gap-2.5', !onBack && 'pl-2')}>
-          {avatar && <span className={cn('relative shrink-0 rounded-full transition-transform duration-150', dressed && 'bg-paper p-0.5 ring-2 ring-ink',  keyboardOpen && 'max-sm:origin-left max-sm:scale-[0.8]')}>{avatar}</span>}
+          {resolvedAvatar && <span className={cn('relative shrink-0 rounded-full transition-transform duration-150', dressed && 'bg-paper p-0.5 ring-2 ring-ink shadow-print-sm', keyboardOpen && 'max-sm:origin-left max-sm:scale-[0.82]')}>{resolvedAvatar}</span>}
           <span className={cn('min-w-0', dressed && 'relative max-w-full rounded-lg border-2 border-ink bg-paper/95 px-2.5 py-1 shadow-print-sm')}>
             {titleAs ? titleAs(<NameInk ink={looks?.ink}>{title}</NameInk>, titleCls) : <span className={titleCls}><NameInk ink={looks?.ink}>{title}</NameInk></span>}
-            {looks?.title && !keyboardOpen && <TitleLine title={looks.title} className="truncate" />}
+            {looks?.title && looks.title !== 'none' && !keyboardOpen && <TitleLine title={looks.title} className="truncate" />}
             {subtitle && <span className={cn('block truncate text-xs', keyboardOpen && 'max-sm:hidden')}>{typingIds.length ? <span className="text-pink">{typingIds.length > 1 ? 'several typing…' : names && !partnerId ? `${nameOf(typingIds[0])} is typing…` : 'typing…'}</span> : subtitle}</span>}
           </span>
         </div>
@@ -318,8 +361,8 @@ export function ChatThread({
       {partnerId && <RivalryStrip otherName={names?.[partnerId] ?? 'Them'} hidden={keyboardOpen} />}
 
       <div className="relative isolate min-h-0 flex-1">
-        {/* Their board as the backdrop, softened so messages stay easy to read */}
-        {board && <span aria-hidden className={cn('pointer-events-none opacity-70', `paper-swatch-${board}`)} style={{ position: 'absolute', inset: 0, zIndex: -1 }} />}
+        {/* Your equipped board paper as the chat backdrop, softened so messages stay crisp and readable */}
+        {myBoard && <span aria-hidden className={cn('pointer-events-none opacity-80', `paper-swatch-${myBoard}`)} style={{ position: 'absolute', inset: 0, zIndex: -1 }} />}
         <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3" aria-live="polite">
           {status === 'loading' && <p className="py-10 text-center text-sm text-ink-soft">Loading…</p>}
           {status === 'error' && <p className="py-10 text-center text-sm text-tomato">{error ?? 'Chat unavailable'}</p>}

@@ -47,11 +47,14 @@ export const ProfileFrame = memo(function ProfileFrame({
   className?: string;
   tone?: 'card' | 'pink' | 'cobalt' | 'ink';
 }) {
-  const needsLook = Boolean(uid && (src === undefined || frame === undefined || colors === undefined));
-  const looks = useLooks(needsLook ? uid : null);
-  const picture = src !== undefined ? src : looks?.photo || null;
-  const activeFrame = frame !== undefined ? frame : looks?.frame ?? 'none';
-  const activeColors = colors !== undefined ? colors : looks?.frameColors ?? null;
+  const looks = useLooks(uid ?? null);
+  const picture = uid ? looks?.photo || src || null : src ?? null;
+  const activeFrame = uid ? looks?.frame ?? frame ?? 'none' : frame ?? 'none';
+  const activeColors = uid
+    ? looks?.frameColors !== undefined
+      ? looks.frameColors
+      : colors ?? null
+    : colors ?? null;
 
   const [broken, setBroken] = useState<string | null>(null);
   const framed = Boolean(activeFrame && activeFrame !== 'none');

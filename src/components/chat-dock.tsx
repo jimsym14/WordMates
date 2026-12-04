@@ -186,7 +186,15 @@ export function ChatDock({ context, availability, participantCount, participants
               backLabel="Back to the game"
               actions={
                 !isPhone && (
-                  <button type="button" onClick={() => setOpen(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Close chat">
+                  <button
+                    type="button"
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      "grid h-9 w-9 shrink-0 place-items-center rounded-md",
+                      others.length === 1 ? "border-2 border-ink bg-paper/95 shadow-print-sm" : "hover:bg-ink/[0.06]"
+                    )}
+                    aria-label="Close chat"
+                  >
                     <X className="h-4 w-4" />
                   </button>
                 )
