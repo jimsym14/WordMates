@@ -36,8 +36,6 @@
   </tr>
 </table>
 
-University team project.
-
 ## Modes
 
 | | |
