@@ -111,6 +111,7 @@ export const CATALOG: CatalogItem[] = [
   themeItem('cassette', { level: 21 }),
   themeItem('minecraft', { price: 280 }),
   themeItem('cat', { price: 240 }),
+  themeItem('alitomacho', { price: 260 }),
   // Seasonal Holiday Event themes (earned in their annual seasonal challenge)
   themeItem('christmas', { event: 'christmas', eventStage: 5 }),
   themeItem('halloween', { event: 'halloween', eventStage: 5 }),
@@ -125,6 +126,7 @@ export const CATALOG: CatalogItem[] = [
   themeItem('lunar', { event: 'lunar', eventStage: 5 }),
   themeItem('spring', { event: 'spring', eventStage: 5 }),
   themeItem('teamo', { secret: true }),
+  themeItem('alitomago', { secret: true }),
 
   // Profile frames: patterns around your picture (customisable in any two inks once owned).
   item('frame', 'none', 'Plain', ['#1B2140']),
@@ -170,6 +172,7 @@ export const CATALOG: CatalogItem[] = [
   item('frame', 'cassette', 'Braun 1978', ['#E05219', '#2A7A68'], { level: 22 }),
   item('frame', 'minecraft', 'Voxel Helmet', ['#4A9E2B', '#4CE0F5'], { price: 200 }),
   item('frame', 'cat', 'Cat Ears', ['#E58F54', '#FFA6C9'], { price: 180 }),
+  item('frame', 'alitomacho', 'Cactus Blossom Wreath', ['#1E7D46', '#D9266B'], { price: 180 }),
   // Seasonal Holiday Event frames (hats, masks & festive crests)
   item('frame', 'christmas', 'Santa Hat & Holly', ['#C62828', '#146B3A'], { event: 'christmas', eventStage: 4 }),
   item('frame', 'halloween', 'Witch Hat & Bats', ['#E85D04', '#7209B7'], { event: 'halloween', eventStage: 4 }),
@@ -184,6 +187,7 @@ export const CATALOG: CatalogItem[] = [
   item('frame', 'lunar', 'Silk Palace Lanterns', ['#C8232C', '#D99B16'], { event: 'lunar', eventStage: 4 }),
   item('frame', 'spring', 'Sakura Garland', ['#D95B86', '#2D8A5E'], { event: 'spring', eventStage: 4 }),
   item('frame', 'hearts', 'Love Letter', ['#FF2E88', '#FFC21A'], { secret: true }),
+  item('frame', 'alitomago', 'El Mago’s Cactus Crest', ['#14B88A', '#FF42B8'], { secret: true }),
 
   // Tile skins: the letter squares.
   item('tiles', 'classic', 'Riso', ['#12A065', '#FFC21A', '#1B2140']),
@@ -193,6 +197,7 @@ export const CATALOG: CatalogItem[] = [
   item('tiles', 'candy', 'Candy', ['#7BE0B5', '#FFD66B', '#C9C3E6'], { price: 220 }),
   item('tiles', 'minecraft', 'Grass, Dirt & Stone', ['#62A338', '#866043', '#7D7D7D'], { price: 200 }),
   item('tiles', 'cat', 'Kitty Tiles', ['#29A36A', '#E69B38', '#7D748A'], { price: 200 }),
+  item('tiles', 'alitomacho', 'Nopal & Adobe Tiles', ['#1E7D46', '#E69B14', '#8C7A6B'], { price: 200 }),
   item('tiles', 'christmas', 'Holly Ornaments', ['#146B3A', '#E6A817', '#6E7D74'], { event: 'christmas', eventStage: 2 }),
   item('tiles', 'halloween', 'Potion, Pumpkin & Grave', ['#22C55E', '#E85D04', '#58516A'], { event: 'halloween', eventStage: 2 }),
   item('tiles', 'summer', 'Pool & Sun Tiles', ['#14A89E', '#F5B436', '#5C7B8E'], { event: 'summer', eventStage: 2 }),
@@ -206,6 +211,7 @@ export const CATALOG: CatalogItem[] = [
   item('tiles', 'lunar', 'Jade & Lacquer Seals', ['#188A52', '#EBA818', '#6B3836'], { event: 'lunar', eventStage: 2 }),
   item('tiles', 'spring', 'Sakura Petal Tiles', ['#2A9666', '#F2BA2E', '#748C7E'], { event: 'spring', eventStage: 2 }),
   item('tiles', 'teamo', 'Te amo', ['#FF2E88', '#FFB3D1'], { secret: true }),
+  item('tiles', 'alitomago', 'Mirage Cactus Tiles', ['#14B88A', '#FFD036', '#3A2A57'], { secret: true }),
 
   // Keyboard skins.
   item('keys', 'classic', 'Riso', ['#FBF9F3', '#1B2140']),
@@ -236,6 +242,7 @@ export const CATALOG: CatalogItem[] = [
   item('keys', 'cassette', 'Braun 1978', ['#ECE6D8', '#E05219'], { level: 23 }),
   item('keys', 'minecraft', 'Voxel Stone', ['#8B8B8B', '#4A9E2B'], { price: 200 }),
   item('keys', 'cat', 'Cat Café Keys', ['#FFF9F3', '#C95A82'], { price: 160 }),
+  item('keys', 'alitomacho', 'Adobe & Blossom Keys', ['#FFFBF0', '#BF225B'], { price: 160 }),
   // Seasonal Holiday Event keyboards
   item('keys', 'christmas', 'Candy Cane Keys', ['#FFFDF8', '#B81D24'], { event: 'christmas', eventStage: 2 }),
   item('keys', 'halloween', 'Haunted Slab Keys', ['#26173B', '#E85D04'], { event: 'halloween', eventStage: 2 }),
@@ -250,6 +257,7 @@ export const CATALOG: CatalogItem[] = [
   item('keys', 'lunar', 'Red Lacquer', ['#B81C22', '#E5A214'], { event: 'lunar', eventStage: 2 }),
   item('keys', 'spring', 'Sakura Porcelain', ['#FCE8F0', '#D95B86'], { event: 'spring', eventStage: 2 }),
   item('keys', 'teamo', 'Te amo', ['#FFE3EE', '#FF2E88'], { secret: true }),
+  item('keys', 'alitomago', 'Mirage Prism Keys', ['#2A124D', '#FF42B8'], { secret: true }),
 
   // Board paper: what the game boards are printed on. Drawn in the theme's own inks.
   item('paper', 'plain', 'Plain', []),
@@ -295,6 +303,7 @@ export const CATALOG: CatalogItem[] = [
   item('paper', 'cassette', 'Braun 1978', [], { level: 20 }),
   item('paper', 'minecraft', 'Voxel Crafting Grid', [], { price: 180 }),
   item('paper', 'cat', 'Paw Prints & Yarn', [], { price: 160 }),
+  item('paper', 'alitomacho', 'Sonoran Desert', [], { price: 160 }),
   // Seasonal Holiday Event boards
   item('paper', 'christmas', 'Snowfall Tartan', [], { event: 'christmas', eventStage: 1 }),
   item('paper', 'halloween', 'Haunted Cobwebs', [], { event: 'halloween', eventStage: 1 }),
@@ -308,6 +317,7 @@ export const CATALOG: CatalogItem[] = [
   item('paper', 'valentine', 'Love-Note Lace', [], { event: 'valentine', eventStage: 1 }),
   item('paper', 'lunar', 'Lattice Brocade', [], { event: 'lunar', eventStage: 1 }),
   item('paper', 'spring', 'Sakura Herbarium', [], { event: 'spring', eventStage: 1 }),
+  item('paper', 'alitomago', 'Alebrije Mirage', [], { secret: true }),
 
   // Name colour: uses the theme's accents, so it stays readable on every theme.
   item('ink', 'plain', 'Ink', []),
@@ -380,6 +390,7 @@ export const CATALOG: CatalogItem[] = [
   item('banner', 'cassette', 'Braun 1978', ['#E05219', '#2A7A68'], { level: 24 }),
   item('banner', 'minecraft', 'Overworld Hills', ['#4A9E2B', '#4CE0F5'], { price: 200 }),
   item('banner', 'cat', 'Cute Kittens', ['#E58F54', '#1E1B24'], { price: 180 }),
+  item('banner', 'alitomacho', 'Sierra Cactus Vista', ['#1E7D46', '#D9266B'], { price: 180 }),
   // Seasonal Holiday Event banners
   item('banner', 'christmas', 'North Pole Lights', ['#C62828', '#146B3A'], { event: 'christmas', eventStage: 3 }),
   item('banner', 'halloween', 'Harvest Moon Haunt', ['#E85D04', '#7209B7'], { event: 'halloween', eventStage: 3 }),
@@ -394,6 +405,7 @@ export const CATALOG: CatalogItem[] = [
   item('banner', 'lunar', 'Palace Lanterns', ['#C8232C', '#D99B16'], { event: 'lunar', eventStage: 3 }),
   item('banner', 'spring', 'Sakura Branch', ['#D95B86', '#2D8A5E'], { event: 'spring', eventStage: 3 }),
   item('banner', 'hearts', 'Love Notes', ['#FF3E8A', '#EF4B2F'], { secret: true }),
+  item('banner', 'alitomago', 'Mirage Cactus Vista', ['#14B88A', '#FF42B8'], { secret: true }),
 ];
 
 export const CATALOG_BY_ID = new Map(CATALOG.map((i) => [i.id, i]));

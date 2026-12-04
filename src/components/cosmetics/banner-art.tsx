@@ -3599,6 +3599,302 @@ export function BannerArt({
       );
     }
 
+    case 'alitomacho':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-amc-sky`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#E8895C" />
+              <stop offset="48%" stopColor="#F7C26B" />
+              <stop offset="100%" stopColor="#FDE7B6" />
+            </linearGradient>
+            <radialGradient id={`${id}-amc-sun`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFFBE0" stopOpacity="0.98" />
+              <stop offset="55%" stopColor="#FFD25A" stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#F49B56" stopOpacity="0" />
+            </radialGradient>
+            {/* Seamless 220x96 Mexican Sonoran Desert vista with Sierra Madre mountains, blooming saguaros & soaring desert birds */}
+            <pattern id={`${id}-amc-pat`} width="220" height="96" patternUnits="userSpaceOnUse">
+              {/* Radiant desert sun & folk-art dotted ring */}
+              <circle cx="154" cy="28" r="26" fill={`url(#${id}-amc-sun)`} />
+              <circle cx="154" cy="28" r="15.5" fill="none" stroke="#E07A38" strokeWidth="0.9" strokeDasharray="2.5 3.2" opacity="0.55" />
+              <circle cx="154" cy="28" r="11" fill="#FFF7D4" opacity="0.95" />
+
+              {/* Soaring desert birds gliding over the sierra */}
+              <g fill="none" stroke="#59281E" strokeWidth="1.15" strokeLinecap="round" strokeLinejoin="round" opacity="0.68">
+                <path d="M54 18 Q58 13.5 62 17.5 Q66 13.5 70 18" />
+                <path d="M74 12 Q77 9 80 11.8 Q83 9 86 12" strokeWidth="0.95" />
+                <path d="M180 16 Q183.5 12.5 187 15.8 Q190.5 12.5 194 16" strokeWidth="1" />
+              </g>
+
+              {/* Layer 1: Distant hazy plum-rose Sierra Madre peaks (wraps seamlessly at x=0 and x=220) */}
+              <path
+                d="M0 58 L26 36 L50 47 L82 28 L112 45 L140 31 L176 48 L200 35 L220 58 L220 96 L0 96 Z"
+                fill="#B86B70"
+                opacity="0.72"
+              />
+              {/* Layer 2: Sunlit canyon terracotta mesas & peaks */}
+              <path
+                d="M0 66 L18 52 L42 52 L58 62 L92 43 L118 59 L154 46 L176 46 L194 60 L220 66 L220 96 L0 96 Z"
+                fill="#B85639"
+                opacity="0.88"
+              />
+              {/* Layer 3: Deep sienna desert floor */}
+              <path
+                d="M0 74 Q55 64 110 73 T220 74 L220 96 L0 96 Z"
+                fill="#8E3D27"
+              />
+              <path
+                d="M0 82 Q65 76 130 83 T220 82 L220 96 L0 96 Z"
+                fill="#D48B54"
+              />
+
+              {/* Tall Ribbed Saguaro Cactus (Left) with blooming cactus flowers */}
+              <g transform="translate(36 62)">
+                <path d="M-4 2 H-13 Q-17 2 -17 -3 V-18" fill="none" stroke={INK} strokeWidth="7.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M-4 2 H-13 Q-17 2 -17 -3 V-18" fill="none" stroke={c1} strokeWidth="5.2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M4 -8 H13 Q17 -8 17 -13 V-26" fill="none" stroke={INK} strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M4 -8 H13 Q17 -8 17 -13 V-26" fill="none" stroke={c1} strokeWidth="4.8" strokeLinecap="round" strokeLinejoin="round" />
+                <rect x="-5.5" y="-36" width="11" height="60" rx="5.5" fill={c1} stroke={INK} strokeWidth="1.2" />
+                <line x1="-1.8" y1="-33" x2="-1.8" y2="21" stroke="#A6E6B8" strokeWidth="0.9" opacity="0.65" />
+                <line x1="1.8" y1="-33" x2="1.8" y2="21" stroke={INK} strokeWidth="0.7" opacity="0.28" />
+                {/* Blooming cactus flowers on every arm & crown */}
+                {[
+                  { x: 0, y: -37, s: 1.05 },
+                  { x: -17, y: -20, s: 0.82 },
+                  { x: 17, y: -28, s: 0.85 },
+                ].map((fl, idx) => (
+                  <g key={idx} transform={`translate(${fl.x} ${fl.y}) scale(${fl.s})`}>
+                    {[-45, 0, 45].map((a) => (
+                      <ellipse key={a} cx="0" cy="-3.2" rx="2.1" ry="4" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="0.55" />
+                    ))}
+                    <circle cx="0" cy="-1.2" r="1.9" fill="#FFD23F" />
+                  </g>
+                ))}
+              </g>
+
+              {/* Flowering Prickly-Pear (Nopal) Cluster (Center) */}
+              <g transform="translate(112 75)">
+                <ellipse cx="0" cy="4" rx="7.5" ry="10" fill={c1} stroke={INK} strokeWidth="1.1" />
+                <ellipse cx="-8" cy="-5" rx="6" ry="8.2" transform="rotate(-24 -8 -5)" fill={c1} stroke={INK} strokeWidth="1.1" />
+                <ellipse cx="7.5" cy="-6" rx="5.6" ry="7.8" transform="rotate(24 7.5 -6)" fill={c1} stroke={INK} strokeWidth="1.1" />
+                {/* Twin cactus blossoms */}
+                <g transform="translate(-11 -13) scale(0.76)">
+                  {[-45, 0, 45].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3" rx="2" ry="3.8" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="0.55" />
+                  ))}
+                  <circle cx="0" cy="-1.2" r="1.7" fill="#FFD23F" />
+                </g>
+                <g transform="translate(10 -13) scale(0.72)">
+                  {[-45, 0, 45].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3" rx="2" ry="3.8" transform={`rotate(${a})`} fill="#F26B2E" stroke={INK} strokeWidth="0.55" />
+                  ))}
+                  <circle cx="0" cy="-1.2" r="1.7" fill="#FFF3A8" />
+                </g>
+              </g>
+
+              {/* Second Companion Saguaro & Barrel Cactus (Right) */}
+              <g transform="translate(184 68)">
+                <path d="M-3.5 -6 H-11 Q-15 -6 -15 -11 V-22" fill="none" stroke={INK} strokeWidth="6.4" strokeLinecap="round" />
+                <path d="M-3.5 -6 H-11 Q-15 -6 -15 -11 V-22" fill="none" stroke={c1} strokeWidth="4.4" strokeLinecap="round" />
+                <rect x="-4.8" y="-30" width="9.6" height="50" rx="4.8" fill={c1} stroke={INK} strokeWidth="1.15" />
+                <line x1="-1.2" y1="-27" x2="-1.2" y2="17" stroke="#A6E6B8" strokeWidth="0.85" opacity="0.6" />
+                <g transform="translate(0 -31) scale(0.92)">
+                  {[-45, 0, 45].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3.2" rx="2.1" ry="4" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="0.55" />
+                  ))}
+                  <circle cx="0" cy="-1.2" r="1.8" fill="#FFD23F" />
+                </g>
+                <g transform="translate(-15 -24) scale(0.72)">
+                  {[-45, 0, 45].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3" rx="2" ry="3.6" transform={`rotate(${a})`} fill="#F26B2E" stroke={INK} strokeWidth="0.55" />
+                  ))}
+                  <circle cx="0" cy="-1.1" r="1.6" fill="#FFD23F" />
+                </g>
+              </g>
+
+              {/* Crisp Mexican Sarape Woven Accent Border along bottom */}
+              <rect x="0" y="90" width="220" height="6" fill="#261710" />
+              {[0, 22, 44, 66, 88, 110, 132, 154, 176, 198].map((x, idx) => (
+                <rect
+                  key={x}
+                  x={x}
+                  y="91.5"
+                  width="22"
+                  height="3"
+                  fill={['#1E7D46', '#E69B14', c2, '#0D756D', '#FBF2E3'][idx % 5]}
+                />
+              ))}
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-amc-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-amc-pat)`} />
+        </svg>
+      );
+
+    case 'alitomago':
+      return (
+        <svg className="h-full w-full" aria-hidden>
+          <defs>
+            <linearGradient id={`${id}-amg-sky`} x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stopColor="#160730" />
+              <stop offset="38%" stopColor="#5C137A" />
+              <stop offset="72%" stopColor="#C81A82" />
+              <stop offset="100%" stopColor="#FF9E2C" />
+            </linearGradient>
+            <radialGradient id={`${id}-amg-sun`} cx="50%" cy="50%" r="50%">
+              <stop offset="0%" stopColor="#FFF9C4" stopOpacity="1" />
+              <stop offset="45%" stopColor={c2} stopOpacity="0.65" />
+              <stop offset="100%" stopColor="#2EEBFF" stopOpacity="0" />
+            </radialGradient>
+            {/* Seamless 220x96 Alebrije Mirage Desert: neon-rimmed Sierra Madre mountains, radiant solar mandala & glowing blooming cacti */}
+            <pattern id={`${id}-amg-pat`} width="220" height="96" patternUnits="userSpaceOnUse">
+              {/* Flowing neon aurora ribbon across the sky */}
+              <path
+                d="M0 24 Q55 6 110 24 T220 24 L220 38 Q165 20 110 38 T0 38 Z"
+                fill="#2EEBFF"
+                opacity="0.22"
+              />
+              {/* Twinkling cosmic desert stars & shooting star */}
+              {[
+                [18, 12], [68, 10], [108, 16], [198, 12], [134, 8], [86, 22],
+              ].map(([sx, sy], i) => (
+                <path
+                  key={i}
+                  d={`M${sx} ${sy - 3.2} L${sx + 0.9} ${sy - 0.9} L${sx + 3.2} ${sy} L${sx + 0.9} ${sy + 0.9} L${sx} ${sy + 3.2} L${sx - 0.9} ${sy + 0.9} L${sx - 3.2} ${sy} L${sx - 0.9} ${sy - 0.9} Z`}
+                  fill={i % 2 === 0 ? '#FFD036' : '#2EEBFF'}
+                  opacity="0.92"
+                />
+              ))}
+              <line x1="42" y1="9" x2="62" y2="18" stroke="#FFF6C4" strokeWidth="1.2" strokeLinecap="round" opacity="0.8" />
+
+              {/* Radiant Mexican Solar Mandala behind the peaks */}
+              <g transform="translate(152 30)">
+                <circle r="29" fill={`url(#${id}-amg-sun)`} />
+                <circle r="19" fill="none" stroke="#2EEBFF" strokeWidth="1.1" strokeDasharray="3 3" opacity="0.88" />
+                {Array.from({ length: 12 }, (_, k) => (
+                  <polygon
+                    key={k}
+                    points="0,-18 2,-13 -2,-13"
+                    transform={`rotate(${k * 30})`}
+                    fill={k % 2 === 0 ? '#FFD036' : c2}
+                    opacity="0.85"
+                  />
+                ))}
+                <circle r="11.5" fill="#FFF7C8" stroke={c2} strokeWidth="1.2" />
+              </g>
+
+              {/* Luminous soaring desert birds */}
+              <g fill="none" stroke="#FFF4FA" strokeWidth="1.2" strokeLinecap="round" opacity="0.85">
+                <path d="M52 21 Q56 16.5 60 20.5 Q64 16.5 68 21" />
+                <path d="M180 18 Q183.5 14.5 187 17.8 Q190.5 14.5 194 18" strokeWidth="1" />
+              </g>
+
+              {/* Neon-rimmed Sierra Madre Mountains with Alebrije geometric contours */}
+              <path
+                d="M0 58 L28 34 L54 46 L86 26 L116 44 L144 30 L178 48 L202 34 L220 58 L220 96 L0 96 Z"
+                fill="#2F1054"
+              />
+              <path
+                d="M0 58 L28 34 L54 46 L86 26 L116 44 L144 30 L178 48 L202 34 L220 58"
+                fill="none"
+                stroke="#2EEBFF"
+                strokeWidth="1.4"
+              />
+              <path
+                d="M0 66 L20 50 L44 50 L62 62 L96 42 L122 58 L158 45 L178 45 L198 60 L220 66 L220 96 L0 96 Z"
+                fill="#4D1266"
+              />
+              <path
+                d="M0 66 L20 50 L44 50 L62 62 L96 42 L122 58 L158 45 L178 45 L198 60 L220 66"
+                fill="none"
+                stroke={c2}
+                strokeWidth="1.4"
+              />
+              {/* Glowing alebrije zigzag contour */}
+              <path d="M16 62 L28 56 L40 62 L52 56 M148 56 L160 51 L172 56 L184 51" fill="none" stroke="#FFD036" strokeWidth="0.95" opacity="0.72" />
+              <path d="M0 76 Q55 67 110 75 T220 76 L220 96 L0 96 Z" fill="#1C0838" />
+              <path d="M0 76 Q55 67 110 75 T220 76" fill="none" stroke="#FFD036" strokeWidth="1.2" opacity="0.82" />
+
+              {/* Bioluminescent Glowing Saguaro (Left) with Radiant Cactus Flowers */}
+              <g transform="translate(36 62)">
+                <path d="M-4 2 H-13 Q-17 2 -17 -3 V-18" fill="none" stroke="#130526" strokeWidth="7.4" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M-4 2 H-13 Q-17 2 -17 -3 V-18" fill="none" stroke={c1} strokeWidth="5.2" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M4 -8 H13 Q17 -8 17 -13 V-26" fill="none" stroke="#130526" strokeWidth="7" strokeLinecap="round" strokeLinejoin="round" />
+                <path d="M4 -8 H13 Q17 -8 17 -13 V-26" fill="none" stroke={c1} strokeWidth="4.8" strokeLinecap="round" strokeLinejoin="round" />
+                <rect x="-5.5" y="-36" width="11" height="60" rx="5.5" fill={c1} stroke="#130526" strokeWidth="1.25" />
+                <line x1="-1.8" y1="-33" x2="-1.8" y2="21" stroke="#66FFE0" strokeWidth="1.05" opacity="0.9" />
+                <line x1="1.8" y1="-33" x2="1.8" y2="21" stroke="#2EEBFF" strokeWidth="0.7" opacity="0.65" />
+                {[
+                  { x: 0, y: -37, s: 1.15 },
+                  { x: -17, y: -20, s: 0.9 },
+                  { x: 17, y: -28, s: 0.95 },
+                ].map((fl, idx) => (
+                  <g key={idx} transform={`translate(${fl.x} ${fl.y}) scale(${fl.s})`}>
+                    <circle cx="0" cy="-2" r="6.5" fill={c2} opacity="0.4" />
+                    {[-48, 0, 48].map((a) => (
+                      <ellipse key={a} cx="0" cy="-3.4" rx="2.2" ry="4.2" transform={`rotate(${a})`} fill={c2} stroke="#FFF5FA" strokeWidth="0.55" />
+                    ))}
+                    <circle cx="0" cy="-1.2" r="2" fill="#FFE047" />
+                  </g>
+                ))}
+              </g>
+
+              {/* Glowing Prickly-Pear (Nopal) Cluster (Center) */}
+              <g transform="translate(112 75)">
+                <ellipse cx="0" cy="4" rx="7.5" ry="10" fill={c1} stroke="#2EEBFF" strokeWidth="1.1" />
+                <ellipse cx="-8" cy="-5" rx="6" ry="8.2" transform="rotate(-24 -8 -5)" fill={c1} stroke="#2EEBFF" strokeWidth="1.1" />
+                <ellipse cx="7.5" cy="-6" rx="5.6" ry="7.8" transform="rotate(24 7.5 -6)" fill={c1} stroke="#2EEBFF" strokeWidth="1.1" />
+                <g transform="translate(-11 -13) scale(0.84)">
+                  <circle cx="0" cy="-2" r="6" fill={c2} opacity="0.38" />
+                  {[-48, 0, 48].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3.2" rx="2.1" ry="4" transform={`rotate(${a})`} fill={c2} stroke="#FFF5FA" strokeWidth="0.5" />
+                  ))}
+                  <circle cx="0" cy="-1.2" r="1.8" fill="#FFE047" />
+                </g>
+                <g transform="translate(10 -13) scale(0.78)">
+                  <circle cx="0" cy="-2" r="5.5" fill="#FFD036" opacity="0.38" />
+                  {[-48, 0, 48].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3" rx="2" ry="3.8" transform={`rotate(${a})`} fill="#FF7B29" stroke="#FFF5FA" strokeWidth="0.5" />
+                  ))}
+                  <circle cx="0" cy="-1.2" r="1.7" fill="#FFF8C4" />
+                </g>
+              </g>
+
+              {/* Companion Glowing Saguaro (Right) */}
+              <g transform="translate(184 68)">
+                <path d="M-3.5 -6 H-11 Q-15 -6 -15 -11 V-22" fill="none" stroke="#130526" strokeWidth="6.4" strokeLinecap="round" />
+                <path d="M-3.5 -6 H-11 Q-15 -6 -15 -11 V-22" fill="none" stroke={c1} strokeWidth="4.4" strokeLinecap="round" />
+                <rect x="-4.8" y="-30" width="9.6" height="50" rx="4.8" fill={c1} stroke="#130526" strokeWidth="1.15" />
+                <line x1="-1.2" y1="-27" x2="-1.2" y2="17" stroke="#66FFE0" strokeWidth="1" opacity="0.9" />
+                <g transform="translate(0 -31) scale(1)">
+                  <circle cx="0" cy="-2" r="6.5" fill={c2} opacity="0.4" />
+                  {[-48, 0, 48].map((a) => (
+                    <ellipse key={a} cx="0" cy="-3.3" rx="2.1" ry="4.1" transform={`rotate(${a})`} fill={c2} stroke="#FFF5FA" strokeWidth="0.55" />
+                  ))}
+                  <circle cx="0" cy="-1.2" r="1.9" fill="#FFE047" />
+                </g>
+              </g>
+
+              {/* Prismatic Alebrije Sarape Ribbon along bottom */}
+              <rect x="0" y="90" width="220" height="6" fill="#0D041A" />
+              {[0, 22, 44, 66, 88, 110, 132, 154, 176, 198].map((x, idx) => (
+                <rect
+                  key={x}
+                  x={x}
+                  y="91.5"
+                  width="22"
+                  height="3"
+                  fill={[c2, '#FFD036', c1, '#2EEBFF', '#A855F7'][idx % 5]}
+                />
+              ))}
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#${id}-amg-sky)`} />
+          <rect width="100%" height="100%" fill={`url(#${id}-amg-pat)`} />
+        </svg>
+      );
+
     default:
       return <div className="h-full w-full" style={{ background: c1 }} />;
   }

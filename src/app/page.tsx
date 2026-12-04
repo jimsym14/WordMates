@@ -99,60 +99,67 @@ export default function FrontPage() {
     // Desktop: the whole front page fits the window, no scrolling. Phones scroll, with the tab bar below.
     <div className="home-page relative min-h-[100dvh] pb-safe">
       <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:pb-6 xl:max-w-[76rem] short:pb-3">
-        {/* Top showcase banner + thin board-styled player strip */}
+        {/* Unified profile header: unobstructed showcase banner + overlapping avatar & thin board-styled bar */}
         <div className="pt-safe">
-          <div className="space-y-2 pb-2 pt-3 lg:pb-1.5 lg:pt-2 short:space-y-1.5 short:pb-1 short:pt-1.5">
-            <Banner
-              banner={rewards.equipped?.banner}
-              colors={rewards.bannerColors}
-              className="home-banner relative flex min-h-[5.25rem] w-full min-w-0 items-start justify-end gap-1.5 rounded-lg border-2 border-ink px-2.5 py-2.5 shadow-print-sm sm:min-h-[6.25rem] sm:px-3.5 sm:py-3 lg:min-h-[6.75rem] short:min-h-[4.75rem] short:py-2"
-            >
-              {/* Wider screens: the places the phone tab bar holds, right in the banner */}
-              <nav aria-label="Around WordMates" className="relative z-10 hidden items-center gap-1.5 sm:flex">
-                <TopLink icon={Compass} label="Lobbies" href="/lobbies" accent="kelly" live={Boolean(readers)} />
-                <TopLink icon={MessageCircle} label="Chat" href="/chat" accent="cobalt" badge={unreadChatCount} />
-                <TopLink icon={Trophy} label="Ranks" href="/leaderboard" accent="sun" />
-                <TopLink icon={Palette} label="Styles" href="/styles" accent="pink" />
-              </nav>
-              <InlineDock className="relative z-10 shrink-0" />
-            </Banner>
+          <div className="pb-2 pt-3 lg:pb-1.5 lg:pt-2 short:pb-1 short:pt-1.5">
+            <div className="sheet relative rounded-lg border-2 border-ink shadow-print-sm">
+              {/* Unobstructed full-bleed banner artwork */}
+              <Banner
+                banner={rewards.equipped?.banner}
+                colors={rewards.bannerColors}
+                className="home-banner h-[5.25rem] w-full rounded-t-[0.375rem] border-b-2 border-ink sm:h-[5.75rem] lg:h-[6.25rem] short:h-[4.5rem]"
+              />
 
-            {/* Thin board-styled player strip: avatar, username, level & coins */}
-            <div className="sheet board-paper home-profile-bar relative z-10 flex w-full min-w-0 items-center gap-2.5 !overflow-visible rounded-lg border-2 border-ink px-2.5 py-1.5 shadow-print-sm transition-[transform,box-shadow] duration-150 hover:-translate-x-px hover:-translate-y-px hover:shadow-[4px_4px_0_var(--shadow-ink)] sm:px-3.5">
-              {user ? (
-                <UserMenu variant="custom" className="flex w-full min-w-0 items-center gap-2.5 rounded-md">
-                  <span className="-my-1 shrink-0">
-                    <ProfileFrame
-                      name={name}
-                      src={profile?.photoURL}
-                      frame={rewards.equipped?.frame}
-                      colors={rewards.frameColors}
-                      size={38}
-                      tone="card"
-                    />
-                  </span>
-                  <span className="min-w-0 flex-1 truncate font-display text-[0.98rem] font-extrabold leading-tight tracking-[-0.01em] sm:text-[1.05rem]">
-                    <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
-                  </span>
-                  {rewards.state && (
-                    <span className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
-                      <span className="inline-flex items-center gap-1 rounded-md border-[1.5px] border-ink bg-paper/95 px-2 py-0.5 text-[0.7rem] font-extrabold leading-none text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] sm:text-xs">
-                        <span className="text-ink-soft">Level</span>
-                        <span className="numeral">{levelForXp(rewards.state.xp)}</span>
-                      </span>
-                      <span className="inline-flex items-center gap-0.5 rounded-md border-[1.5px] border-ink bg-sun px-2 py-0.5 font-display text-[0.72rem] font-extrabold leading-none text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)] sm:text-xs">
-                        <span className="numeral">{rewards.state.coins.toLocaleString()}</span>
-                        <span>¢</span>
-                      </span>
+              {/* Thin board-styled bar: overlapping profile picture, username, level/coins & all controls */}
+              <div className="board-paper home-profile-bar relative z-10 flex min-w-0 items-center justify-between gap-2 rounded-b-[0.375rem] px-2.5 py-2 sm:gap-3 sm:px-3.5 sm:py-2">
+                {user ? (
+                  <UserMenu variant="custom" className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md sm:flex-initial">
+                    <span className="-mt-8 shrink-0 rounded-full bg-paper p-0.5 shadow-print-sm transition-transform duration-150 group-hover:scale-105 sm:-mt-9">
+                      <ProfileFrame
+                        name={name}
+                        src={profile?.photoURL}
+                        frame={rewards.equipped?.frame}
+                        colors={rewards.frameColors}
+                        size={56}
+                        tone="card"
+                      />
                     </span>
-                  )}
-                </UserMenu>
-              ) : (
-                <div className="flex w-full items-center justify-between gap-2">
-                  <span className="font-display text-sm font-bold">Welcome, Reader</span>
-                  <UserMenu variant="chip" className="h-8 px-2.5 text-xs" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-display text-[1rem] font-extrabold leading-tight tracking-[-0.01em] sm:text-[1.08rem]">
+                        <NameInk ink={rewards.equipped?.ink}>{name}</NameInk>
+                      </span>
+                      {rewards.state && (
+                        <span className="mt-1 flex flex-wrap items-center gap-1.5">
+                          <span className="inline-flex items-center gap-1 rounded-md border-[1.5px] border-ink bg-paper/95 px-1.5 py-0.5 text-[0.68rem] font-extrabold leading-none text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
+                            <span className="text-ink-soft">Level</span>
+                            <span className="numeral">{levelForXp(rewards.state.xp)}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-0.5 rounded-md border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display text-[0.7rem] font-extrabold leading-none text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
+                            <span className="numeral">{rewards.state.coins.toLocaleString()}</span>
+                            <span>¢</span>
+                          </span>
+                        </span>
+                      )}
+                    </span>
+                  </UserMenu>
+                ) : (
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span className="truncate font-display text-sm font-extrabold">Welcome, Reader</span>
+                    <UserMenu variant="chip" className="h-9 shrink-0 px-2.5 text-xs" />
+                  </div>
+                )}
+
+                {/* Navigation (desktop) + quick controls (all screens) cleanly anchored on the right */}
+                <div className="relative z-10 flex shrink-0 items-center gap-1.5">
+                  <nav aria-label="Around WordMates" className="hidden items-center gap-1.5 sm:flex">
+                    <TopLink icon={Compass} label="Lobbies" href="/lobbies" accent="kelly" live={Boolean(readers)} />
+                    <TopLink icon={MessageCircle} label="Chat" href="/chat" accent="cobalt" badge={unreadChatCount} />
+                    <TopLink icon={Trophy} label="Ranks" href="/leaderboard" accent="sun" />
+                    <TopLink icon={Palette} label="Styles" href="/styles" accent="pink" />
+                  </nav>
+                  <InlineDock compact className="shrink-0" />
                 </div>
-              )}
+              </div>
             </div>
           </div>
         </div>
@@ -383,7 +390,7 @@ function TopLink({ icon: Icon, label, href, accent, badge, live }: { icon: Lucid
         router.push(href);
       }}
       aria-label={badge ? `${label}, ${badge} new` : label}
-      className={cn('btn-press relative h-10 gap-1.5 px-2.5 text-sm [--press:3px] lg:px-3.5', ACCENTS[accent])}
+      className={cn('btn-press relative h-9 gap-1.5 px-2.5 text-sm [--press:3px] lg:px-3', ACCENTS[accent])}
     >
       <Icon className="h-4 w-4 shrink-0" />
       <span className="hidden md:inline">{label}</span>

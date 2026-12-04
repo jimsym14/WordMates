@@ -76,9 +76,21 @@ type RatingDoc = {
 };
 
 /** Secret codes, stored as SHA-256 so the plain text never ships anywhere. */
+const ALITO_EL_MAGO_ITEMS = [
+  'theme:alitomago',
+  'banner:alitomago',
+  'frame:alitomago',
+  'paper:alitomago',
+  'keys:alitomago',
+  'tiles:alitomago',
+];
+
 const SECRET_CODES: Record<string, string[]> = {
   // "teamo"
   'dc71e742d453ba0320f5797cf44f181b8e946cb48a59baa090c740c6f72b338b': ['theme:teamo', 'frame:hearts', 'tiles:teamo', 'keys:teamo', 'banner:hearts'],
+  // "alitoelmago" (and spaced alias)
+  'ef999eb0e8c8bf0803cc55a3b883e4cc132d48a900a0693f708594e73aa849f2': ALITO_EL_MAGO_ITEMS,
+  '5ccdc071b2c2531f59eebcd2432970073da41b21229433c9bb667e5216e6c4f0': ALITO_EL_MAGO_ITEMS,
 };
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');

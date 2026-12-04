@@ -157,6 +157,77 @@ export function ItemPreview({
         </span>
       );
     }
+    if (item.key === 'alitomacho' || item.key === 'alitomago') {
+      const mago = item.key === 'alitomago';
+      const blossomMark = mago
+        ? "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='translate(18.5 5.5) scale(0.5)'%3E%3Ccircle cx='0' cy='-2' r='6' fill='%23FF52C4' opacity='0.45'/%3E%3Cellipse cx='0' cy='-4' rx='2.5' ry='4.8' fill='%23FF52C4' transform='rotate(-42)'/%3E%3Cellipse cx='0' cy='-4' rx='2.5' ry='4.8' fill='%23FF52C4'/%3E%3Cellipse cx='0' cy='-4' rx='2.5' ry='4.8' fill='%23FF52C4' transform='rotate(42)'/%3E%3Ccircle cx='0' cy='-1.4' r='2.1' fill='%23FFE047'/%3E%3C/g%3E%3C/svg%3E\")"
+        : "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cg transform='translate(18.5 5.5) scale(0.45)'%3E%3Cellipse cx='0' cy='-4' rx='2.4' ry='4.6' fill='%23FF70A8' transform='rotate(-40)'/%3E%3Cellipse cx='0' cy='-4' rx='2.4' ry='4.6' fill='%23FF70A8'/%3E%3Cellipse cx='0' cy='-4' rx='2.4' ry='4.6' fill='%23FF70A8' transform='rotate(40)'/%3E%3Ccircle cx='0' cy='-1.4' r='2' fill='%23FFD23F'/%3E%3C/g%3E%3C/svg%3E\")";
+      const samples = mago
+        ? [
+            {
+              ch: 'S',
+              bg: `repeating-linear-gradient(90deg, rgba(102,255,224,0.22) 0 2px, transparent 2px 7px), ${blossomMark}, linear-gradient(150deg, #2BF2A2 0%, #0E9E6E 60%, #076E60 100%)`,
+              fg: '#FFFFFF',
+              edge: '#2EEBFF',
+              glow: '0 0 10px rgba(46,235,255,0.45)',
+            },
+            {
+              ch: 'O',
+              bg: 'linear-gradient(150deg, #FFE047 0%, #FF961E 62%, #E04B7A 100%)',
+              fg: '#220938',
+              edge: '#FF52C4',
+              glow: '0 0 10px rgba(255,208,54,0.45)',
+            },
+            {
+              ch: 'L',
+              bg: 'linear-gradient(160deg, #4B2E6E 0%, #261442 100%)',
+              fg: '#FFF3FB',
+              edge: '#A855F7',
+              glow: '0 0 8px rgba(168,85,247,0.38)',
+            },
+          ]
+        : [
+            {
+              ch: 'S',
+              bg: `repeating-linear-gradient(90deg, rgba(168,242,192,0.16) 0 2px, transparent 2px 7px), ${blossomMark}, linear-gradient(180deg, #279455 0%, #176638 100%)`,
+              fg: '#FFFBF3',
+              edge: '#104727',
+              glow: '0 2px 0 #0B331B',
+            },
+            {
+              ch: 'O',
+              bg: 'linear-gradient(180deg, #F7BC38 0%, #D9850F 100%)',
+              fg: '#261710',
+              edge: '#8C4E07',
+              glow: '0 2px 0 #5C3204',
+            },
+            {
+              ch: 'L',
+              bg: 'linear-gradient(180deg, #9C8877 0%, #7C695B 100%)',
+              fg: '#FFFBF3',
+              edge: '#593220',
+              glow: '0 2px 0 #3D1A0E',
+            },
+          ];
+      return (
+        <span className="flex items-center gap-1.5" aria-hidden>
+          {samples.map((k) => (
+            <span
+              key={k.ch}
+              className="grid h-8 w-8 place-items-center rounded-[0.55rem] border-2 font-display text-xs font-black"
+              style={{
+                backgroundImage: k.bg,
+                color: k.fg,
+                borderColor: k.edge,
+                boxShadow: `inset 0 2px 0 rgba(255,255,255,0.42), ${k.glow}`,
+              }}
+            >
+              {k.ch}
+            </span>
+          ))}
+        </span>
+      );
+    }
     return (
       <span className={cn('flex gap-1', `tiles-preview-${item.key}`)}>
         {item.swatch.slice(0, 3).map((c, i) => (

@@ -138,6 +138,8 @@ export const INK_PRESETS: InkPreset[] = [
   { id: 'cyber', name: 'Kowloon', primary: '#00D8F5', secondary: '#FF2A6D' },
   { id: 'vapor', name: 'Mallsoft', primary: '#E056A8', secondary: '#14B8C4' },
   { id: 'braun', name: 'Braun 78', primary: '#E05219', secondary: '#3D403C' },
+  { id: 'alitomacho', name: 'Sonoran Bloom', primary: '#1E7D46', secondary: '#D9266B' },
+  { id: 'alitomago', name: 'Alebrije Mirage', primary: '#14B88A', secondary: '#FF42B8' },
 ];
 
 /** Default theme-token pairs for every frame pattern when no custom hex is saved. */
@@ -185,6 +187,8 @@ export const DEFAULT_FRAME_COLORS: Record<string, [string, string]> = {
   cassette: ['#E05219', '#2A7A68'],
   minecraft: ['#4A9E2B', '#4CE0F5'],
   cat: ['#E58F54', '#FFA6C9'],
+  alitomacho: ['#1E7D46', '#D9266B'],
+  alitomago: ['#14B88A', '#FF42B8'],
   // Seasonal holiday frames
   christmas: ['#C62828', '#146B3A'],
   halloween: ['#E85D04', '#7209B7'],
@@ -251,6 +255,8 @@ export const DEFAULT_BANNER_COLORS: Record<string, [string, string]> = {
   cassette: ['#E05219', '#2A7A68'],
   minecraft: ['#4A9E2B', '#4CE0F5'],
   cat: ['#E58F54', '#1E1B24'],
+  alitomacho: ['#1E7D46', '#D9266B'],
+  alitomago: ['#14B88A', '#FF42B8'],
   // Seasonal holiday banners
   christmas: ['#C62828', '#146B3A'],
   halloween: ['#E85D04', '#7209B7'],

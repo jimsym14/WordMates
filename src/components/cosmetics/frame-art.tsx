@@ -1534,6 +1534,44 @@ export function FrameArtBack({ frame, c1, c2 }: { frame: string; c1: string; c2:
         </g>
       );
 
+    case 'alitomacho':
+      return (
+        <g>
+          {/* Warm sun-baked terracotta & nopal cactus wreath bezel with Mexican geometric gold dots */}
+          <circle cx="50" cy="50" r="46" fill="#D48B54" stroke={INK} strokeWidth="2.1" />
+          <circle cx="50" cy="50" r="41.8" fill={c1} stroke={INK} strokeWidth="1.7" />
+          {/* Subtle vertical/radial cactus rib ticks & desert gold sarape dots around the ring */}
+          {ring(16, 43.8, (x, y, deg, i) => (
+            <g key={i} transform={`translate(${x} ${y}) rotate(${deg})`}>
+              <line x1="0" y1="-1.5" x2="0" y2="1.5" stroke="#FFF4D6" strokeWidth="1.2" opacity="0.7" />
+              {i % 2 === 0 && <circle cx="0" cy="0" r="1.45" fill="#FFD036" stroke={INK} strokeWidth="0.55" />}
+            </g>
+          ))}
+        </g>
+      );
+
+    case 'alitomago':
+      return (
+        <g>
+          {/* Iridescent twilight-indigo & gilded cactus mirage ring with subtle starlight ticks */}
+          <circle cx="50" cy="50" r="46.5" fill="#1C0A38" stroke={INK} strokeWidth="2.1" />
+          <circle cx="50" cy="50" r="44.2" fill="none" stroke="#FFD036" strokeWidth="1.6" strokeDasharray="4 3" />
+          <circle cx="50" cy="50" r="41" fill={c1} stroke="#2EEBFF" strokeWidth="1.5" />
+          {/* Subtle four-point desert star accents along the sides */}
+          {[-75, -40, 40, 75, 130, 180, 230].map((deg) => {
+            const [sx, sy] = polar(deg, 44.5);
+            return (
+              <path
+                key={deg}
+                d={SPARKLE}
+                fill={deg === 180 ? '#2EEBFF' : '#FFD036'}
+                transform={`translate(${sx} ${sy}) scale(0.45)`}
+              />
+            );
+          })}
+        </g>
+      );
+
     default:
       return null;
   }
@@ -2562,6 +2600,108 @@ export function FrameArtFront({ frame, c1, c2 }: { frame: string; c1: string; c2
               d="M-5.2 5.2 C-4.6 -1.4 -2 -7.4 0 -9.5 C2 -7.4 4.6 -1.4 5.2 5.2 Z"
               fill={c2}
             />
+          </g>
+        </g>
+      );
+
+    case 'alitomacho':
+      return (
+        <g>
+          {/* Proud Mexican Desert Cactus Blossom Crown at 12 o'clock (pure cactus & flowers!) */}
+          <g transform="translate(50 9.5)">
+            {/* Twin flanking nopal cactus pads */}
+            <ellipse cx="-12.5" cy="2" rx="6.5" ry="4.4" transform="rotate(-24 -12.5 2)" fill={c1} stroke={INK} strokeWidth="1.5" />
+            <ellipse cx="12.5" cy="2" rx="6.5" ry="4.4" transform="rotate(24 12.5 2)" fill={c1} stroke={INK} strokeWidth="1.5" />
+            {/* Side blooms */}
+            {[-12, 12].map((bx) => (
+              <g key={bx} transform={`translate(${bx} -2.5) scale(0.76)`}>
+                {[-50, 0, 50].map((a) => (
+                  <ellipse key={a} cx="0" cy="-3.8" rx="2.5" ry="5" transform={`rotate(${a})`} fill="#F26B2E" stroke={INK} strokeWidth="1" />
+                ))}
+                <circle cx="0" cy="-1.2" r="2.2" fill="#FFD23F" stroke={INK} strokeWidth="0.7" />
+              </g>
+            ))}
+            {/* Hero central cactus flower in full bloom */}
+            <g transform="translate(0 -1.5)">
+              {[-62, -31, 0, 31, 62].map((a) => (
+                <ellipse key={a} cx="0" cy="-5.2" rx="2.9" ry="6.2" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="1.15" />
+              ))}
+              <circle cx="0" cy="-1.6" r="3.4" fill="#FFD23F" stroke={INK} strokeWidth="1" />
+              <circle cx="-1" cy="-2.2" r="0.9" fill="#FFFDF5" />
+            </g>
+          </g>
+
+          {/* Little desert blooming buds nestled at 4 & 8 o'clock */}
+          <g transform="translate(15 76) rotate(-32) scale(0.75)">
+            <ellipse cx="0" cy="4" rx="5.5" ry="4" fill={c1} stroke={INK} strokeWidth="1.5" />
+            {[-45, 0, 45].map((a) => (
+              <ellipse key={a} cx="0" cy="-2.6" rx="2.3" ry="4.5" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="1" />
+            ))}
+            <circle cx="0" cy="-0.8" r="2" fill="#FFD23F" />
+          </g>
+          <g transform="translate(85 76) rotate(32) scale(0.75)">
+            <ellipse cx="0" cy="4" rx="5.5" ry="4" fill={c1} stroke={INK} strokeWidth="1.5" />
+            {[-45, 0, 45].map((a) => (
+              <ellipse key={a} cx="0" cy="-2.6" rx="2.3" ry="4.5" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="1" />
+            ))}
+            <circle cx="0" cy="-0.8" r="2" fill="#FFD23F" />
+          </g>
+
+          {/* Subtle golden desert diamond accent at 6 o'clock */}
+          <polygon points="50,86 55,90.5 50,95 45,90.5" fill="#FFD23F" stroke={INK} strokeWidth="1.4" />
+        </g>
+      );
+
+    case 'alitomago':
+      return (
+        <g>
+          {/* Lowkey, sleek mini pointed mystic hat tucked neatly at the top crown with a cactus flower pinned on the gold band */}
+          <g transform="translate(50 11) rotate(-7)">
+            {/* Subtle slim curved brim */}
+            <ellipse cx="0" cy="3.8" rx="14.5" ry="3.4" fill="#231048" stroke={INK} strokeWidth="1.65" />
+            {/* Sleek lowkey pointed crown */}
+            <path
+              d="M-9 3.2 L-1.5 -10.5 Q0 -12.8 2.4 -9.6 L8.8 3.2 Z"
+              fill="#2D145E"
+              stroke={INK}
+              strokeWidth="1.65"
+              strokeLinejoin="round"
+            />
+            {/* Crisp gold hatband */}
+            <path d="M-7.9 0.6 Q0 2.6 7.9 0.6 L8.6 3.1 Q0 4.9 -8.6 3.1 Z" fill="#FFD036" stroke={INK} strokeWidth="0.9" />
+            {/* Tiny subtle star glint on the hat */}
+            <circle cx="-1.5" cy="-4.2" r="1.05" fill="#2EEBFF" />
+            {/* Single blooming neon cactus flower pinned right onto the hatband! */}
+            <g transform="translate(7.5 1.2) scale(0.68)">
+              {[-48, 0, 48].map((a) => (
+                <ellipse key={a} cx="0" cy="-3.2" rx="2.3" ry="4.6" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="1" />
+              ))}
+              <circle cx="0" cy="-1.2" r="2" fill="#FFE047" />
+            </g>
+          </g>
+
+          {/* Radiant blooming neon cactus flowers hugging 4 & 8 o'clock */}
+          <g transform="translate(15 76) rotate(-32) scale(0.84)">
+            <ellipse cx="0" cy="4.2" rx="5.8" ry="4.2" fill={c1} stroke="#2EEBFF" strokeWidth="1.35" />
+            {[-50, 0, 50].map((a) => (
+              <ellipse key={a} cx="0" cy="-2.8" rx="2.4" ry="4.8" transform={`rotate(${a})`} fill={c2} stroke="#FFF5FA" strokeWidth="0.85" />
+            ))}
+            <circle cx="0" cy="-1" r="2.1" fill="#FFE047" />
+          </g>
+          <g transform="translate(85 76) rotate(32) scale(0.84)">
+            <ellipse cx="0" cy="4.2" rx="5.8" ry="4.2" fill={c1} stroke="#2EEBFF" strokeWidth="1.35" />
+            {[-50, 0, 50].map((a) => (
+              <ellipse key={a} cx="0" cy="-2.8" rx="2.4" ry="4.8" transform={`rotate(${a})`} fill={c2} stroke="#FFF5FA" strokeWidth="0.85" />
+            ))}
+            <circle cx="0" cy="-1" r="2.1" fill="#FFE047" />
+          </g>
+
+          {/* Glowing bottom cactus blossom crest at 6 o'clock */}
+          <g transform="translate(50 90) scale(0.88)">
+            {[-54, -18, 18, 54].map((a) => (
+              <ellipse key={a} cx="0" cy="-3.2" rx="2.4" ry="4.8" transform={`rotate(${a})`} fill={c2} stroke={INK} strokeWidth="1" />
+            ))}
+            <circle cx="0" cy="-1" r="2.4" fill="#FFE047" stroke={INK} strokeWidth="0.7" />
           </g>
         </g>
       );

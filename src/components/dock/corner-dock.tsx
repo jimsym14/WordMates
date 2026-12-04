@@ -85,11 +85,19 @@ function CornerDock({ hidden }: { hidden: boolean }) {
 }
 
 /** Sound, friends and settings inside a page's own header (home banner, page bar). */
-export function InlineDock({ className, settingsOnly = false }: { className?: string; settingsOnly?: boolean }) {
+export function InlineDock({
+  className,
+  settingsOnly = false,
+  compact = false,
+}: {
+  className?: string;
+  settingsOnly?: boolean;
+  compact?: boolean;
+}) {
   const ctx = useContext(Ctx);
   const claim = ctx?.claim;
   useLayoutEffect(() => claim?.(), [claim]);
-  return <DockControls className={className} settingsOnly={settingsOnly} />;
+  return <DockControls className={className} settingsOnly={settingsOnly} compact={compact} />;
 }
 
 /** Sound, friends and settings (or settings only on focused pages like Styles). */
@@ -97,10 +105,12 @@ function DockControls({
   className,
   style,
   settingsOnly = false,
+  compact = false,
 }: {
   className?: string;
   style?: CSSProperties;
   settingsOnly?: boolean;
+  compact?: boolean;
 }) {
   const ctx = useContext(Ctx);
   const game = ctx?.game ?? null;
@@ -123,22 +133,24 @@ function DockControls({
           <DockButton
             label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
             pressed={!isMuted}
+            compact={compact}
             onClick={() => {
               const next = !isMuted;
               setIsMuted(next);
               if (!next) playSound('pop_tap');
             }}
           >
-            {isMuted ? <VolumeX className="h-[1.1rem] w-[1.1rem]" /> : <Volume2 className="h-[1.1rem] w-[1.1rem]" />}
+            {isMuted ? <VolumeX className="h-[1.05rem] w-[1.05rem]" /> : <Volume2 className="h-[1.05rem] w-[1.05rem]" />}
           </DockButton>
           <DockButton
             label={unread ? `Friends and chats, ${unread} unread` : 'Friends and chats'}
+            compact={compact}
             onClick={() => {
               playSound('pop_tap');
               openFriendsModal();
             }}
           >
-            <Users className="h-[1.1rem] w-[1.1rem]" />
+            <Users className="h-[1.05rem] w-[1.05rem]" />
             {unread > 0 && (
               <span className="absolute -right-1.5 -top-1.5 grid h-5 min-w-5 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-[0.62rem] font-bold text-on-pink animate-bump">
                 {unread > 99 ? '99+' : unread}
@@ -147,8 +159,8 @@ function DockControls({
           </DockButton>
         </>
       )}
-      <DockButton label={game ? 'Game settings' : 'Settings'} onClick={onSettings} current={!game && pathname === '/settings'}>
-        <Settings className="h-[1.1rem] w-[1.1rem]" />
+      <DockButton label={game ? 'Game settings' : 'Settings'} onClick={onSettings} current={!game && pathname === '/settings'} compact={compact}>
+        <Settings className="h-[1.05rem] w-[1.05rem]" />
       </DockButton>
     </nav>
   );
@@ -160,12 +172,14 @@ function DockButton({
   children,
   pressed,
   current,
+  compact,
 }: {
   label: string;
   onClick: () => void;
   children: ReactNode;
   pressed?: boolean;
   current?: boolean;
+  compact?: boolean;
 }) {
   return (
     <button
@@ -174,7 +188,11 @@ function DockButton({
       aria-label={label}
       aria-pressed={pressed}
       aria-current={current ? 'page' : undefined}
-      className={cn('btn-press relative h-10 w-10 bg-card px-0 [--press:3px]', current && 'bg-ink text-paper')}
+      className={cn(
+        'btn-press relative bg-card px-0 [--press:3px]',
+        compact ? 'h-9 w-9' : 'h-10 w-10',
+        current && 'bg-ink text-paper'
+      )}
     >
       {children}
     </button>

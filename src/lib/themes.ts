@@ -2868,6 +2868,218 @@ html.theme-cat .masthead {
   text-shadow: 2px 2px 0 hsl(var(--pink) / 0.48), 4px 4px 0 hsl(var(--sun) / 0.42);
 }`,
   },
+  // ── Alito el Macho: Sonoran Desert Cactus & Sierra Madre Sunset ──────────
+  {
+    key: 'alitomacho',
+    name: 'Alito el Macho',
+    light: {
+      paper: '#FBF2E3',
+      raised: '#FFFBF3',
+      sunk: '#EFE0C6',
+      ink: '#261710',
+      pink: '#BF225B',
+      cobalt: '#0D756D',
+      sun: '#E69B14',
+      kelly: '#1E7D46',
+      tomato: '#C43B24',
+      correct: '#1E7D46',
+      present: '#E69B14',
+      absent: '#8C7A6B',
+      shadow: '#24140D',
+    },
+    dark: {
+      paper: '#14101D',
+      raised: '#1F182D',
+      sunk: '#0C0914',
+      ink: '#FBF2E2',
+      pink: '#FF6B9C',
+      cobalt: '#46D6C8',
+      sun: '#F7C440',
+      kelly: '#3EC978',
+      tomato: '#FF7058',
+      correct: '#2EB369',
+      present: '#F7C440',
+      absent: '#433852',
+      shadow: '#06040A',
+    },
+    css: `
+html.theme-alitomacho body {
+  background-color: hsl(var(--paper));
+  background-image:
+    radial-gradient(95% 48% at 50% 0%, rgba(242, 166, 64, 0.28) 0%, rgba(214, 92, 98, 0.14) 44%, transparent 74%),
+    radial-gradient(85% 42% at 12% 94%, rgba(30, 125, 70, 0.14) 0%, transparent 62%),
+    radial-gradient(85% 42% at 88% 94%, rgba(191, 34, 91, 0.13) 0%, transparent 62%);
+  background-size: 100% 100%;
+  background-attachment: fixed;
+}
+html.dark.theme-alitomacho body {
+  background-image:
+    radial-gradient(95% 52% at 50% 6%, rgba(88, 56, 138, 0.36) 0%, rgba(186, 68, 92, 0.16) 46%, transparent 76%),
+    radial-gradient(85% 40% at 15% 96%, rgba(46, 179, 105, 0.14) 0%, transparent 64%),
+    radial-gradient(85% 40% at 85% 96%, rgba(255, 107, 156, 0.14) 0%, transparent 64%);
+  background-size: 100% 100%;
+  background-attachment: fixed;
+}
+html.theme-alitomacho .sheet,
+html.theme-alitomacho .home-daily,
+html.theme-alitomacho .home-top-players,
+html.theme-alitomacho .home-mode-card {
+  border-radius: 0.8rem;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 251, 240, 0.82),
+    inset 0 0 0 1.5px rgba(230, 155, 20, 0.22),
+    3px 3px 0 var(--shadow-ink);
+}
+html.dark.theme-alitomacho .sheet,
+html.dark.theme-alitomacho .home-daily,
+html.dark.theme-alitomacho .home-top-players,
+html.dark.theme-alitomacho .home-mode-card {
+  border-color: rgba(247, 196, 64, 0.44);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 224, 158, 0.2),
+    inset 0 0 0 1px rgba(255, 107, 156, 0.2),
+    3px 3px 0 var(--shadow-ink);
+}
+html.theme-alitomacho .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 6px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, #1E7D46 0 22%, #E69B14 22% 44%, #BF225B 44% 72%, #0D756D 72% 100%);
+  border-bottom: 1.5px solid hsl(var(--ink) / 0.45);
+}
+html.theme-alitomacho .home-mode-icon {
+  border-radius: 0.75rem;
+}
+html.theme-alitomacho .masthead {
+  text-shadow: 2px 2px 0 hsl(var(--sun) / 0.7), 4px 4px 0 hsl(var(--pink) / 0.42);
+}`,
+  },
+  // ── Alito el Mago (Secret): Psychedelic Alebrije Sonoran Desert Mirage ───
+  {
+    key: 'alitomago',
+    name: 'Alito el Mago',
+    light: {
+      paper: '#FDF0F8',
+      raised: '#FFF8FD',
+      sunk: '#F2D8EC',
+      ink: '#1E0C33',
+      pink: '#C41078',
+      cobalt: '#087A8C',
+      sun: '#E58E0B',
+      kelly: '#0E8558',
+      tomato: '#D42A3F',
+      correct: '#0E8558',
+      present: '#E58E0B',
+      absent: '#927EA8',
+      shadow: '#24083D',
+    },
+    dark: {
+      paper: '#0D061C',
+      raised: '#190D33',
+      sunk: '#070312',
+      ink: '#FFF3FB',
+      pink: '#FF52C4',
+      cobalt: '#2EEBFF',
+      sun: '#FFD036',
+      kelly: '#30ED98',
+      tomato: '#FF5C6C',
+      correct: '#1EC97C',
+      present: '#FFD036',
+      absent: '#3A2A57',
+      shadow: '#04010A',
+    },
+    css: `
+@keyframes alito-mago-aurora {
+  0%, 100% { background-position: 0% 50%, 100% 50%, 50% 0%; }
+  50% { background-position: 100% 50%, 0% 50%, 50% 100%; }
+}
+@keyframes alito-mago-sarape {
+  0% { background-position: 0% 50%; }
+  100% { background-position: 200% 50%; }
+}
+@keyframes alito-mago-glow {
+  0%, 100% { text-shadow: 2px 2px 0 #FFD036, 4px 4px 0 #FF52C4, 0 0 18px rgba(46, 235, 255, 0.55); }
+  50% { text-shadow: 2px 2px 0 #2EEBFF, 4px 4px 0 #FF52C4, 0 0 26px rgba(255, 82, 196, 0.72); }
+}
+html.theme-alitomago body {
+  background-color: hsl(var(--paper));
+  background-image:
+    radial-gradient(95% 52% at 18% 8%, rgba(255, 82, 196, 0.26) 0%, transparent 62%),
+    radial-gradient(90% 52% at 84% 16%, rgba(46, 235, 255, 0.24) 0%, transparent 62%),
+    linear-gradient(155deg, rgba(255, 208, 54, 0.22) 0%, rgba(196, 16, 120, 0.16) 46%, rgba(14, 133, 88, 0.18) 100%);
+  background-size: 160% 160%, 160% 160%, 100% 100%;
+  background-attachment: fixed;
+  animation: alito-mago-aurora 16s ease-in-out infinite;
+}
+html.dark.theme-alitomago body {
+  background-image:
+    radial-gradient(95% 55% at 20% 8%, rgba(255, 56, 192, 0.34) 0%, transparent 60%),
+    radial-gradient(95% 55% at 82% 14%, rgba(30, 224, 255, 0.28) 0%, transparent 60%),
+    linear-gradient(160deg, rgba(130, 38, 220, 0.32) 0%, rgba(255, 148, 38, 0.14) 52%, rgba(22, 196, 124, 0.22) 100%);
+  background-size: 160% 160%, 160% 160%, 100% 100%;
+  background-attachment: fixed;
+  animation: alito-mago-aurora 14s ease-in-out infinite;
+}
+html.theme-alitomago .sheet,
+html.theme-alitomago .home-daily,
+html.theme-alitomago .home-top-players,
+html.theme-alitomago .home-mode-card {
+  border-radius: 0.9rem;
+  border-color: #C41078;
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.85),
+    inset 0 0 0 1.5px rgba(255, 208, 54, 0.55),
+    3px 3px 0 #C41078,
+    6px 6px 0 #087A8C;
+}
+html.dark.theme-alitomago .sheet,
+html.dark.theme-alitomago .home-daily,
+html.dark.theme-alitomago .home-top-players,
+html.dark.theme-alitomago .home-mode-card {
+  border-color: rgba(46, 235, 255, 0.72);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 220, 248, 0.28),
+    inset 0 0 0 1px rgba(255, 82, 196, 0.38),
+    0 0 18px rgba(255, 82, 196, 0.22),
+    3px 3px 0 #FF52C4,
+    6px 6px 0 #00C8DF;
+}
+html.theme-alitomago .home-mode-card::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 7px;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(90deg, #FF52C4, #FFD036, #30ED98, #2EEBFF, #A855F7, #FF52C4);
+  background-size: 200% 100%;
+  animation: alito-mago-sarape 5s linear infinite;
+  border-bottom: 1.5px solid hsl(var(--ink) / 0.5);
+}
+html.theme-alitomago .home-mode-icon {
+  border-radius: 0.85rem;
+  box-shadow: 0 0 12px hsl(var(--pink) / 0.38), 2px 2px 0 var(--shadow-ink);
+}
+html.theme-alitomago .btn-press {
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.42),
+    0 0 12px hsl(var(--pink) / 0.26),
+    3px 3px 0 var(--shadow-ink);
+}
+html.theme-alitomago .masthead {
+  animation: alito-mago-glow 4.5s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.theme-alitomago body,
+  html.theme-alitomago .home-mode-card::after,
+  html.theme-alitomago .masthead {
+    animation: none;
+  }
+}`,
+  },
 ];
 
 export const THEME_BY_KEY = new Map(THEMES.map((t) => [t.key, t]));

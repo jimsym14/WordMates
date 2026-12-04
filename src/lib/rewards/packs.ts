@@ -68,6 +68,12 @@ export const PACKS: StylePack[] = [
   aestheticPack('cassette', 'Braun 1978', 'Dieter Rams warm putty hardware, vent grilles & signal orange.'),
   aestheticPack('minecraft', 'Voxel Craft', 'Blocky Minecraft UI, grass-block cards, diamond helmet & inventory tiles.', ['tiles:minecraft']),
   aestheticPack('cat', 'Cat Café', 'Customisable kittens banner, perched cat ears, kitty tiles & toe-bean keys.', ['tiles:cat']),
+  aestheticPack(
+    'alitomacho',
+    'Alito el Macho',
+    'Golden-hour Sierra Madre mountains, blooming cactus flowers, nopal tiles & Mexican desert horizon.',
+    ['tiles:alitomacho']
+  ),
 
   // Seasonal Holiday Event Packs (earned through annual multi-stage seasonal challenges)
   seasonalPack('christmas', 'North Pole Press', 'Santa hat, woven tartan ornaments, candy-cane keys & falling snow.'),
@@ -116,6 +122,13 @@ export const PACKS: StylePack[] = [
     name: 'Te amo',
     tagline: 'Secret rose-and-amber letterpress collection.',
     items: ['theme:teamo', 'banner:hearts', 'frame:hearts', 'tiles:teamo', 'keys:teamo'],
+    secret: true,
+  },
+  {
+    id: 'alitomago',
+    name: 'Alito el Mago',
+    tagline: 'Secret alebrije desert mirage: neon Sierra Madre mountains, glowing cactus blooms & a lowkey mystic crest.',
+    items: ['theme:alitomago', 'banner:alitomago', 'frame:alitomago', 'paper:alitomago', 'keys:alitomago', 'tiles:alitomago'],
     secret: true,
   },
 ];

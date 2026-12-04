@@ -199,7 +199,7 @@ export function PackCard({
             ? '50% 50% 14% 14%'
             : tilesItem?.key === 'spring'
               ? '38% 12% 38% 12%'
-              : tilesItem?.key === 'cat'
+              : tilesItem?.key === 'cat' || tilesItem?.key === 'alitomacho' || tilesItem?.key === 'alitomago'
                 ? '7px'
                 : '3px';
 
