@@ -104,11 +104,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#C62828', '#1A7A42'],
     stages: stageList(
       'christmas',
-      { title: 'Warm Up the Press', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
+      { title: 'Warm Up the Press', description: 'Finish 5 games', metric: 'games', target: 5 },
       { title: 'Festive Mornings', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Sharp Elf', description: 'Solve 4 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 4 },
-      { title: 'Sleigh-Speed Sprint', description: 'Solve 5 words in a row in Speed (any length or difficulty)', metric: 'speedStreak', target: 5 },
-      { title: 'North Pole Champion', description: 'Win 12 matches during December', metric: 'wins', target: 12 }
+      { title: 'Sharp Elf', description: 'Win 4 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 4 },
+      { title: 'Sleigh-Speed Sprint', description: '5 words in a row in Speed', metric: 'speedStreak', target: 5 },
+      { title: 'North Pole Champion', description: 'Win 12 matches in December', metric: 'wins', target: 12 }
     ),
   },
   {
@@ -123,11 +123,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#D4A017', '#1B254B'],
     stages: stageList(
       'newyear',
-      { title: 'First Toast', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
+      { title: 'First Toast', description: 'Finish 5 games', metric: 'games', target: 5 },
       { title: 'Fresh Resolution', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Countdown Blitz', description: 'Solve 18 total words in Speed runs', metric: 'speedTotal', target: 18 },
-      { title: 'Stroke of Twelve', description: 'Solve 3 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 3 },
-      { title: 'Ring In the Year', description: 'Win 10 matches during the countdown', metric: 'wins', target: 10 }
+      { title: 'Countdown Blitz', description: 'Solve 18 words in Speed', metric: 'speedTotal', target: 18 },
+      { title: 'Stroke of Twelve', description: 'Win 3 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 3 },
+      { title: 'Ring In the Year', description: 'Win 10 matches', metric: 'wins', target: 10 }
     ),
   },
   {
@@ -142,11 +142,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#C8232C', '#D99B16'],
     stages: stageList(
       'lunar',
-      { title: 'Light the Lanterns', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
+      { title: 'Light the Lanterns', description: 'Finish 5 games', metric: 'games', target: 5 },
       { title: 'Auspicious Dawn', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Golden Scroll', description: 'Find a 7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
-      { title: 'Firecracker Rush', description: 'Solve 7+ words in a single Speed run', metric: 'speedBest', target: 7 },
-      { title: 'Dragon’s Blessing', description: 'Win 11 matches during the festival', metric: 'wins', target: 11 }
+      { title: 'Golden Scroll', description: '7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
+      { title: 'Firecracker Rush', description: 'Solve 7+ words in one Speed run', metric: 'speedBest', target: 7 },
+      { title: 'Dragon’s Blessing', description: 'Win 11 matches', metric: 'wins', target: 11 }
     ),
   },
   {
@@ -161,11 +161,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#D92662', '#F285A2'],
     stages: stageList(
       'valentine',
-      { title: 'First Note', description: 'Finish 4 games of any kind', metric: 'games', target: 4 },
+      { title: 'First Note', description: 'Finish 4 games', metric: 'games', target: 4 },
       { title: 'Daily Admirer', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Perfect Match', description: 'Win 3 multiplayer, co-op or bot games', metric: 'multiWins', target: 3 },
-      { title: 'Cupid’s Aim', description: 'Solve 3 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 3 },
-      { title: 'Sealed With Ink', description: 'Win 10 matches before February 18', metric: 'wins', target: 10 }
+      { title: 'Perfect Match', description: 'Win 3 versus, co-op or bot games', metric: 'multiWins', target: 3 },
+      { title: 'Cupid’s Aim', description: 'Win 3 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 3 },
+      { title: 'Sealed With Ink', description: 'Win 10 matches', metric: 'wins', target: 10 }
     ),
   },
   {
@@ -180,11 +180,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#7B2CBF', '#F59E0B'],
     stages: stageList(
       'apokries',
-      { title: 'Carnival Parade', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
-      { title: 'Clean Monday Wind', description: 'Solve 20 total words in Speed runs', metric: 'speedTotal', target: 20 },
-      { title: 'Masquerade Duel', description: 'Win 4 multiplayer, co-op or bot games', metric: 'multiWins', target: 4 },
-      { title: 'High-Flying Kite', description: 'Find a 7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
-      { title: 'King of Carnival', description: 'Win 11 matches during Apokries', metric: 'wins', target: 11 }
+      { title: 'Carnival Parade', description: 'Finish 5 games', metric: 'games', target: 5 },
+      { title: 'Clean Monday Wind', description: 'Solve 20 words in Speed', metric: 'speedTotal', target: 20 },
+      { title: 'Masquerade Duel', description: 'Win 4 versus, co-op or bot games', metric: 'multiWins', target: 4 },
+      { title: 'High-Flying Kite', description: '7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
+      { title: 'King of Carnival', description: 'Win 11 matches', metric: 'wins', target: 11 }
     ),
   },
   {
@@ -199,11 +199,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#D95B86', '#2D8A5E'],
     stages: stageList(
       'spring',
-      { title: 'First Bloom', description: 'Finish 6 games of any kind', metric: 'games', target: 6 },
+      { title: 'First Bloom', description: 'Finish 6 games', metric: 'games', target: 6 },
       { title: 'Morning Dew', description: 'Solve 4 Daily Words', metric: 'daily', target: 4 },
-      { title: 'Petal Breeze', description: 'Find a 7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
-      { title: 'Sunlit Garden', description: 'Solve 5 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 5 },
-      { title: 'Equinox Keeper', description: 'Win 14 matches this spring', metric: 'wins', target: 14 }
+      { title: 'Petal Breeze', description: '7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
+      { title: 'Sunlit Garden', description: 'Win 5 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 5 },
+      { title: 'Equinox Keeper', description: 'Win 14 matches', metric: 'wins', target: 14 }
     ),
   },
   {
@@ -218,11 +218,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#0B5ED7', '#C82828'],
     stages: stageList(
       'pascha',
-      { title: 'Holy Week Press', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
+      { title: 'Holy Week Press', description: 'Finish 5 games', metric: 'games', target: 5 },
       { title: 'Dawn Candle', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Tsougrisma Clash', description: 'Win 4 multiplayer, co-op or bot games', metric: 'multiWins', target: 4 },
-      { title: 'Lambada Flame', description: 'Solve 4 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 4 },
-      { title: 'Anastasi Crown', description: 'Win 12 matches during Pascha', metric: 'wins', target: 12 }
+      { title: 'Tsougrisma Clash', description: 'Win 4 versus, co-op or bot games', metric: 'multiWins', target: 4 },
+      { title: 'Lambada Flame', description: 'Win 4 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 4 },
+      { title: 'Anastasi Crown', description: 'Win 12 matches', metric: 'wins', target: 12 }
     ),
   },
   {
@@ -237,11 +237,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#0088C2', '#F26430'],
     stages: stageList(
       'summer',
-      { title: 'Poolside Warm-Up', description: 'Finish 6 games of any kind', metric: 'games', target: 6 },
+      { title: 'Poolside Warm-Up', description: 'Finish 6 games', metric: 'games', target: 6 },
       { title: 'High Noon Sun', description: 'Solve 5 Daily Words', metric: 'daily', target: 5 },
-      { title: 'Heatwave Sprint', description: 'Solve 24 total words in Speed runs', metric: 'speedTotal', target: 24 },
-      { title: 'Beach Club Ace', description: 'Win 5 multiplayer, co-op or bot games', metric: 'multiWins', target: 5 },
-      { title: 'Endless Summer', description: 'Win 15 matches during summer', metric: 'wins', target: 15 }
+      { title: 'Heatwave Sprint', description: 'Solve 24 words in Speed', metric: 'speedTotal', target: 24 },
+      { title: 'Beach Club Ace', description: 'Win 5 versus, co-op or bot games', metric: 'multiWins', target: 5 },
+      { title: 'Endless Summer', description: 'Win 15 matches', metric: 'wins', target: 15 }
     ),
   },
   {
@@ -256,11 +256,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#D4202C', '#1445A8'],
     stages: stageList(
       'americana',
-      { title: 'Diner Counter', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
-      { title: 'Jukebox Blitz', description: 'Solve 7+ words in a single Speed run', metric: 'speedBest', target: 7 },
+      { title: 'Diner Counter', description: 'Finish 5 games', metric: 'games', target: 5 },
+      { title: 'Jukebox Blitz', description: 'Solve 7+ words in one Speed run', metric: 'speedBest', target: 7 },
       { title: 'Route 66 Edition', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Uncle Sam Special', description: 'Solve 3 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 3 },
-      { title: 'Grand Finale', description: 'Beat the Sharp bot or win a Ranked match', metric: 'sharpWins', target: 1 }
+      { title: 'Uncle Sam Special', description: 'Win 3 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 3 },
+      { title: 'Grand Finale', description: 'Beat Sharp bot or win Ranked', metric: 'sharpWins', target: 1 }
     ),
   },
   {
@@ -275,11 +275,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#0B7A43', '#CE2029'],
     stages: stageList(
       'vivamexico',
-      { title: 'El Grito Warm-Up', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
+      { title: 'El Grito Warm-Up', description: 'Finish 5 games', metric: 'games', target: 5 },
       { title: 'Talavera Morning', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Piñata Rush', description: 'Solve 20 total words in Speed runs', metric: 'speedTotal', target: 20 },
-      { title: 'Fiesta Sombrero', description: 'Win 4 multiplayer, co-op or bot games', metric: 'multiWins', target: 4 },
-      { title: 'Zócalo Champion', description: 'Win 10 matches during Mes Patrio', metric: 'wins', target: 10 }
+      { title: 'Piñata Rush', description: 'Solve 20 words in Speed', metric: 'speedTotal', target: 20 },
+      { title: 'Fiesta Sombrero', description: 'Win 4 versus, co-op or bot games', metric: 'multiWins', target: 4 },
+      { title: 'Zócalo Champion', description: 'Win 10 matches', metric: 'wins', target: 10 }
     ),
   },
   {
@@ -294,11 +294,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#E85D04', '#7209B7'],
     stages: stageList(
       'halloween',
-      { title: 'Enter the Haunt', description: 'Finish 5 games of any kind', metric: 'games', target: 5 },
+      { title: 'Enter the Haunt', description: 'Finish 5 games', metric: 'games', target: 5 },
       { title: 'Midnight Reader', description: 'Solve 3 Daily Words', metric: 'daily', target: 3 },
-      { title: 'Dark Spellcaster', description: 'Find a 7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
-      { title: 'Witching Hour', description: 'Solve 3 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 3 },
-      { title: 'Lord of the Haunt', description: 'Beat the Sharp bot or win a Ranked match', metric: 'sharpWins', target: 1 }
+      { title: 'Dark Spellcaster', description: '7+ letter word in Rack, Trail or Splice', metric: 'longest', target: 7 },
+      { title: 'Witching Hour', description: 'Win 3 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 3 },
+      { title: 'Lord of the Haunt', description: 'Beat Sharp bot or win Ranked', metric: 'sharpWins', target: 1 }
     ),
   },
   {
@@ -313,11 +313,11 @@ export const SEASONAL_EVENTS: SeasonalEvent[] = [
     accent: ['#E86A10', '#B5179E'],
     stages: stageList(
       'muertos',
-      { title: 'Light the Ofrenda', description: 'Finish 4 games of any kind', metric: 'games', target: 4 },
+      { title: 'Light the Ofrenda', description: 'Finish 4 games', metric: 'games', target: 4 },
       { title: 'Marigold Trail', description: 'Solve 2 Daily Words', metric: 'daily', target: 2 },
-      { title: 'Papel Picado', description: 'Solve 3 Classic or Daily words in 4 tries or fewer', metric: 'cleanWins', target: 3 },
-      { title: 'Cempasúchil Crown', description: 'Solve 7+ words in a single Speed run', metric: 'speedBest', target: 7 },
-      { title: 'Calavera Master', description: 'Win 9 matches during the festival', metric: 'wins', target: 9 }
+      { title: 'Papel Picado', description: 'Win 3 Classic or Daily in ≤4 tries', metric: 'cleanWins', target: 3 },
+      { title: 'Cempasúchil Crown', description: 'Solve 7+ words in one Speed run', metric: 'speedBest', target: 7 },
+      { title: 'Calavera Master', description: 'Win 9 matches', metric: 'wins', target: 9 }
     ),
   },
 ];

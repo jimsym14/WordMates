@@ -478,7 +478,7 @@ function LiveEventCard({
               >
                 {cleared ? <Check className="h-2.5 w-2.5 stroke-[3]" /> : stage.stage}
               </span>
-              <span className={cn('min-w-0 flex-1 truncate font-semibold leading-tight text-ink', cleared && 'line-through opacity-75')}>
+              <span className={cn('min-w-0 flex-1 font-semibold leading-snug text-ink', cleared && 'line-through opacity-75')}>
                 {stage.description}
               </span>
               <span className="numeral shrink-0 text-[0.68rem] font-extrabold text-ink-soft">
