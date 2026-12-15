@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  A real-time multiplayer word game. Guess the hidden word in a few tries, alone or with friends.
+  A personal word-game project with a daily game, solo play, multiplayer and several short modes. I built it for fun and plan to add more word games over time.
 </p>
 
 <p align="center">
