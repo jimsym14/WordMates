@@ -2,10 +2,9 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Compass, Drama, Globe, Lock, Users } from 'lucide-react';
+import { ArrowRight, Compass, Drama, Globe, Lock, Play, Users } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -14,15 +13,21 @@ import { IMPOSTER_CATEGORIES, type ImposterCategory } from '@/lib/play/imposter'
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import { cn } from '@/lib/utils';
 
-import { ACCENT, ModeHeader, ModeInfoPanel } from './mode-kit';
+import { ModeHeader, ModeInfoPanel } from './mode-kit';
+import { BubbleChoice, BubbleCta, BubblePillGroup, WizardFrame, type WizardChip } from './setup-wizard';
 import { howToSteps } from './how-to';
 
-/** Setup popup for hosting a new Imposter table (or jumping straight to open tables in Lobbies). */
+type ImposterStep = 'entry' | 'deck' | 'rules' | 'privacy';
+
+/** Animated bubbly step-by-step setup popup for hosting or browsing Imposter tables. */
 export function ImposterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const router = useRouter();
   const { userId } = useFirebase();
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
+
+  const [step, setStep] = useState<ImposterStep>('entry');
+  const [dir, setDir] = useState(1);
 
   const [category, setCategory] = useState<ImposterCategory>('All mixed');
   const [clueRounds, setClueRounds] = useState(2);
@@ -37,10 +42,19 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
 
   useEffect(() => {
     if (!open) return;
+    setStep('entry');
+    setDir(1);
     setErr(null);
     setInfo(false);
     setPasscode('');
+    setBusy(false);
   }, [open]);
+
+  const go = (next: ImposterStep, d: number) => {
+    setErr(null);
+    setDir(d);
+    setStep(next);
+  };
 
   const ready = Boolean(userId) && (visibility === 'public' || passcode.trim().length >= 2);
 
@@ -72,9 +86,18 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
     }
   };
 
+  const stepIndex = step === 'entry' ? 0 : step === 'deck' ? 1 : step === 'rules' ? 2 : 3;
+  const chips: WizardChip[] = [];
+  if (step === 'rules' || step === 'privacy') {
+    chips.push({ label: category, accent: 'tomato', onClick: () => go('deck', -1) });
+  }
+  if (step === 'privacy') {
+    chips.push({ label: `${maxPlayers} seats · ${clueRounds} lap${clueRounds === 1 ? '' : 's'}`, accent: 'sun', onClick: () => go('rules', -1) });
+  }
+
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
         <ModeHeader
           accent="tomato"
           icon={<Drama className="h-6 w-6" />}
@@ -88,177 +111,192 @@ export function ImposterModal({ open, onClose }: { open: boolean; onClose: () =>
           descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
         />
 
-        <PrintScroll contentClassName="space-y-4 px-4 py-4 sm:space-y-5 sm:px-5 sm:py-5">
-          {/* Quick jump to live open Imposter tables */}
-          <button
-            type="button"
-            onClick={() => {
-              playSound('pop_tap');
-              onClose();
-              router.push('/lobbies?section=imposter');
-            }}
-            className="flex w-full min-w-0 items-center justify-between gap-2.5 rounded-lg border-2 border-ink bg-sun/25 px-3 py-2.5 text-left transition-transform hover:-translate-y-px sm:gap-3 sm:px-3.5"
+        <PrintScroll contentClassName="px-5 py-4">
+          <WizardFrame
+            stepKey={step}
+            direction={dir}
+            stepIndex={stepIndex}
+            totalSteps={4}
+            accent="tomato"
+            chips={chips}
+            onBack={
+              step === 'entry'
+                ? undefined
+                : () => {
+                    if (step === 'deck') go('entry', -1);
+                    else if (step === 'rules') go('deck', -1);
+                    else go('rules', -1);
+                  }
+            }
+            title={
+              step === 'entry'
+                ? 'Host or browse?'
+                : step === 'deck'
+                  ? 'Pick a word deck'
+                  : step === 'rules'
+                    ? 'Table rules'
+                    : 'Who can sit down?'
+            }
+            subtitle={
+              step === 'entry'
+                ? 'Jump into a live room or set up your own party table.'
+                : step === 'deck'
+                  ? 'Every innocent gets a word from this deck.'
+                  : step === 'rules'
+                    ? 'Tune laps, seats, and imposter hints.'
+                    : 'Open to the lobby or locked with a passcode.'
+            }
           >
-            <span className="flex min-w-0 flex-1 items-center gap-2.5">
-              <span className="grid h-8 w-8 shrink-0 place-items-center rounded-md border-2 border-ink bg-sun text-on-sun">
-                <Compass className="h-4 w-4" />
-              </span>
-              <span className="min-w-0">
-                <span className="block truncate font-display text-sm font-black leading-tight">Join an open table</span>
-                <span className="block truncate text-xs text-ink-soft">Browse live Imposter rooms in Lobbies</span>
-              </span>
-            </span>
-            <span className="stamp shrink-0 text-xs text-ink">Browse</span>
-          </button>
-
-          {/* Deck / category */}
-          <div className="space-y-2">
-            <p className="text-[0.95rem] font-semibold">Word deck</p>
-            <div className="flex flex-wrap gap-1.5">
-              {IMPOSTER_CATEGORIES.map((cat) => {
-                const on = category === cat;
-                return (
-                  <button
-                    key={cat}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setCategory(cat);
-                    }}
-                    className={cn(
-                      'rounded-full border-[1.5px] border-ink px-2.5 py-1 text-xs font-bold transition-colors',
-                      on ? 'bg-tomato text-on-tomato shadow-print-sm' : 'bg-card hover:bg-ink/[0.05]'
-                    )}
-                  >
-                    {cat}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Clue laps & Max seats (compact numeric options stay crisp side-by-side) */}
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-            <div className="min-w-0 space-y-1.5">
-              <p className="text-sm font-semibold">Clue laps</p>
-              <SettingsSegmentedControl
-                aria-label="Clue laps"
-                accent="tomato"
-                compact
-                value={String(clueRounds)}
-                onChange={(v) => setClueRounds(Number(v))}
-                options={[
-                  { value: '1', label: '1' },
-                  { value: '2', label: '2' },
-                  { value: '3', label: '3' },
-                ]}
-              />
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <p className="flex items-center gap-1.5 text-sm font-semibold">
-                <Users className="h-4 w-4 shrink-0 text-ink-soft" /> Max seats
-              </p>
-              <SettingsSegmentedControl
-                aria-label="Max seats"
-                accent="tomato"
-                compact
-                value={String(maxPlayers)}
-                onChange={(v) => setMaxPlayers(Number(v))}
-                options={[
-                  { value: '5', label: '5' },
-                  { value: '8', label: '8' },
-                  { value: '10', label: '10' },
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* Imposters & Hint (stack on narrow phones so labels never overflow) */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="min-w-0 space-y-1.5">
-              <p className="text-sm font-semibold">Imposters</p>
-              <SettingsSegmentedControl
-                aria-label="Imposters"
-                accent="tomato"
-                compact
-                value={String(imposterCount)}
-                onChange={(v) => setImposterCount(Number(v))}
-                options={[
-                  { value: '1', label: '1' },
-                  { value: '2', label: '2 (6+)' },
-                ]}
-              />
-            </div>
-            <div className="min-w-0 space-y-1.5">
-              <p className="text-sm font-semibold">Imposter sees</p>
-              <SettingsSegmentedControl
-                aria-label="Imposter hint"
-                accent="tomato"
-                compact
-                value={imposterHint ? 'cat' : 'none'}
-                onChange={(v) => setImposterHint(v === 'cat')}
-                options={[
-                  { value: 'cat', label: 'Category' },
-                  { value: 'none', label: 'Nothing' },
-                ]}
-              />
-            </div>
-          </div>
-
-          {/* Visibility */}
-          <div className="min-w-0 space-y-2">
-            <p className="text-sm font-semibold">Who can sit down</p>
-            <SettingsSegmentedControl
-              aria-label="Table visibility"
-              accent="tomato"
-              compact
-              value={visibility}
-              onChange={(v) => setVisibility(v as 'public' | 'private')}
-              options={[
-                {
-                  value: 'public',
-                  label: (
-                    <>
-                      <Globe className="h-4 w-4 shrink-0" /> Open table
-                    </>
-                  ),
-                },
-                {
-                  value: 'private',
-                  label: (
-                    <>
-                      <Lock className="h-4 w-4 shrink-0" /> Passcode
-                    </>
-                  ),
-                },
-              ]}
-            />
-            {visibility === 'private' ? (
-              <input
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value.slice(0, 20))}
-                placeholder="Pick a quick passcode"
-                className="h-11 w-full rounded-md border-2 border-ink bg-card px-3 font-display text-base font-bold"
-                autoComplete="off"
-              />
-            ) : (
-              <p className="text-xs text-ink-soft">Shows up in the Imposter section on Lobbies, plus a shareable code.</p>
+            {step === 'entry' && (
+              <div className="space-y-2.5 pt-0.5">
+                <BubbleChoice
+                  icon={<Drama className="h-5 w-5" />}
+                  title="Host a table"
+                  badge="3–10 players"
+                  description="Pick the deck, rules, and privacy step by step."
+                  accent="tomato"
+                  onClick={() => go('deck', 1)}
+                />
+                <BubbleChoice
+                  icon={<Compass className="h-5 w-5" />}
+                  title="Join an open table"
+                  description="Browse live Imposter rooms waiting in Lobbies."
+                  accent="sun"
+                  onClick={() => {
+                    onClose();
+                    router.push('/lobbies?section=imposter');
+                  }}
+                />
+              </div>
             )}
-          </div>
 
-          {err && <p className="text-sm font-bold text-tomato">{err}</p>}
+            {step === 'deck' && (
+              <div className="space-y-4 pt-0.5">
+                <div className="flex flex-wrap gap-2">
+                  {IMPOSTER_CATEGORIES.map((cat) => {
+                    const on = category === cat;
+                    return (
+                      <button
+                        key={cat}
+                        type="button"
+                        onClick={() => {
+                          playSound('click_pallo');
+                          setCategory(cat);
+                        }}
+                        className={cn(
+                          'btn-bubble h-9 rounded-full px-3.5 text-xs font-extrabold',
+                          on ? 'bg-tomato text-on-tomato' : 'bg-card text-ink hover:bg-paper-raised'
+                        )}
+                      >
+                        {cat}
+                      </button>
+                    );
+                  })}
+                </div>
+                <BubbleCta accent="tomato" icon={<ArrowRight className="h-4 w-4" />} onClick={() => go('rules', 1)}>
+                  Next: Table rules
+                </BubbleCta>
+              </div>
+            )}
+
+            {step === 'rules' && (
+              <div className="space-y-3.5 pt-0.5">
+                <BubblePillGroup
+                  label="Clue laps"
+                  accent="tomato"
+                  value={clueRounds}
+                  onChange={setClueRounds}
+                  options={[
+                    { value: 1, label: '1 lap' },
+                    { value: 2, label: '2 laps' },
+                    { value: 3, label: '3 laps' },
+                  ]}
+                />
+                <BubblePillGroup
+                  label="Max seats"
+                  icon={<Users className="h-4 w-4" />}
+                  accent="tomato"
+                  value={maxPlayers}
+                  onChange={setMaxPlayers}
+                  options={[
+                    { value: 5, label: '5' },
+                    { value: 8, label: '8' },
+                    { value: 10, label: '10' },
+                  ]}
+                />
+                <BubblePillGroup
+                  label="Imposters"
+                  accent="tomato"
+                  value={imposterCount}
+                  onChange={setImposterCount}
+                  options={[
+                    { value: 1, label: '1' },
+                    { value: 2, label: '2 (6+)' },
+                  ]}
+                />
+                <BubblePillGroup
+                  label="Imposter sees"
+                  accent="tomato"
+                  value={imposterHint ? 'cat' : 'none'}
+                  onChange={(v) => setImposterHint(v === 'cat')}
+                  options={[
+                    { value: 'cat', label: 'Category' },
+                    { value: 'none', label: 'Nothing' },
+                  ]}
+                />
+                <BubbleCta accent="tomato" icon={<ArrowRight className="h-4 w-4" />} onClick={() => go('privacy', 1)}>
+                  Next: Privacy
+                </BubbleCta>
+              </div>
+            )}
+
+            {step === 'privacy' && (
+              <div className="space-y-3.5 pt-0.5">
+                <BubbleChoice
+                  icon={<Globe className="h-5 w-5" />}
+                  title="Open table"
+                  description="Listed in Lobbies, plus a shareable code."
+                  accent="kelly"
+                  selected={visibility === 'public'}
+                  trailing="check"
+                  compact
+                  onClick={() => setVisibility('public')}
+                />
+                <BubbleChoice
+                  icon={<Lock className="h-5 w-5" />}
+                  title="Private passcode"
+                  description="Only friends with your passcode can join."
+                  accent="sun"
+                  selected={visibility === 'private'}
+                  trailing="check"
+                  compact
+                  onClick={() => setVisibility('private')}
+                />
+                {visibility === 'private' && (
+                  <input
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value.slice(0, 20))}
+                    placeholder="Pick a quick passcode"
+                    autoFocus
+                    className="h-12 w-full rounded-2xl border-2 border-ink bg-card px-3.5 font-display text-base font-bold text-ink shadow-print-sm"
+                    autoComplete="off"
+                  />
+                )}
+                <BubbleCta
+                  accent="tomato"
+                  loading={busy}
+                  disabled={!ready}
+                  icon={<Play className="h-4 w-4 fill-current" />}
+                  onClick={() => void createTable()}
+                >
+                  {!userId ? 'Connecting…' : busy ? 'Setting the table…' : 'Open table'}
+                </BubbleCta>
+              </div>
+            )}
+
+            {err && <p className="rounded-xl border-2 border-tomato bg-tomato/15 px-3 py-2 text-sm font-bold text-tomato">{err}</p>}
+          </WizardFrame>
         </PrintScroll>
-
-        <div className="shrink-0 border-t-2 border-ink px-4 py-3.5 pb-safe sm:px-5 sm:py-4">
-          <button
-            type="button"
-            onClick={() => void createTable()}
-            disabled={!ready || busy}
-            className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT.tomato.bg, ACCENT.tomato.on)}
-          >
-            {!userId ? 'Connecting…' : busy ? 'Setting the table…' : 'Open a table (3–10 players)'}
-          </button>
-        </div>
 
         <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Imposter" steps={howToSteps('imposter')} />
       </DialogContent>

@@ -222,7 +222,7 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
       {/* Fade the banner out under the name so any banner stays readable. */}
       <span
         aria-hidden
-        className={cn('absolute inset-0', right ? 'bg-gradient-to-l' : 'bg-gradient-to-r', 'from-card from-40% via-card/80 via-60% to-transparent')}
+        className={cn('absolute inset-0', right ? 'bg-gradient-to-l' : 'bg-gradient-to-r', 'from-card/95 from-48% via-card/88 via-72% to-card/35')}
       />
       <div className={cn('relative flex h-[3.35rem] items-center gap-2 px-2', right ? 'flex-row-reverse pl-6 text-right' : 'pr-6')}>
         {p.bot ? (
@@ -238,14 +238,14 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
           <span
             ref={nameRef}
             className={cn(
-              'block w-full truncate leading-tight',
+              'block w-full truncate leading-tight drop-shadow-[0_1px_1px_hsl(var(--paper)/0.65)]',
               p.pending ? 'text-sm font-semibold text-ink-soft' : 'font-display text-[0.95rem] font-extrabold'
             )}
           >
             {p.name}
           </span>
           {(sub || p.score !== undefined) && (
-            <span className={cn('mt-0.5 flex items-center gap-1.5 text-[0.7rem] font-semibold leading-none text-ink-soft', right && 'flex-row-reverse')}>
+            <span className={cn('mt-0.5 flex items-center gap-1.5 text-[0.7rem] font-semibold leading-none text-ink-soft drop-shadow-[0_1px_1px_hsl(var(--paper)/0.65)]', right && 'flex-row-reverse')}>
               {p.score !== undefined && (
                 <span className="numeral grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded bg-ink px-1 text-[0.8rem] font-black text-paper" aria-label={`Score ${p.score}`}>
                   {p.score}

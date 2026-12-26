@@ -731,7 +731,7 @@ function Bubble({
     body = (
       <div
         className={cn(
-          'whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.97rem] leading-snug',
+          'max-w-full whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[0.97rem] leading-snug [overflow-wrap:anywhere]',
           mine ? 'bg-cobalt text-on-cobalt' : 'border-2 border-ink bg-card',
           mine ? (lastInRun ? 'rounded-br-md' : '') : lastInRun ? 'rounded-bl-md' : '',
           m.pending && 'opacity-60',
@@ -755,7 +755,7 @@ function Bubble({
   return (
     <div className={cn('group relative flex flex-col', mine ? 'items-end' : 'items-start', grouped ? 'mt-0.5' : 'mt-3')}>
       <div className={cn('flex max-w-[84%] items-center gap-1', mine && 'flex-row-reverse')}>
-        <div {...pressProps} className="min-w-0 select-text [-webkit-touch-callout:none]" title={time}>
+        <div {...pressProps} className="min-w-0 max-w-full select-text [-webkit-touch-callout:none]" title={time}>
           {body}
         </div>
         {m.id && !m.pending && (

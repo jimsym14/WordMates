@@ -29,26 +29,59 @@ export const inkKey = (ink: string | null | undefined, fallback: string) => (ink
  * One die. `value` is the face to land on; `spin` counts throws, so each new throw
  * tumbles a couple of extra full turns before it settles.
  */
-export function Die({ value, spin, ink, size = 58, tilt = 0 }: { value: number | null; spin: number; ink: DieInk; size?: number; tilt?: number }) {
+export function Die({
+  value,
+  spin,
+  ink,
+  size = 58,
+  tilt = 0,
+  settled = false,
+  winner = false,
+  angle = 'dock',
+}: {
+  value: number | null;
+  spin: number;
+  ink: DieInk;
+  size?: number;
+  tilt?: number;
+  /** Highlights the active counting face once landed. */
+  settled?: boolean;
+  /** Pulses the counting face glow for the winning throw. */
+  winner?: boolean;
+  /** 'stage' lands flatter toward the camera so the counting face is unmistakable. */
+  angle?: 'dock' | 'stage';
+}) {
   const [rx, ry] = FACE[value ?? 1];
   const turns = spin * 2;
+  const rxBias = angle === 'stage' ? -8 : -18;
+  const ryBias = angle === 'stage' ? 10 : 24;
+  const zTilt = angle === 'stage' ? tilt * 0.45 : tilt;
   const transform = value
-    ? `rotateX(${rx + 360 * turns - 18}deg) rotateY(${ry + 360 * turns + 24}deg) rotateZ(${tilt}deg)`
-    : `rotateX(-18deg) rotateY(24deg) rotateZ(${tilt}deg)`;
+    ? `rotateX(${rx + 360 * turns + rxBias}deg) rotateY(${ry + 360 * turns + ryBias}deg) rotateZ(${zTilt}deg)`
+    : `rotateX(${rxBias}deg) rotateY(${ryBias}deg) rotateZ(${zTilt}deg)`;
   return (
     <span className="die" style={{ '--s': `${size}px`, '--die': ink.die, '--pip': ink.pip, transform } as CSSProperties}>
-      {[1, 2, 3, 4, 5, 6].map((f) => (
-        <span key={f} className="die-face" data-f={f}>
-          {Array.from({ length: 9 }, (_, i) => (PIPS[f].includes(i) ? <span key={i} className="die-pip" /> : <span key={i} />))}
-        </span>
-      ))}
+      {[1, 2, 3, 4, 5, 6].map((f) => {
+        const counting = Boolean(settled && value === f);
+        return (
+          <span
+            key={f}
+            className="die-face"
+            data-f={f}
+            data-counting={counting ? 'true' : undefined}
+            data-winner={counting && winner ? 'true' : undefined}
+          >
+            {Array.from({ length: 9 }, (_, i) => (PIPS[f].includes(i) ? <span key={i} className="die-pip" /> : <span key={i} />))}
+          </span>
+        );
+      })}
     </span>
   );
 }
 
 /**
  * A pair of dice in someone's hand. While `shaking` they rattle; when a new
- * throw arrives they toss up and tumble onto its faces.
+ * throw arrives (or `forceToss` is true) they toss up and tumble onto their faces.
  */
 export function DicePair({
   roll,
@@ -57,6 +90,10 @@ export function DicePair({
   shaking,
   size = 58,
   dim = false,
+  settled = false,
+  winner = false,
+  angle = 'dock',
+  forceToss = false,
   label,
 }: {
   roll: [number, number] | null;
@@ -66,26 +103,30 @@ export function DicePair({
   shaking: boolean;
   size?: number;
   dim?: boolean;
+  settled?: boolean;
+  winner?: boolean;
+  angle?: 'dock' | 'stage';
+  forceToss?: boolean;
   label: string;
 }) {
-  const [toss, setToss] = useState(false);
+  const [toss, setToss] = useState(forceToss);
   const lastThrow = useRef<string | null>(null);
   const key = roll ? `${throwId}:${roll.join(',')}` : null;
   useEffect(() => {
     if (!key || key === lastThrow.current) return;
     const first = lastThrow.current === null;
     lastThrow.current = key;
-    if (first) return;
+    if (first && !forceToss) return;
     void Promise.resolve().then(() => setToss(true));
     const t = window.setTimeout(() => setToss(false), 1200);
     return () => window.clearTimeout(t);
-  }, [key]);
+  }, [key, forceToss]);
 
   return (
     <div className={cn('die-stage flex flex-col items-center transition-opacity duration-300', dim && 'opacity-40')} role="img" aria-label={roll ? `${label}: ${roll[0]} and ${roll[1]}, ${roll[0] + roll[1]}` : `${label}: not thrown`}>
       <div className="die-hand flex gap-3" data-shake={shaking} data-toss={toss}>
-        <Die value={roll?.[0] ?? null} spin={throwId} ink={ink} size={size} tilt={-8} />
-        <Die value={roll?.[1] ?? null} spin={throwId + 1} ink={ink} size={size} tilt={11} />
+        <Die value={roll?.[0] ?? null} spin={throwId} ink={ink} size={size} tilt={-8} settled={settled} winner={winner} angle={angle} />
+        <Die value={roll?.[1] ?? null} spin={throwId + 1} ink={ink} size={size} tilt={11} settled={settled} winner={winner} angle={angle} />
       </div>
       <div className="die-shadow" style={{ width: size * 2.1 }} aria-hidden />
     </div>

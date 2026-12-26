@@ -30,6 +30,7 @@ import {
 
 import { howToSteps } from './how-to';
 import { DemoGuess, ModeHeader, ModeInfoPanel, type HowStep } from './mode-kit';
+import { BubbleChoice, BubbleCta, BubblePillGroup, WizardFrame, type WizardChip } from './setup-wizard';
 import { FriendPicker, type PickedFriend } from './friend-picker';
 
 /** Shared bits of the Speed intro: the front-page setup popup and the page's own intro. */
@@ -268,7 +269,7 @@ export function HowToList({ steps, className }: { steps: HowStep[]; className?: 
   );
 }
 
-/** Front-page setup popup for Speed: solo goes straight to the countdown; versus sets up a race and invites a friend. */
+/** Front-page setup popup for Speed: animated bubbly steps for solo rush or 1v1 race. */
 export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose: () => void; invitee?: PickedFriend | null }) {
   const router = useRouter();
   const { toast } = useToast();
@@ -279,34 +280,44 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
   const [settings, setSettings] = useSpeedSettings();
   const best = useSpeedBest(settings);
   const seed = useQuipSeed(open);
+  const [step, setStep] = useState<'mode' | 'pace' | 'who' | 'friend'>('mode');
+  const [dir, setDir] = useState(1);
   const [style, setStyle] = useState<'solo' | 'pvp'>('solo');
   const [how, setHow] = useState<'friend' | 'link'>('friend');
   const [friend, setFriend] = useState<PickedFriend | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
-  // Fresh choices each time it opens; a friend handed in (chat, profile) means versus.
   useEffect(() => {
     if (!open) return;
     void Promise.resolve().then(() => {
+      setDir(1);
       setStyle(invitee ? 'pvp' : 'solo');
       setFriend(invitee ?? null);
-      setHow(guest ? 'link' : 'friend');
+      setHow(guest && !invitee ? 'link' : 'friend');
+      setStep(invitee ? 'pace' : 'mode');
       setErr(null);
       setBusy(false);
     });
   }, [open, invitee, guest]);
 
-  const versus = style === 'pvp';
-  const ready = !versus || (Boolean(userId) && (how === 'link' || Boolean(friend)));
+  const go = (next: 'mode' | 'pace' | 'who' | 'friend', d: number) => {
+    setErr(null);
+    setDir(d);
+    setStep(next);
+  };
 
-  const start = async () => {
+  const versus = style === 'pvp';
+
+  const start = async (overrides?: { how?: 'friend' | 'link'; friend?: PickedFriend | null }) => {
     if (!versus) {
       onClose();
       router.push('/speed?go=1');
       return;
     }
-    if (!ready) return;
+    const effHow = overrides?.how ?? how;
+    const effFriend = overrides?.friend !== undefined ? overrides.friend : friend;
+    if (!userId || (effHow === 'friend' && !effFriend) || busy) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
@@ -315,18 +326,17 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
         game: 'speed',
         style: 'pvp',
         speed: { min: settings.min, letters: settings.letters, difficulty: settings.difficulty },
-        invitee: how === 'friend' ? friend?.uid : undefined,
+        invitee: effHow === 'friend' ? effFriend?.uid : undefined,
       });
-      if (how === 'friend' && friend) {
-        // Drop the link in your chat with them too.
-        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: friend.uid })
+      if (effHow === 'friend' && effFriend) {
+        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: effFriend.uid })
           .then((r) =>
             r.chat?.chatId
               ? socialPost('/api/chats/message', { chatId: r.chat.chatId, text: `Speed, vs friend: ${window.location.origin}/play/${id}` })
               : null
           )
           .catch(() => undefined);
-        toast({ title: `Invite sent to ${friend.name}` });
+        toast({ title: `Invite sent to ${effFriend.name}` });
       }
       onClose();
       router.push(`/play/${id}`);
@@ -337,17 +347,15 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
     }
   };
 
-  const cta = !versus
-    ? 'Start'
-    : !userId
-      ? 'Connecting…'
-      : busy
-        ? 'Setting up…'
-        : how === 'friend'
-          ? friend
-            ? `Race ${friend.name}`
-            : 'Pick a friend'
-          : 'Create link';
+  const totalSteps = versus && !invitee ? 3 : 2;
+  const stepIndex = step === 'mode' ? 0 : step === 'pace' ? 1 : 2;
+  const chips: WizardChip[] = [];
+  if (step !== 'mode') {
+    chips.push({ label: versus ? 'Vs friend' : 'Solo rush', accent: versus ? 'pink' : 'tomato', onClick: () => go('mode', -1) });
+  }
+  if (step === 'who' || step === 'friend') {
+    chips.push({ label: `${speedDifficultyLabel(settings.difficulty)} · ${speedLettersLabel(settings.letters)}`, accent: 'sun', onClick: () => go('pace', -1) });
+  }
 
   return (
     <Dialog
@@ -358,7 +366,7 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
         onClose();
       }}
     >
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
         <ModeHeader
           accent="tomato"
           icon={<Zap className="h-6 w-6 fill-current" />}
@@ -375,85 +383,166 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
             </DialogDescription>
           )}
         />
-        <PrintScroll contentClassName="space-y-5 px-5 py-5">
-          <SettingsSegmentedControl
-            aria-label="How to play"
+        <PrintScroll contentClassName="px-5 py-4">
+          <WizardFrame
+            stepKey={step}
+            direction={dir}
+            stepIndex={Math.min(stepIndex, totalSteps - 1)}
+            totalSteps={totalSteps}
             accent="tomato"
-            value={style}
-            onChange={setStyle}
-            options={[
-              {
-                value: 'solo',
-                label: (
-                  <>
-                    <User className="h-4 w-4" /> Solo
-                  </>
-                ),
-              },
-              {
-                value: 'pvp',
-                label: (
-                  <>
-                    <Swords className="h-4 w-4" /> Vs friend
-                  </>
-                ),
-              },
-            ]}
-          />
-
-          {!versus && (
-            <div className="flex justify-center">
-              <DemoGuess size={36} />
-            </div>
-          )}
-          <SpeedStats best={best} settings={settings} onChange={setSettings} hideBest={versus} />
-          <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} />
-
-          {versus && (
-            <div className="space-y-3 animate-press-in">
-              <SettingsSegmentedControl
-                aria-label="Invite how"
-                accent="tomato"
-                value={how}
-                onChange={setHow}
-                options={[
-                  {
-                    value: 'friend',
-                    label: (
-                      <>
-                        <UserPlus className="h-4 w-4" /> A friend
-                      </>
-                    ),
-                  },
-                  {
-                    value: 'link',
-                    label: (
-                      <>
-                        <Link2 className="h-4 w-4" /> Any link
-                      </>
-                    ),
-                  },
-                ]}
-              />
-              {how === 'friend' ? (
-                <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent="tomato" />
-              ) : (
-                <p className="text-sm text-ink-soft">First tap takes the seat.</p>
-              )}
-            </div>
-          )}
-          {err && <p className="text-sm text-tomato">{err}</p>}
-        </PrintScroll>
-        <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
-          <button
-            type="button"
-            onClick={() => void start()}
-            disabled={!ready || busy}
-            className="btn-press h-12 w-full bg-tomato text-base text-on-tomato [--press:4px]"
+            chips={chips}
+            onBack={
+              step === 'mode'
+                ? undefined
+                : () => {
+                    if (step === 'pace') go('mode', -1);
+                    else if (step === 'who') go('pace', -1);
+                    else go('who', -1);
+                  }
+            }
+            title={
+              step === 'mode'
+                ? 'Solo or 1v1?'
+                : step === 'pace'
+                  ? 'Set pace & letters'
+                  : step === 'who'
+                    ? 'Who are you racing?'
+                    : 'Pick a friend'
+            }
+            subtitle={
+              step === 'mode'
+                ? 'Beat the clock alone or race a friend word for word.'
+                : step === 'pace'
+                  ? 'Every solve buys extra seconds on the clock.'
+                  : step === 'who'
+                    ? 'Send an invite or create a shareable link.'
+                    : 'We’ll drop the race link in their chat.'
+            }
           >
-            {cta}
-          </button>
-        </div>
+            {step === 'mode' && (
+              <div className="space-y-2.5 pt-0.5">
+                <BubbleChoice
+                  icon={<User className="h-5 w-5" />}
+                  title="Solo rush"
+                  description="Chase your personal best against the clock."
+                  accent="tomato"
+                  onClick={() => {
+                    setStyle('solo');
+                    go('pace', 1);
+                  }}
+                />
+                <BubbleChoice
+                  icon={<Swords className="h-5 w-5" />}
+                  title="Vs friend"
+                  badge="1v1"
+                  description="Same word list, live race, one winner."
+                  accent="pink"
+                  onClick={() => {
+                    setStyle('pvp');
+                    go('pace', 1);
+                  }}
+                />
+              </div>
+            )}
+
+            {step === 'pace' && (
+              <div className="space-y-3.5 pt-0.5">
+                {!versus && (
+                  <div className="flex justify-center">
+                    <DemoGuess size={34} />
+                  </div>
+                )}
+                <SpeedStats best={best} settings={settings} onChange={setSettings} hideBest={versus} />
+                <BubblePillGroup
+                  label="Letters"
+                  accent="tomato"
+                  value={settings.letters}
+                  onChange={(letters) => setSettings({ letters })}
+                  options={[
+                    { value: 3, label: '3' },
+                    { value: 4, label: '4' },
+                    { value: 5, label: '5' },
+                    { value: 6, label: '6' },
+                    { value: 'mix', label: <Shuffle className="h-4 w-4" aria-label="Mixed" /> },
+                  ]}
+                />
+                <BubbleCta
+                  accent="tomato"
+                  loading={busy}
+                  disabled={versus && !userId}
+                  icon={<Zap className="h-4 w-4 fill-current" />}
+                  onClick={() => {
+                    if (!versus) void start();
+                    else if (invitee) void start({ how: 'friend', friend: invitee });
+                    else go('who', 1);
+                  }}
+                >
+                  {!versus ? 'Start rush' : invitee ? `Race ${invitee.name}` : 'Pick opponent'}
+                </BubbleCta>
+              </div>
+            )}
+
+            {step === 'who' && (
+              <div className="space-y-2.5 pt-0.5">
+                {!guest && (
+                  <BubbleChoice
+                    icon={<UserPlus className="h-5 w-5" />}
+                    title="Invite a friend"
+                    description="Challenge someone straight from your list."
+                    accent="pink"
+                    onClick={() => {
+                      setHow('friend');
+                      go('friend', 1);
+                    }}
+                  />
+                )}
+                <BubbleChoice
+                  icon={<Link2 className="h-5 w-5" />}
+                  title="Create invite link"
+                  description="First friend to open it races you."
+                  accent="kelly"
+                  disabled={!userId || busy}
+                  onClick={() => {
+                    setHow('link');
+                    setFriend(null);
+                    void start({ how: 'link', friend: null });
+                  }}
+                />
+              </div>
+            )}
+
+            {step === 'friend' && (
+              <div className="space-y-3 pt-0.5">
+                <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent="tomato" />
+                {friend && (
+                  <BubbleCta
+                    accent="tomato"
+                    loading={busy}
+                    disabled={!userId}
+                    icon={<Swords className="h-4 w-4" />}
+                    onClick={() => void start({ how: 'friend', friend })}
+                  >
+                    {busy ? 'Setting up…' : `Race ${friend.name}`}
+                  </BubbleCta>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHow('link');
+                    setFriend(null);
+                    void start({ how: 'link', friend: null });
+                  }}
+                  className="btn-bubble h-10 w-full rounded-2xl bg-card text-xs text-ink"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Create a shareable link instead
+                </button>
+              </div>
+            )}
+
+            {err && <p className="rounded-xl border-2 border-tomato bg-tomato/15 px-3 py-2 text-sm font-bold text-tomato">{err}</p>}
+          </WizardFrame>
+        </PrintScroll>
         <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={howToSteps('speed')} />
       </DialogContent>
     </Dialog>

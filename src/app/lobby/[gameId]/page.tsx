@@ -658,7 +658,7 @@ export default function LobbyPage() {
   };
 
   return (
-    <div className="relative min-h-[100dvh] pb-safe">
+    <div className="relative min-h-[100dvh] overflow-x-clip pb-safe">
       {showPasscodeGate && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-ink/50 px-4">
           <form
@@ -725,12 +725,12 @@ export default function LobbyPage() {
         )}
 
         <div className="mt-6 grid gap-6 md:grid-cols-[1.1fr_1fr]">
-          <section aria-labelledby="seats-heading">
-            <div className="flex items-baseline justify-between">
-              <h2 id="seats-heading" className="font-display text-xl font-bold italic">
+          <section aria-labelledby="seats-heading" className="min-w-0">
+            <div className="flex min-w-0 items-baseline justify-between gap-2">
+              <h2 id="seats-heading" className="min-w-0 truncate font-display text-xl font-bold italic">
                 At the table
               </h2>
-              <span className="inline-flex items-center gap-1.5 text-sm font-medium text-ink-soft">
+              <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-ink-soft">
                 <span className="live-dot" aria-hidden /> {activePlayersCount} here
               </span>
             </div>
@@ -779,14 +779,14 @@ export default function LobbyPage() {
                         )}
                       </span>
                     </span>
-                    {host && <span className="stamp text-xs text-pink">Host</span>}
+                    {host && <span className="stamp shrink-0 text-xs text-pink">Host</span>}
                   </li>
                 );
               })}
             </ul>
           </section>
 
-          <section className="space-y-4">
+          <section className="min-w-0 space-y-4">
             <LobbyInviteBar
               code={passcodeDisplayValue || gameId}
               url={inviteLink}
@@ -797,9 +797,9 @@ export default function LobbyPage() {
               <h2 className="font-display text-xl font-bold italic">Rules</h2>
               <dl className="mt-2 divide-y divide-ink/15 border-y-2 border-ink">
                 {rules.map((r) => (
-                  <div key={r.label} className="flex items-baseline justify-between py-2">
-                    <dt className="text-sm text-ink-soft">{r.label}</dt>
-                    <dd className="numeral text-lg font-bold">{r.value}</dd>
+                  <div key={r.label} className="flex min-w-0 items-baseline justify-between gap-3 py-2">
+                    <dt className="min-w-0 truncate text-sm text-ink-soft">{r.label}</dt>
+                    <dd className="numeral shrink-0 text-lg font-bold">{r.value}</dd>
                   </div>
                 ))}
               </dl>

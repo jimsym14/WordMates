@@ -352,32 +352,71 @@ export function entryCells(entry: CrosswordEntry): [number, number][] {
   return out;
 }
 
+export interface CrosswordScoreBreakdown {
+  wordPoints: number;
+  speedBonus: number;
+  clearBonus: number;
+  revealPenalty: number;
+  total: number;
+  elapsedSec: number;
+  solvedCount: number;
+  totalWords: number;
+  parSeconds: number;
+}
+
 /**
- * Score for a crossword run:
- *   +200 per letter of each solved word
- *   +500 clean-sweep bonus if every word is solved with 0 reveals (+250 if solved with reveals)
- *   +up to 300 speed bonus on full clear (300 - elapsedSec, floored at 0)
- *   -150 per revealed letter/number (never below 0)
+ * Time-weighted, fully transparent crossword score breakdown used by both client and server:
+ *   - Words: +150 per letter of each solved word (e.g. 5-letter word = 750)
+ *   - Speed bonus: scales smoothly with BOTH solved count and pace (~25–35% of total!)
+ *       maxSpeedPool = solvedCount * 400
+ *       parSeconds   = max(90, totalWords * 45)
+ *       speedBonus   = round(maxSpeedPool * max(0, 1 - elapsedSec / parSeconds))
+ *   - Clear bonus: +600 clean sweep (0 reveals), +250 if cleared with reveals
+ *   - Reveals: -200 per revealed letter/number
  */
+export function crosswordScoreBreakdown(
+  board: CrosswordBoard,
+  solvedEntryIds: string[],
+  reveals: number,
+  elapsedSec = 0
+): CrosswordScoreBreakdown {
+  const byId = new Map(board.entries.map((e) => [e.id, e]));
+  const unique = [...new Set(solvedEntryIds)].filter((id) => byId.has(id));
+  let wordPoints = 0;
+  for (const id of unique) {
+    wordPoints += byId.get(id)!.word.length * 150;
+  }
+  const solvedCount = unique.length;
+  const totalWords = board.entries.length;
+  const safeElapsed = Math.max(0, Math.round(elapsedSec));
+  const parSeconds = Math.max(90, totalWords * 45);
+  const maxSpeedPool = solvedCount * 400;
+  const speedBonus = Math.round(maxSpeedPool * Math.max(0, 1 - safeElapsed / parSeconds));
+  const allSolved = totalWords > 0 && solvedCount >= totalWords;
+  const clearBonus = allSolved ? (reveals === 0 ? 600 : 250) : 0;
+  const revealPenalty = Math.max(0, reveals) * 200;
+  const total = Math.max(0, wordPoints + speedBonus + clearBonus - revealPenalty);
+  return {
+    wordPoints,
+    speedBonus,
+    clearBonus,
+    revealPenalty,
+    total,
+    elapsedSec: safeElapsed,
+    solvedCount,
+    totalWords,
+    parSeconds,
+  };
+}
+
+/** Total score for a crossword run (delegates to `crosswordScoreBreakdown` so math always matches). */
 export function crosswordScore(
   board: CrosswordBoard,
   solvedEntryIds: string[],
   reveals: number,
   elapsedSec = 0
 ): number {
-  const byId = new Map(board.entries.map((e) => [e.id, e]));
-  const unique = [...new Set(solvedEntryIds)].filter((id) => byId.has(id));
-  let pts = 0;
-  for (const id of unique) {
-    pts += byId.get(id)!.word.length * 200;
-  }
-  const allSolved = unique.length === board.entries.length && board.entries.length > 0;
-  if (allSolved) {
-    pts += reveals === 0 ? 500 : 250;
-    pts += Math.max(0, Math.round(300 - Math.max(0, elapsedSec)));
-  }
-  pts -= reveals * 150;
-  return Math.max(0, pts);
+  return crosswordScoreBreakdown(board, solvedEntryIds, reveals, elapsedSec).total;
 }
 
 export interface CrosswordBotStep {
@@ -386,12 +425,12 @@ export interface CrosswordBotStep {
   at: number; // ms after start
 }
 
-/** Deterministic bot solve timeline for Crossword vs bot. */
+/** Deterministic bot solve timeline for Crossword vs bot (competitive 1v1 paces). */
 export function botCrosswordRun(
   board: CrosswordBoard,
   seed: string,
   level: BotLevel
-): { steps: CrosswordBotStep[]; reveals: number; score: number } {
+): { steps: CrosswordBotStep[]; reveals: number; score: number; elapsedSec: number } {
   const r = makeRng(`cw-bot:${seed}:${level}`);
   const order = [...board.entries];
   for (let i = order.length - 1; i > 0; i--) {
@@ -400,17 +439,17 @@ export function botCrosswordRun(
   }
   const count =
     level === 'easy'
-      ? Math.max(3, Math.floor(order.length * 0.65))
+      ? Math.max(3, Math.floor(order.length * 0.7))
       : level === 'steady'
         ? Math.max(4, order.length - (r() < 0.35 ? 1 : 0))
         : order.length;
-  const paceMs = level === 'easy' ? 16000 : level === 'steady' ? 10500 : 6500;
+  const paceMs = level === 'easy' ? 32000 : level === 'steady' ? 21000 : 12000;
   const reveals = level === 'easy' ? 2 : level === 'steady' ? (r() < 0.5 ? 1 : 0) : 0;
 
   const steps: CrosswordBotStep[] = [];
-  let cursor = 3500;
+  let cursor = 4000;
   for (let i = 0; i < count; i++) {
-    cursor += Math.floor(paceMs * (0.65 + r() * 0.7));
+    cursor += Math.floor(paceMs * (0.72 + r() * 0.55));
     steps.push({ entryId: order[i].id, word: order[i].word, at: cursor });
   }
   const elapsedSec = steps.length ? Math.round(steps[steps.length - 1].at / 1000) : 0;
@@ -420,5 +459,5 @@ export function botCrosswordRun(
     reveals,
     elapsedSec
   );
-  return { steps, reveals, score };
+  return { steps, reveals, score, elapsedSec };
 }

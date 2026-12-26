@@ -65,11 +65,11 @@ export function LobbyInviteBar({
   return (
     <div
       className={cn(
-        'flex items-center justify-between gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm',
+        'flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm',
         className
       )}
     >
-      <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 flex-1 items-center gap-2">
         <span
           className={cn(
             'inline-flex shrink-0 items-center gap-1 rounded-md border-2 px-1.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wide',

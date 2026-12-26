@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, LogOut, RotateCcw, Send, Target, X } from 'lucide-react';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, LogOut, RotateCcw, Send, Sparkles, Target, X } from 'lucide-react';
 
 import { InlineDock } from '@/components/dock/corner-dock';
 import { ProfileFrame } from '@/components/profile-frame';
@@ -143,20 +144,92 @@ export function AnythingRoom({
   const round = view.round ?? 1;
   const left = ASK_BUDGET - used;
 
+  // Asker's equipped board paper sets the room backdrop once decided.
+  const askerPaper = asker ? (asker === me ? myLooks?.paper : theirLooks?.paper) : myLooks?.paper;
+  const hasBoardPaper = Boolean(askerPaper && askerPaper !== 'plain');
+
+  // Track completed toss rounds so every newly completed round (including the decider!)
+  // plays a focused center-screen 3D dice showdown before settling into history.
+  const completedRolls = useMemo(() => {
+    if (!other) return [];
+    return duel.rolls
+      .map((r, idx) => ({ idx, r }))
+      .filter(({ r }) => Boolean(r[me] && r[other]));
+  }, [duel.rolls, me, other]);
+
+  const seenRoundsRef = useRef<Set<number> | null>(null);
+  const [showdownQueue, setShowdownQueue] = useState<{ idx: number; n: number; myRoll: Roll; theirRoll: Roll; myScore: number; theirScore: number; winner: string | null; final: boolean }[]>([]);
+  const activeShowdown = showdownQueue[0] ?? null;
+
+  useEffect(() => {
+    if (!other) {
+      seenRoundsRef.current = new Set();
+      return;
+    }
+    if (seenRoundsRef.current === null) {
+      // Initial mount: don't replay past rolls from an already-in-progress game.
+      seenRoundsRef.current = new Set(completedRolls.map((x) => x.idx));
+      return;
+    }
+    const fresh: typeof showdownQueue = [];
+    let ms = 0;
+    let ts = 0;
+    for (const { idx, r } of completedRolls) {
+      const mr = r[me];
+      const tr = r[other];
+      const sm = sum(mr);
+      const st = sum(tr);
+      const w: string | null = sm === st ? null : sm > st ? me : other;
+      if (w === me) ms += 1;
+      else if (w === other) ts += 1;
+      if (!seenRoundsRef.current.has(idx)) {
+        seenRoundsRef.current.add(idx);
+        fresh.push({
+          idx,
+          n: idx + 1,
+          myRoll: mr,
+          theirRoll: tr,
+          myScore: ms,
+          theirScore: ts,
+          winner: w,
+          final: Boolean(w && (w === me ? ms : ts) >= DUEL_WINS),
+        });
+      }
+    }
+    if (fresh.length > 0) {
+      setShowdownQueue((prev) => [...prev, ...fresh]);
+    }
+  }, [completedRolls, me, other]);
+
+  const dismissShowdown = useCallback(() => {
+    setShowdownQueue((prev) => prev.slice(1));
+  }, []);
+
   if (!amIn) return <JoinStage view={view} act={act} onLeave={onLeave} />;
 
   return (
     <div className="fixed inset-x-0 z-10 flex flex-col bg-paper" style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}>
       <header className="relative shrink-0 border-b-2 border-ink bg-paper pt-[max(env(safe-area-inset-top),0.35rem)]">
-        <div className="mx-auto flex h-12 w-full max-w-2xl items-center gap-2 px-2">
+        <div className="mx-auto flex h-12 w-full max-w-2xl items-center gap-1.5 px-2 sm:gap-2">
           <button type="button" onClick={onLeave} className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Leave game">
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <span className="font-display text-[1.35rem] font-black italic leading-none">Anything</span>
-            {round > 1 && <span className="numeral shrink-0 rounded-full border-2 border-ink bg-sun px-2 text-[0.7rem] font-black leading-5 text-on-sun">Round {round}</span>}
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+            <span className="truncate font-display text-[1.28rem] font-black italic leading-none sm:text-[1.35rem]">Anything</span>
+            {round > 1 && (
+              <span className={cn('numeral shrink-0 rounded-full border-2 border-ink bg-sun text-[0.68rem] font-black leading-5 text-on-sun', keyboardOpen ? 'px-1.5' : 'px-2')}>
+                {keyboardOpen ? (
+                  <>
+                    <span className="sm:hidden">R{round}</span>
+                    <span className="hidden sm:inline">Round {round}</span>
+                  </>
+                ) : (
+                  `Round ${round}`
+                )}
+              </span>
+            )}
           </div>
-          {keyboardOpen && duel.phase === 'play' && !done && <LeftPill left={left} solved={solved} />}
+          {keyboardOpen && duel.phase === 'play' && !done && <LeftPill left={left} solved={solved} compact />}
           <InlineDock className="shrink-0" />
         </div>
         {!(keyboardOpen && typeof window !== 'undefined' && window.innerWidth < 640) && (
@@ -175,24 +248,48 @@ export function AnythingRoom({
         </p>
       </header>
 
-      {/* Stream */}
-      <div
-        ref={listRef}
-        onScroll={() => {
-          const el = listRef.current;
-          if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-        }}
-        className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-        aria-live="polite"
-      >
-        <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-end gap-2.5 px-3 py-4">
-          {!other ? (
-            <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} onLeave={onLeave} />
-          ) : (
-            items.map((it) => <StreamItem key={it.key} item={it} me={me} asker={asker} inks={inks} name={name} />)
-          )}
-          {done && <EndCard view={view} me={me} name={name} />}
+      {/* Stream (backed by the asker's equipped board paper!) */}
+      <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
+        {hasBoardPaper && (
+          <>
+            <div aria-hidden className={cn('pointer-events-none absolute inset-0', `paper-swatch-${askerPaper}`)} />
+            <div aria-hidden className="pointer-events-none absolute inset-0 bg-paper/30 dark:bg-paper/35" />
+          </>
+        )}
+        <div
+          ref={listRef}
+          onScroll={() => {
+            const el = listRef.current;
+            if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+          }}
+          className="relative min-h-0 flex-1 overflow-y-auto overscroll-contain"
+          aria-live="polite"
+        >
+          <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-end gap-2.5 px-3 py-4">
+            {!other ? (
+              <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} onLeave={onLeave} />
+            ) : (
+              items.map((it) => <StreamItem key={it.key} item={it} me={me} asker={asker} inks={inks} name={name} />)
+            )}
+            {done && <EndCard view={view} me={me} name={name} />}
+          </div>
         </div>
+
+        {/* Center-screen focused 3D dice showdown when a toss completes */}
+        <AnimatePresence>
+          {activeShowdown && other && (
+            <DiceShowdown
+              key={activeShowdown.idx}
+              data={activeShowdown}
+              me={me}
+              other={other}
+              them={them}
+              inks={inks}
+              chooser={duel.chooser}
+              onDone={dismissShowdown}
+            />
+          )}
+        </AnimatePresence>
       </div>
 
       {/* Dock: whatever this moment needs, under the thumb and over the keyboard */}
@@ -202,6 +299,8 @@ export function AnythingRoom({
             <NextDock view={view} me={me} them={them} theyHere={Boolean(other && here[other])} onVote={(v) => run('next', { vote: v })} />
           ) : !other ? (
             <WaitLine text="Waiting for someone to sit down" />
+          ) : activeShowdown ? (
+            <WaitLine text={activeShowdown.final ? 'Settling the toss…' : `Toss ${activeShowdown.n} landing…`} />
           ) : duel.phase === 'decide' ? (
             <>
               <MethodSwitch duel={duel} me={me} other={other} them={them} onPick={(m) => void run('method', { method: m })} />
@@ -214,7 +313,7 @@ export function AnythingRoom({
           ) : duel.phase === 'pick' ? (
             chooser === me ? <SecretComposer them={them} onSend={(s) => run('secret', { secret: s })} /> : <WaitLine text={`${them} is hiding a secret`} />
           ) : asker === me ? (
-            <AskComposer them={them} used={used} waiting={pending >= 0} out={used >= ASK_BUDGET} onSend={(text, guess) => run('question', { text, guess })} onGiveUp={() => void run('finish')} />
+            <AskComposer them={them} used={used} waiting={pending >= 0} out={used >= ASK_BUDGET} keyboardOpen={keyboardOpen} onSend={(text, guess) => run('question', { text, guess })} onGiveUp={() => void run('finish')} />
           ) : pending >= 0 ? (
             <AnswerDock key={pending} index={pending} q={log[pending]} them={them} onAnswer={(a, note) => run('answer', { index: pending, answer: a, note })} />
           ) : (
@@ -309,8 +408,10 @@ function Center({ view, duel, used, solved, inks, me, other }: { view: PlayView;
   if (duel.phase === 'play' || (view.status === 'done' && duel.asker)) return <Dial used={used} solved={solved} ink={duel.asker ? inks[duel.asker] : undefined} />;
   if (duel.phase === 'pick')
     return (
-      <span className="grid h-[4.6rem] w-[4.6rem] place-items-center rounded-full border-2 border-ink bg-ink text-paper">
-        <Lock className="h-6 w-6 animate-pulse" />
+      <span className="grid h-[4.6rem] w-[4.6rem] place-items-center rounded-full border-2 border-ink bg-card text-ink shadow-print-sm">
+        <span className="grid h-12 w-12 place-items-center rounded-full bg-sun/25 text-[hsl(var(--sun-text))]">
+          <Lock className="h-6 w-6 animate-pulse" />
+        </span>
       </span>
     );
   return (
@@ -370,13 +471,13 @@ function Dial({ used, solved, ink }: { used: number; solved: boolean; ink?: DieI
   );
 }
 
-function LeftPill({ left, solved }: { left: number; solved: boolean }) {
+function LeftPill({ left, solved, compact }: { left: number; solved: boolean; compact?: boolean }) {
   return (
-    <span className={cn('flex shrink-0 items-baseline gap-1 rounded-full border-2 border-ink px-2.5 py-0.5', solved ? 'bg-kelly text-on-kelly' : left <= 5 ? 'bg-tomato text-on-tomato' : 'bg-card')}>
-      <span key={left} className="numeral animate-stamp-in text-base font-black leading-none">
+    <span className={cn('flex shrink-0 items-baseline gap-1 rounded-full border-2 border-ink', compact ? 'px-2 py-0.5' : 'px-2.5 py-0.5', solved ? 'bg-kelly text-on-kelly' : left <= 5 ? 'bg-tomato text-on-tomato' : 'bg-card')}>
+      <span key={left} className={cn('numeral animate-stamp-in font-black leading-none', compact ? 'text-sm' : 'text-base')}>
         {left}
       </span>
-      <span className="text-[0.65rem] font-bold">left</span>
+      <span className={cn('font-bold', compact ? 'text-[0.6rem]' : 'text-[0.65rem]')}>left</span>
     </span>
   );
 }
@@ -404,9 +505,15 @@ type Item =
   | { key: string; kind: 'q'; n: number; q: OpenQ };
 
 const sum = (r: Roll) => r[0] + r[1];
+function rollCallout(r: Roll): string | null {
+  const s = sum(r);
+  if (s === 12) return 'Boxcars!';
+  if (s === 2) return 'Snake eyes!';
+  if (r[0] === r[1]) return `Double ${r[0]}s!`;
+  if (s === 11) return 'High 11!';
+  return null;
+}
 function quipFor(hi: number, lo: number, i: number, decider: boolean) {
-  if (hi === 12) return 'Boxcars!';
-  if (lo === 2) return 'Snake eyes. Ouch.';
   if (hi - lo === 1) return 'By a hair.';
   if (hi - lo >= 6) return 'Flattened.';
   if (decider) return 'Took the decider.';
@@ -486,31 +593,46 @@ function StreamItem({ item, me, asker, inks, name }: { item: Item; me: string; a
   const { q, n } = item;
   const tone = q.a ? OPEN_ANSWER_TONE[q.a] : null;
   const askInk = asker ? inks[asker] : undefined;
+  const guessStyle: CSSProperties = {
+    backgroundImage: askInk
+      ? `linear-gradient(135deg, ${askInk.die} 0%, hsl(var(--pink)) 54%, hsl(var(--sun)) 100%)`
+      : 'linear-gradient(135deg, hsl(var(--cobalt)) 0%, hsl(var(--pink)) 54%, hsl(var(--sun)) 100%)',
+    color: '#FFFFFF',
+    textShadow: '0 1px 2px rgba(10, 12, 24, 0.55)',
+  };
   return (
     <div className="flex flex-col gap-1">
-      <div className={cn('flex animate-press-in items-end gap-1.5', iAsk ? 'flex-row-reverse' : '')}>
-        <span className="numeral mb-1.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/30 px-1 text-[0.62rem] font-black text-ink-soft">{n}</span>
+      <div className={cn('flex min-w-0 animate-press-in items-start gap-1.5', iAsk ? 'flex-row-reverse' : '')}>
+        <span className="numeral mt-1.5 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/30 bg-card/85 px-1 text-[0.62rem] font-black text-ink-soft backdrop-blur-[2px]">{n}</span>
         <div
-          className={cn('max-w-[78%] rounded-2xl border-2 border-ink px-3.5 py-2 text-[0.98rem] leading-snug shadow-print-sm', iAsk ? 'rounded-br-md' : 'rounded-bl-md', q.guess && 'border-dashed')}
-          style={askInk ? { background: askInk.die, color: askInk.pip } : undefined}
+          className={cn(
+            'min-w-0 max-w-[min(82%,22rem)] whitespace-pre-wrap break-words rounded-2xl border-2 border-ink px-3.5 py-2.5 text-[0.98rem] leading-snug shadow-print-sm [overflow-wrap:anywhere]',
+            iAsk ? 'rounded-br-md' : 'rounded-bl-md',
+            q.guess && 'ring-2 ring-sun/70'
+          )}
+          style={q.guess ? guessStyle : askInk ? { background: askInk.die, color: askInk.pip } : undefined}
         >
           {q.guess && (
-            <span className="mb-0.5 flex items-center gap-1 text-[0.68rem] font-black opacity-90">
-              <Target className="h-3 w-3" /> Guess
+            <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[0.66rem] font-black uppercase tracking-wider text-white">
+              <Sparkles className="h-3 w-3" /> Guess
             </span>
           )}
-          {q.guess ? <span className="font-display text-lg font-extrabold">{q.q}</span> : q.q}
+          {q.guess ? <span className="block font-display text-lg font-black leading-tight">{q.q}</span> : <span>{q.q}</span>}
         </div>
       </div>
       {q.a && tone ? (
-        <div className={cn('flex animate-press-in items-end gap-1.5', iAsk ? '' : 'flex-row-reverse')}>
+        <div className={cn('flex min-w-0 animate-press-in items-end gap-1.5', iAsk ? '' : 'flex-row-reverse')}>
           <span className="w-5 shrink-0" />
-          <div className={cn('max-w-[78%]', iAsk ? '' : 'text-right')}>
+          <div className={cn('min-w-0 max-w-[min(82%,22rem)]', iAsk ? '' : 'text-right')}>
             <span className={cn('inline-block animate-stamp-in rounded-lg border-2 border-ink px-2.5 py-1 font-display text-base font-black shadow-print-sm', iAsk ? '-rotate-2' : 'rotate-2', TONE_CLS[tone])}>
               {q.guess && q.a === 'got' && <Check className="mr-1 inline h-4 w-4 -translate-y-px" />}
               {OPEN_ANSWER_LABEL[q.a]}
             </span>
-            {q.note && <p className={cn('mt-1 rounded-xl border-2 border-ink/20 bg-card px-3 py-1.5 text-left text-[0.92rem] leading-snug', iAsk ? 'rounded-tl-sm' : 'rounded-tr-sm')}>{q.note}</p>}
+            {q.note && (
+              <p className={cn('mt-1 max-w-full whitespace-pre-wrap break-words rounded-xl border-2 border-ink/25 bg-card px-3 py-1.5 text-left text-[0.92rem] leading-snug shadow-sm [overflow-wrap:anywhere]', iAsk ? 'rounded-tl-sm' : 'rounded-tr-sm')}>
+                {q.note}
+              </p>
+            )}
           </div>
         </div>
       ) : (
@@ -522,29 +644,40 @@ function StreamItem({ item, me, asker, inks, name }: { item: Item; me: string; a
   );
 }
 
-/** One round of the toss: both throws side by side, the winner's half in their colour. */
+/** One round of the toss: both throws side by side, with per-player callouts anchored to the exact roller. */
 function RoundCard({ item, inks, name }: { item: Extract<Item, { kind: 'round' }>; inks: Record<string, DieInk>; name: (p: string | null) => string }) {
+  const leftCall = rollCallout(item.ra);
+  const rightCall = rollCallout(item.rb);
   const half = (p: string, r: Roll, right?: boolean) => {
     const won = item.winner === p;
     const ink = inks[p];
+    const callout = right ? rightCall : leftCall;
     return (
-      <div className={cn('flex min-w-0 flex-1 items-center gap-2 px-3 py-2', right && 'flex-row-reverse text-right', !won && item.winner && 'opacity-55')} style={won ? { background: ink?.die, color: ink?.pip } : undefined}>
-        <span className="flex shrink-0 gap-1" aria-hidden>
-          <FlatDie v={r[0]} ink={ink} />
-          <FlatDie v={r[1]} ink={ink} />
-        </span>
-        <span className="min-w-0">
-          <span className="numeral block text-2xl font-black leading-none">{sum(r)}</span>
-          <span className="block truncate text-[0.68rem] font-bold">{name(p)}</span>
-        </span>
+      <div className={cn('flex min-w-0 flex-1 flex-col justify-center gap-0.5 px-2.5 py-2 sm:px-3', right ? 'items-end text-right' : 'items-start text-left', !won && item.winner && 'opacity-60')} style={won ? { background: ink?.die, color: ink?.pip } : undefined}>
+        <div className={cn('flex items-center gap-2', right && 'flex-row-reverse')}>
+          <span className="flex shrink-0 gap-1" aria-hidden>
+            <FlatDie v={r[0]} ink={ink} />
+            <FlatDie v={r[1]} ink={ink} />
+          </span>
+          <span className="min-w-0">
+            <span className="numeral block text-2xl font-black leading-none">{sum(r)}</span>
+            <span className="block truncate text-[0.68rem] font-bold">{name(p)}</span>
+          </span>
+        </div>
+        {callout && (
+          <span className={cn('mt-0.5 rounded-full border border-current/40 px-1.5 py-0.5 text-[0.62rem] font-black leading-none', won ? 'bg-black/15' : 'bg-paper-sunk text-ink')}>
+            {callout}
+          </span>
+        )}
       </div>
     );
   };
+  const statusLabel = item.winner ? `${name(item.winner)} won · ${item.quip}` : item.quip;
   return (
     <div className="mx-auto w-full max-w-sm animate-press-in" role="group" aria-label={`Round ${item.n}: ${name(item.a)} ${sum(item.ra)}, ${name(item.b)} ${sum(item.rb)}`}>
-      <div className="mb-1 flex items-baseline justify-between px-1 text-[0.7rem] font-black">
-        <span className="text-ink-soft">Toss {item.n}</span>
-        <span className={cn(item.winner ? 'text-ink' : 'text-tomato-text')}>{item.quip}</span>
+      <div className="mb-1 flex items-baseline justify-between gap-2 px-1 text-[0.7rem] font-black">
+        <span className="shrink-0 rounded-full border border-ink/20 bg-card/85 px-2 py-0.5 text-ink-soft backdrop-blur-[2px]">Toss {item.n}</span>
+        <span className={cn('truncate rounded-full bg-card/85 px-2 py-0.5 backdrop-blur-[2px]', item.winner ? 'text-ink' : 'text-tomato-text')}>{statusLabel}</span>
       </div>
       <div className={cn('relative flex overflow-hidden rounded-xl border-2 border-ink bg-card', item.final ? 'shadow-print' : 'shadow-print-sm')}>
         {half(item.a, item.ra)}
@@ -554,6 +687,165 @@ function RoundCard({ item, inks, name }: { item: Extract<Item, { kind: 'round' }
         {half(item.b, item.rb, true)}
       </div>
     </div>
+  );
+}
+
+/**
+ * Focused center-screen 3D dice resolution overlay.
+ * Lifts the dice up from the bottom into screen center, highlights the counting
+ * faces when landed, plays roll/result sound cues, and keeps turn callouts unmistakable.
+ */
+function DiceShowdown({
+  data,
+  me,
+  other,
+  them,
+  inks,
+  chooser,
+  onDone,
+}: {
+  data: { idx: number; n: number; myRoll: Roll; theirRoll: Roll; myScore: number; theirScore: number; winner: string | null; final: boolean };
+  me: string;
+  other: string;
+  them: string;
+  inks: Record<string, DieInk>;
+  chooser: string | null;
+  onDone: () => void;
+}) {
+  const { playCue, triggerHaptic } = useSound();
+  const reduced = useReducedMotion();
+  const [settled, setSettled] = useState(Boolean(reduced));
+
+  useEffect(() => {
+    playCue({ kind: 'diceRoll' });
+    triggerHaptic('medium');
+    const settleAt = reduced ? 60 : 1180;
+    const closeAt = reduced ? 1600 : 2850;
+    const t1 = window.setTimeout(() => {
+      setSettled(true);
+      if (!data.winner) {
+        playCue({ kind: 'diceTie' });
+        triggerHaptic('medium');
+      } else if (data.winner === me) {
+        playCue({ kind: 'diceWin' });
+        triggerHaptic('success');
+      } else {
+        playCue({ kind: 'diceLoss' });
+        triggerHaptic('light');
+      }
+    }, settleAt);
+    const t2 = window.setTimeout(onDone, closeAt);
+    return () => {
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+    };
+  }, [data.idx, data.winner, me, onDone, playCue, triggerHaptic, reduced]);
+
+  const mySum = sum(data.myRoll);
+  const theirSum = sum(data.theirRoll);
+  const myCall = rollCallout(data.myRoll);
+  const theirCall = rollCallout(data.theirRoll);
+  const iWon = data.winner === me;
+  const theyWon = data.winner === other;
+  const tie = !data.winner;
+
+  const verdict = !settled
+    ? 'Rolling…'
+    : tie
+      ? `Dead heat at ${mySum} — Roll again!`
+      : data.final
+        ? chooser === me || iWon
+          ? 'You win the toss — You hide the secret!'
+          : `${them} wins — You’re asking!`
+        : iWon
+          ? `You take Toss ${data.n}!`
+          : `${them} takes Toss ${data.n}!`;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      onClick={onDone}
+      className="absolute inset-0 z-30 flex items-center justify-center bg-paper/75 p-4 backdrop-blur-[4px]"
+      role="dialog"
+      aria-live="assertive"
+      aria-label={`Toss ${data.n} result`}
+    >
+      <motion.div
+        initial={reduced ? { opacity: 0 } : { y: 120, scale: 0.84, opacity: 0 }}
+        animate={reduced ? { opacity: 1 } : { y: 0, scale: 1, opacity: 1 }}
+        exit={reduced ? { opacity: 0 } : { y: -32, scale: 0.92, opacity: 0 }}
+        transition={reduced ? { duration: 0.15 } : { type: 'spring', stiffness: 360, damping: 28 }}
+        className="w-full max-w-sm rounded-3xl border-2 border-ink bg-card p-4 text-center shadow-[0_10px_0_var(--shadow-ink)]"
+      >
+        <div className="mb-3 flex items-center justify-between gap-2">
+          <span className="inline-flex items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-2.5 py-0.5 text-xs font-black text-on-sun">
+            <Dices className="h-3.5 w-3.5" /> Toss {data.n}
+          </span>
+          <span className="numeral rounded-full border-2 border-ink bg-paper px-2.5 py-0.5 text-xs font-black text-ink">
+            {data.myScore} – {data.theirScore}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-2 items-center gap-3 py-2">
+          {[
+            { id: me, label: 'You', roll: data.myRoll, total: mySum, call: myCall, won: iWon, dim: settled && theyWon },
+            { id: other, label: them, roll: data.theirRoll, total: theirSum, call: theirCall, won: theyWon, dim: settled && iWon },
+          ].map((side) => (
+            <div
+              key={side.id}
+              className={cn(
+                'flex flex-col items-center gap-2 rounded-2xl border-2 p-3 transition-all duration-300',
+                side.won && settled ? 'scale-[1.03] border-sun bg-sun/20 shadow-print-sm' : 'border-ink/15 bg-paper/70',
+                side.dim && 'opacity-55'
+              )}
+            >
+              <DicePair
+                roll={side.roll}
+                throwId={data.n}
+                ink={inks[side.id]}
+                shaking={false}
+                size={54}
+                angle="stage"
+                forceToss={!reduced}
+                settled={settled}
+                winner={settled && side.won}
+                dim={side.dim}
+                label={`${side.label} dice`}
+              />
+              <span className="truncate text-xs font-black text-ink">{side.label}</span>
+              <span
+                className={cn(
+                  'numeral inline-flex min-w-[2.5rem] items-center justify-center rounded-xl border-2 border-ink px-2 py-0.5 text-xl font-black leading-none transition-all duration-200',
+                  settled ? (side.won ? 'animate-stamp-in bg-sun text-on-sun' : 'bg-paper text-ink') : 'opacity-0'
+                )}
+              >
+                {side.total}
+              </span>
+              <span className="h-5 text-[0.7rem] font-black text-ink">
+                {settled && side.call ? (
+                  <span className="inline-block animate-stamp-in rounded-full border border-ink bg-pink px-2 py-0.5 text-[0.65rem] text-on-pink">
+                    {side.call}
+                  </span>
+                ) : null}
+              </span>
+            </div>
+          ))}
+        </div>
+
+        <p
+          className={cn(
+            'mt-3 rounded-2xl border-2 border-ink px-3 py-2 font-display text-base font-black leading-snug',
+            !settled ? 'bg-paper text-ink-soft' : tie ? 'bg-sun text-on-sun' : iWon ? 'bg-kelly text-on-kelly' : 'bg-cobalt text-on-cobalt'
+          )}
+        >
+          {verdict}
+        </p>
+        <p className="mt-2 text-[0.7rem] font-bold text-ink-soft">Tap anywhere to continue</p>
+      </motion.div>
+    </motion.div>
   );
 }
 
@@ -824,7 +1116,7 @@ function DiceDock({
   setShaking: (on: boolean) => void;
   onThrow: () => Promise<string | null>;
 }) {
-  const { playSound, triggerHaptic } = useSound();
+  const { playCue, playSound, triggerHaptic } = useSound();
   const [holding, setHolding] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -851,10 +1143,11 @@ function DiceDock({
     setHolding(true);
     setShaking(true);
     triggerHaptic('light');
+    playCue({ kind: 'diceShake' });
     rattle.current = window.setInterval(() => {
-      playSound('tap');
+      playCue({ kind: 'diceShake' });
       navigator.vibrate?.(12);
-    }, 160);
+    }, 240);
   };
   const release = async () => {
     if (!holding) return;
@@ -963,7 +1256,7 @@ function AgreeDock({
   inks: Record<string, DieInk>;
   onPick: (who: string) => Promise<string | null>;
 }) {
-  const { playSound, triggerHaptic } = useSound();
+  const { playCue, playSound, triggerHaptic } = useSound();
   const mine = duel.agree.picks[me];
   const theirsIn = Boolean(duel.agree.picks[other]);
   const last = duel.agree.last;
@@ -1079,6 +1372,7 @@ function AskComposer({
   used,
   waiting,
   out,
+  keyboardOpen,
   onSend,
   onGiveUp,
 }: {
@@ -1086,6 +1380,7 @@ function AskComposer({
   used: number;
   waiting: boolean;
   out: boolean;
+  keyboardOpen?: boolean;
   onSend: (text: string, guess: boolean) => Promise<string | null>;
   onGiveUp: () => void;
 }) {
@@ -1132,7 +1427,24 @@ function AskComposer({
     >
       <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
         <span className="min-w-0 truncate text-ink-soft">{waiting ? `${them} is answering. Line up the next one.` : guess ? 'Name it. A wrong guess still costs a question.' : `Question ${used + 1}`}</span>
-        <LeftPill left={left} solved={false} />
+        <div className="flex shrink-0 items-center gap-2">
+          {confirmQuit ? (
+            <span className="flex items-center gap-1.5 font-semibold">
+              Quit?
+              <button type="button" onClick={onGiveUp} className="text-tomato underline underline-offset-2">
+                Yes
+              </button>
+              <button type="button" onClick={() => setConfirmQuit(false)} className="underline underline-offset-2">
+                No
+              </button>
+            </span>
+          ) : (
+            <button type="button" onClick={() => setConfirmQuit(true)} className="text-ink-soft underline underline-offset-2">
+              Give up
+            </button>
+          )}
+          {!keyboardOpen && <LeftPill left={left} solved={false} />}
+        </div>
       </div>
       <div className="flex items-center gap-2">
         <button
@@ -1181,31 +1493,14 @@ function AskComposer({
           {guess ? <Target className="h-5 w-5" /> : <Send className="h-4 w-4" />}
         </button>
       </div>
-      <div className="mt-1 flex h-5 items-center justify-between text-xs">
-        <span className="text-tomato">{err}</span>
-        {confirmQuit ? (
-          <span className="flex items-center gap-2 font-semibold">
-            Give up the round?
-            <button type="button" onClick={onGiveUp} className="text-tomato underline underline-offset-2">
-              Yes
-            </button>
-            <button type="button" onClick={() => setConfirmQuit(false)} className="underline underline-offset-2">
-              No
-            </button>
-          </span>
-        ) : (
-          <button type="button" onClick={() => setConfirmQuit(true)} className="text-ink-soft underline underline-offset-2">
-            Give up
-          </button>
-        )}
-      </div>
+      {err && <p className="mt-1 text-xs font-semibold text-tomato">{err}</p>}
     </form>
   );
 }
 
 /** Answer the question: three big buttons, the shades of Sometimes behind its arrow, and room to say more. */
 function AnswerDock({ index, q, them, onAnswer }: { index: number; q: OpenQ; them: string; onAnswer: (a: OpenAnswer, note: string) => Promise<string | null> }) {
-  const { playSound, triggerHaptic } = useSound();
+  const { playCue, playSound, triggerHaptic } = useSound();
   const [note, setNote] = useState('');
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState<OpenAnswer | null>(null);

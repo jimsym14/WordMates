@@ -82,5 +82,15 @@ export function usePlay(id: string) {
     [id, refresh, bump]
   );
 
-  return { view, error, refresh, act, sendWord, ask, setView, here, bump, shaking, setShaking };
+  const sendCrosswordChat = useCallback(
+    async (text: string, kind: 'text' | 'quip' = 'text') => {
+      const v = await socialPost<PlayView>(`/api/play/${id}`, { action: 'cw_chat', text, kind });
+      if (alive.current) setView(v);
+      bump();
+      return v;
+    },
+    [id, bump]
+  );
+
+  return { view, error, refresh, act, sendWord, ask, sendCrosswordChat, setView, here, bump, shaking, setShaking };
 }

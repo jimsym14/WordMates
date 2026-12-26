@@ -6,6 +6,7 @@ import {
   answerOpen,
   askOpen,
   askQuestion,
+  crosswordChat,
   duelAgree,
   duelMethod,
   duelNext,
@@ -77,6 +78,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         break;
       case 'cw_reveal':
         await revealCrosswordHint(user, id);
+        break;
+      case 'cw_chat':
+        await crosswordChat(user, id, body.text, body.kind);
         break;
       case 'imp_config':
         await imposterUpdateConfig(user, id, body.config, passcode);

@@ -34,7 +34,12 @@ export type Cue =
   | { kind: 'coin'; count?: number }
   | { kind: 'levelUp' }
   | { kind: 'unlock' }
-  | { kind: 'secret' };
+  | { kind: 'secret' }
+  | { kind: 'diceShake' }
+  | { kind: 'diceRoll' }
+  | { kind: 'diceWin' }
+  | { kind: 'diceLoss' }
+  | { kind: 'diceTie' };
 
 type Wave = OscillatorType;
 
@@ -426,6 +431,44 @@ export class Synth {
         const v = MODES.daily.lead;
         [0, 4, 7, 12, 11, 7, 9, 12].forEach((s, i) => this.note(now + i * 0.13, midiToHz(77 + s), v, { send: 0.7, gain: 0.7 }));
         [0, 4, 9].forEach((s) => this.note(now + 1.05, midiToHz(65 + s), { ...MODES.coop.pad, decay: 2.4 }, { send: 0.7 }));
+        return;
+      }
+      case 'diceShake': {
+        // Quick wooden cup rattle.
+        [0, 0.055, 0.11].forEach((d, i) => {
+          this.hiss(now + d, 0.032, { from: 2600 + i * 320, to: 1100, q: 2.8, gain: 0.08 });
+          this.thump(now + d, 210 + i * 35, 0.12, 0.045);
+        });
+        return;
+      }
+      case 'diceRoll': {
+        // Cascading wooden clatter matching the 3D tumble and bounce on the table.
+        const hits = [0, 0.085, 0.16, 0.25, 0.35, 0.47, 0.61, 0.76];
+        hits.forEach((d, i) => {
+          const decay = Math.pow(0.84, i);
+          const pan = (i % 2 === 0 ? -0.25 : 0.25) * decay;
+          this.hiss(now + d, 0.04, { from: 2400 - i * 140, to: 900, q: 2.2, gain: 0.1 * decay, send: 0.18 });
+          this.note(now + d, midiToHz(62 + (i % 4) * 3), { wave: 'triangle', attack: 0.002, decay: 0.055, brightness: 4, level: 0.14 * decay }, { pan });
+        });
+        this.thump(now + 0.62, 135, 0.28, 0.16);
+        return;
+      }
+      case 'diceWin': {
+        const v: Voice = { wave: 'triangle', partial: [2, 0.22], attack: 0.004, decay: 0.32, brightness: 6, level: 0.42 };
+        [0, 4, 7, 12].forEach((s, i) => this.note(now + i * 0.065, midiToHz(72 + s), v, { send: 0.45, pan: -0.2 + i * 0.14 }));
+        this.note(now + 0.3, midiToHz(96), { wave: 'sine', attack: 0.002, decay: 0.45, brightness: 8, level: 0.16 }, { send: 0.6 });
+        return;
+      }
+      case 'diceLoss': {
+        const v: Voice = { wave: 'triangle', attack: 0.008, decay: 0.42, brightness: 3, level: 0.32 };
+        this.note(now, midiToHz(67), v, { send: 0.4 });
+        this.note(now + 0.16, midiToHz(62), { ...v, decay: 0.65 }, { send: 0.45 });
+        return;
+      }
+      case 'diceTie': {
+        const v: Voice = { wave: 'sine', partial: [2.5, 0.16], attack: 0.004, decay: 0.18, brightness: 5, level: 0.32 };
+        this.note(now, midiToHz(74), v, { bendTo: midiToHz(76), send: 0.35 });
+        this.note(now + 0.14, midiToHz(74), v, { bendTo: midiToHz(71), send: 0.35 });
         return;
       }
     }

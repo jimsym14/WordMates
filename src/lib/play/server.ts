@@ -48,7 +48,7 @@ import {
   type PlayGameId,
   type PlayStyle,
 } from './modes';
-import { botCrosswordRun, crosswordScore, makeCrosswordBoard } from './crossword';
+import { botCrosswordRun, crosswordScore, crosswordScoreBreakdown, makeCrosswordBoard, type CrosswordScoreBreakdown } from './crossword';
 import {
   cleanImposterConfig,
   clueLeaksSecret,
@@ -77,6 +77,14 @@ const TEAM = 'team';
 type Patch = Record<string, any>;
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+export interface CrosswordChatMsg {
+  id: string;
+  uid: string;
+  text: string;
+  at: number;
+  kind?: 'text' | 'quip';
+}
 
 export interface PlayDoc {
   game: PlayGameId;
@@ -119,10 +127,11 @@ export interface PlayDoc {
   speed?: SpeedSetup & { log: Record<string, number[]> };
   /** Anything duel, after the round: each player's answer to "swap roles?". */
   next?: { votes: Record<string, NextVote>; outcome?: 'swap' | 'keep' | 'dice' } | null;
-  /** Crossword: Dictionary ('clues') or Codeword ('cipher'), solved entry IDs, and reveal counts. */
+  /** Crossword: Dictionary ('clues') or Codeword ('cipher'), solved entry IDs, reveal counts, and in-game chat. */
   crosswordVariant?: CrosswordVariant;
   cwSolved?: Record<string, string[]>;
   cwReveals?: Record<string, number>;
+  cwChat?: CrosswordChatMsg[];
   /** Imposter party table state (server-authoritative, secrets stripped in readPlay). */
   imposter?: ImposterServerState | null;
 }
@@ -216,7 +225,7 @@ export async function createPlay(
     status: style === 'solo' || style === 'bot' ? 'live' : 'open',
     day: today(),
     createdAt: now,
-    startedAt: game === 'crossword' ? { [user.uid]: Date.now() } : {},
+    startedAt: game === 'crossword' && style !== 'pvp' && style !== 'coop' ? { [user.uid]: Date.now() } : {},
     finishedAt: {},
     words: {},
     result: null,
@@ -229,6 +238,7 @@ export async function createPlay(
     doc.crosswordVariant = input.crosswordVariant === 'cipher' ? 'cipher' : 'clues';
     doc.cwSolved = {};
     doc.cwReveals = {};
+    doc.cwChat = [];
   } else if (game === 'imposter') {
     const cfg = cleanImposterConfig(input.imposterConfig);
     const rawCode = typeof input.passcode === 'string' ? input.passcode.trim() : '';
@@ -692,6 +702,30 @@ export async function revealCrosswordHint(user: RequestUser, id: string) {
     const patch: Patch = { [`cwReveals.${user.uid}`]: prev + 1 };
     if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = Date.now();
     tx.update(ref, patch);
+  });
+  return { ok: true as const };
+}
+
+export const CROSSWORD_CHAT_MAX = 240;
+
+export async function crosswordChat(user: RequestUser, id: string, rawText: unknown, rawKind?: unknown) {
+  const text = cleanText(rawText, CROSSWORD_CHAT_MAX);
+  if (!text) return { ok: true as const };
+  const kind: 'text' | 'quip' = rawKind === 'quip' ? 'quip' : 'text';
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'crossword') throw new ApiError(404, 'Game not found');
+    mustPlay(d, user.uid);
+    const msg: CrosswordChatMsg = {
+      id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+      uid: user.uid,
+      text,
+      at: Date.now(),
+      kind,
+    };
+    const nextChat = [...(d.cwChat ?? []), msg].slice(-80);
+    tx.update(ref, { cwChat: nextChat });
   });
   return { ok: true as const };
 }
@@ -1403,10 +1437,45 @@ export async function readPlay(uid: string, id: string) {
   const other = d.players.find((p) => p !== uid) ?? null;
   const open = d.variant === 'open';
   const cwSolved: Record<string, string[]> = {};
-  if (d.cwSolved) {
-    for (const [p, list] of Object.entries(d.cwSolved)) {
-      if (p === uid || done || d.style === 'coop' || meDone) cwSolved[p] = list;
-      else cwSolved[p] = [];
+  let cwBreakdowns: Record<string, CrosswordScoreBreakdown> | null = null;
+  if (d.game === 'crossword') {
+    if (d.cwSolved) {
+      for (const [p, list] of Object.entries(d.cwSolved)) {
+        if (p === uid || done || d.style === 'coop' || meDone) cwSolved[p] = list;
+        else cwSolved[p] = [];
+      }
+    }
+    if (done || meDone) {
+      const board = makeCrosswordBoard(d.seed);
+      cwBreakdowns = {};
+      if (d.style === 'coop') {
+        const teamSolved = [...new Set(d.players.flatMap((p) => d.cwSolved?.[p] ?? []))];
+        const teamReveals = d.players.reduce((acc, p) => acc + (d.cwReveals?.[p] ?? 0), 0);
+        const startMin = Math.min(...d.players.map((p) => d.startedAt[p] ?? Date.now()));
+        const endMax = Math.max(...d.players.map((p) => d.finishedAt[p] ?? Date.now()));
+        const elapsedSec = Math.max(0, Math.round((endMax - startMin) / 1000));
+        const bd = crosswordScoreBreakdown(board, teamSolved, teamReveals, elapsedSec);
+        for (const p of d.players) cwBreakdowns[p] = bd;
+      } else {
+        for (const p of d.players) {
+          if (!done && p !== uid) continue;
+          const solvedIds = d.cwSolved?.[p] ?? [];
+          const reveals = d.cwReveals?.[p] ?? 0;
+          const startAt = d.startedAt[p] ?? d.finishedAt[p] ?? Date.now();
+          const endAt = d.finishedAt[p] ?? Date.now();
+          const elapsedSec = Math.max(0, Math.round((endAt - startAt) / 1000));
+          cwBreakdowns[p] = crosswordScoreBreakdown(board, solvedIds, reveals, elapsedSec);
+        }
+        if (d.style === 'bot' && done) {
+          const run = botCrosswordRun(board, d.seed, d.bot ?? 'steady');
+          cwBreakdowns.bot = crosswordScoreBreakdown(
+            board,
+            run.steps.map((s) => s.entryId),
+            run.reveals,
+            run.elapsedSec
+          );
+        }
+      }
     }
   }
   let imposter: ImposterClientState | null = null;
@@ -1456,6 +1525,8 @@ export async function readPlay(uid: string, id: string) {
     crosswordVariant: (d.crosswordVariant ?? 'clues') as CrosswordVariant,
     cwSolved,
     cwReveals: d.cwReveals ?? {},
+    cwChat: d.game === 'crossword' ? (d.cwChat ?? []) : [],
+    cwBreakdowns,
     imposter,
     /** Open round: every question both ways (each side answers the other's). */
     qa: open ? (d.qa ?? {}) : {},

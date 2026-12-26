@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { Check, ChevronLeft, ChevronRight, Eye, KeyRound, Lightbulb, Sparkles } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Eye, KeyRound, Lightbulb, List, Sparkles, X } from 'lucide-react';
 
 import { Keyboard } from '@/components/keyboard';
 import { useSound } from '@/components/sound-provider';
@@ -28,6 +28,10 @@ export interface CrosswordBoardProps {
   disabled: boolean;
   onSolveWord: (entryId: string, word: string) => Promise<void>;
   onReveal: () => Promise<void>;
+  /** Compact viewport-fitted mode: grid shrinks gracefully so full 3-row keyboard always fits on screen. */
+  fitViewport?: boolean;
+  /** Optional header strip (e.g. 1v1 live duel bar) rendered cleanly above the clue bar. */
+  topSlot?: React.ReactNode;
 }
 
 const cellKey = (r: number, c: number) => `${r},${c}`;
@@ -41,6 +45,8 @@ export function CrosswordBoard({
   disabled,
   onSolveWord,
   onReveal,
+  fitViewport = false,
+  topSlot,
 }: CrosswordBoardProps) {
   const { playCue, playSound, triggerHaptic } = useSound();
   const isCipher = variant === 'cipher';
@@ -680,20 +686,23 @@ export function CrosswordBoard({
   const totalWords = board.entries.length;
   const acrossEntries = useMemo(() => board.entries.filter((e) => e.dir === 'across'), [board.entries]);
   const downEntries = useMemo(() => board.entries.filter((e) => e.dir === 'down'), [board.entries]);
+  const [cluesOpen, setCluesOpen] = useState(false);
 
   return (
-    <div className="flex flex-col items-center gap-3 pb-4">
+    <div className={cn('flex w-full flex-col items-center', fitViewport ? 'min-h-0 flex-1 gap-1.5 overflow-hidden pb-1.5 sm:gap-2' : 'gap-3 pb-4')}>
+      {topSlot && <div className="w-full max-w-md shrink-0">{topSlot}</div>}
+
       {/* Progress & floating stamp row */}
-      <div className="relative flex w-full max-w-md items-center justify-between gap-2 text-xs font-bold">
-        <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-1">
+      <div className="relative flex w-full max-w-md shrink-0 items-center justify-between gap-2 text-xs font-bold">
+        <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-0.5">
           <span className="numeral text-sm font-black">{solvedCount}/{totalWords}</span>
           <span className="text-ink-soft">words</span>
         </span>
-        {stamp && (
+        {stamp ? (
           <span
             key={stamp.id}
             className={cn(
-              'animate-stamp-in rounded-md border-2 border-ink px-2.5 py-0.5 font-display text-sm font-black shadow-print-sm',
+              'animate-stamp-in rounded-md border-2 border-ink px-2.5 py-0.5 font-display text-xs font-black shadow-print-sm sm:text-sm',
               stamp.tone === 'kelly' && 'bg-kelly text-on-kelly',
               stamp.tone === 'sun' && 'bg-sun text-on-sun',
               stamp.tone === 'tomato' && 'bg-tomato text-on-tomato'
@@ -701,13 +710,27 @@ export function CrosswordBoard({
           >
             {stamp.text}
           </span>
+        ) : (
+          !isCipher && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('click_pallo');
+                setCluesOpen(true);
+              }}
+              className="btn-bubble h-7 gap-1 rounded-full bg-card px-2.5 text-[0.72rem] font-extrabold text-ink"
+            >
+              <List className="h-3.5 w-3.5 text-cobalt" />
+              All clues
+            </button>
+          )
         )}
         <button
           type="button"
           onClick={() => void handleReveal()}
           disabled={disabled || solvedCount >= totalWords}
-          className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-1 text-xs font-bold transition-colors hover:bg-sun hover:text-on-sun disabled:opacity-40"
-          title={isCipher ? 'Decode this number (-150 pts)' : 'Reveal this letter (-150 pts)'}
+          className="inline-flex h-7 items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 text-xs font-bold transition-colors hover:bg-sun hover:text-on-sun disabled:opacity-40"
+          title={isCipher ? 'Decode this number (-200 pts)' : 'Reveal this letter (-200 pts)'}
         >
           <Eye className="h-3.5 w-3.5" />
           {isCipher && activeCipherNum ? `Decode #${activeCipherNum}` : 'Reveal'}
@@ -717,33 +740,35 @@ export function CrosswordBoard({
 
       {/* Clue Ribbon (Dictionary) OR Cipher Bar (Codeword) */}
       {isCipher ? (
-        <div className="sheet-flat flex w-full max-w-md items-center gap-3 bg-card px-3.5 py-2.5 shadow-print-sm">
+        <div className="sheet-flat flex w-full max-w-md shrink-0 items-center gap-2.5 bg-card px-3 py-1.5 shadow-print-sm sm:py-2">
           <span
             className={cn(
-              'grid h-10 w-10 shrink-0 place-items-center rounded-md border-2 border-ink font-display text-lg font-black',
+              'grid h-9 w-9 shrink-0 place-items-center rounded-md border-2 border-ink font-display text-base font-black',
               activeCipherNum && lockedCipherNums.has(activeCipherNum) ? 'bg-kelly text-on-kelly' : 'bg-sun text-on-sun'
             )}
           >
             {activeCipherNum ? `#${activeCipherNum}` : '#'}
           </span>
           <div className="min-w-0 flex-1">
-            <p className="flex items-center gap-1.5 text-sm font-extrabold leading-tight">
+            <p className="flex items-center gap-1.5 truncate text-xs font-extrabold leading-tight sm:text-sm">
               <KeyRound className="h-3.5 w-3.5 shrink-0 text-cobalt" />
-              {activeCipherNum && lockedCipherNums.has(activeCipherNum)
-                ? `Number ${activeCipherNum} is locked as ${cipherNumToLetter[activeCipherNum]?.toUpperCase()}`
-                : activeCipherNum
-                  ? `Type a letter for all ${(cipherNumCells[activeCipherNum] ?? []).length} squares marked #${activeCipherNum}`
-                  : 'Pick any numbered square'}
+              <span className="truncate">
+                {activeCipherNum && lockedCipherNums.has(activeCipherNum)
+                  ? `#${activeCipherNum} locked as ${cipherNumToLetter[activeCipherNum]?.toUpperCase()}`
+                  : activeCipherNum
+                    ? `Type letter for ${(cipherNumCells[activeCipherNum] ?? []).length} × #${activeCipherNum}`
+                    : 'Pick any numbered square'}
+              </span>
             </p>
-            <p className="mt-0.5 text-xs text-ink-soft">
-              {Object.keys(board.cipherMap).length - lockedCipherNums.size} numbers left to crack · no clues needed
+            <p className="mt-0.5 text-[0.7rem] text-ink-soft">
+              {Object.keys(board.cipherMap).length - lockedCipherNums.size} numbers left to crack
             </p>
           </div>
           <div className="flex shrink-0 gap-1">
             <button
               type="button"
               onClick={() => stepEntry(-1)}
-              className="grid h-8 w-8 place-items-center rounded-md border-[1.5px] border-ink bg-paper hover:bg-ink/[0.06]"
+              className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper hover:bg-ink/[0.06]"
               aria-label="Previous word"
             >
               <ChevronLeft className="h-4 w-4" />
@@ -751,7 +776,7 @@ export function CrosswordBoard({
             <button
               type="button"
               onClick={() => stepEntry(1)}
-              className="grid h-8 w-8 place-items-center rounded-md border-[1.5px] border-ink bg-paper hover:bg-ink/[0.06]"
+              className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper hover:bg-ink/[0.06]"
               aria-label="Next word"
             >
               <ChevronRight className="h-4 w-4" />
@@ -759,51 +784,51 @@ export function CrosswordBoard({
           </div>
         </div>
       ) : (
-        <div className="sheet-flat w-full max-w-md overflow-hidden border-2 border-ink bg-card shadow-print-sm">
-          <div className="flex items-center justify-between gap-2 border-b-[1.5px] border-ink/20 bg-cobalt px-3 py-1.5 text-on-cobalt">
+        <div className="sheet-flat w-full max-w-md shrink-0 overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
+          <div className="flex items-center justify-between gap-2 border-b-[1.5px] border-ink/20 bg-cobalt px-2.5 py-1 text-on-cobalt">
             <button
               type="button"
               onClick={() => stepEntry(-1)}
-              className="grid h-7 w-7 place-items-center rounded hover:bg-paper/20"
+              className="grid h-6 w-6 place-items-center rounded hover:bg-black/15"
               aria-label="Previous clue"
             >
               <ChevronLeft className="h-4 w-4" />
             </button>
-            <div className="flex min-w-0 items-center gap-2 text-center">
-              <span className="font-display text-sm font-black">
+            <div className="flex min-w-0 items-center gap-1.5 text-center">
+              <span className="font-display text-xs font-black sm:text-sm">
                 {activeEntry ? `${activeEntry.num} ${activeEntry.dir === 'across' ? 'Across' : 'Down'}` : ''}
               </span>
               {activeClue?.pos && (
-                <span className="rounded bg-paper/20 px-1.5 py-0.5 text-[0.65rem] font-bold italic">{activeClue.pos}</span>
+                <span className="rounded bg-black/20 px-1.5 py-0.5 text-[0.6rem] font-bold italic">{activeClue.pos}</span>
               )}
               {activeEntry && (
-                <span className="text-xs font-bold opacity-85">({activeEntry.word.length})</span>
+                <span className="text-[0.7rem] font-bold opacity-90">({activeEntry.word.length})</span>
               )}
             </div>
             <button
               type="button"
               onClick={() => stepEntry(1)}
-              className="grid h-7 w-7 place-items-center rounded hover:bg-paper/20"
+              className="grid h-6 w-6 place-items-center rounded hover:bg-black/15"
               aria-label="Next clue"
             >
               <ChevronRight className="h-4 w-4" />
             </button>
           </div>
-          <div className="px-3.5 py-2.5">
+          <div className="px-3 py-1.5 sm:py-2">
             {cluesLoading && !activeDefs.length ? (
-              <div className="h-5 w-4/5 animate-pulse rounded bg-ink/10" />
+              <div className="h-4 w-4/5 animate-pulse rounded bg-ink/10" />
             ) : (
-              <p key={`${activeEntry?.id}-${curDefIdx}`} className="animate-press-in text-[0.92rem] font-semibold leading-snug text-ink">
+              <p key={`${activeEntry?.id}-${curDefIdx}`} className="line-clamp-2 animate-press-in text-[0.84rem] font-semibold leading-snug text-ink sm:text-[0.9rem]">
                 {activeDefs[curDefIdx] ?? 'Loading clue…'}
               </p>
             )}
-            <div className="mt-2 flex items-center justify-between gap-2">
+            <div className="mt-1 flex items-center justify-between gap-2">
               {activeDefs.length > 1 ? (
                 <button
                   type="button"
                   onClick={cycleDef}
                   className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink px-2.5 py-0.5 text-xs font-bold transition-colors',
+                    'inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink px-2 py-0.5 text-[0.68rem] font-bold transition-colors',
                     crossingSolvedCount > 0 && curDefIdx === 0
                       ? 'bg-sun text-on-sun'
                       : 'bg-paper text-ink hover:bg-sun/40'
@@ -815,11 +840,11 @@ export function CrosswordBoard({
                     <Lightbulb className="h-3 w-3" />
                   )}
                   {curDefIdx + 1 < activeDefs.length
-                    ? `Try def ${curDefIdx + 2} of ${activeDefs.length}`
-                    : `Back to def 1`}
+                    ? `Def ${curDefIdx + 2}/${activeDefs.length}`
+                    : `Def 1`}
                 </button>
               ) : (
-                <span className="text-[0.72rem] text-ink-soft">Tap the active square to flip Across / Down</span>
+                <span className="truncate text-[0.66rem] text-ink-soft">Tap active square to flip Across / Down</span>
               )}
               {activeDefs.length > 1 && (
                 <span className="flex items-center gap-1" aria-label={`Definition ${curDefIdx + 1} of ${activeDefs.length}`}>
@@ -836,83 +861,86 @@ export function CrosswordBoard({
         </div>
       )}
 
-      {/* The Crossword Grid */}
-      <div
-        key={shakeTick}
-        className={cn(
-          'board-paper relative w-full max-w-[min(100%,23.5rem)] rounded-xl border-2 border-ink bg-ink p-1.5 shadow-print',
-          shakeTick > 0 && 'animate-[row-shake_380ms_ease-in-out]'
-        )}
-        role="grid"
-        aria-label="Crossword grid"
-      >
+      {/* The Crossword Grid (scales dynamically inside available height so keyboard never clips!) */}
+      <div className={cn('flex w-full items-center justify-center', fitViewport && 'min-h-0 flex-1 py-0.5')}>
         <div
-          className="grid gap-[3px]"
-          style={{ gridTemplateColumns: `repeat(${board.cols}, minmax(0, 1fr))` }}
-        >
-          {board.cells.map((row, r) =>
-            row.map((sol, c) => {
-              const k = cellKey(r, c);
-              if (!sol) {
-                return <div key={k} className="aspect-square rounded-[4px] bg-ink" aria-hidden />;
-              }
-              const ch = charAt(r, c);
-              const isCursor = cursor[0] === r && cursor[1] === c;
-              const isInWord = activeCellsSet.has(k);
-              const num = isCipher ? board.cipherMap[sol] : board.cellNumbers[k];
-              const sameCipher = isCipher && activeCipherNum !== null && num === activeCipherNum;
-              const isLocked = lockedCells.has(k);
-              const isRevealed = revealedCells.has(k) || (isCipher && Boolean(num && revealedNums.has(num)));
-              const isTeamCell =
-                !isRevealed &&
-                (cellToEntries.get(k) ?? []).some((e) => teamOnlySet.has(e.id)) &&
-                !(cellToEntries.get(k) ?? []).some((e) => solved.includes(e.id));
-              const isWrong = wrongCells.has(k);
-              const flipDelay = justSolvedCells[k];
-              const boing = isCipher && pulseNum && pulseNum.num === num;
-
-              return (
-                <button
-                  key={k}
-                  type="button"
-                  onClick={() => onCellTap(r, c)}
-                  aria-label={`Row ${r + 1} column ${c + 1}${num ? `, number ${num}` : ''}${ch ? `, letter ${ch.toUpperCase()}` : ', empty'}`}
-                  className={cn(
-                    'relative flex aspect-square select-none items-center justify-center rounded-[5px] border-2 font-display text-[clamp(1.05rem,4.8vw,1.5rem)] font-black uppercase leading-none transition-[background-color,border-color,transform] duration-100 touch-manipulation',
-                    isLocked && !isRevealed && !isTeamCell && 'border-ink/40 bg-kelly text-on-kelly',
-                    isLocked && isTeamCell && 'border-ink/40 bg-cobalt text-on-cobalt',
-                    isLocked && isRevealed && 'border-ink/40 bg-sun/85 text-on-sun',
-                    !isLocked && !isCursor && !sameCipher && !isInWord && 'border-ink/25 bg-card text-ink',
-                    !isLocked && isInWord && !isCursor && !sameCipher && 'border-cobalt/60 bg-cobalt/15 text-ink',
-                    !isLocked && sameCipher && !isCursor && 'border-ink bg-sun/55 text-ink',
-                    isCursor && 'z-10 scale-[1.04] border-ink ring-2 ring-pink ring-offset-1 ring-offset-ink',
-                    isCursor && !isLocked && 'bg-sun text-on-sun',
-                    isWrong && 'border-tomato bg-tomato/20 text-tomato',
-                    flipDelay !== undefined && 'animate-[tile-flip_420ms_ease-out_both]',
-                    boing && !isLocked && 'animate-[tile-boing_260ms_ease-out]'
-                  )}
-                  style={flipDelay !== undefined ? ({ animationDelay: `${flipDelay}ms` } as CSSProperties) : undefined}
-                >
-                  {num !== undefined && (
-                    <span
-                      className={cn(
-                        'pointer-events-none absolute left-[3px] top-[2px] font-sans text-[0.55rem] font-extrabold leading-none tabular-nums sm:text-[0.62rem]',
-                        isLocked ? 'opacity-75' : 'text-ink/60'
-                      )}
-                    >
-                      {num}
-                    </span>
-                  )}
-                  <span className="translate-y-[2px]">{ch}</span>
-                </button>
-              );
-            })
+          key={shakeTick}
+          className={cn(
+            'relative aspect-square rounded-xl border-2 border-ink bg-[#1B2140] p-1.5 shadow-print dark:bg-[#080A16]',
+            fitViewport ? 'h-full max-h-[min(22rem,100%)] w-auto max-w-full' : 'w-full max-w-[min(100%,23.5rem)]',
+            shakeTick > 0 && 'animate-[row-shake_380ms_ease-in-out]'
           )}
+          role="grid"
+          aria-label="Crossword grid"
+        >
+          <div
+            className="grid h-full w-full gap-[3px]"
+            style={{ gridTemplateColumns: `repeat(${board.cols}, minmax(0, 1fr))` }}
+          >
+            {board.cells.map((row, r) =>
+              row.map((sol, c) => {
+                const k = cellKey(r, c);
+                if (!sol) {
+                  return <div key={k} className="aspect-square rounded-[4px] bg-[#141933] dark:bg-[#060812]" aria-hidden />;
+                }
+                const ch = charAt(r, c);
+                const isCursor = cursor[0] === r && cursor[1] === c;
+                const isInWord = activeCellsSet.has(k);
+                const num = isCipher ? board.cipherMap[sol] : board.cellNumbers[k];
+                const sameCipher = isCipher && activeCipherNum !== null && num === activeCipherNum;
+                const isLocked = lockedCells.has(k);
+                const isRevealed = revealedCells.has(k) || (isCipher && Boolean(num && revealedNums.has(num)));
+                const isTeamCell =
+                  !isRevealed &&
+                  (cellToEntries.get(k) ?? []).some((e) => teamOnlySet.has(e.id)) &&
+                  !(cellToEntries.get(k) ?? []).some((e) => solved.includes(e.id));
+                const isWrong = wrongCells.has(k);
+                const flipDelay = justSolvedCells[k];
+                const boing = isCipher && pulseNum && pulseNum.num === num;
+
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => onCellTap(r, c)}
+                    aria-label={`Row ${r + 1} column ${c + 1}${num ? `, number ${num}` : ''}${ch ? `, letter ${ch.toUpperCase()}` : ', empty'}`}
+                    className={cn(
+                      'relative flex aspect-square select-none items-center justify-center rounded-[5px] border-2 font-display text-[clamp(0.95rem,4.5vw,1.45rem)] font-black uppercase leading-none transition-[background-color,border-color,transform] duration-100 touch-manipulation',
+                      isLocked && !isRevealed && !isTeamCell && 'border-ink/40 bg-kelly text-on-kelly',
+                      isLocked && isTeamCell && 'border-ink/40 bg-cobalt text-on-cobalt',
+                      isLocked && isRevealed && 'border-ink/40 bg-sun/90 text-on-sun',
+                      !isLocked && !isCursor && !sameCipher && !isInWord && 'border-ink/35 bg-paper-raised text-ink dark:border-white/25 dark:bg-[#273058] dark:text-[#F4F2EB]',
+                      !isLocked && isInWord && !isCursor && !sameCipher && 'border-cobalt bg-cobalt/20 text-ink dark:border-[#6F8CFF] dark:bg-cobalt/40 dark:text-white',
+                      !isLocked && sameCipher && !isCursor && 'border-ink bg-sun/55 text-ink dark:border-sun dark:bg-sun/35 dark:text-white',
+                      isCursor && 'z-10 scale-[1.04] border-ink ring-2 ring-pink ring-offset-1 ring-offset-[#1B2140] dark:ring-offset-[#080A16]',
+                      isCursor && !isLocked && 'bg-sun text-on-sun',
+                      isWrong && 'border-tomato bg-tomato/25 text-tomato',
+                      flipDelay !== undefined && 'animate-[tile-flip_420ms_ease-out_both]',
+                      boing && !isLocked && 'animate-[tile-boing_260ms_ease-out]'
+                    )}
+                    style={flipDelay !== undefined ? ({ animationDelay: `${flipDelay}ms` } as CSSProperties) : undefined}
+                  >
+                    {num !== undefined && (
+                      <span
+                        className={cn(
+                          'pointer-events-none absolute left-[2px] top-[1px] font-sans text-[0.52rem] font-extrabold leading-none tabular-nums sm:text-[0.6rem]',
+                          isLocked || isCursor ? 'opacity-80' : 'text-ink/70 dark:text-white/75'
+                        )}
+                      >
+                        {num}
+                      </span>
+                    )}
+                    <span className="translate-y-[1px]">{ch}</span>
+                  </button>
+                );
+              })
+            )}
+          </div>
         </div>
       </div>
 
-      {/* On-screen Keyboard */}
-      <div className="mt-1 w-full max-w-md">
+      {/* On-screen Keyboard (pinned cleanly inside viewport) */}
+      <div className="w-full max-w-md shrink-0">
         <Keyboard
           hints={keyboardHints}
           onLetter={handleLetter}
@@ -923,8 +951,8 @@ export function CrosswordBoard({
         />
       </div>
 
-      {/* Compact Clues Index (Dictionary mode) */}
-      {!isCipher && (
+      {/* Compact inline Clues Index only when NOT in fitViewport mode */}
+      {!isCipher && !fitViewport && (
         <div className="mt-1 grid w-full max-w-md gap-3 sm:grid-cols-2">
           {[
             { label: 'Across', list: acrossEntries },
@@ -962,6 +990,74 @@ export function CrosswordBoard({
               </ul>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* Slide-up Clues Drawer (Dictionary mode in viewport-fitted layout) */}
+      {!isCipher && cluesOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/45 backdrop-blur-[2px] sm:items-center sm:p-4"
+          onClick={() => setCluesOpen(false)}
+        >
+          <div
+            role="dialog"
+            aria-label="All crossword clues"
+            onClick={(e) => e.stopPropagation()}
+            className="flex max-h-[75dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl border-2 border-ink bg-paper shadow-[0_-6px_0_var(--shadow-ink)] sm:rounded-3xl sm:shadow-print"
+          >
+            <div className="flex shrink-0 items-center justify-between border-b-2 border-ink bg-cobalt px-4 py-3 text-on-cobalt">
+              <span className="flex items-center gap-2 font-display text-lg font-black leading-none">
+                <List className="h-4 w-4" /> All clues
+              </span>
+              <button
+                type="button"
+                onClick={() => setCluesOpen(false)}
+                className="grid h-8 w-8 place-items-center rounded-full hover:bg-black/15"
+                aria-label="Close clues"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid min-h-0 flex-1 gap-3 overflow-y-auto p-3.5 sm:grid-cols-2">
+              {[
+                { label: 'Across', list: acrossEntries },
+                { label: 'Down', list: downEntries },
+              ].map(({ label, list }) => (
+                <div key={label} className="rounded-xl border-2 border-ink/20 bg-card p-2.5">
+                  <p className="border-b-[1.5px] border-ink/20 pb-1 font-display text-sm font-black">{label}</p>
+                  <ul className="mt-1.5 space-y-1">
+                    {list.map((e) => {
+                      const done = allSolvedSet.has(e.id);
+                      const active = activeEntry?.id === e.id;
+                      const info = clues[e.word];
+                      const idx = Math.min(defIndex[e.id] ?? 0, Math.max(0, (info?.defs.length ?? 1) - 1));
+                      return (
+                        <li key={e.id}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              playSound('click_pallo');
+                              focusEntry(e);
+                              setCluesOpen(false);
+                            }}
+                            className={cn(
+                              'flex w-full items-start gap-1.5 rounded-lg px-2 py-1.5 text-left text-xs leading-snug transition-colors',
+                              active ? 'bg-cobalt font-bold text-on-cobalt' : 'hover:bg-ink/[0.06]',
+                              done && !active && 'text-ink-soft line-through decoration-ink/35'
+                            )}
+                          >
+                            <span className="numeral shrink-0 font-black">{e.num}.</span>
+                            <span className="min-w-0 flex-1">{info?.defs[idx] ?? '…'}</span>
+                            {done && <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-kelly" strokeWidth={3} />}
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
+            </div>
+          </div>
         </div>
       )}
     </div>

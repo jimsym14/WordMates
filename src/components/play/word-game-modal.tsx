@@ -2,34 +2,29 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Bot, Dices, Grid2x2, Handshake, HelpCircle, KeyRound, Link2, MessageCircleQuestion, CaseSensitive, Puzzle, Route, Shuffle, Swords, User, UserPlus, type LucideIcon } from 'lucide-react';
+import { BookOpen, Bot, CaseSensitive, Dices, Grid2x2, Handshake, HelpCircle, KeyRound, Link2, MessageCircleQuestion, Play, Puzzle, Route, Shuffle, Swords, User, UserPlus, type LucideIcon } from 'lucide-react';
 
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { socialPost } from '@/lib/social-client';
-import { ASKS_VARIANTS, BOT_LEVELS, CROSSWORD_VARIANTS, STYLE_LABEL, WORD_GAME_BY_ID, type AsksVariant, type BotLevel, type CrosswordVariant, type PlayStyle, type WordGameId } from '@/lib/play/modes';
+import { BOT_LEVELS, STYLE_LABEL, WORD_GAME_BY_ID, type AsksVariant, type BotLevel, type CrosswordVariant, type PlayStyle, type WordGameId } from '@/lib/play/modes';
 import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
 import { FriendPicker, type PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
-import { ACCENT, DemoCipher, DemoCrossword, MiniTile, ModeHeader, ModeInfoPanel, OptionCard, useLoop } from './mode-kit';
+import { DemoCipher, DemoCrossword, MiniTile, ModeHeader, ModeInfoPanel, useLoop } from './mode-kit';
+import { BubbleChoice, BubbleCta, BubblePillGroup, WizardFrame, type WizardChip } from './setup-wizard';
 import { PrintScroll } from '@/components/print-scroll';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 
 const GAME_ICON: Record<WordGameId, LucideIcon> = { rack: Shuffle, trail: Route, splice: Puzzle, asks: HelpCircle, crossword: Grid2x2 };
 
-const STYLES: { id: PlayStyle; Icon: typeof User }[] = [
-  { id: 'solo', Icon: User },
-  { id: 'bot', Icon: Bot },
-  { id: 'pvp', Icon: Swords },
-  { id: 'coop', Icon: Handshake },
-];
+type WizardStep = 'variant' | 'style' | 'bot' | 'who' | 'friend' | 'word' | 'open';
 
-/** Setup for Rack, Trail, Splice and Twenty-One: how to play, against whom, then go. */
+/** Animated bubbly step-by-step setup for Rack, Trail, Splice, Twenty-One and Crossword. */
 export function WordGameModal({
   game,
   onClose,
@@ -38,7 +33,7 @@ export function WordGameModal({
 }: {
   game: WordGameId | null;
   onClose: () => void;
-  /** Pre-picked friend (e.g. from a profile card). */
+  /** Pre-picked friend (e.g. from a profile card or chat). */
   invitee?: PickedFriend | null;
   initialStyle?: PlayStyle;
 }) {
@@ -49,6 +44,9 @@ export function WordGameModal({
   const def = game ? WORD_GAME_BY_ID.get(game) : null;
   const guest = isGuestProfile(profile);
   const seed = useQuipSeed(game);
+
+  const [step, setStep] = useState<WizardStep>('style');
+  const [dir, setDir] = useState(1);
 
   const [style, setStyle] = useState<PlayStyle>('solo');
   const [bot, setBot] = useState<BotLevel>('steady');
@@ -63,32 +61,54 @@ export function WordGameModal({
 
   useEffect(() => {
     if (!game) return;
-    // No sound here: whatever opened the modal already played its tap.
+    setDir(1);
     setStyle(initialStyle ?? (invitee ? 'pvp' : 'solo'));
     setFriend(invitee ?? null);
-    setHow(guest ? 'link' : 'friend');
+    setHow(guest && !invitee ? 'link' : 'friend');
+    setBot('steady');
     setWord('');
     setVariant('letters');
     setCwVariant('clues');
     setErr(null);
     setInfo(false);
+    setBusy(false);
+    setStep(game === 'crossword' || game === 'asks' ? 'variant' : 'style');
   }, [game, invitee, initialStyle, guest]);
 
-  // "Anything" needs a person to answer, so it's always against a friend.
+  const go = (next: WizardStep, d: number) => {
+    setErr(null);
+    setDir(d);
+    setStep(next);
+  };
+
   const open = game === 'asks' && variant === 'open';
-  // Twenty-One has one secret and one asker: there's nothing to do together, so no co-op.
-  const styles = game === 'asks' ? STYLES.filter((s) => s.id !== 'coop') : STYLES;
-  const effStyle: PlayStyle = open ? 'pvp' : game === 'asks' && style === 'coop' ? 'pvp' : style;
-  const social = effStyle === 'pvp' || effStyle === 'coop';
-  // Anything: nobody writes a secret up front. The dice decide who picks it.
-  const needsWord = game === 'asks' && effStyle === 'pvp' && !open;
-  const wordOk = open ? word.trim().length >= 2 : word.length === 5;
-  const ready = Boolean(userId) && (!social || how === 'link' || friend) && (!needsWord || wordOk);
   const accent = open ? 'cobalt' : (def?.accent ?? 'pink');
   const GameIcon = open ? MessageCircleQuestion : game ? GAME_ICON[game] : User;
 
-  const start = async () => {
-    if (!game || !ready) return;
+  const launch = async (overrides?: {
+    style?: PlayStyle;
+    variant?: AsksVariant;
+    cwVariant?: CrosswordVariant;
+    how?: 'friend' | 'link';
+    friend?: PickedFriend | null;
+    bot?: BotLevel;
+    word?: string;
+  }) => {
+    if (!game || !userId || busy) return;
+    const effVariant = overrides?.variant ?? variant;
+    const isOpen = game === 'asks' && effVariant === 'open';
+    const effStyle: PlayStyle = isOpen ? 'pvp' : (overrides?.style ?? style);
+    const effCw = overrides?.cwVariant ?? cwVariant;
+    const effHow = overrides?.how ?? how;
+    const effFriend = overrides?.friend !== undefined ? overrides.friend : friend;
+    const effBot = overrides?.bot ?? bot;
+    const effWord = overrides?.word ?? word;
+    const social = effStyle === 'pvp' || effStyle === 'coop';
+    const needsWord = game === 'asks' && effStyle === 'pvp' && !isOpen;
+
+    if (social && effHow === 'friend' && !effFriend) return;
+    if (needsWord && effWord.length !== 5) return;
+
     setBusy(true);
     setErr(null);
     playSound('ready');
@@ -96,28 +116,27 @@ export function WordGameModal({
       const { id } = await socialPost<{ id: string }>('/api/play', {
         game,
         style: effStyle,
-        variant: game === 'asks' ? variant : undefined,
-        crosswordVariant: game === 'crossword' ? cwVariant : undefined,
-        bot: effStyle === 'bot' ? bot : undefined,
-        invitee: social && how === 'friend' ? friend?.uid : undefined,
-        wordForThem: needsWord ? word : undefined,
+        variant: game === 'asks' ? effVariant : undefined,
+        crosswordVariant: game === 'crossword' ? effCw : undefined,
+        bot: effStyle === 'bot' ? effBot : undefined,
+        invitee: social && effHow === 'friend' ? effFriend?.uid : undefined,
+        wordForThem: needsWord ? effWord : undefined,
       });
-      if (social && how === 'friend' && friend) {
-        // Drop the link in your chat with them too.
+      if (social && effHow === 'friend' && effFriend) {
         void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
           context: 'friend',
-          userId: friend.uid,
+          userId: effFriend.uid,
         })
           .then((r) =>
             r.chat?.chatId
               ? socialPost('/api/chats/message', {
                   chatId: r.chat.chatId,
-                  text: `${def?.name}, ${open ? 'anything' : STYLE_LABEL[effStyle].toLowerCase()}: ${window.location.origin}/play/${id}`,
+                  text: `${def?.name}, ${isOpen ? 'anything' : STYLE_LABEL[effStyle].toLowerCase()}: ${window.location.origin}/play/${id}`,
                 })
-              : null,
+              : null
           )
           .catch(() => undefined);
-        toast({ title: `Invite sent to ${friend.name}` });
+        toast({ title: `Invite sent to ${effFriend.name}` });
       }
       onClose();
       router.push(`/play/${id}`);
@@ -128,23 +147,82 @@ export function WordGameModal({
     }
   };
 
-  const cta = !userId
-    ? 'Connecting…'
-    : busy
-      ? 'Setting up…'
-      : effStyle === 'solo'
-        ? 'Play'
-        : effStyle === 'bot'
-          ? 'Play the bot'
-          : how === 'friend'
-            ? friend
-              ? `Invite ${friend.name}`
-              : 'Pick a friend'
-            : 'Create link';
+  // Determine step numbering for progress dots
+  const hasVariantStep = game === 'crossword' || game === 'asks';
+  const totalSteps = open ? 3 : style === 'pvp' || style === 'coop' ? (hasVariantStep ? 4 : 3) : hasVariantStep ? 3 : 2;
+  const stepIndex = (() => {
+    if (step === 'variant') return 0;
+    if (step === 'style' || step === 'open') return hasVariantStep ? 1 : 0;
+    if (step === 'bot' || step === 'who') return hasVariantStep ? 2 : 1;
+    return hasVariantStep ? 3 : 2;
+  })();
+
+  const chips: WizardChip[] = [];
+  if (game === 'crossword' && step !== 'variant') {
+    chips.push({ label: cwVariant === 'clues' ? 'Dictionary' : 'Codeword', accent, onClick: () => go('variant', -1) });
+  }
+  if (game === 'asks' && step !== 'variant') {
+    chips.push({ label: open ? 'Anything' : 'Letters', accent, onClick: () => go('variant', -1) });
+  }
+  if ((step === 'bot' || step === 'who' || step === 'friend' || step === 'word') && !open) {
+    chips.push({ label: STYLE_LABEL[style], accent, onClick: () => go('style', -1) });
+  }
+  if (step === 'word' && friend && how === 'friend') {
+    chips.push({ label: `Vs ${friend.name}`, accent: 'pink', onClick: () => go('friend', -1) });
+  }
+
+  const handleBack = () => {
+    if (step === 'style' || step === 'open') return hasVariantStep ? go('variant', -1) : undefined;
+    if (step === 'bot' || step === 'who') return go('style', -1);
+    if (step === 'friend') return go(open ? 'open' : 'who', -1);
+    if (step === 'word') return go(how === 'friend' && !invitee ? 'friend' : open ? 'open' : 'who', -1);
+  };
+
+  const canGoBack = !(step === 'variant' || (!hasVariantStep && step === 'style'));
+
+  const pickStyle = (s: PlayStyle) => {
+    setStyle(s);
+    if (s === 'solo') {
+      void launch({ style: 'solo' });
+      return;
+    }
+    if (s === 'bot') {
+      go('bot', 1);
+      return;
+    }
+    if (invitee) {
+      setFriend(invitee);
+      setHow('friend');
+      if (game === 'asks' && !open) go('word', 1);
+      else void launch({ style: s, how: 'friend', friend: invitee });
+      return;
+    }
+    go('who', 1);
+  };
+
+  const stepTitle = (() => {
+    if (step === 'variant') return game === 'crossword' ? 'Pick a crossword style' : 'What are you finding?';
+    if (step === 'style') return 'How do you want to play?';
+    if (step === 'open') return 'Challenge someone';
+    if (step === 'bot') return 'Pick bot strength';
+    if (step === 'who') return style === 'coop' ? 'Invite a teammate' : 'Who are you playing?';
+    if (step === 'friend') return 'Pick a friend';
+    return 'Pick their 5-letter word';
+  })();
+
+  const stepSubtitle = (() => {
+    if (step === 'variant') return game === 'crossword' ? 'Both modes support live 1v1 racing & chat!' : 'Choose a flavor of Twenty-One.';
+    if (step === 'style') return 'Tap an option to keep going.';
+    if (step === 'open') return 'Dice decide who hides the secret word.';
+    if (step === 'bot') return 'Choose your challenger and launch.';
+    if (step === 'who') return 'Play directly with a friend or share a link.';
+    if (step === 'friend') return 'We’ll also drop the link in your chat.';
+    return 'They get 21 yes/no questions to crack it.';
+  })();
 
   return (
     <Dialog open={Boolean(game)} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
         {def && (
           <ModeHeader
             accent={accent}
@@ -160,174 +238,300 @@ export function WordGameModal({
           />
         )}
 
-        <PrintScroll key={game} contentClassName="space-y-5 px-5 py-5">
-          {game === 'crossword' && (
-            <div className="space-y-2">
-              <p className="text-[0.95rem] font-semibold">How you crack it</p>
-              <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="Crossword style">
-                {CROSSWORD_VARIANTS.map((v) => {
-                  const on = cwVariant === v.id;
-                  return (
-                    <OptionCard
-                      key={v.id}
-                      on={on}
-                      accent={accent}
-                      icon={v.id === 'clues' ? <BookOpen className="h-4 w-4" /> : <KeyRound className="h-4 w-4" />}
-                      title={v.name}
-                      body={pickQuip(v.id === 'clues' ? 'crossword-clues' : 'crossword-cipher', seed)}
-                      visual={
-                        <span className="flex h-10 items-center justify-center rounded-md border-[1.5px] border-ink/20 bg-paper px-2 text-ink">
-                          {v.id === 'clues' ? <DemoCrossword /> : <DemoCipher />}
-                        </span>
-                      }
+        <PrintScroll key={game} contentClassName="px-5 py-4">
+          <WizardFrame
+            stepKey={step}
+            direction={dir}
+            stepIndex={Math.min(stepIndex, totalSteps - 1)}
+            totalSteps={totalSteps}
+            accent={accent}
+            chips={chips}
+            onBack={canGoBack ? handleBack : undefined}
+            title={stepTitle}
+            subtitle={stepSubtitle}
+          >
+            {step === 'variant' && game === 'crossword' && (
+              <div className="space-y-2.5 pt-0.5">
+                <BubbleChoice
+                  icon={<BookOpen className="h-5 w-5" />}
+                  title="Dictionary"
+                  badge="Classic"
+                  description={pickQuip('crossword-clues', seed)}
+                  accent={accent}
+                  selected={cwVariant === 'clues'}
+                  visual={
+                    <span className="inline-flex h-10 items-center justify-center rounded-xl border-[1.5px] border-ink/20 bg-paper px-2.5 text-ink">
+                      <DemoCrossword />
+                    </span>
+                  }
+                  onClick={() => {
+                    setCwVariant('clues');
+                    go('style', 1);
+                  }}
+                />
+                <BubbleChoice
+                  icon={<KeyRound className="h-5 w-5" />}
+                  title="Codeword"
+                  badge="Cipher"
+                  description={pickQuip('crossword-cipher', seed)}
+                  accent="cobalt"
+                  selected={cwVariant === 'cipher'}
+                  visual={
+                    <span className="inline-flex h-10 items-center justify-center rounded-xl border-[1.5px] border-ink/20 bg-paper px-2.5 text-ink">
+                      <DemoCipher />
+                    </span>
+                  }
+                  onClick={() => {
+                    setCwVariant('cipher');
+                    go('style', 1);
+                  }}
+                />
+              </div>
+            )}
+
+            {step === 'variant' && game === 'asks' && (
+              <div className="space-y-2.5 pt-0.5">
+                <BubbleChoice
+                  icon={<Dices className="h-5 w-5" />}
+                  title="Anything"
+                  badge="Dice duel"
+                  description={pickQuip('asks-open', seed)}
+                  accent="cobalt"
+                  selected={variant === 'open'}
+                  visual={<MiniAnythingPreview />}
+                  onClick={() => {
+                    setVariant('open');
+                    setStyle('pvp');
+                    setWord('');
+                    go('open', 1);
+                  }}
+                />
+                <BubbleChoice
+                  icon={<CaseSensitive className="h-5 w-5" />}
+                  title="Letters"
+                  description={pickQuip('asks-letters', seed)}
+                  accent="sun"
+                  selected={variant === 'letters'}
+                  visual={<MiniLettersPreview />}
+                  onClick={() => {
+                    setVariant('letters');
+                    setWord('');
+                    go('style', 1);
+                  }}
+                />
+              </div>
+            )}
+
+            {step === 'open' && (
+              <div className="space-y-3 pt-0.5">
+                <OpenSteps />
+                {invitee ? (
+                  <BubbleCta
+                    accent="cobalt"
+                    loading={busy}
+                    disabled={!userId}
+                    icon={<Dices className="h-4 w-4" />}
+                    onClick={() => void launch({ style: 'pvp', variant: 'open', how: 'friend', friend: invitee })}
+                  >
+                    {busy ? 'Setting up…' : `Challenge ${invitee.name}`}
+                  </BubbleCta>
+                ) : (
+                  <div className="space-y-2.5">
+                    {!guest && (
+                      <BubbleChoice
+                        icon={<UserPlus className="h-5 w-5" />}
+                        title="Invite a friend"
+                        description="Drop the duel link right in their chat."
+                        accent="pink"
+                        onClick={() => {
+                          setHow('friend');
+                          go('friend', 1);
+                        }}
+                      />
+                    )}
+                    <BubbleChoice
+                      icon={<Link2 className="h-5 w-5" />}
+                      title="Create invite link"
+                      description="Share it anywhere — first tap sits down."
+                      accent="cobalt"
+                      disabled={!userId || busy}
                       onClick={() => {
-                        if (on) return;
-                        playSound('click_pallo');
-                        setCwVariant(v.id);
+                        setHow('link');
+                        void launch({ style: 'pvp', variant: 'open', how: 'link', friend: null });
                       }}
                     />
-                  );
-                })}
+                  </div>
+                )}
               </div>
-            </div>
-          )}
+            )}
 
-          {game === 'asks' && (
-            <div className="space-y-2">
-              <p className="text-[0.95rem] font-semibold">What you’re finding</p>
-              <div className="grid grid-cols-2 gap-3" role="radiogroup" aria-label="What you’re finding">
-                {ASKS_VARIANTS.map((v) => (
-                  <VariantCard
-                    key={v.id}
-                    id={v.id}
-                    on={variant === v.id}
-                    blurb={pickQuip(v.id === 'open' ? 'asks-open' : 'asks-letters', seed)}
+            {step === 'style' && (
+              <div className="space-y-2.5 pt-0.5">
+                <BubbleChoice
+                  icon={<User className="h-5 w-5" />}
+                  title="Solo"
+                  description={pickQuip('style-solo', seed)}
+                  accent={accent}
+                  disabled={!userId || busy}
+                  onClick={() => pickStyle('solo')}
+                />
+                <BubbleChoice
+                  icon={<Bot className="h-5 w-5" />}
+                  title="Vs bot"
+                  description={pickQuip('style-bot', seed)}
+                  accent="cobalt"
+                  onClick={() => pickStyle('bot')}
+                />
+                <BubbleChoice
+                  icon={<Swords className="h-5 w-5" />}
+                  title="Vs friend"
+                  badge="1v1"
+                  description={pickQuip('style-pvp', seed)}
+                  accent="pink"
+                  onClick={() => pickStyle('pvp')}
+                />
+                {game !== 'asks' && (
+                  <BubbleChoice
+                    icon={<Handshake className="h-5 w-5" />}
+                    title="Co-op"
+                    description={pickQuip('style-coop', seed)}
+                    accent="kelly"
+                    onClick={() => pickStyle('coop')}
+                  />
+                )}
+              </div>
+            )}
+
+            {step === 'bot' && (
+              <div className="space-y-4 pt-1">
+                <BubblePillGroup
+                  label="Bot difficulty"
+                  accent={accent}
+                  value={bot}
+                  onChange={setBot}
+                  options={BOT_LEVELS.map((b) => ({
+                    value: b.id,
+                    label: b.name,
+                    sub: b.id === 'easy' ? 'Chill' : b.id === 'steady' ? 'Balanced' : 'Fast',
+                  }))}
+                />
+                <BubbleCta
+                  accent={accent}
+                  loading={busy}
+                  disabled={!userId}
+                  icon={<Play className="h-4 w-4 fill-current" />}
+                  onClick={() => void launch({ style: 'bot', bot })}
+                >
+                  {busy ? 'Setting up…' : 'Play the bot'}
+                </BubbleCta>
+              </div>
+            )}
+
+            {step === 'who' && (
+              <div className="space-y-2.5 pt-0.5">
+                {!guest && (
+                  <BubbleChoice
+                    icon={<UserPlus className="h-5 w-5" />}
+                    title="Invite a friend"
+                    description="Pick from your friends list — we’ll DM the link."
+                    accent="pink"
                     onClick={() => {
-                      if (variant === v.id) return;
-                      playSound('click_pallo');
-                      setVariant(v.id);
-                      setWord('');
+                      setHow('friend');
+                      go('friend', 1);
                     }}
                   />
-                ))}
+                )}
+                <BubbleChoice
+                  icon={<Link2 className="h-5 w-5" />}
+                  title="Create invite link"
+                  description="First person to open the link joins your table."
+                  accent="kelly"
+                  disabled={!userId || busy}
+                  onClick={() => {
+                    setHow('link');
+                    setFriend(null);
+                    if (game === 'asks' && !open) go('word', 1);
+                    else void launch({ how: 'link', friend: null });
+                  }}
+                />
               </div>
-            </div>
-          )}
+            )}
 
-          {open ? (
-            <OpenSteps />
-          ) : (
-            <div className="space-y-2">
-              <p className="text-[0.95rem] font-semibold">Play</p>
-              <div className={cn('grid gap-2', styles.length === 3 ? 'grid-cols-1 sm:grid-cols-3' : 'grid-cols-2')} role="radiogroup" aria-label="How to play">
-                {styles.map(({ id, Icon }) => {
-                  const on = effStyle === id;
-                  return (
-                    <OptionCard
-                      key={id}
-                      on={on}
-                      accent={accent}
-                      icon={<Icon className="h-4 w-4" />}
-                      title={STYLE_LABEL[id]}
-                      body={pickQuip(`style-${id}`, seed)}
-                      rowOnPhone={styles.length === 3}
-                      onClick={() => {
-                        if (on) return;
-                        playSound('click_pallo');
-                        setStyle(id);
-                      }}
-                    />
-                  );
-                })}
+            {step === 'friend' && (
+              <div className="space-y-3 pt-0.5">
+                <FriendPicker
+                  value={friend}
+                  onChange={(f) => {
+                    setFriend(f);
+                    if (!f) return;
+                    setHow('friend');
+                    if (game === 'asks' && !open) {
+                      go('word', 1);
+                    }
+                  }}
+                  disabled={guest}
+                  accent={accent}
+                />
+                {friend && !(game === 'asks' && !open) && (
+                  <BubbleCta
+                    accent={accent}
+                    loading={busy}
+                    disabled={!userId}
+                    icon={<Play className="h-4 w-4 fill-current" />}
+                    onClick={() => void launch({ how: 'friend', friend })}
+                  >
+                    {busy ? 'Sending…' : `Invite ${friend.name}`}
+                  </BubbleCta>
+                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHow('link');
+                    setFriend(null);
+                    if (game === 'asks' && !open) go('word', 1);
+                    else void launch({ how: 'link', friend: null });
+                  }}
+                  className="btn-bubble h-10 w-full rounded-2xl bg-card text-xs text-ink"
+                >
+                  <Link2 className="h-3.5 w-3.5" />
+                  Create a shareable link instead
+                </button>
               </div>
-            </div>
-          )}
+            )}
 
-          {effStyle === 'bot' && (
-            <div className="space-y-2 animate-press-in">
-              <p className="text-[0.95rem] font-semibold">Bot strength</p>
-              <SettingsSegmentedControl
-                aria-label="Bot strength"
-                accent={accent}
-                value={bot}
-                onChange={setBot}
-                options={BOT_LEVELS.map((b) => ({
-                  value: b.id,
-                  label: b.name,
-                }))}
-              />
-            </div>
-          )}
-
-          {social && (
-            <div className="space-y-3 animate-press-in">
-              <SettingsSegmentedControl
-                aria-label="Invite how"
-                accent={accent}
-                value={how}
-                onChange={setHow}
-                options={[
-                  {
-                    value: 'friend',
-                    label: (
-                      <>
-                        <UserPlus className="h-4 w-4" /> A friend
-                      </>
-                    ),
-                  },
-                  {
-                    value: 'link',
-                    label: (
-                      <>
-                        <Link2 className="h-4 w-4" /> Any link
-                      </>
-                    ),
-                  },
-                ]}
-              />
-              {how === 'friend' ? (
-                <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent={accent} />
-              ) : (
-                <p className="text-sm text-ink-soft">First tap takes the seat.</p>
-              )}
-              {needsWord && !open && (
+            {step === 'word' && (
+              <div className="space-y-3.5 pt-0.5">
                 <label className="block">
-                  <span className="text-[0.95rem] font-semibold">Their word</span>
-                  <span className="block text-xs text-ink-soft">Five letters. Be cruel.</span>
+                  <span className="text-sm font-extrabold text-ink">Secret word for {friend && how === 'friend' ? friend.name : 'your opponent'}</span>
+                  <span className="mt-0.5 block text-xs font-semibold text-ink-soft">Five letters. Be cruel.</span>
                   <input
                     value={word}
-                    onChange={(e) =>
-                      setWord(
-                        e.target.value
-                          .toLowerCase()
-                          .replace(/[^a-z]/g, '')
-                          .slice(0, 5),
-                      )
-                    }
-                    className="mt-1.5 h-12 w-full rounded-md border-2 border-ink bg-card px-3 font-display text-xl font-bold uppercase tracking-widest"
+                    onChange={(e) => setWord(e.target.value.toLowerCase().replace(/[^a-z]/g, '').slice(0, 5))}
+                    className="mt-2 h-14 w-full rounded-2xl border-2 border-ink bg-card px-4 text-center font-display text-2xl font-black uppercase tracking-[0.3em] text-ink shadow-print-sm"
                     autoCapitalize="none"
                     autoComplete="off"
                     spellCheck={false}
+                    placeholder="•••••"
+                    autoFocus
                     aria-label="Five-letter word for your opponent"
                   />
                 </label>
-              )}
-            </div>
-          )}
+                <BubbleCta
+                  accent={accent}
+                  loading={busy}
+                  disabled={!userId || word.length !== 5}
+                  icon={<Play className="h-4 w-4 fill-current" />}
+                  onClick={() => void launch({ word })}
+                >
+                  {word.length !== 5 ? `${5 - word.length} more letter${5 - word.length === 1 ? '' : 's'}` : friend && how === 'friend' ? `Challenge ${friend.name}` : 'Create link'}
+                </BubbleCta>
+              </div>
+            )}
 
-          {err && <p className="text-sm text-tomato">{err}</p>}
+            {err && <p className="rounded-xl border-2 border-tomato bg-tomato/15 px-3 py-2 text-sm font-bold text-tomato">{err}</p>}
+          </WizardFrame>
         </PrintScroll>
 
-        <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
-          <button
-            type="button"
-            onClick={() => void start()}
-            disabled={!ready || busy}
-            className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}
-          >
-            {cta}
-          </button>
-        </div>
         {def && (
           <ModeInfoPanel
             open={info}
@@ -352,64 +556,46 @@ export function WordGameModal({
   );
 }
 
-/* ── Twenty-One: the two rounds, each in its own skin ─────────────────── */
-
 const LETTER_FRAMES = ['?????', 'S????', 'S?O??', 'S?O?E', 'SMOKE'];
 
-function VariantCard({ id, on, blurb, onClick }: { id: AsksVariant; on: boolean; blurb: string; onClick: () => void }) {
-  const f = useLoop(on ? 7 : 1, 650);
-  const base = 'flex min-w-0 flex-col gap-2 overflow-hidden border-2 border-ink p-3 text-left';
-  if (id === 'letters') {
-    const word = LETTER_FRAMES[Math.min(f, LETTER_FRAMES.length - 1)];
-    return (
-      <button type="button" role="radio" aria-checked={on} onClick={onClick} className={cn('v-letters', base)}>
-        <span className="flex h-7 items-center gap-[3px]" aria-hidden>
-          {word.split('').map((c, i) => (
-            <MiniTile key={`${i}-${c}`} ch={c} size={22} state={c === '?' ? 'filled' : word === 'SMOKE' ? 'correct' : 'present'} className={cn(c !== '?' && 'animate-stamp-in')} />
-          ))}
-        </span>
-        <span>
-          <span className="flex items-center gap-1.5 font-display text-[1.15rem] font-black uppercase leading-none tracking-[0.04em] sm:text-[1.3rem]">
-            <CaseSensitive className="hidden h-5 w-5 shrink-0 min-[400px]:block" aria-hidden /> Letters
-          </span>
-          <span className={cn('mt-1 block truncate text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
-        </span>
-      </button>
-    );
-  }
-  const answer = ['Yes', 'No', 'Sometimes', 'Mostly'][on ? f % 4 : 2];
+function MiniLettersPreview() {
+  const f = useLoop(7, 650);
+  const word = LETTER_FRAMES[Math.min(f, LETTER_FRAMES.length - 1)];
   return (
-    <button type="button" role="radio" aria-checked={on} onClick={onClick} className={cn('v-chat', base)}>
-      <span className="flex h-7 items-center gap-1.5 text-[0.68rem] font-bold" aria-hidden>
-        <span className="whitespace-nowrap rounded-full rounded-bl-sm border-[1.5px] border-current px-2 py-0.5">Alive?</span>
-        <span key={answer} className="animate-stamp-in -rotate-3 whitespace-nowrap rounded-md border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display font-black text-on-sun">
-          {answer}
-        </span>
-      </span>
-      <span>
-        <span className="flex items-center gap-1.5 font-display text-[1.2rem] font-black italic leading-none sm:text-[1.35rem]">
-          <Dices className="hidden h-5 w-5 shrink-0 min-[400px]:block" aria-hidden /> Anything
-        </span>
-        <span className={cn('mt-1 block truncate text-[0.78rem] leading-snug', on ? 'opacity-90' : 'text-ink-soft')}>{blurb}</span>
-      </span>
-    </button>
+    <span className="inline-flex h-7 items-center gap-[3px]" aria-hidden>
+      {word.split('').map((c, i) => (
+        <MiniTile key={`${i}-${c}`} ch={c} size={22} state={c === '?' ? 'filled' : word === 'SMOKE' ? 'correct' : 'present'} />
+      ))}
+    </span>
   );
 }
 
-/** How an Anything round runs, in three beats. */
+function MiniAnythingPreview() {
+  const f = useLoop(4, 900);
+  const answer = ['Yes', 'No', 'Sometimes', 'Mostly'][f % 4];
+  return (
+    <span className="inline-flex h-7 items-center gap-1.5 text-[0.68rem] font-bold" aria-hidden>
+      <span className="whitespace-nowrap rounded-full rounded-bl-sm border-[1.5px] border-current px-2 py-0.5">Alive?</span>
+      <span key={answer} className="animate-stamp-in -rotate-3 whitespace-nowrap rounded-md border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display font-black text-on-sun">
+        {answer}
+      </span>
+    </span>
+  );
+}
+
 function OpenSteps() {
   const steps: { Icon: LucideIcon; text: string }[] = [
-    { Icon: Dices, text: 'Dice off, or agree who asks' },
-    { Icon: HelpCircle, text: 'The winner picks a secret' },
+    { Icon: Dices, text: 'Roll 3D dice in the center to settle who hides' },
+    { Icon: HelpCircle, text: 'The winner locks in a secret anything' },
     { Icon: MessageCircleQuestion, text: 'Twenty-one questions to crack it' },
   ];
   return (
     <ol className="grid gap-1.5">
       {steps.map(({ Icon, text }, i) => (
-        <li key={text} className="flex items-center gap-2.5 rounded-md border-[1.5px] border-ink/25 bg-card px-3 py-2 text-sm font-semibold">
-          <span className="numeral grid h-6 w-6 shrink-0 place-items-center rounded-full bg-cobalt text-xs font-black text-on-cobalt">{i + 1}</span>
+        <li key={text} className="flex items-center gap-2.5 rounded-2xl border-2 border-ink/20 bg-card px-3 py-2 text-xs font-extrabold text-ink">
+          <span className="numeral grid h-6 w-6 shrink-0 place-items-center rounded-full border-[1.5px] border-ink bg-cobalt text-xs font-black text-on-cobalt">{i + 1}</span>
           <Icon className="h-4 w-4 shrink-0 text-ink-soft" aria-hidden />
-          {text}
+          <span>{text}</span>
         </li>
       ))}
     </ol>

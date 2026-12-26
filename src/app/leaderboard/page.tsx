@@ -36,9 +36,9 @@ type Board = { rows: Row[]; me: { rank: number; value: number; games?: number } 
 type Kind = 'elo' | 'xp';
 
 const PODIUM = [
-  { ink: 'bg-sun', ring: 'hsl(var(--sun))', h: 'h-28' },
-  { ink: 'bg-cobalt', ring: 'hsl(var(--cobalt))', h: 'h-20' },
-  { ink: 'bg-pink', ring: 'hsl(var(--pink))', h: 'h-14' },
+  { ink: 'bg-sun', fg: 'text-on-sun', ring: 'hsl(var(--sun))', h: 'h-28' },
+  { ink: 'bg-cobalt', fg: 'text-on-cobalt', ring: 'hsl(var(--cobalt))', h: 'h-20' },
+  { ink: 'bg-pink', fg: 'text-on-pink', ring: 'hsl(var(--pink))', h: 'h-14' },
 ];
 
 
@@ -174,7 +174,7 @@ export default function LeaderboardPage() {
                 {kind === 'elo' && <p className="text-xs text-ink-soft">{ratingBand(r.value)}</p>}
                 {kind === 'xp' && r.level != null && <p className="text-xs text-ink-soft">Level {r.level}</p>}
                 <div className={cn('halftone mt-2 grid w-full place-items-center rounded-t-md border-2 border-b-0 border-ink', p.ink, p.h)}>
-                  <span className="numeral text-4xl font-black text-ink">{place + 1}</span>
+                  <span className={cn('numeral text-4xl font-black', p.fg)}>{place + 1}</span>
                 </div>
               </div>
             );

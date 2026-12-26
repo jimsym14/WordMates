@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CaseSensitive, Globe, Handshake, Hourglass, Lock, Swords, Timer, Trophy, User, UserPlus } from 'lucide-react';
+import { CaseSensitive, Crown, Globe, Handshake, Hourglass, Lock, Play, Swords, Timer, Trophy, User, UserPlus } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
 import { FriendPicker, type PickedFriend } from '@/components/play/friend-picker';
 import { howToSteps } from '@/components/play/how-to';
-import { ACCENT, BestOfPicker, ClockPicker, LetterCountPicker, ModeHeader, ModeInfoPanel, PickerLabel, type Accent } from '@/components/play/mode-kit';
-import { Arena, type ArenaMode } from '@/components/play/arena';
+import { ModeHeader, ModeInfoPanel, type Accent } from '@/components/play/mode-kit';
+import { BubbleChoice, BubbleCta, BubblePillGroup, WizardFrame, type WizardChip } from '@/components/play/setup-wizard';
+import { type ArenaMode } from '@/components/play/arena';
 import { PrintScroll } from '@/components/print-scroll';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import { createGame } from '@/lib/actions/game';
@@ -23,14 +23,6 @@ import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 import type { GameType } from '@/types/game';
 
-/**
- * Setup for the classic guessing grid.
- *  Solo: letters and clock.
- *  Multiplayer: Versus or Co-op (Versus can be ranked), a public or private
- *  lobby with an optional friend invite, then the rules. A private lobby's
- *  code and link are handed out from the lobby itself.
- */
-
 interface SettingsModalProps {
   isOpen: boolean;
   gameType: GameType | null;
@@ -41,6 +33,8 @@ interface SettingsModalProps {
 }
 
 type Visibility = 'public' | 'private';
+type MultiStep = 'mode' | 'who' | 'friend' | 'rules';
+type SoloStep = 'length' | 'clock';
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -62,8 +56,11 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
   const guest = isGuestProfile(profile);
   const solo = gameType === 'solo';
 
-  // Until tapped, an invite makes the lobby private and no invite leaves it public.
-  const [picked, setPicked] = useState<Visibility | null>(null);
+  const [step, setStep] = useState<MultiStep>('mode');
+  const [soloStep, setSoloStep] = useState<SoloStep>('length');
+  const [dir, setDir] = useState(1);
+
+  const [visibility, setVisibility] = useState<Visibility>('public');
   const [friend, setFriend] = useState<PickedFriend | null>(null);
   const [code, setCode] = useState('');
   const [mode, setMode] = useState<ArenaMode>('pvp');
@@ -74,7 +71,7 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
   const [turnTime, setTurnTime] = useState<'unlimited' | '30' | '60'>('unlimited');
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState(false);
-  const visibility: Visibility = picked ?? (friend ? 'private' : 'public');
+
   const accent: Accent = solo ? 'pink' : ranked ? 'tomato' : mode === 'co-op' ? 'kelly' : 'cobalt';
   const seed = useQuipSeed(isOpen);
   const quip = pickQuip(solo ? 'solo' : ranked ? 'ranked' : mode === 'co-op' ? 'coop' : 'versus', seed);
@@ -82,10 +79,10 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
   useEffect(() => {
     if (!isOpen) return;
     setInfo(false);
-    // No sound here: whatever opened the modal already played its tap.
+    setDir(1);
     const preset = inviteFriendId ? { uid: inviteFriendId, name: inviteFriendUsername ?? 'your friend' } : null;
     setFriend(preset);
-    setPicked(prefilledPasscode ? 'private' : null);
+    setVisibility(preset || prefilledPasscode ? 'private' : 'public');
     setCode(prefilledPasscode || makeCode());
     setMode('pvp');
     setRanked(false);
@@ -93,13 +90,25 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
     setRounds(1);
     setMatchTime('unlimited');
     setTurnTime('unlimited');
+    setStep('mode');
+    setSoloStep('length');
+    setBusy(false);
   }, [isOpen, inviteFriendId, inviteFriendUsername, prefilledPasscode, guest]);
+
+  const goMulti = (next: MultiStep, d: number) => {
+    setDir(d);
+    setStep(next);
+  };
+  const goSolo = (next: SoloStep, d: number) => {
+    setDir(d);
+    setSoloStep(next);
+  };
 
   const isPrivate = !solo && visibility === 'private';
   const ready = Boolean(userId);
 
   const start = async () => {
-    if (!userId || !ready) return;
+    if (!userId || !ready || busy) return;
     playSound('ready');
     setBusy(true);
     try {
@@ -143,25 +152,40 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
     }
   };
 
+  const modeLabel = ranked ? 'Ranked Versus' : mode === 'co-op' ? 'Co-op' : 'Versus';
+  const whoLabel = friend ? `With ${friend.name}` : visibility === 'private' ? 'Private link' : 'Public lobby';
+
+  const multiStepIndex = step === 'mode' ? 0 : step === 'who' || step === 'friend' ? 1 : 2;
+  const multiChips: WizardChip[] = [];
+  if (step !== 'mode') {
+    multiChips.push({ label: modeLabel, accent, onClick: () => goMulti('mode', -1) });
+  }
+  if (step === 'rules') {
+    multiChips.push({ label: whoLabel, accent: friend ? 'pink' : visibility === 'private' ? 'sun' : 'kelly', onClick: () => goMulti('who', -1) });
+  }
+
+  const night = !solo && ranked;
   const cta = !userId
     ? 'Connecting…'
     : busy
       ? 'Setting the type…'
       : solo
-        ? 'Start'
+        ? 'Start game'
         : friend
           ? `Invite ${friend.name}`
-          : 'Open lobby';
+          : visibility === 'private'
+            ? 'Open private lobby'
+            : 'Open public lobby';
 
-  const night = !solo && ranked;
-  const showInfo = () => {
-    playSound('pop_tap');
-    setInfo(true);
+  const handleMultiBack = () => {
+    if (step === 'who') goMulti('mode', -1);
+    else if (step === 'friend') goMulti('who', -1);
+    else if (step === 'rules') goMulti(friend && !inviteFriendId ? 'friend' : inviteFriendId ? 'mode' : 'who', -1);
   };
 
   return (
     <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden p-0 [&>button:last-child]:z-20 [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
         <ModeHeader
           key={night ? 'fight' : 'plain'}
           accent={accent}
@@ -169,7 +193,10 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
           icon={solo ? <User className="h-6 w-6" /> : mode === 'co-op' ? <Handshake className="h-6 w-6" /> : <Swords className="h-6 w-6" />}
           title={solo ? 'Solo' : night ? 'Ranked' : mode === 'co-op' ? 'Co-op' : 'Versus'}
           blurb={quip}
-          onInfo={showInfo}
+          onInfo={() => {
+            playSound('pop_tap');
+            setInfo(true);
+          }}
           titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
           descSlot={(c, cls) => (
             <DialogDescription key={quip} className={cn(cls, 'animate-press-in text-current')}>
@@ -178,140 +205,275 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
           )}
         />
 
-        <PrintScroll key={gameType} contentClassName="space-y-5 px-5 py-5">
+        <PrintScroll key={gameType} contentClassName="px-5 py-4">
           {solo ? (
-            <>
-              <section className="space-y-2">
-                <PickerLabel icon={<CaseSensitive className="h-4 w-4" />}>Word length</PickerLabel>
-                <LetterCountPicker value={wordLength} onChange={setWordLength} accent={accent} />
-              </section>
-              <section className="space-y-2">
-                <PickerLabel icon={<Timer className="h-4 w-4" />}>Round clock</PickerLabel>
-                <ClockPicker
-                  label="Round clock"
-                  accent={accent}
-                  value={matchTime}
-                  onChange={setMatchTime}
-                  options={[
-                    { value: 'unlimited', label: 'Off', fraction: null },
-                    { value: '3', label: '3 min', fraction: 0.6 },
-                    { value: '5', label: '5 min', fraction: 1 },
-                  ]}
-                />
-              </section>
-            </>
+            <WizardFrame
+              stepKey={soloStep}
+              direction={dir}
+              stepIndex={soloStep === 'length' ? 0 : 1}
+              totalSteps={2}
+              accent={accent}
+              chips={soloStep === 'clock' ? [{ label: `${wordLength} letters`, accent, onClick: () => goSolo('length', -1) }] : []}
+              onBack={soloStep === 'clock' ? () => goSolo('length', -1) : undefined}
+              title={soloStep === 'length' ? 'How many letters?' : 'Pick your clock'}
+              subtitle={soloStep === 'length' ? 'Tap a length to jump right in.' : 'Take it easy or race the timer.'}
+            >
+              {soloStep === 'length' ? (
+                <div className="grid grid-cols-2 gap-3 pt-1">
+                  {[
+                    { n: 3, hint: 'Quick warm-up' },
+                    { n: 4, hint: 'Snappy & fun' },
+                    { n: 5, hint: 'The classic' },
+                    { n: 6, hint: 'Big brain mode' },
+                  ].map(({ n, hint }) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        playSound('pop_tap');
+                        setWordLength(n);
+                        goSolo('clock', 1);
+                      }}
+                      className={cn(
+                        'bubble-card flex flex-col items-center justify-center gap-1 rounded-2xl px-3 py-5 text-center transition-transform hover:-translate-y-0.5 active:translate-y-1',
+                        wordLength === n ? 'bg-pink text-on-pink' : 'bg-card text-ink hover:bg-paper-raised'
+                      )}
+                    >
+                      <span className="numeral font-display text-3xl font-black leading-none">{n}</span>
+                      <span className={cn('text-xs font-extrabold', wordLength === n ? 'opacity-90' : 'text-ink-soft')}>{hint}</span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="space-y-4 pt-1">
+                  <BubblePillGroup
+                    label="Round clock"
+                    icon={<Timer className="h-4 w-4" />}
+                    accent={accent}
+                    value={matchTime}
+                    onChange={setMatchTime}
+                    options={[
+                      { value: 'unlimited', label: 'Off', sub: 'Chill' },
+                      { value: '3', label: '3 min', sub: 'Brisk' },
+                      { value: '5', label: '5 min', sub: 'Classic' },
+                    ]}
+                  />
+                  <BubbleCta accent={accent} loading={busy} disabled={!ready} icon={<Play className="h-4 w-4 fill-current" />} onClick={() => void start()}>
+                    {cta}
+                  </BubbleCta>
+                </div>
+              )}
+            </WizardFrame>
           ) : (
-            <>
-              <Arena
-                mode={mode}
-                ranked={ranked}
-                onChange={(m, r) => {
-                  setMode(m);
-                  setRanked(r);
-                }}
-              />
-
-              <section className="space-y-1.5">
-                <PickerLabel
-                  icon={visibility === 'private' ? <Lock className="h-4 w-4" /> : <Globe className="h-4 w-4" />}
-                  hint={visibility === 'private' ? 'code or invite only' : 'listed in open lobbies'}
-                >
-                  Lobby
-                </PickerLabel>
-                <SettingsSegmentedControl
-                  aria-label="Lobby visibility"
-                  accent={accent}
-                  compact
-                  value={visibility}
-                  onChange={setPicked}
-                  options={[
-                    {
-                      value: 'public',
-                      label: (
-                        <>
-                          <Globe className="h-3.5 w-3.5" /> Public
-                        </>
-                      ),
-                    },
-                    {
-                      value: 'private',
-                      label: (
-                        <>
-                          <Lock className="h-3.5 w-3.5" /> Private
-                        </>
-                      ),
-                    },
-                  ]}
-                />
-              </section>
-
-              {!guest && (
-                <section className="space-y-2">
-                  <PickerLabel icon={<UserPlus className="h-4 w-4" />}>Invite a friend</PickerLabel>
-                  <FriendPicker value={friend} onChange={setFriend} accent={accent} />
-                </section>
+            <WizardFrame
+              stepKey={step}
+              direction={dir}
+              stepIndex={multiStepIndex}
+              totalSteps={3}
+              accent={accent}
+              chips={multiChips}
+              onBack={step !== 'mode' ? handleMultiBack : undefined}
+              title={
+                step === 'mode'
+                  ? 'Pick your mode'
+                  : step === 'who'
+                    ? 'Who’s joining?'
+                    : step === 'friend'
+                      ? 'Pick a friend'
+                      : 'Table rules'
+              }
+              subtitle={
+                step === 'mode'
+                  ? 'Tap any mode to continue.'
+                  : step === 'who'
+                    ? 'Invite someone directly or open a lobby.'
+                    : step === 'friend'
+                      ? 'We’ll drop a private link right in their chat.'
+                      : 'Ready to go — tweak anything or open the table.'
+              }
+            >
+              {step === 'mode' && (
+                <div className="space-y-2.5 pt-0.5">
+                  <BubbleChoice
+                    icon={<Swords className="h-5 w-5" />}
+                    title="Versus"
+                    badge="Casual"
+                    description="Go head-to-head. No rating on the line."
+                    accent="cobalt"
+                    selected={mode === 'pvp' && !ranked}
+                    onClick={() => {
+                      setMode('pvp');
+                      setRanked(false);
+                      goMulti(inviteFriendId ? 'rules' : 'who', 1);
+                    }}
+                  />
+                  <BubbleChoice
+                    icon={<Crown className="h-5 w-5" />}
+                    title="Ranked Versus"
+                    badge="Elo stakes"
+                    description="High-stakes 1v1 for the leaderboard."
+                    accent="tomato"
+                    selected={mode === 'pvp' && ranked}
+                    onClick={() => {
+                      setMode('pvp');
+                      setRanked(true);
+                      goMulti(inviteFriendId ? 'rules' : 'who', 1);
+                    }}
+                  />
+                  <BubbleChoice
+                    icon={<Handshake className="h-5 w-5" />}
+                    title="Co-op"
+                    description="Share the board and crack the word together."
+                    accent="kelly"
+                    selected={mode === 'co-op'}
+                    onClick={() => {
+                      setMode('co-op');
+                      setRanked(false);
+                      goMulti(inviteFriendId ? 'rules' : 'who', 1);
+                    }}
+                  />
+                </div>
               )}
 
-              <section className="space-y-2">
-                <PickerLabel icon={<CaseSensitive className="h-4 w-4" />}>Word length</PickerLabel>
-                <LetterCountPicker value={wordLength} onChange={setWordLength} accent={accent} />
-              </section>
-
-              {mode === 'pvp' && (
-                <section className="space-y-2">
-                  <PickerLabel icon={<Trophy className="h-4 w-4" />}>Rounds</PickerLabel>
-                  <BestOfPicker value={rounds} onChange={setRounds} accent={accent} />
-                </section>
+              {step === 'who' && (
+                <div className="space-y-2.5 pt-0.5">
+                  {!guest && (
+                    <BubbleChoice
+                      icon={<UserPlus className="h-5 w-5" />}
+                      title="Invite a friend"
+                      description="Private seat with a link sent to your chat."
+                      accent="pink"
+                      onClick={() => {
+                        setVisibility('private');
+                        goMulti('friend', 1);
+                      }}
+                    />
+                  )}
+                  <BubbleChoice
+                    icon={<Lock className="h-5 w-5" />}
+                    title="Private link & code"
+                    description="Share a code or link — invite only."
+                    accent="sun"
+                    onClick={() => {
+                      setFriend(null);
+                      setVisibility('private');
+                      goMulti('rules', 1);
+                    }}
+                  />
+                  <BubbleChoice
+                    icon={<Globe className="h-5 w-5" />}
+                    title="Public open lobby"
+                    description="Listed in Lobbies so anyone can jump in."
+                    accent="kelly"
+                    onClick={() => {
+                      setFriend(null);
+                      setVisibility('public');
+                      goMulti('rules', 1);
+                    }}
+                  />
+                </div>
               )}
 
-              <section className="space-y-2">
-                <PickerLabel icon={<Timer className="h-4 w-4" />} hint="whole round">
-                  Round clock
-                </PickerLabel>
-                <ClockPicker
-                  label="Round clock"
-                  accent={accent}
-                  value={matchTime}
-                  onChange={setMatchTime}
-                  options={[
-                    { value: 'unlimited', label: 'Off', fraction: null },
-                    { value: '3', label: '3 min', fraction: 0.6 },
-                    { value: '5', label: '5 min', fraction: 1 },
-                  ]}
-                />
-              </section>
+              {step === 'friend' && (
+                <div className="space-y-3 pt-0.5">
+                  <FriendPicker
+                    value={friend}
+                    onChange={(f) => {
+                      setFriend(f);
+                      if (f) {
+                        setVisibility('private');
+                        goMulti('rules', 1);
+                      }
+                    }}
+                    accent={accent}
+                  />
+                  <BubbleCta
+                    accent="sun"
+                    onClick={() => {
+                      setFriend(null);
+                      setVisibility('private');
+                      goMulti('rules', 1);
+                    }}
+                    icon={<Lock className="h-4 w-4" />}
+                  >
+                    Use a shareable link instead
+                  </BubbleCta>
+                </div>
+              )}
 
-              <section className="space-y-2">
-                <PickerLabel icon={<Hourglass className="h-4 w-4" />} hint="each guess">
-                  Turn clock
-                </PickerLabel>
-                <ClockPicker
-                  label="Time per turn"
-                  accent={accent}
-                  value={turnTime}
-                  onChange={setTurnTime}
-                  options={[
-                    { value: 'unlimited', label: 'Off', fraction: null },
-                    { value: '30', label: '30s', fraction: 0.5 },
-                    { value: '60', label: '60s', fraction: 1 },
-                  ]}
-                />
-              </section>
-            </>
+              {step === 'rules' && (
+                <div className="space-y-3.5 pt-0.5">
+                  <BubblePillGroup
+                    label="Word length"
+                    icon={<CaseSensitive className="h-4 w-4" />}
+                    accent={accent}
+                    value={wordLength}
+                    onChange={setWordLength}
+                    options={[
+                      { value: 3, label: '3' },
+                      { value: 4, label: '4' },
+                      { value: 5, label: '5' },
+                      { value: 6, label: '6' },
+                    ]}
+                  />
+                  {mode === 'pvp' && (
+                    <BubblePillGroup
+                      label="Rounds"
+                      icon={<Trophy className="h-4 w-4" />}
+                      accent={accent}
+                      value={rounds}
+                      onChange={setRounds}
+                      options={[
+                        { value: 1, label: '1', sub: 'Single' },
+                        { value: 3, label: '3', sub: 'Best of 3' },
+                        { value: 5, label: '5', sub: 'Best of 5' },
+                      ]}
+                    />
+                  )}
+                  <BubblePillGroup
+                    label="Round clock"
+                    icon={<Timer className="h-4 w-4" />}
+                    hint="whole round"
+                    accent={accent}
+                    value={matchTime}
+                    onChange={setMatchTime}
+                    options={[
+                      { value: 'unlimited', label: 'Off' },
+                      { value: '3', label: '3 min' },
+                      { value: '5', label: '5 min' },
+                    ]}
+                  />
+                  <BubblePillGroup
+                    label="Turn clock"
+                    icon={<Hourglass className="h-4 w-4" />}
+                    hint="each guess"
+                    accent={accent}
+                    value={turnTime}
+                    onChange={setTurnTime}
+                    options={[
+                      { value: 'unlimited', label: 'Off' },
+                      { value: '30', label: '30s' },
+                      { value: '60', label: '60s' },
+                    ]}
+                  />
+                  <div className="pt-1">
+                    <BubbleCta
+                      accent={accent}
+                      loading={busy}
+                      disabled={!ready}
+                      icon={night ? <Swords className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current" />}
+                      className={night ? 'fight-cta' : undefined}
+                      onClick={() => void start()}
+                    >
+                      {cta}
+                    </BubbleCta>
+                  </div>
+                </div>
+              )}
+            </WizardFrame>
           )}
         </PrintScroll>
 
-        <div className="shrink-0 border-t-2 border-ink px-5 py-4 pb-safe">
-          <button
-            type="button"
-            onClick={() => void start()}
-            disabled={!ready || busy}
-            className={cn('btn-press h-12 w-full text-base [--press:4px]', night ? 'fight-cta' : cn(ACCENT[accent].bg, ACCENT[accent].on))}
-          >
-            {night && <Swords className="h-4 w-4" aria-hidden />}
-            {cta}
-          </button>
-        </div>
         <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent={accent} title={solo ? 'Solo' : 'Multiplayer'} steps={howToSteps(solo ? 'solo' : 'multiplayer')} />
       </DialogContent>
     </Dialog>

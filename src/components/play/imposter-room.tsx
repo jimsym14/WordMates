@@ -1503,7 +1503,7 @@ function TableChatSheet({
                   <span className="px-1 text-[0.68rem] font-bold text-ink-soft">{nameOf(m.uid)}</span>
                   <span
                     className={cn(
-                      'mt-0.5 max-w-[85%] rounded-xl border-[1.5px] border-ink px-3 py-1.5 text-sm font-semibold',
+                      'mt-0.5 max-w-[85%] whitespace-pre-wrap break-words rounded-xl border-[1.5px] border-ink px-3 py-1.5 text-sm font-semibold [overflow-wrap:anywhere]',
                       mine ? 'rounded-br-sm bg-cobalt text-on-cobalt' : 'rounded-bl-sm bg-card text-ink'
                     )}
                   >

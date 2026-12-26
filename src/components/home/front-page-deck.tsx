@@ -244,7 +244,7 @@ export function FrontPageDeck({
             <ChevronLeft className="h-4 w-4" />
           </button>
 
-          <div className="flex min-w-0 items-center justify-center gap-1.5" role="tablist" aria-label="Front page cards">
+          <div className="scrollbar-none flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-1 sm:justify-center" role="tablist" aria-label="Front page cards">
             <button
               type="button"
               role="tab"
@@ -253,7 +253,7 @@ export function FrontPageDeck({
                 if (derivedSlide !== 0) chooseSlide(0);
               }}
               className={cn(
-                'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
+                'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
                 derivedSlide === 0
                   ? 'border-ink bg-ink text-paper'
                   : 'border-ink/25 bg-paper text-ink-soft hover:border-ink hover:text-ink'
@@ -277,16 +277,16 @@ export function FrontPageDeck({
                   }}
                   style={on ? { backgroundColor: event.accent[0], color: '#FFFFFF' } : undefined}
                   className={cn(
-                    'inline-flex h-6 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
+                    'inline-flex h-6 max-w-[10.5rem] shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
                     on ? 'border-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]' : 'border-ink/30 bg-paper text-ink hover:border-ink'
                   )}
                 >
                   {done ? (
-                    <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden />
+                    <Check className="h-2.5 w-2.5 shrink-0 stroke-[3]" aria-hidden />
                   ) : (
-                    <span className={cn('h-1.5 w-1.5 rounded-full', on ? 'bg-white' : 'bg-kelly')} aria-hidden />
+                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', on ? 'bg-white' : 'bg-kelly')} aria-hidden />
                   )}
-                  <span className="max-w-[9.5rem] truncate">{event.name}</span>
+                  <span className="truncate">{event.name}</span>
                 </button>
               );
             })}
