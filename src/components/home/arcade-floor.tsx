@@ -28,6 +28,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { GameBadge } from '@/components/home/game-badge';
 import { ModeArt } from '@/components/play/mode-meta';
 import { useSound } from '@/components/sound-provider';
 import {
@@ -298,11 +299,7 @@ export function ArcadeFloor({
                     </span>
 
                     <div className="hidden items-center gap-1.5 sm:flex">
-                      {g.badge && (
-                        <span className="rounded-full border-[1.5px] border-ink bg-paper px-2 py-0.5 text-[0.65rem] font-black uppercase text-ink">
-                          {g.badge}
-                        </span>
-                      )}
+                      {g.badge && <GameBadge label={g.badge} delay={idx * 140} />}
                       <ArrowRight className="h-4 w-4 text-ink transition-transform duration-150 group-hover:translate-x-1" />
                     </div>
                   </div>
@@ -318,11 +315,7 @@ export function ArcadeFloor({
                       <span className="truncate font-display text-lg font-extrabold leading-tight sm:text-xl">
                         {g.title}
                       </span>
-                      {g.badge && (
-                        <span className="shrink-0 rounded-full border-[1.5px] border-ink bg-paper px-1.5 py-0.5 text-[0.6rem] font-black uppercase text-ink sm:hidden">
-                          {g.badge}
-                        </span>
-                      )}
+                      {g.badge && <GameBadge label={g.badge} delay={idx * 140} className="sm:hidden" />}
                     </div>
                     <p className="home-mode-body mt-0.5 line-clamp-2 text-[0.82rem] leading-snug text-ink-soft">
                       {g.tagline}

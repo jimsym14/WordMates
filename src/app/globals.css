@@ -2669,3 +2669,21 @@ html.wm-keyboard .tabbar { display: none; }
     display: none;
   }
 }
+
+/* ── Game badges: lively "New" / "Timed" / "Duel" / "Party" stickers ── */
+.game-badge { transform-origin: 50% 70%; animation: badge-pop 520ms cubic-bezier(.3,1.7,.5,1) both; }
+.game-badge-new { animation: badge-pop 520ms cubic-bezier(.3,1.7,.5,1) both, badge-wiggle 3.8s ease-in-out 1.2s infinite; }
+.game-badge-new::after { content: ''; position: absolute; inset: 0; z-index: 5; pointer-events: none; background: linear-gradient(105deg, transparent 35%, hsl(0 0% 100% / 0.65) 50%, transparent 65%); transform: translateX(-130%); animation: badge-sheen 2.8s ease-in-out 0.8s infinite; }
+.game-badge-new .game-badge-icon { animation: badge-twinkle 1.6s ease-in-out infinite; }
+.game-badge-pulse { animation: badge-pop 520ms cubic-bezier(.3,1.7,.5,1) both, badge-pulse 2.4s ease-in-out 1s infinite; }
+.game-badge-tick .game-badge-icon { animation: badge-tick 3s steps(12, end) infinite; }
+@keyframes badge-pop { 0% { transform: scale(0) rotate(-24deg); opacity: 0; } 70% { transform: scale(1.18) rotate(4deg); opacity: 1; } 100% { transform: none; opacity: 1; } }
+@keyframes badge-wiggle { 0%, 82%, 100% { transform: rotate(0) scale(1); } 86% { transform: rotate(-7deg) scale(1.1); } 90% { transform: rotate(6deg) scale(1.1); } 94% { transform: rotate(-3deg) scale(1.04); } }
+@keyframes badge-sheen { 0% { transform: translateX(-130%); } 55%, 100% { transform: translateX(130%); } }
+@keyframes badge-twinkle { 0%, 100% { transform: scale(1) rotate(0); } 50% { transform: scale(1.35) rotate(90deg); } }
+@keyframes badge-pulse { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.07); } }
+@keyframes badge-tick { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) {
+  .game-badge, .game-badge-new, .game-badge-pulse, .game-badge-new .game-badge-icon, .game-badge-tick .game-badge-icon { animation: none; }
+  .game-badge-new::after { display: none; }
+}

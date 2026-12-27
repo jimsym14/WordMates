@@ -278,7 +278,7 @@ export default function BorderlinePage() {
         })}
       </div>
 
-      <main className="min-h-0 flex-1 overflow-y-auto py-3">
+      <main className="-mx-2 flex min-h-0 flex-1 flex-col overflow-y-auto px-2 pb-2 pt-2.5">
         {err && (
           <p className="mx-auto mb-2 max-w-md rounded-lg border-2 border-tomato bg-tomato/15 px-3 py-1.5 text-center text-xs font-bold text-tomato">
             {err}
@@ -286,8 +286,9 @@ export default function BorderlinePage() {
         )}
 
         {tab === 'daily' ? (
-          <div className="space-y-3">
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
             <OutlineArena
+              fit
               country={dailyCountry}
               guesses={dailyGuesses}
               hintsUsed={dailyHints}
@@ -308,11 +309,11 @@ export default function BorderlinePage() {
               }
             />
             {dailyDone && (
-              <div className="mx-auto max-w-md">
+              <div className="mx-auto w-full max-w-md shrink-0 pb-1">
                 <button
                   type="button"
                   onClick={() => void copyShare()}
-                  className="btn-press h-12 w-full bg-kelly text-base text-on-kelly [--press:3px]"
+                  className="btn-press h-11 w-full bg-kelly text-base text-on-kelly [--press:3px]"
                 >
                   {copied ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}
                   {copied ? 'Copied!' : 'Share compass result'}
@@ -321,8 +322,8 @@ export default function BorderlinePage() {
             )}
           </div>
         ) : (
-          <div className="space-y-3">
-            <div className="scrollbar-none mx-auto flex max-w-md gap-1.5 overflow-x-auto pb-1">
+          <div className="flex min-h-0 flex-1 flex-col gap-2">
+            <div className="scrollbar-none -mx-1 flex w-full max-w-md shrink-0 gap-1.5 self-center overflow-x-auto px-1 pb-1.5 pt-0.5">
               {OUTLINE_REGIONS.map((reg) => (
                 <button
                   key={reg}
@@ -342,6 +343,7 @@ export default function BorderlinePage() {
             </div>
             {endlessCountry && (
               <OutlineArena
+                fit
                 country={endlessCountry}
                 guesses={endlessGuesses}
                 hintsUsed={endlessHints}

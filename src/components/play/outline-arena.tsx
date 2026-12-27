@@ -35,6 +35,7 @@ export function OutlineArena({
   onNext,
   nextLabel = 'Next country',
   topSlot,
+  fit = false,
 }: {
   country: CountryEntry;
   guesses: OutlineGuess[];
@@ -51,6 +52,8 @@ export function OutlineArena({
   onNext?: () => void;
   nextLabel?: string;
   topSlot?: React.ReactNode;
+  /** Fill the parent's height (no page scrolling): the map shrinks to leave room for everything else. */
+  fit?: boolean;
 }) {
   const { playSound, triggerHaptic } = useSound();
   const [query, setQuery] = useState('');
@@ -99,11 +102,11 @@ export function OutlineArena({
   const hintLabel = hintsUsed === 0 ? 'Region' : hintsUsed === 1 ? 'Capital' : 'Flag';
 
   return (
-    <div className="mx-auto flex w-full max-w-md flex-col gap-3.5 pb-6">
-      {topSlot}
+    <div className={cn('mx-auto flex w-full max-w-md flex-col', fit ? 'min-h-0 flex-1 gap-2' : 'gap-3.5 pb-6')}>
+      {topSlot && <div className="shrink-0">{topSlot}</div>}
 
       {/* Top status strip */}
-      <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+      <div className="flex shrink-0 items-center justify-between gap-2 text-xs font-extrabold">
         <span className="inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-0.5">
           <span className="numeral font-black">
             {totalRounds ? `${roundIndex + 1}/${totalRounds}` : `#${roundIndex + 1}`}
@@ -116,11 +119,11 @@ export function OutlineArena({
       </div>
 
       {/* Riso Cartographer Atlas Plate */}
-      <div className="sheet board-paper game-stage overflow-hidden rounded-2xl border-2 border-ink bg-card !p-0 shadow-print">
-        <div className="relative bg-paper p-3">
+      <div className={cn('sheet board-paper game-stage flex flex-col overflow-hidden rounded-2xl border-2 border-ink bg-card !p-0 shadow-print', fit && 'min-h-[6.5rem] flex-1')}>
+        <div className={cn('relative flex flex-col bg-paper', fit ? 'min-h-0 flex-1 p-2' : 'p-3')}>
           <svg
             viewBox="0 0 240 200"
-            className="mx-auto h-44 w-full max-w-[20rem] sm:h-48"
+            className={cn('mx-auto w-full max-w-[20rem]', fit ? 'min-h-0 flex-1' : 'h-44 sm:h-48')}
             role="img"
             aria-label={done ? `${country.name} outline` : 'Mystery country outline'}
           >
@@ -145,7 +148,7 @@ export function OutlineArena({
 
           {/* Progressive hints revealed inside plate footer */}
           {(hintsUsed > 0 || done) && (
-            <div className="mt-2 flex flex-wrap items-center justify-center gap-1.5">
+            <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-1.5">
               <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink/25 bg-card px-2.5 py-0.5 text-[0.7rem] font-extrabold text-ink">
                 <Globe2 className="h-3 w-3 text-kelly" /> {country.region}
               </span>
@@ -170,10 +173,10 @@ export function OutlineArena({
         </div>
 
         {/* Hint CTA or Reveal Banner */}
-        <div className="border-t-2 border-ink bg-card p-3">
+        <div className={cn('shrink-0 border-t-2 border-ink bg-card', fit ? 'px-3 py-2' : 'p-3')}>
           {done ? (
             <div className="flex items-center gap-3">
-              <div className="h-10 w-15 shrink-0 overflow-hidden rounded border-[1.5px] border-ink bg-paper-sunk">
+              <div className="h-9 w-14 shrink-0 overflow-hidden rounded border-[1.5px] border-ink bg-paper-sunk">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
                   src={`/flags/${country.code.toLowerCase()}.svg`}
@@ -182,19 +185,19 @@ export function OutlineArena({
                 />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="flex items-center gap-1.5 font-display text-lg font-black leading-tight">
+                <p className="flex min-w-0 flex-wrap items-center gap-x-1.5 font-display text-lg font-black leading-tight">
                   {solved ? (
-                    <span className="inline-flex items-center gap-1 text-kelly">
+                    <span className="inline-flex shrink-0 items-center gap-1 text-kelly">
                       <Check className="h-4 w-4" strokeWidth={3} /> +{pointsEarned}
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-tomato">
+                    <span className="inline-flex shrink-0 items-center gap-1 text-tomato">
                       <X className="h-4 w-4" strokeWidth={3} /> Missed
                     </span>
                   )}
-                  <span className="truncate text-ink">{country.name}</span>
+                  <span className="min-w-0 truncate text-ink">{country.name}</span>
                 </p>
-                <p className="mt-0.5 line-clamp-2 text-[0.72rem] font-semibold text-ink-soft">{country.fact}</p>
+                <p className={cn('mt-0.5 text-[0.72rem] font-semibold leading-snug text-ink-soft', fit ? 'line-clamp-1' : 'line-clamp-2')}>{country.fact}</p>
               </div>
               {onNext && (
                 <button
@@ -236,7 +239,7 @@ export function OutlineArena({
 
       {/* Autocomplete Search Input */}
       {!done && (
-        <div className="relative space-y-1.5">
+        <div className="relative shrink-0">
           <div className="flex gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -247,7 +250,7 @@ export function OutlineArena({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Type a country name…"
-                className="h-12 w-full rounded-xl border-2 border-ink bg-card pl-9 pr-3 text-base font-bold outline-none placeholder:font-normal placeholder:text-ink-soft focus-visible:border-kelly disabled:opacity-60"
+                className={cn('w-full rounded-xl border-2 border-ink bg-card pl-9 pr-3 text-base font-bold outline-none placeholder:font-normal placeholder:text-ink-soft focus-visible:border-kelly disabled:opacity-60', fit ? 'h-11' : 'h-12')}
                 autoComplete="off"
                 aria-label="Guess country outline"
               />
@@ -256,14 +259,14 @@ export function OutlineArena({
               type="button"
               disabled={busy || !query.trim()}
               onClick={() => submit(suggestions[highlightIdx]?.name ?? query.trim())}
-              className="btn-press h-12 shrink-0 bg-kelly px-4 text-sm text-on-kelly [--press:3px]"
+              className={cn('btn-press shrink-0 bg-kelly px-4 text-sm text-on-kelly [--press:3px]', fit ? 'h-11' : 'h-12')}
             >
               Guess
             </button>
           </div>
 
           {suggestions.length > 0 && (
-            <ul className="sheet-flat overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
+            <ul className="absolute inset-x-0 bottom-full z-30 mb-1.5 overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
               {suggestions.map((c, idx) => (
                 <li key={c.code}>
                   <button
@@ -285,14 +288,14 @@ export function OutlineArena({
       )}
 
       {/* 6-slot Compass Radar History Table */}
-      <div className="space-y-1.5" aria-label="Guess radar history">
+      <div className={cn('shrink-0', fit ? 'space-y-1' : 'space-y-1.5')} aria-label="Guess radar history">
         {Array.from({ length: OUTLINE_MAX_TRIES }, (_, i) => {
           const g = guesses[i];
           if (!g) {
             return (
               <div
                 key={`empty-${i}`}
-                className="flex h-10 items-center justify-center rounded-lg border-2 border-dashed border-ink/20 bg-paper-sunk/40 text-xs font-bold text-ink-soft/60"
+                className={cn('flex items-center justify-center rounded-lg border-2 border-dashed border-ink/20 bg-paper-sunk/40 text-xs font-bold text-ink-soft/60', fit ? 'h-8' : 'h-10')}
               >
                 {i + 1}
               </div>
@@ -302,7 +305,8 @@ export function OutlineArena({
             <div
               key={`${g.code}-${i}`}
               className={cn(
-                'animate-press-in relative flex h-11 items-center gap-2 overflow-hidden rounded-lg border-2 border-ink px-3 text-xs font-extrabold shadow-print-sm',
+                fit ? 'h-8' : 'h-11',
+                'animate-press-in relative flex items-center gap-2 overflow-hidden rounded-lg border-2 border-ink px-3 text-xs font-extrabold shadow-print-sm',
                 g.correct ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'
               )}
             >
