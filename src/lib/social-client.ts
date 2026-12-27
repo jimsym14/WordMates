@@ -35,6 +35,7 @@ let authTokenProvider: SocialAuthTokenProvider | null = null;
 
 /** This tab's claim on the account; the server turns away writes from any other. */
 let sessionId: string | null = null;
+let cachedToken: string | null = null;
 export const SESSION_HEADER = 'x-wm-session';
 export const SESSION_REPLACED_EVENT = 'wm:session-replaced';
 
@@ -44,6 +45,15 @@ export const setSocialSessionId = (id: string | null) => {
 
 export const setSocialAuthTokenProvider = (provider: SocialAuthTokenProvider | null) => {
   authTokenProvider = provider;
+  if (!provider) {
+    cachedToken = null;
+  } else {
+    void provider()
+      .then((t) => {
+        if (t && authTokenProvider === provider) cachedToken = t;
+      })
+      .catch(() => undefined);
+  }
 };
 
 const resolveAuthHeaders = async () => {
@@ -51,6 +61,7 @@ const resolveAuthHeaders = async () => {
   try {
     const token = await authTokenProvider();
     if (!token) return null;
+    cachedToken = token;
     const headers = new Headers({
       authorization: `Bearer ${token}`,
       'x-firebase-token': token,
@@ -115,3 +126,31 @@ export const socialPost = <T>(path: string, body?: unknown) =>
   });
 
 export const socialDelete = <T>(path: string) => socialRequest<T>(path, { method: 'DELETE' });
+
+/**
+ * Fire-and-forget POST with `keepalive: true` using the cached auth token
+ * synchronously, so browsers do not cancel the beacon during `pagehide`.
+ */
+export function socialBeacon(path: string, body: unknown): void {
+  if (typeof window === 'undefined') return;
+  if (!cachedToken) {
+    void socialPost(path, body).catch(() => undefined);
+    return;
+  }
+  const headers = new Headers({
+    'Content-Type': 'application/json',
+    authorization: `Bearer ${cachedToken}`,
+    'x-firebase-token': cachedToken,
+  });
+  if (sessionId) headers.set(SESSION_HEADER, sessionId);
+  const guestName = getGuestSessionUsername();
+  if (guestName) headers.set('x-guest-name', encodeURIComponent(guestName));
+  void fetch(path, {
+    method: 'POST',
+    cache: 'no-store',
+    credentials: 'same-origin',
+    keepalive: true,
+    headers,
+    body: JSON.stringify(body),
+  }).catch(() => undefined);
+}

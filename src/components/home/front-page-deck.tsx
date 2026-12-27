@@ -16,6 +16,7 @@ import {
   type EventSeasonStatus,
   type SeasonalEvent,
 } from '@/lib/rewards/events';
+import { contrastInkForHex } from '@/lib/rewards/palettes';
 import { cn } from '@/lib/utils';
 
 type DailyRecord = { result: 'won' | 'lost'; guesses?: number };
@@ -229,77 +230,102 @@ export function FrontPageDeck({
       {totalSlides > 1 && (
         <div
           className={cn(
-            'relative z-10 mb-2.5 flex items-center justify-between gap-2 pb-2',
+            'relative z-10 mb-2.5 flex flex-col gap-1.5 pb-2',
             activeEventEntry
-              ? 'mt-1 rounded-md border-[1.5px] border-ink/25 bg-paper/90 px-2 py-1.5 backdrop-blur-[2px]'
+              ? 'mt-1 rounded-lg border-[1.5px] border-ink/25 bg-paper/92 px-2 py-1.5 backdrop-blur-[2px]'
               : 'border-b border-ink/15'
           )}
         >
-          <button
-            type="button"
-            onClick={() => stepSlide(-1)}
-            aria-label="Previous newspaper card"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
-          >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
+          <div className="flex items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => stepSlide(-1)}
+              aria-label="Previous newspaper card"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
 
-          <div className="scrollbar-none flex min-w-0 flex-1 items-center justify-start gap-1.5 overflow-x-auto px-1 sm:justify-center" role="tablist" aria-label="Front page cards">
+            {/* Centered active slide label — never overflows or collides with the arrows */}
+            <div className="flex min-w-0 flex-1 items-center justify-center">
+              {derivedSlide === 0 || !activeEventEntry ? (
+                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-ink px-3 py-0.5 text-[0.72rem] font-extrabold text-paper shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
+                  {dailyDone && <Check className="h-3 w-3 shrink-0 stroke-[3]" aria-hidden />}
+                  <span className="truncate">The Daily Word</span>
+                  <span className="numeral shrink-0 opacity-75">
+                    1/{totalSlides}
+                  </span>
+                </span>
+              ) : (
+                <span
+                  style={{
+                    backgroundColor: activeEventEntry.event.accent[0],
+                    color: contrastInkForHex(activeEventEntry.event.accent[0]),
+                  }}
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 py-0.5 text-[0.72rem] font-extrabold shadow-[1.5px_1.5px_0_var(--shadow-ink)]"
+                >
+                  {eventCompletions[activeEventIndex]?.complete ? (
+                    <Check className="h-3 w-3 shrink-0 stroke-[3]" aria-hidden />
+                  ) : (
+                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-90" aria-hidden />
+                  )}
+                  <span className="truncate">{activeEventEntry.event.name}</span>
+                  <span className="numeral shrink-0 opacity-80">
+                    {derivedSlide + 1}/{totalSlides}
+                  </span>
+                </span>
+              )}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => stepSlide(1)}
+              aria-label="Next newspaper card"
+              className="grid h-7 w-7 shrink-0 place-items-center rounded-md border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+
+          {/* Interactive pill indicators for every active card (Daily + all live seasonal events) */}
+          <div className="flex items-center justify-center gap-1.5" role="tablist" aria-label="Front page cards">
             <button
               type="button"
               role="tab"
               aria-selected={derivedSlide === 0}
+              aria-label="The Daily Word"
+              title="The Daily Word"
               onClick={() => {
                 if (derivedSlide !== 0) chooseSlide(0);
               }}
               className={cn(
-                'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
-                derivedSlide === 0
-                  ? 'border-ink bg-ink text-paper'
-                  : 'border-ink/25 bg-paper text-ink-soft hover:border-ink hover:text-ink'
+                'h-2 rounded-full border border-ink/70 transition-all duration-200',
+                derivedSlide === 0 ? 'w-6 bg-ink' : 'w-2 bg-ink/25 hover:bg-ink/50'
               )}
-            >
-              {dailyDone && <Check className="h-2.5 w-2.5 stroke-[3]" aria-hidden />}
-              <span>Daily</span>
-            </button>
+            />
             {activeEvents.map(({ event }, i) => {
               const idx = i + 1;
               const on = derivedSlide === idx;
-              const done = eventCompletions[i]?.complete ?? false;
               return (
                 <button
                   key={event.id}
                   type="button"
                   role="tab"
                   aria-selected={on}
+                  aria-label={event.name}
+                  title={event.name}
                   onClick={() => {
                     if (!on) chooseSlide(idx);
                   }}
-                  style={on ? { backgroundColor: event.accent[0], color: '#FFFFFF' } : undefined}
+                  style={{ backgroundColor: event.accent[0], opacity: on ? 1 : 0.45 }}
                   className={cn(
-                    'inline-flex h-6 max-w-[10.5rem] shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-extrabold transition-colors',
-                    on ? 'border-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]' : 'border-ink/30 bg-paper text-ink hover:border-ink'
+                    'h-2 rounded-full border border-ink/70 transition-all duration-200 hover:opacity-100',
+                    on ? 'w-6' : 'w-2'
                   )}
-                >
-                  {done ? (
-                    <Check className="h-2.5 w-2.5 shrink-0 stroke-[3]" aria-hidden />
-                  ) : (
-                    <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', on ? 'bg-white' : 'bg-kelly')} aria-hidden />
-                  )}
-                  <span className="truncate">{event.name}</span>
-                </button>
+                />
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => stepSlide(1)}
-            aria-label="Next newspaper card"
-            className="grid h-7 w-7 shrink-0 place-items-center rounded border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
         </div>
       )}
 
@@ -496,7 +522,7 @@ function LiveEventCard({
       <button
         type="button"
         onClick={onOpenEvent}
-        style={{ backgroundColor: event.accent[0], color: '#FFFFFF' }}
+        style={{ backgroundColor: event.accent[0], color: contrastInkForHex(event.accent[0]) }}
         className="btn-press group relative mt-3 h-11 w-full px-4 text-sm [--press:4px] short:mt-2.5"
       >
         <span>Preview pack & all events</span>

@@ -39,7 +39,7 @@ export function usePlay(id: string) {
   }, [refresh]);
 
   // The other player's changes arrive as a bump on the live channel; polling is only the fallback.
-  const { here, bump, shaking, setShaking } = usePlayLive(id, refresh);
+  const { here, focused, connected, bump, shaking, setShaking } = usePlayLive(id, refresh);
   const status = view?.status;
   const social = view?.style === 'pvp' || view?.style === 'coop' || view?.style === 'party';
   useEffect(() => {
@@ -49,6 +49,21 @@ export function usePlay(id: string) {
     }, 6000);
     return () => window.clearInterval(t);
   }, [status, social, refresh]);
+
+  // Immediately re-sync when returning to the tab or regaining connectivity.
+  useEffect(() => {
+    if (!id) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') void refresh();
+    };
+    const onOnline = () => void refresh();
+    document.addEventListener('visibilitychange', onVisible);
+    window.addEventListener('online', onOnline);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible);
+      window.removeEventListener('online', onOnline);
+    };
+  }, [id, refresh]);
 
   const act = useCallback(
     async (action: string, extra: Record<string, unknown> = {}) => {
@@ -92,5 +107,5 @@ export function usePlay(id: string) {
     [id, bump]
   );
 
-  return { view, error, refresh, act, sendWord, ask, sendCrosswordChat, setView, here, bump, shaking, setShaking };
+  return { view, error, refresh, act, sendWord, ask, sendCrosswordChat, setView, here, focused, connected, bump, shaking, setShaking };
 }

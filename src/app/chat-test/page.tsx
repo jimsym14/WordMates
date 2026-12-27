@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { ChatDock } from '@/components/chat-dock';
 import type { ChatContextDescriptor, ChatAvailability } from '@/types/social';
 import { useFirebase } from '@/components/firebase-provider';
+import { isGuestProfile } from '@/types/user';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/card';
@@ -23,7 +24,7 @@ export default function ChatTestPage() {
     const [testLobbyId, setTestLobbyId] = useState('test-lobby-456');
     const [activeTest, setActiveTest] = useState<'game' | 'lobby' | null>(null);
 
-    const isGuest = !user || profile?.accountType === 'guest';
+    const isGuest = !user || isGuestProfile(profile);
     const chatAvailability: ChatAvailability = isGuest ? 'guest-blocked' : 'persistent';
 
     const gameChatContext: ChatContextDescriptor = {

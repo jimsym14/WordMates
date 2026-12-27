@@ -7,12 +7,14 @@ import { useFirebase } from '@/components/firebase-provider';
 export type GamePresenceUser = {
     userId: string;
     online: boolean;
+    focused: boolean;
     lastSeen: number;
 };
 
 export function useGamePresence(gameId: string | null) {
     const { rtdb, user } = useFirebase();
     const [activePlayers, setActivePlayers] = useState<GamePresenceUser[]>([]);
+    const [connected, setConnected] = useState(true);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
@@ -23,27 +25,61 @@ export function useGamePresence(gameId: string | null) {
 
         const presenceRef = ref(rtdb, `games/${gameId}/presence/${user.uid}`);
         const gamePresenceRef = ref(rtdb, `games/${gameId}/presence`);
+        const connectedRef = ref(rtdb, '.info/connected');
 
-        // Set initial presence
-        set(presenceRef, {
-            online: true,
-            lastSeen: serverTimestamp(),
-        }).catch((err) => console.error('Failed to set game presence:', err));
+        const writePresence = (isFocused: boolean) => {
+            onDisconnect(presenceRef)
+                .remove()
+                .then(() =>
+                    set(presenceRef, {
+                        online: true,
+                        focused: isFocused,
+                        lastSeen: serverTimestamp(),
+                    })
+                )
+                .catch(() => {});
+        };
 
-        // Set disconnect handler
-        onDisconnect(presenceRef).remove();
+        const leave = () => {
+            remove(presenceRef).catch(() => {});
+        };
+
+        // Re-arm onDisconnect & presence whenever RTDB connects or reconnects after a drop.
+        const unsubConn = onValue(
+            connectedRef,
+            (snap) => {
+                const isUp = Boolean(snap.val());
+                setConnected(isUp);
+                if (isUp) {
+                    writePresence(document.visibilityState === 'visible');
+                }
+            },
+            () => {}
+        );
+
+        const onVis = () => {
+            writePresence(document.visibilityState === 'visible');
+        };
+        const onPageShow = () => {
+            writePresence(document.visibilityState === 'visible');
+        };
+
+        document.addEventListener('visibilitychange', onVis);
+        window.addEventListener('pagehide', leave);
+        window.addEventListener('pageshow', onPageShow);
 
         // Listen for all players in this game
         const unsubscribe = onValue(gamePresenceRef, (snapshot) => {
-            const data = snapshot.val() as Record<string, { online: boolean; lastSeen: number }> | null;
+            const data = snapshot.val() as Record<string, { online?: boolean; focused?: boolean; lastSeen?: number }> | null;
 
             if (!data) {
                 setActivePlayers([]);
             } else {
                 const players = Object.entries(data).map(([userId, presence]) => ({
                     userId,
-                    online: presence.online,
-                    lastSeen: presence.lastSeen,
+                    online: Boolean(presence?.online),
+                    focused: Boolean(presence?.online) && presence?.focused !== false,
+                    lastSeen: presence?.lastSeen ?? 0,
                 }));
                 setActivePlayers(players);
             }
@@ -51,16 +87,21 @@ export function useGamePresence(gameId: string | null) {
         });
 
         return () => {
-            // Cleanup: remove presence when unmounting/leaving
-            remove(presenceRef).catch(() => { });
-            onDisconnect(presenceRef).cancel();
+            document.removeEventListener('visibilitychange', onVis);
+            window.removeEventListener('pagehide', leave);
+            window.removeEventListener('pageshow', onPageShow);
+            unsubConn();
             unsubscribe();
+            leave();
+            onDisconnect(presenceRef).cancel().catch(() => {});
         };
     }, [rtdb, gameId, user]);
 
     return {
         activePlayers,
+        connected,
         loading,
-        isOpponentOnline: (opponentId: string) => activePlayers.some(p => p.userId === opponentId && p.online),
+        isOpponentOnline: (opponentId: string) => activePlayers.some((p) => p.userId === opponentId && p.online),
+        isOpponentFocused: (opponentId: string) => activePlayers.some((p) => p.userId === opponentId && p.online && p.focused),
     };
 }

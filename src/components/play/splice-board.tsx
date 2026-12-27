@@ -1,103 +1,271 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Check } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
-import { pieceCells, spliceRuns, type SplicePiece, type SpliceBoard as SpliceBoardT } from '@/lib/play/engine';
+import { pieceCells, spliceRuns, type SpliceBoard as SpliceBoardT, type SplicePiece } from '@/lib/play/engine';
+import { wordPoints } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
 
 import { FoundList, useVerdict, VerdictChip, type BoardProps } from './board-kit';
 
+type GhostState = {
+  id: number;
+  x: number;
+  y: number;
+  ok: boolean;
+  /** Preview of what dropping here creates: 'new' (unfound valid word), 'repeat' (already-found word), or 'none'. */
+  preview: 'new' | 'repeat' | 'none';
+  previewPts?: number;
+};
+
 /**
- * Splice: drag blocks around the tray. Any across or down run of three or more
- * letters that makes a word scores the moment it forms.
- * Holding a block lifts it off the tray; it follows the finger and drops into
- * the nearest free spot (or springs back). Without a pointer: Tab to a block,
- * arrow keys slide it.
+ * Splice: drag blocks around the tray. Any across or down run of 3+ letters scores the moment it forms.
+ *   - Brand-new approved words burst in vivid kelly green (+pts)
+ *   - Already-found words stay highlighted in a distinct amber/sun claimed color (never green again!)
+ *   - Silky 60/120fps direct-DOM GPU dragging with synchronous `ghostRef` & nearest-free-slot snapping
  */
 export function SpliceBoard({ board, found, team, dict, disabled, onWord }: BoardProps<SpliceBoardT>) {
-  const { playCue, playSound } = useSound();
+  const { playCue, playSound, triggerHaptic } = useSound();
   const { chip, show } = useVerdict();
   const [pieces, setPieces] = useState<SplicePiece[]>(board.pieces);
-  const [lift, setLift] = useState<{ id: number; ox: number; oy: number } | null>(null);
-  const [ghost, setGhost] = useState<{ id: number; x: number; y: number; ok: boolean } | null>(null);
+  const piecesRef = useRef<SplicePiece[]>(board.pieces);
+  const [heldId, setHeldId] = useState<number | null>(null);
+  const [ghost, setGhost] = useState<GhostState | null>(null);
+  const [freshWords, setFreshWords] = useState<Set<string>>(() => new Set());
+
   const trayRef = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
-  const sent = useRef(new Set<string>());
+  const rectRef = useRef<DOMRect | null>(null);
+  const pieceElsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
+  const dragRef = useRef<{ id: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const ghostRef = useRef<GhostState | null>(null);
+  const sentRef = useRef(new Set<string>());
+  const freshTimersRef = useRef<Map<string, number>>(new Map());
+
+  const foundSet = useMemo(() => new Set(found), [found]);
+  const teamSet = useMemo(() => new Set(team), [team]);
+
+  useEffect(() => {
+    piecesRef.current = pieces;
+  }, [pieces]);
+
+  useEffect(() => {
+    const timers = freshTimersRef.current;
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, []);
+
+  const flashFreshWord = useCallback((w: string) => {
+    setFreshWords((prev) => {
+      const next = new Set(prev);
+      next.add(w);
+      return next;
+    });
+    const old = freshTimersRef.current.get(w);
+    if (old) window.clearTimeout(old);
+    const t = window.setTimeout(() => {
+      freshTimersRef.current.delete(w);
+      setFreshWords((prev) => {
+        if (!prev.has(w)) return prev;
+        const next = new Set(prev);
+        next.delete(w);
+        return next;
+      });
+    }, 900);
+    freshTimersRef.current.set(w, t);
+  }, []);
 
   const runs = useMemo(() => spliceRuns(board, pieces), [board, pieces]);
-  const liveCells = useMemo(() => {
-    const s = new Set<string>();
-    for (const r of runs) if (dict?.has(r.word)) r.cells.forEach((c) => s.add(c));
-    return s;
-  }, [runs, dict]);
 
-  // Score new words as soon as they form.
+  // Separate cells into brand-new approved words (kelly green) vs already-found words (distinct amber/sun)!
+  const { freshCells, claimedCells } = useMemo(() => {
+    const fresh = new Set<string>();
+    const claimed = new Set<string>();
+    if (!dict) return { freshCells: fresh, claimedCells: claimed };
+    for (const r of runs) {
+      if (!dict.has(r.word)) continue;
+      const isAlready = foundSet.has(r.word) || teamSet.has(r.word);
+      if (freshWords.has(r.word) || !isAlready) {
+        r.cells.forEach((c) => fresh.add(c));
+      } else {
+        r.cells.forEach((c) => claimed.add(c));
+      }
+    }
+    return { freshCells: fresh, claimedCells: claimed };
+  }, [runs, dict, foundSet, teamSet, freshWords]);
+
+  // Score newly formed words immediately.
   useEffect(() => {
     if (disabled || !dict) return;
     for (const r of runs) {
-      if (!dict.has(r.word) || found.includes(r.word) || team.includes(r.word) || sent.current.has(r.word)) continue;
-      sent.current.add(r.word);
+      if (!dict.has(r.word) || foundSet.has(r.word) || teamSet.has(r.word) || sentRef.current.has(r.word)) continue;
+      sentRef.current.add(r.word);
+      flashFreshWord(r.word);
       void onWord(r.word).then((v) => {
         if (v === 'ok' || v === 'teammate') show(r.word, v);
       });
     }
-  }, [runs, dict, found, team, disabled, onWord, show]);
+  }, [runs, dict, foundSet, teamSet, disabled, onWord, show, flashFreshWord]);
 
-  const occupied = (except: number) => {
-    const s = new Set<string>();
-    for (const p of pieces) if (p.id !== except) for (const [x, y] of pieceCells(p)) s.add(`${x},${y}`);
-    return s;
-  };
-  const fits = (p: SplicePiece, x: number, y: number) => {
-    const occ = occupied(p.id);
-    return pieceCells({ ...p, x, y }).every(([cx, cy]) => cx >= 0 && cy >= 0 && cx < board.cols && cy < board.rows && !occ.has(`${cx},${cy}`));
-  };
-  const move = (id: number, x: number, y: number) => {
-    const p = pieces.find((q) => q.id === id);
-    if (!p || !fits(p, x, y)) return false;
-    setPieces((ps) => ps.map((q) => (q.id === id ? { ...q, x, y } : q)));
-    playSound('tap');
-    return true;
-  };
+  const fitsOn = useCallback(
+    (all: SplicePiece[], p: SplicePiece, x: number, y: number) => {
+      const occ = new Set<string>();
+      for (const other of all) {
+        if (other.id !== p.id) {
+          for (const [cx, cy] of pieceCells(other)) occ.add(`${cx},${cy}`);
+        }
+      }
+      return pieceCells({ ...p, x, y }).every(
+        ([cx, cy]) => cx >= 0 && cy >= 0 && cx < board.cols && cy < board.rows && !occ.has(`${cx},${cy}`)
+      );
+    },
+    [board.cols, board.rows]
+  );
+
+  /** Snap smoothly to the exact target cell, or the closest valid free neighbor within 1 cell. */
+  const findBestDrop = useCallback(
+    (all: SplicePiece[], p: SplicePiece, fx: number, fy: number): { x: number; y: number; ok: boolean } => {
+      const w = p.letters.length === 2 && p.dir === 'h' ? 2 : 1;
+      const h = p.letters.length === 2 && p.dir === 'v' ? 2 : 1;
+      const clampedX = Math.min(board.cols - w, Math.max(0, Math.round(fx)));
+      const clampedY = Math.min(board.rows - h, Math.max(0, Math.round(fy)));
+      if (fitsOn(all, p, clampedX, clampedY)) {
+        return { x: clampedX, y: clampedY, ok: true };
+      }
+      let best: { x: number; y: number; d: number } | null = null;
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dx = -1; dx <= 1; dx++) {
+          if (dx === 0 && dy === 0) continue;
+          const nx = clampedX + dx;
+          const ny = clampedY + dy;
+          if (nx < 0 || ny < 0 || nx > board.cols - w || ny > board.rows - h) continue;
+          if (!fitsOn(all, p, nx, ny)) continue;
+          const d = Math.hypot(nx - fx, ny - fy);
+          if (!best || d < best.d) best = { x: nx, y: ny, d };
+        }
+      }
+      if (best) return { x: best.x, y: best.y, ok: true };
+      return { x: clampedX, y: clampedY, ok: false };
+    },
+    [board.cols, board.rows, fitsOn]
+  );
+
+  /** Evaluate whether placing `p` at `(x, y)` forms a brand-new word or only already-found words. */
+  const previewDrop = useCallback(
+    (all: SplicePiece[], p: SplicePiece, x: number, y: number): { preview: 'new' | 'repeat' | 'none'; previewPts?: number } => {
+      if (!dict) return { preview: 'none' };
+      const hypothetical = all.map((q) => (q.id === p.id ? { ...q, x, y } : q));
+      const nextRuns = spliceRuns(board, hypothetical);
+      const touchedCells = new Set(pieceCells({ ...p, x, y }).map(([cx, cy]) => `${cx},${cy}`));
+      let bestNewPts = 0;
+      let hitRepeat = false;
+      for (const r of nextRuns) {
+        if (!dict.has(r.word)) continue;
+        if (!r.cells.some((c) => touchedCells.has(c))) continue;
+        if (foundSet.has(r.word) || teamSet.has(r.word)) {
+          hitRepeat = true;
+        } else {
+          bestNewPts = Math.max(bestNewPts, wordPoints(r.word.length));
+        }
+      }
+      if (bestNewPts > 0) return { preview: 'new', previewPts: bestNewPts };
+      if (hitRepeat) return { preview: 'repeat' };
+      return { preview: 'none' };
+    },
+    [board, dict, foundSet, teamSet]
+  );
+
+  const commitMove = useCallback(
+    (id: number, x: number, y: number) => {
+      const cur = piecesRef.current;
+      const p = cur.find((q) => q.id === id);
+      if (!p || !fitsOn(cur, p, x, y)) return false;
+      const changed = p.x !== x || p.y !== y;
+      const next = cur.map((q) => (q.id === id ? { ...q, x, y } : q));
+      piecesRef.current = next;
+      setPieces(next);
+      if (changed) {
+        playSound('tap');
+        triggerHaptic('light');
+      }
+      return true;
+    },
+    [fitsOn, playSound, triggerHaptic]
+  );
 
   const cellFromPoint = (clientX: number, clientY: number) => {
-    const r = trayRef.current!.getBoundingClientRect();
-    return { x: ((clientX - r.left) / r.width) * board.cols, y: ((clientY - r.top) / r.height) * board.rows };
+    const r = rectRef.current ?? trayRef.current!.getBoundingClientRect();
+    return {
+      x: ((clientX - r.left) / r.width) * board.cols,
+      y: ((clientY - r.top) / r.height) * board.rows,
+    };
   };
 
-  const onPieceDown = (e: React.PointerEvent, p: SplicePiece) => {
+  const resetElTransform = (id: number) => {
+    const el = pieceElsRef.current.get(id);
+    if (el) el.style.transform = '';
+  };
+
+  const onPieceDown = (e: React.PointerEvent<HTMLButtonElement>, p: SplicePiece) => {
     if (disabled) return;
     e.stopPropagation();
+    e.preventDefault();
+    rectRef.current = trayRef.current?.getBoundingClientRect() ?? null;
     try {
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
       /* pointer already gone */
     }
     const c = cellFromPoint(e.clientX, e.clientY);
-    drag.current = { id: p.id, dx: c.x - p.x, dy: c.y - p.y, sx: e.clientX, sy: e.clientY, moved: false };
-    setLift({ id: p.id, ox: 0, oy: 0 });
+    dragRef.current = { id: p.id, dx: c.x - p.x, dy: c.y - p.y, sx: e.clientX, sy: e.clientY, moved: false };
+    ghostRef.current = null;
+    setHeldId(p.id);
+    e.currentTarget.style.transform = 'translate3d(0px, -6px, 0) scale(1.08) rotate(-1.5deg)';
     playCue({ kind: 'cursor' });
+    triggerHaptic('light');
   };
-  const onPieceMove = (e: React.PointerEvent) => {
-    const d = drag.current;
+
+  const onPieceMove = (e: React.PointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
     if (!d) return;
-    setLift({ id: d.id, ox: e.clientX - d.sx, oy: e.clientY - d.sy });
-    if (!d.moved && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 6) return;
+    e.preventDefault();
+    const ox = e.clientX - d.sx;
+    const oy = e.clientY - d.sy;
+    const el = pieceElsRef.current.get(d.id);
+    if (el) {
+      el.style.transform = `translate3d(${ox}px, ${oy - 6}px, 0) scale(1.08) rotate(-1.5deg)`;
+    }
+    if (!d.moved && Math.hypot(ox, oy) < 4) return;
     d.moved = true;
+
     const c = cellFromPoint(e.clientX, e.clientY);
-    const x = Math.round(c.x - d.dx);
-    const y = Math.round(c.y - d.dy);
-    const p = pieces.find((q) => q.id === d.id)!;
-    setGhost({ id: d.id, x, y, ok: fits(p, x, y) });
+    const cur = piecesRef.current;
+    const p = cur.find((q) => q.id === d.id);
+    if (!p) return;
+
+    const drop = findBestDrop(cur, p, c.x - d.dx, c.y - d.dy);
+    const prevGhost = ghostRef.current;
+    if (prevGhost && prevGhost.id === d.id && prevGhost.x === drop.x && prevGhost.y === drop.y && prevGhost.ok === drop.ok) {
+      return;
+    }
+    const prevMeta = drop.ok ? previewDrop(cur, p, drop.x, drop.y) : { preview: 'none' as const };
+    const nextGhost: GhostState = { id: d.id, x: drop.x, y: drop.y, ok: drop.ok, ...prevMeta };
+    ghostRef.current = nextGhost;
+    setGhost(nextGhost);
   };
+
   const onPieceUp = () => {
-    const d = drag.current;
-    drag.current = null;
-    setLift(null);
-    if (!d) return;
-    if (d.moved && ghost?.ok) move(d.id, ghost.x, ghost.y);
+    const d = dragRef.current;
+    const g = ghostRef.current;
+    dragRef.current = null;
+    ghostRef.current = null;
+    if (d) resetElTransform(d.id);
+    setHeldId(null);
     setGhost(null);
+    if (!d) return;
+    if (d.moved && g?.ok) {
+      commitMove(d.id, g.x, g.y);
+    }
   };
 
   const onPieceKey = (e: React.KeyboardEvent, p: SplicePiece) => {
@@ -105,26 +273,28 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
     const s = step[e.key];
     if (!s || disabled) return;
     e.preventDefault();
-    // Slide past other blocks to the next free spot in that direction.
-    for (let k = 1; k < Math.max(board.cols, board.rows); k++) if (move(p.id, p.x + s[0] * k, p.y + s[1] * k)) return;
+    for (let k = 1; k < Math.max(board.cols, board.rows); k++) {
+      if (commitMove(p.id, p.x + s[0] * k, p.y + s[1] * k)) return;
+    }
     playCue({ kind: 'invalid' });
   };
 
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-2.5">
       <VerdictChip chip={chip} />
+
       <div
         ref={trayRef}
-        className="board-paper relative w-[min(92vw,26rem)] touch-none select-none rounded-xl border-2 border-ink bg-paper-sunk shadow-print"
+        className="board-paper relative w-[min(92vw,26rem)] touch-none select-none rounded-2xl border-2 border-ink bg-paper-sunk shadow-print [-webkit-touch-callout:none]"
         style={{ aspectRatio: `${board.cols} / ${board.rows}` }}
         role="application"
-        aria-label="Letter tray. Tab to a block and use the arrow keys to move it."
+        aria-label="Letter tray. Drag blocks or tab to a block and use arrow keys to move it."
       >
-        {/* Cell guides, over whatever paper the tray is printed on */}
+        {/* Cell guides */}
         <div
-          className="pointer-events-none absolute inset-0 rounded-[10px]"
+          className="pointer-events-none absolute inset-0 rounded-[14px]"
           aria-hidden
           style={{
             backgroundImage:
@@ -132,25 +302,53 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
             backgroundSize: `${100 / board.cols}% ${100 / board.rows}%`,
           }}
         />
-        {ghost && (
-          <div
-            className={cn('pointer-events-none absolute rounded-md border-2 border-dashed', ghost.ok ? 'border-ink bg-ink/10' : 'border-tomato bg-tomato/10')}
-            style={(() => {
-              const p = pieces.find((q) => q.id === ghost.id)!;
-              const w = p.letters.length === 2 && p.dir === 'h' ? 2 : 1;
-              const h = p.letters.length === 2 && p.dir === 'v' ? 2 : 1;
-              return { left: pct(ghost.x, board.cols), top: pct(ghost.y, board.rows), width: pct(w, board.cols), height: pct(h, board.rows) };
-            })()}
-          />
-        )}
+
+        {/* Drop target ghost with live new-word vs already-found preview */}
+        {ghost && (() => {
+          const p = pieces.find((q) => q.id === ghost.id);
+          if (!p) return null;
+          const w = p.letters.length === 2 && p.dir === 'h' ? 2 : 1;
+          const h = p.letters.length === 2 && p.dir === 'v' ? 2 : 1;
+          return (
+            <div
+              className={cn(
+                'pointer-events-none absolute z-10 flex items-center justify-center rounded-xl border-2 border-dashed transition-[left,top,background-color,border-color] duration-75',
+                !ghost.ok
+                  ? 'border-tomato bg-tomato/15'
+                  : ghost.preview === 'new'
+                    ? 'border-kelly bg-kelly/25 shadow-[0_0_12px_hsl(var(--kelly)/0.45)]'
+                    : ghost.preview === 'repeat'
+                      ? 'border-sun bg-sun/25'
+                      : 'border-cobalt bg-cobalt/15'
+              )}
+              style={{
+                left: pct(ghost.x, board.cols),
+                top: pct(ghost.y, board.rows),
+                width: pct(w, board.cols),
+                height: pct(h, board.rows),
+              }}
+            >
+              {ghost.ok && ghost.preview === 'new' && ghost.previewPts && (
+                <span className="numeral rounded-full border border-ink bg-kelly px-1.5 py-0.5 text-[0.65rem] font-black text-on-kelly shadow-sm">
+                  +{ghost.previewPts}
+                </span>
+              )}
+            </div>
+          );
+        })()}
+
         {pieces.map((p) => {
           const w = p.letters.length === 2 && p.dir === 'h' ? 2 : 1;
           const h = p.letters.length === 2 && p.dir === 'v' ? 2 : 1;
           const cells = pieceCells(p);
-          const held = lift?.id === p.id ? lift : null;
+          const isHeld = heldId === p.id;
           return (
             <button
               key={p.id}
+              ref={(el) => {
+                if (el) pieceElsRef.current.set(p.id, el);
+                else pieceElsRef.current.delete(p.id);
+              }}
               type="button"
               onPointerDown={(e) => onPieceDown(e, p)}
               onPointerMove={onPieceMove}
@@ -161,42 +359,65 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
               className={cn(
                 'absolute flex touch-none p-[2px] focus-visible:z-10',
                 h === 2 ? 'flex-col' : 'flex-row',
-                held ? 'z-20 cursor-grabbing' : 'cursor-grab transition-[left,top,transform] duration-150 ease-out'
+                isHeld
+                  ? 'z-30 cursor-grabbing will-change-transform'
+                  : 'z-20 cursor-grab transition-[left,top,transform] duration-150 ease-[cubic-bezier(.22,1.28,.36,1)]'
               )}
               style={{
                 left: pct(p.x, board.cols),
                 top: pct(p.y, board.rows),
                 width: pct(w, board.cols),
                 height: pct(h, board.rows),
-                transform: held ? `translate(${held.ox}px, ${held.oy - 6}px) scale(1.1) rotate(-2deg)` : undefined,
               }}
             >
               <span
                 className={cn(
-                  'flex h-full w-full overflow-hidden rounded-md border-2 border-ink transition-shadow duration-150',
+                  'flex h-full w-full overflow-hidden rounded-lg border-2 border-ink transition-shadow duration-150',
                   h === 2 ? 'flex-col' : 'flex-row',
-                  held ? 'shadow-[6px_10px_0_var(--shadow-ink)]' : 'shadow-[2px_2px_0_var(--shadow-ink)]'
+                  isHeld ? 'shadow-[6px_12px_0_var(--shadow-ink)]' : 'shadow-[2px_3px_0_var(--shadow-ink)]'
                 )}
               >
-                {cells.map(([cx, cy, ch], k) => (
-                  <span
-                    key={k}
-                    className={cn(
-                      'grid flex-1 place-items-center font-display text-[clamp(1rem,5vw,1.45rem)] font-black uppercase',
-                      liveCells.has(`${cx},${cy}`) ? 'bg-kelly text-on-kelly' : 'bg-card text-ink',
-                      k === 1 && (h === 2 ? 'border-t-[1.5px] border-ink/40' : 'border-l-[1.5px] border-ink/40')
-                    )}
-                  >
-                    {ch}
-                  </span>
-                ))}
+                {cells.map(([cx, cy, ch], k) => {
+                  const key = `${cx},${cy}`;
+                  const isFresh = !isHeld && freshCells.has(key);
+                  const isClaimed = !isHeld && !isFresh && claimedCells.has(key);
+                  return (
+                    <span
+                      key={k}
+                      className={cn(
+                        'relative grid flex-1 place-items-center font-display text-[clamp(1rem,5vw,1.45rem)] font-black uppercase transition-colors duration-200',
+                        isFresh
+                          ? 'animate-[tile-boing_300ms_ease-out] bg-kelly text-on-kelly'
+                          : isClaimed
+                            ? 'bg-sun/35 text-ink dark:bg-sun/25'
+                            : 'bg-card text-ink',
+                        k === 1 && (h === 2 ? 'border-t-[1.5px] border-ink/40' : 'border-l-[1.5px] border-ink/40')
+                      )}
+                    >
+                      {ch}
+                      {isClaimed && (
+                        <Check className="pointer-events-none absolute right-0.5 top-0.5 h-2.5 w-2.5 text-[hsl(var(--sun-text))]" strokeWidth={3.5} aria-hidden />
+                      )}
+                    </span>
+                  );
+                })}
               </span>
             </button>
           );
         })}
       </div>
-      <p className="text-xs text-ink-soft">Hold a block and slide it. Green words count across or down.</p>
-      <FoundList words={found} team={team} className="mt-2 max-w-md" />
+
+      {/* Clear color legend so players immediately understand green = new, amber = already found */}
+      <div className="flex flex-wrap items-center justify-center gap-3 text-[0.72rem] font-bold text-ink-soft">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded border border-ink bg-kelly" aria-hidden /> New word
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-3 w-3 rounded border border-ink bg-sun/45" aria-hidden /> Already found
+        </span>
+      </div>
+
+      <FoundList words={found} team={team} className="mt-1 max-w-md" />
     </div>
   );
 }

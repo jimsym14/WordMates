@@ -32,6 +32,8 @@ export interface BannerPlayer {
   pending?: boolean;
   /** True = has the game open now, false = seated but away, undefined = unknown (no dot). */
   here?: boolean;
+  /** True = actively viewing this tab; false (when here is true) = switched tabs/apps. */
+  focused?: boolean;
   /** Their turn right now. */
   active?: boolean;
   score?: number;
@@ -160,9 +162,22 @@ export function GameBanner({
               >
                 {p.here !== undefined && (
                   <span
-                    className={cn('h-2 w-2 shrink-0 rounded-full', p.here ? 'bg-kelly' : 'border-[1.5px] border-current bg-transparent opacity-60')}
-                    title={p.here ? 'Has the game open' : 'Away'}
-                    aria-label={p.here ? 'online' : 'away'}
+                    className={cn(
+                      'h-2 w-2 shrink-0 rounded-full',
+                      p.here
+                        ? p.focused === false
+                          ? 'bg-sun'
+                          : 'bg-kelly'
+                        : 'border-[1.5px] border-current bg-transparent opacity-60'
+                    )}
+                    title={
+                      p.here
+                        ? p.focused === false
+                          ? 'Switched tabs'
+                          : 'Has the game open'
+                        : 'Offline'
+                    }
+                    aria-label={p.here ? (p.focused === false ? 'tabbed out' : 'online') : 'offline'}
                   />
                 )}
                 <span className="max-w-[7.5rem] truncate">{p.name}</span>
@@ -205,7 +220,8 @@ function Seat({ p, side }: { p: BannerPlayer; side: 'left' | 'right' }) {
   const looks = useLooks(p.bot || p.pending ? null : p.uid);
   const nameRef = useFitText<HTMLSpanElement>(p.label ?? (typeof p.name === 'string' ? p.name : p.id), { minPx: 10.5 });
   const right = side === 'right';
-  const sub = p.clock ?? (!p.pending && p.here === false ? 'Away' : null);
+  const awayLabel = !p.pending && p.here === false ? 'Offline' : !p.pending && p.here === true && p.focused === false ? 'Tabbed out' : null;
+  const sub = p.clock ?? awayLabel;
   return (
     <div
       className={cn(

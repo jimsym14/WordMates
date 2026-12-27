@@ -365,23 +365,38 @@ export function FirebaseProvider({ children }: { children: ReactNode }) {
       releaseSessionLockIfNeeded();
     };
 
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted || (!sessionIdRef.current && user && !user.isAnonymous && !sessionLocksDisabled)) {
+        setNextClaimForced(false);
+        setSessionAttempt((attempt) => attempt + 1);
+      }
+    };
+
     window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
     window.addEventListener('beforeunload', handlePageHide);
 
     return () => {
       window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
       window.removeEventListener('beforeunload', handlePageHide);
     };
-  }, [releaseSessionLockIfNeeded]);
+  }, [releaseSessionLockIfNeeded, sessionLocksDisabled, user]);
 
   useEffect(() => {
     if (typeof document === 'undefined') return;
     const handleVisibility = () => {
-      if (document.visibilityState === 'visible') beat();
+      if (document.visibilityState !== 'visible') return;
+      if (!sessionIdRef.current && user && !user.isAnonymous && !sessionLocksDisabled) {
+        setNextClaimForced(false);
+        setSessionAttempt((attempt) => attempt + 1);
+        return;
+      }
+      beat();
     };
     document.addEventListener('visibilitychange', handleVisibility);
     return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, [beat]);
+  }, [beat, sessionLocksDisabled, user]);
 
   useEffect(() => {
     if (!user) return;

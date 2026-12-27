@@ -1,89 +1,171 @@
 'use client';
 
-import { useCallback, useEffect, useState, type CSSProperties } from 'react';
-import { CornerDownLeft, Delete, Shuffle } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
+import { CornerDownLeft, Delete, RotateCcw, Shuffle } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
 import type { RackBoard as RackBoardT } from '@/lib/play/engine';
+import { wordPoints } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
 
-import { FoundList, LetterTile, useVerdict, VerdictChip, type BoardProps } from './board-kit';
+import { FoundList, useVerdict, VerdictChip, type BoardProps } from './board-kit';
 
 /**
- * Rack: tap (or type) letters from the six on the rack, Enter to score the word.
- * The word row stays neutral while you build: it only turns green once a word counts.
- * Tap a letter in the word to take it back out. Tapping a used tile on the rack does nothing.
+ * Rack: instant leading-edge tap (or type) letters from the six on the rack, Enter to score.
+ * Built to feel effortless and snappy:
+ *   - `onPointerDown` + synchronous `pickedRef` so rapid multi-taps fire at 0ms with zero drops
+ *   - Tap a used tile on the rack to toggle it right back, or tap a letter in the word row
+ *   - Animated spring layout Shuffle
+ *   - Clear green (+pts) for valid NEW words vs distinct amber ("Found") for already-found words
+ *   - Zero lockout on submit: valid words clear immediately for the next word; rejected words
+ *     auto-clear the moment you tap any new letter
  */
-export function RackBoard({ board, found, team, disabled, onWord }: BoardProps<RackBoardT>) {
-  const { playCue, playSound } = useSound();
+export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardProps<RackBoardT>) {
+  const { playCue, playSound, triggerHaptic } = useSound();
   const { chip, show } = useVerdict();
-  const [order, setOrder] = useState(() => board.letters.map((_, i) => i));
-  const [picked, setPicked] = useState<number[]>([]); // indexes into board.letters
-  const [shake, setShake] = useState(0);
-  const [scored, setScored] = useState<{ id: number; word: string } | null>(null);
-  const word = picked.map((i) => board.letters[i]).join('');
+  const reduced = useReducedMotion();
 
-  const unpick = useCallback(
+  const [order, setOrder] = useState(() => board.letters.map((_, i) => i));
+  const [picked, setPicked] = useState<number[]>([]);
+  const pickedRef = useRef<number[]>([]);
+  const staleRejectRef = useRef(false);
+  const [shake, setShake] = useState(0);
+  const [burst, setBurst] = useState<{ id: number; word: string } | null>(null);
+  const burstTimerRef = useRef<number | null>(null);
+
+  const foundSet = useMemo(() => new Set(found), [found]);
+  const teamSet = useMemo(() => new Set(team), [team]);
+
+  const word = picked.map((i) => board.letters[i]).join('');
+  const known = word.length >= 3 && Boolean(dict?.has(word));
+  const alreadyFound = known && (foundSet.has(word) || teamSet.has(word));
+  const isNew = known && !alreadyFound;
+
+  useEffect(() => {
+    return () => {
+      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
+    };
+  }, []);
+
+  const setPickedSync = useCallback((next: number[]) => {
+    pickedRef.current = next;
+    setPicked(next);
+  }, []);
+
+  const unpickAt = useCallback(
     (pos: number) => {
-      if (disabled || pos >= picked.length) return;
+      if (disabled) return;
+      const cur = pickedRef.current;
+      if (pos < 0 || pos >= cur.length) return;
+      staleRejectRef.current = false;
       playCue({ kind: 'erase' });
-      setPicked((p) => p.filter((_, k) => k !== pos));
+      triggerHaptic('light');
+      setPickedSync(cur.filter((_, k) => k !== pos));
     },
-    [disabled, picked.length, playCue]
+    [disabled, playCue, triggerHaptic, setPickedSync]
   );
 
-  const pick = useCallback(
+  const tapRackTile = useCallback(
     (i: number) => {
       if (disabled) return;
-      if (picked.includes(i)) return; // a used tile stays put; take letters out from the word row
-      setScored(null);
-      playCue({ kind: 'type', index: picked.length });
-      setPicked((p) => [...p, i]);
+      // If the previous word was just rejected, immediately start fresh with this tap!
+      if (staleRejectRef.current) {
+        staleRejectRef.current = false;
+        playCue({ kind: 'type', index: 0 });
+        triggerHaptic('light');
+        setPickedSync([i]);
+        return;
+      }
+      const cur = pickedRef.current;
+      const existing = cur.indexOf(i);
+      if (existing >= 0) {
+        // Toggle back onto the rack immediately
+        playCue({ kind: 'erase' });
+        triggerHaptic('light');
+        setPickedSync(cur.filter((_, k) => k !== existing));
+        return;
+      }
+      playCue({ kind: 'type', index: cur.length });
+      triggerHaptic('light');
+      setPickedSync([...cur, i]);
     },
-    [disabled, picked, playCue]
+    [disabled, playCue, triggerHaptic, setPickedSync]
   );
 
   const clear = useCallback(() => {
-    if (!picked.length) return;
+    staleRejectRef.current = false;
+    if (!pickedRef.current.length) return;
     playCue({ kind: 'erase' });
-    setPicked([]);
-  }, [picked.length, playCue]);
+    triggerHaptic('light');
+    setPickedSync([]);
+  }, [playCue, triggerHaptic, setPickedSync]);
 
   const back = useCallback(() => {
-    if (!picked.length) return;
+    if (staleRejectRef.current) {
+      staleRejectRef.current = false;
+      setPickedSync([]);
+      playCue({ kind: 'erase' });
+      return;
+    }
+    const cur = pickedRef.current;
+    if (!cur.length) return;
     playCue({ kind: 'erase' });
-    setPicked((p) => p.slice(0, -1));
-  }, [picked.length, playCue]);
+    triggerHaptic('light');
+    setPickedSync(cur.slice(0, -1));
+  }, [playCue, triggerHaptic, setPickedSync]);
 
   const shuffle = useCallback(() => {
+    if (disabled) return;
     playSound('click_pallo');
-    setOrder((o) => [...o].sort(() => Math.random() - 0.5));
-  }, [playSound]);
+    triggerHaptic('light');
+    setOrder((prev) => {
+      const next = [...prev];
+      // Fisher-Yates ensuring it actually moves at least two tiles
+      for (let i = next.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [next[i], next[j]] = [next[j], next[i]];
+      }
+      if (next.every((v, idx) => v === prev[idx]) && next.length > 1) {
+        [next[0], next[1]] = [next[1], next[0]];
+      }
+      return next;
+    });
+  }, [disabled, playSound, triggerHaptic]);
 
   const submit = useCallback(async () => {
-    if (disabled || !word) return;
-    if (word.length < 3) {
-      show(word, 'short');
+    const cur = pickedRef.current;
+    if (disabled || !cur.length) return;
+    const w = cur.map((i) => board.letters[i]).join('');
+    if (w.length < 3) {
+      show(w, 'short');
+      staleRejectRef.current = true;
       setShake((s) => s + 1);
       return;
     }
-    const w = word;
+    // Optimistically clear immediately when we already know it's a valid new word so 0ms lockout!
+    const willAccept = Boolean(dict?.has(w)) && !foundSet.has(w) && !teamSet.has(w);
+    if (willAccept) {
+      staleRejectRef.current = false;
+      setPickedSync([]);
+      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
+      setBurst({ id: Date.now(), word: w });
+      burstTimerRef.current = window.setTimeout(() => setBurst(null), 520);
+    }
     const v = await onWord(w);
     show(w, v);
     if (v === 'ok') {
-      setScored({ id: Date.now(), word: w });
-      setPicked([]);
-    } else setShake((s) => s + 1);
-  }, [disabled, word, onWord, show]);
+      if (!willAccept) {
+        staleRejectRef.current = false;
+        setPickedSync([]);
+      }
+    } else {
+      staleRejectRef.current = true;
+      setShake((s) => s + 1);
+    }
+  }, [disabled, board.letters, dict, foundSet, teamSet, onWord, show, setPickedSync]);
 
-  // The green "it counted" row fades after a moment.
-  useEffect(() => {
-    if (!scored) return;
-    const t = window.setTimeout(() => setScored(null), 650);
-    return () => window.clearTimeout(t);
-  }, [scored]);
-
-  // Physical keyboard: letters pick the first free matching tile.
+  // Physical keyboard support (zero stale closures via pickedRef)
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (disabled || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -92,97 +174,188 @@ export function RackBoard({ board, found, team, disabled, onWord }: BoardProps<R
       if (e.key === 'Enter') {
         e.preventDefault();
         void submit();
-      } else if (e.key === 'Backspace') back();
-      else if (e.key === 'Escape') clear();
-      else if (e.key === ' ') {
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        back();
+      } else if (e.key === 'Escape') {
+        clear();
+      } else if (e.key === ' ') {
         e.preventDefault();
         shuffle();
       } else if (/^[a-z]$/i.test(e.key)) {
         const ch = e.key.toLowerCase();
-        const i = order.find((j) => board.letters[j] === ch && !picked.includes(j));
-        if (i !== undefined) pick(i);
+        const active = staleRejectRef.current ? [] : pickedRef.current;
+        const i = order.find((j) => board.letters[j] === ch && !active.includes(j));
+        if (i !== undefined) tapRackTile(i);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [disabled, submit, back, clear, shuffle, order, board.letters, picked, pick]);
+  }, [disabled, submit, back, clear, shuffle, order, board.letters, tapRackTile]);
+
+  /** Leading-edge pointer trigger that still respects keyboard activation via Enter/Space. */
+  const instantTap = (fn: () => void) => ({
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.button > 0) return;
+      e.preventDefault();
+      fn();
+    },
+    onKeyDown: (e: React.KeyboardEvent) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        fn();
+      }
+    },
+  });
 
   return (
     <div className="flex flex-col items-center gap-3">
       <VerdictChip chip={chip} />
 
-      {/* The word being built. Tap a letter to take it out. */}
+      {/* Word slots (never locked out while the previous scored burst animates!) */}
+      <div className="relative">
+        {burst && !picked.length && (
+          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5">
+            {burst.word.split('').map((ch, i) => (
+              <span
+                key={`${burst.id}-${i}`}
+                className="tile w-[clamp(2.6rem,12vw,3.4rem)] animate-[tile-flip_400ms_ease-out_both] rounded-xl text-[clamp(1.4rem,6vw,1.9rem)]"
+                style={{ animationDelay: `${i * 35}ms` } as CSSProperties}
+                data-filled="true"
+                data-state="correct"
+              >
+                {ch}
+              </span>
+            ))}
+          </div>
+        )}
+
+        <div
+          key={shake}
+          className={cn(
+            'flex gap-1.5 rounded-2xl p-1 transition-colors duration-150',
+            shake > 0 && 'animate-[shake_320ms_ease-in-out]',
+            isNew && 'bg-kelly/15 ring-2 ring-kelly',
+            alreadyFound && 'bg-sun/20 ring-2 ring-sun'
+          )}
+          role="group"
+          aria-label={word ? `Current word ${word}. Tap a letter to remove it.` : 'No letters picked'}
+        >
+          {Array.from({ length: 6 }, (_, i) => {
+            const ch = word[i];
+            const filled = Boolean(ch);
+            return (
+              <button
+                key={i}
+                type="button"
+                disabled={!filled || disabled}
+                {...(filled ? instantTap(() => unpickAt(i)) : {})}
+                aria-label={ch ? `Remove ${ch.toUpperCase()}` : `Empty slot ${i + 1}`}
+                className={cn(
+                  'tile w-[clamp(2.6rem,12vw,3.4rem)] touch-manipulation select-none rounded-xl text-[clamp(1.4rem,6vw,1.9rem)] transition-[transform,background-color,border-color] duration-100 disabled:cursor-default',
+                  filled && 'cursor-pointer animate-[tile-boing_220ms_ease-out] active:scale-90',
+                  filled && isNew && '!border-ink !bg-kelly !text-on-kelly',
+                  filled && alreadyFound && '!border-ink !bg-sun !text-on-sun'
+                )}
+                data-filled={filled ? 'true' : undefined}
+              >
+                {ch ?? ''}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Status hint pill */}
+      <div className="flex h-5 items-center justify-center text-xs font-extrabold">
+        {isNew ? (
+          <span className="animate-press-in rounded-full border border-ink bg-kelly px-2.5 py-0.5 text-on-kelly">
+            New word · +{wordPoints(word.length)} pts
+          </span>
+        ) : alreadyFound ? (
+          <span className="animate-press-in rounded-full border border-ink bg-sun px-2.5 py-0.5 text-on-sun">
+            Already found
+          </span>
+        ) : (
+          <span className="font-semibold text-ink-soft">Tap letters fast — tap again to undo</span>
+        )}
+      </div>
+
+      {/* Animated spring rack */}
       <div
-        key={shake}
-        className={cn('flex gap-1.5', shake > 0 && 'animate-[shake_380ms_ease-in-out]')}
+        className="board-paper flex gap-1.5 rounded-2xl border-2 border-ink bg-paper-sunk p-2.5 shadow-print-sm sm:gap-2"
         role="group"
-        aria-label={word ? `Current word ${word}. Tap a letter to remove it.` : 'No letters picked'}
+        aria-label="Letters"
       >
-        {Array.from({ length: 6 }, (_, i) => {
-          const ch = scored ? scored.word[i] : word[i];
-          const good = Boolean(scored && ch);
+        {order.map((i) => {
+          const used = picked.includes(i);
+          const ch = board.letters[i];
           return (
-            <button
-              key={scored ? `s${scored.id}-${i}` : i}
+            <motion.button
+              key={i}
+              layout={!reduced}
+              transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 560, damping: 32 }}
+              whileTap={reduced || disabled ? undefined : { scale: 0.88, y: 2 }}
               type="button"
-              disabled={!ch || Boolean(scored) || disabled}
-              onClick={() => unpick(i)}
-              aria-label={ch ? `Remove ${ch.toUpperCase()}` : `Empty slot ${i + 1}`}
+              disabled={disabled}
+              {...instantTap(() => tapRackTile(i))}
+              aria-label={used ? `Return ${ch.toUpperCase()} to rack` : ch.toUpperCase()}
+              aria-pressed={used}
               className={cn(
-                'tile w-[clamp(2.6rem,12vw,3.4rem)] text-[clamp(1.4rem,6vw,1.9rem)] disabled:cursor-default',
-                ch && !good && 'cursor-pointer animate-[tile-boing_360ms_ease-out] hover:-translate-y-0.5',
-                good && 'animate-[tile-flip_420ms_ease-out_both]'
+                'tile w-[clamp(2.7rem,12.5vw,3.6rem)] touch-manipulation select-none rounded-xl text-[clamp(1.5rem,6.5vw,2rem)] transition-[opacity,background-color,border-color,transform] duration-100',
+                used ? 'scale-90 border-dashed opacity-35' : 'shadow-[0_3px_0_var(--shadow-ink)] hover:-translate-y-0.5'
               )}
-              style={good ? ({ animationDelay: `${i * 45}ms` } as CSSProperties) : undefined}
-              data-filled={ch ? 'true' : undefined}
-              data-state={good ? 'correct' : undefined}
+              data-filled="true"
             >
-              {ch ?? ''}
-            </button>
+              {ch}
+            </motion.button>
           );
         })}
       </div>
 
-      {/* The rack */}
-      <div className="board-paper mt-3 flex gap-2 rounded-lg border-2 border-ink bg-paper-sunk p-2.5 shadow-print-sm" role="group" aria-label="Letters">
-        {order.map((i, k) => (
-          <LetterTile
-            key={i}
-            ch={board.letters[i]}
-            state={picked.includes(i) ? 'used' : 'filled'}
-            onClick={() => pick(i)}
-            label={picked.includes(i) ? `${board.letters[i].toUpperCase()}, in use` : undefined}
-            className="w-[clamp(2.7rem,12.5vw,3.6rem)] text-[clamp(1.5rem,6.5vw,2rem)] transition-transform hover:-translate-y-0.5"
-            style={{ '--d': `${k * 40}ms` } as CSSProperties}
-          />
-        ))}
-      </div>
-
-      <div className="mt-2 grid w-full max-w-sm grid-cols-3 gap-2">
-        <button type="button" onClick={shuffle} disabled={disabled} className="btn-press h-12 bg-card [--press:3px]" aria-label="Shuffle letters (space)">
+      {/* Responsive leading-edge action controls */}
+      <div className="mt-1 grid w-full max-w-sm grid-cols-[1fr_1fr_1fr_1.6fr] gap-2">
+        <button
+          type="button"
+          disabled={disabled}
+          {...instantTap(shuffle)}
+          className="btn-bubble h-12 bg-card text-ink"
+          aria-label="Shuffle letters (space)"
+        >
           <Shuffle className="h-5 w-5" />
         </button>
         <button
           type="button"
-          onClick={back}
-          onDoubleClick={clear}
           disabled={disabled || !picked.length}
-          className="btn-press h-12 bg-card [--press:3px]"
-          aria-label="Remove last letter (double-tap or Escape clears)"
+          {...instantTap(back)}
+          className="btn-bubble h-12 bg-card text-ink"
+          aria-label="Remove last letter"
         >
           <Delete className="h-5 w-5" />
         </button>
         <button
           type="button"
-          onClick={() => void submit()}
-          disabled={disabled || !word}
-          className="btn-press h-12 bg-pink font-bold text-on-pink [--press:3px]"
+          disabled={disabled || !picked.length}
+          {...instantTap(clear)}
+          className="btn-bubble h-12 bg-card text-ink"
+          aria-label="Clear word"
         >
-          <CornerDownLeft className="h-5 w-5" /> Enter
+          <RotateCcw className="h-4 w-4" />
+        </button>
+        <button
+          type="button"
+          disabled={disabled || !word}
+          {...instantTap(() => void submit())}
+          className={cn(
+            'btn-bubble h-12 px-3 text-base font-black',
+            isNew ? 'bg-kelly text-on-kelly' : alreadyFound ? 'bg-sun text-on-sun' : 'bg-pink text-on-pink'
+          )}
+        >
+          <CornerDownLeft className="h-4 w-4" />
+          {isNew ? `+${wordPoints(word.length)}` : 'Enter'}
         </button>
       </div>
 
-      <p className="text-xs text-ink-soft">Tap a letter in your word to take it out.</p>
       <FoundList words={found} team={team} className="mt-1 max-w-md" />
     </div>
   );

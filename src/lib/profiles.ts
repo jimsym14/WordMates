@@ -8,7 +8,9 @@ import {
   setDoc,
   updateDoc,
   where,
+  type DocumentData,
   type Firestore,
+  type UpdateData,
 } from 'firebase/firestore';
 
 import type { UserPreferences } from '@/types/user';
@@ -76,7 +78,7 @@ export async function upsertProfile(db: Firestore, uid: string, payload: Profile
 
 export async function updatePreferences(db: Firestore, uid: string, preferences: Partial<UserPreferences>) {
   const profileRef = doc(collection(db, PROFILES_COLLECTION), uid);
-  const payload: Record<string, unknown> = {
+  const payload: UpdateData<DocumentData> = {
     updatedAt: serverTimestamp(),
   };
 
@@ -86,6 +88,14 @@ export async function updatePreferences(db: Firestore, uid: string, preferences:
 
   if (preferences.theme) {
     payload['preferences.theme'] = preferences.theme;
+  }
+
+  if (preferences.colorStyle) {
+    payload['preferences.colorStyle'] = preferences.colorStyle;
+  }
+
+  if (preferences.notifications) {
+    payload['preferences.notifications'] = preferences.notifications;
   }
 
   await updateDoc(profileRef, payload);
