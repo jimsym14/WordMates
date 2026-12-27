@@ -28,15 +28,20 @@ const subscribe = (cb: () => void) => {
  * guests and signed-in accounts; `NotificationsProvider` hydrates and persists
  * changes to Firestore `profiles/{uid}.preferences.notifications`.
  */
+function readRawSnapshot(): string {
+  if (typeof window === 'undefined') return DEFAULT_JSON;
+  try {
+    return window.localStorage.getItem(NOTIF_PREFS_STORAGE_KEY) ?? DEFAULT_JSON;
+  } catch {
+    return DEFAULT_JSON;
+  }
+}
+
 export function useNotificationPrefs(
   remotePrefs?: NotificationPrefs | null,
   onPersist?: (next: NotificationPrefs) => void
 ) {
-  const raw = useSyncExternalStore(
-    subscribe,
-    () => (typeof window === 'undefined' ? DEFAULT_JSON : window.localStorage.getItem(NOTIF_PREFS_STORAGE_KEY) ?? DEFAULT_JSON),
-    () => DEFAULT_JSON
-  );
+  const raw = useSyncExternalStore(subscribe, readRawSnapshot, () => DEFAULT_JSON);
 
   const prefs = useMemo(() => {
     try {

@@ -83,16 +83,29 @@ function parseSettings(raw: string): SpeedSettings {
   }
 }
 
+function readSettingsRaw(): string {
+  if (typeof window === 'undefined') return DEFAULT_SETTINGS;
+  try {
+    return window.localStorage.getItem(SETTINGS_KEY) ?? DEFAULT_SETTINGS;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
 /** The difficulty and letters picked last, shared by the front-page popup and the Speed page. */
 export function useSpeedSettings(): [SpeedSettings, (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters'>>) => void] {
-  const raw = useSyncExternalStore(subscribeSettings, () => localStorage.getItem(SETTINGS_KEY) ?? DEFAULT_SETTINGS, () => DEFAULT_SETTINGS);
+  const raw = useSyncExternalStore(subscribeSettings, readSettingsRaw, () => DEFAULT_SETTINGS);
   const settings = useMemo(() => parseSettings(raw), [raw]);
   const set = useCallback(
     (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters'>>) => {
       const difficulty = next.difficulty ?? settings.difficulty;
       const letters = next.letters ?? settings.letters;
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty, letters }));
-      window.dispatchEvent(new Event(SETTINGS_EVENT));
+      try {
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty, letters }));
+        window.dispatchEvent(new Event(SETTINGS_EVENT));
+      } catch {
+        /* storage blocked */
+      }
     },
     [settings]
   );
@@ -120,19 +133,32 @@ const subscribeBest = (cb: () => void) => {
   };
 };
 
+function readBestNumber(key: string): number {
+  if (typeof window === 'undefined') return 0;
+  try {
+    return Number(window.localStorage.getItem(key) ?? 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+
 /** Your best Speed score on this device, for these settings. */
 export function useSpeedBest(s: SpeedSettings) {
   const key = bestKey(s);
-  return useSyncExternalStore(subscribeBest, () => Number(localStorage.getItem(key) ?? 0) || 0, () => 0);
+  return useSyncExternalStore(subscribeBest, () => readBestNumber(key), () => 0);
 }
 
 export function readSpeedBest(s: SpeedSettings) {
-  return Number(localStorage.getItem(bestKey(s)) ?? 0) || 0;
+  return readBestNumber(bestKey(s));
 }
 
 export function saveSpeedBest(s: SpeedSettings, n: number) {
-  localStorage.setItem(bestKey(s), String(n));
-  window.dispatchEvent(new Event(BEST_EVENT));
+  try {
+    window.localStorage.setItem(bestKey(s), String(n));
+    window.dispatchEvent(new Event(BEST_EVENT));
+  } catch {
+    /* storage blocked */
+  }
 }
 
 export function SpeedStats({

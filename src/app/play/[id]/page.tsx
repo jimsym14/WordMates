@@ -211,6 +211,14 @@ export default function PlayPage() {
   const seated = Boolean(!givingUp && view && userId && view.players.includes(userId));
   useActiveGameMarker(seated && view && name ? { kind: 'play', id: view.id, label: view.variant === 'open' ? 'Twenty-One, Anything' : name } : null, view?.status === 'done');
 
+  // Reset scroll whenever transitioning to Waiting or Results so the stamp is never sliced behind GameBanner.
+  // Must stay above all conditional game-room returns so React's hook order never changes when `view` loads.
+  const isWaitingOrDone = Boolean(view && userId && (view.status === 'done' || view.finishedAt[userId]));
+  useEffect(() => {
+    if (!isWaitingOrDone) return;
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [isWaitingOrDone]);
+
   // Imposter party table: full-viewport room with live clues, dossier peek, ballot, and table talk.
   if (view?.game === 'imposter' && view.imposter && userId) {
     return <ImposterRoom view={view} me={userId} act={act} here={here} focused={focused} connected={connected} onLeave={leave} />;
@@ -458,13 +466,6 @@ export default function PlayPage() {
       !view.finishedAt[userId] &&
       Boolean(view.startedAt[userId] || (view.style !== 'pvp' && view.style !== 'coop'))
   );
-
-  // Reset scroll whenever transitioning to Waiting or Results so the stamp is never sliced behind GameBanner.
-  const isWaitingOrDone = Boolean(view && userId && (view.status === 'done' || view.finishedAt[userId]));
-  useEffect(() => {
-    if (!isWaitingOrDone) return;
-    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-  }, [isWaitingOrDone]);
 
   return (
     <div
