@@ -221,31 +221,85 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
               {soloStep === 'length' ? (
                 <div className="grid grid-cols-2 gap-3 pt-1">
                   {[
-                    { n: 3, hint: 'Quick warm-up' },
-                    { n: 4, hint: 'Snappy & fun' },
-                    { n: 5, hint: 'The classic' },
-                    { n: 6, hint: 'Big brain mode' },
-                  ].map(({ n, hint }) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => {
-                        playSound('pop_tap');
-                        setWordLength(n);
-                        goSolo('clock', 1);
-                      }}
-                      className={cn(
-                        'bubble-card flex flex-col items-center justify-center gap-1 rounded-2xl px-3 py-5 text-center transition-transform hover:-translate-y-0.5 active:translate-y-1',
-                        wordLength === n ? 'bg-pink text-on-pink' : 'bg-card text-ink hover:bg-paper-raised'
-                      )}
-                    >
-                      <span className="numeral font-display text-3xl font-black leading-none">{n}</span>
-                      <span className={cn('text-xs font-extrabold', wordLength === n ? 'opacity-90' : 'text-ink-soft')}>{hint}</span>
-                    </button>
-                  ))}
+                    { n: 3, sample: 'CAT', hint: 'Quick warm-up' },
+                    { n: 4, sample: 'WORD', hint: 'Snappy & fun' },
+                    { n: 5, sample: 'SLATE', hint: 'The classic' },
+                    { n: 6, sample: 'PLANET', hint: 'Big brain mode' },
+                  ].map(({ n, sample, hint }) => {
+                    const active = wordLength === n;
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => {
+                          playSound('pop_tap');
+                          setWordLength(n);
+                          goSolo('clock', 1);
+                        }}
+                        className={cn(
+                          'bubble-card flex flex-col items-center justify-center gap-2 rounded-2xl px-3 py-4 text-center transition-transform hover:-translate-y-0.5 active:translate-y-1',
+                          active ? 'bg-pink text-on-pink' : 'bg-card text-ink hover:bg-paper-raised'
+                        )}
+                      >
+                        <span className="flex items-center justify-center gap-[3px]" aria-hidden>
+                          {sample.split('').map((ch, idx) => (
+                            <span
+                              key={idx}
+                              className={cn(
+                                'grid place-items-center rounded-[4px] border-[1.5px] border-ink font-display font-black leading-none',
+                                n >= 6 ? 'h-5 w-5 text-[0.6rem]' : 'h-6 w-6 text-[0.68rem]',
+                                idx === 0
+                                  ? 'bg-kelly text-on-kelly'
+                                  : idx === sample.length - 1
+                                    ? 'bg-sun text-on-sun'
+                                    : active
+                                      ? 'bg-paper text-ink'
+                                      : 'bg-paper-sunk text-ink'
+                              )}
+                            >
+                              {ch}
+                            </span>
+                          ))}
+                        </span>
+                        <div className="space-y-0.5">
+                          <span className="numeral block font-display text-xl font-black leading-none">{n} letters</span>
+                          <span className={cn('block text-[0.7rem] font-extrabold', active ? 'opacity-90' : 'text-ink-soft')}>{hint}</span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               ) : (
                 <div className="space-y-4 pt-1">
+                  {/* Live board + clock visual preview */}
+                  <div className="flex flex-col items-center gap-2 rounded-2xl border-2 border-ink/20 bg-paper p-3">
+                    <div className="flex gap-1" aria-hidden>
+                      {Array.from({ length: wordLength }, (_, i) => (
+                        <span
+                          key={i}
+                          className="tile h-8 w-8 rounded-[6px] border-2 text-sm"
+                          data-state={i === 0 ? 'correct' : i === wordLength - 1 ? 'present' : undefined}
+                          data-filled="true"
+                        >
+                          {'PLANET'[i]}
+                        </span>
+                      ))}
+                    </div>
+                    <div className="flex w-44 items-center gap-2">
+                      <Timer className="h-3.5 w-3.5 shrink-0 text-ink-soft" />
+                      <div className="h-2 flex-1 overflow-hidden rounded-full border border-ink bg-card">
+                        <div
+                          className={cn(
+                            'h-full transition-all duration-300',
+                            matchTime === 'unlimited' ? 'w-full bg-kelly/40' : matchTime === '3' ? 'w-1/2 bg-tomato' : 'w-4/5 bg-sun'
+                          )}
+                        />
+                      </div>
+                      <span className="numeral text-[0.68rem] font-black text-ink-soft">
+                        {matchTime === 'unlimited' ? '∞' : `${matchTime}m`}
+                      </span>
+                    </div>
+                  </div>
                   <BubblePillGroup
                     label="Round clock"
                     icon={<Timer className="h-4 w-4" />}
@@ -403,19 +457,54 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
 
               {step === 'rules' && (
                 <div className="space-y-3.5 pt-0.5">
-                  <BubblePillGroup
-                    label="Word length"
-                    icon={<CaseSensitive className="h-4 w-4" />}
-                    accent={accent}
-                    value={wordLength}
-                    onChange={setWordLength}
-                    options={[
-                      { value: 3, label: '3' },
-                      { value: 4, label: '4' },
-                      { value: 5, label: '5' },
-                      { value: 6, label: '6' },
-                    ]}
-                  />
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-ink">
+                        <CaseSensitive className="h-4 w-4 text-ink-soft" /> Word length
+                      </span>
+                      <span className="numeral text-[0.7rem] font-black text-ink-soft">{wordLength} tiles wide</span>
+                    </div>
+                    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Word length">
+                      {[3, 4, 5, 6].map((n) => {
+                        const on = wordLength === n;
+                        return (
+                          <button
+                            key={n}
+                            type="button"
+                            role="radio"
+                            aria-checked={on}
+                            onClick={() => {
+                              playSound('click_pallo');
+                              setWordLength(n);
+                            }}
+                            className={cn(
+                              'flex flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-ink py-2.5 transition-all',
+                              on
+                                ? accent === 'tomato'
+                                  ? 'bg-tomato text-on-tomato shadow-print-sm -translate-y-0.5'
+                                  : accent === 'kelly'
+                                    ? 'bg-kelly text-on-kelly shadow-print-sm -translate-y-0.5'
+                                    : 'bg-cobalt text-on-cobalt shadow-print-sm -translate-y-0.5'
+                                : 'bg-card text-ink hover:-translate-y-px'
+                            )}
+                          >
+                            <span className="flex items-center gap-[2px]" aria-hidden>
+                              {Array.from({ length: n }, (_, k) => (
+                                <span
+                                  key={k}
+                                  className={cn(
+                                    'h-2.5 w-2.5 rounded-[2px] border border-current/70',
+                                    k === 0 ? 'bg-kelly' : on ? 'bg-paper/90' : 'bg-paper-sunk'
+                                  )}
+                                />
+                              ))}
+                            </span>
+                            <span className="numeral text-sm font-black leading-none">{n}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
                   {mode === 'pvp' && (
                     <BubblePillGroup
                       label="Rounds"
@@ -424,9 +513,9 @@ export function SettingsModal({ isOpen, gameType, onClose, inviteFriendId, invit
                       value={rounds}
                       onChange={setRounds}
                       options={[
-                        { value: 1, label: '1', sub: 'Single' },
-                        { value: 3, label: '3', sub: 'Best of 3' },
-                        { value: 5, label: '5', sub: 'Best of 5' },
+                        { value: 1, label: '1', sub: '● Single' },
+                        { value: 3, label: '3', sub: '●●● Bo3' },
+                        { value: 5, label: '5', sub: '●●●●● Bo5' },
                       ]}
                     />
                   )}

@@ -46,16 +46,18 @@ import { InlineDock } from '@/components/dock/corner-dock';
 import {
   ARCADE_AND_PARTY_IDS,
   CATALOG_BY_ID,
+  CATALOG_CATEGORIES,
   GAME_CATALOG,
   recordRecentGame,
   type CatalogAccent,
+  type CatalogCategory,
   type CatalogGameEntry,
   type CatalogGameId,
 } from '@/lib/play/catalog';
 import type { GameType } from '@/types/game';
 
 type HubView = 'front' | 'arcade';
-type SpotlightFilter = 'all' | 'party' | 'arcade';
+type FrontCategoryId = Exclude<CatalogCategory, 'wordle'>;
 
 type ModalState = {
   isOpen: boolean;
@@ -469,8 +471,8 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
 }
 
 /**
- * Curated Front Page Spotlight Deck: displays ONE Arcade or Party game at a time
- * with an oversized icon, big visual mini-board, clear explanation, and smooth deck flipping.
+ * Front Page Category Deck: 1 page per category (Party · 6, Arcade · 5, World & Quiz · 3)
+ * showing all games in that category as animated showcase cards with instant prev/next category flipping.
  */
 function ArcadeSpotlightDeck({
   onLaunch,
@@ -483,95 +485,64 @@ function ArcadeSpotlightDeck({
 }) {
   const reduced = useReducedMotion();
   const { playSound } = useSound();
-  const [filter, setFilter] = useState<SpotlightFilter>('all');
-  const [index, setIndex] = useState(0);
+  const categories = useMemo(
+    () => CATALOG_CATEGORIES.filter((c): c is (typeof CATALOG_CATEGORIES)[number] & { id: FrontCategoryId } => c.id !== 'wordle'),
+    []
+  );
+  const [catIdx, setCatIdx] = useState(0);
   const [slideDir, setSlideDir] = useState(1);
 
-  const deck = useMemo<CatalogGameEntry[]>(() => {
-    const all = ARCADE_AND_PARTY_IDS
-      .map((id) => CATALOG_BY_ID.get(id))
-      .filter((g): g is CatalogGameEntry => Boolean(g));
-    if (filter === 'all') return all;
-    return all.filter((g) => g.category === filter);
-  }, [filter]);
+  const activeCat = categories[catIdx] ?? categories[0];
+  const prevCat = categories[(catIdx - 1 + categories.length) % categories.length];
+  const nextCat = categories[(catIdx + 1) % categories.length];
 
-  const safeIndex = deck.length > 0 ? ((index % deck.length) + deck.length) % deck.length : 0;
-  const game = deck[safeIndex];
-  const nextGame = deck.length > 1 ? deck[(safeIndex + 1) % deck.length] : null;
+  const gamesByCat = useMemo(() => {
+    const map: Record<FrontCategoryId, CatalogGameEntry[]> = { party: [], arcade: [], world: [] };
+    for (const id of ARCADE_AND_PARTY_IDS) {
+      const entry = CATALOG_BY_ID.get(id);
+      if (entry && entry.category !== 'wordle') map[entry.category].push(entry);
+    }
+    return map;
+  }, []);
 
-  const step = useCallback(
-    (delta: number) => {
-      if (deck.length <= 1) return;
-      playSound('click_pallo');
-      setSlideDir(delta > 0 ? 1 : -1);
-      setIndex((cur) => (cur + delta + deck.length) % deck.length);
-    },
-    [deck.length, playSound]
-  );
+  const games = gamesByCat[activeCat.id] ?? [];
 
-  // Local touch swipe inside the Spotlight Deck flips cards instead of changing the whole hub tab.
-  const swipeRef = useRef<{ x: number; y: number } | null>(null);
-  const onDeckTouchStart = (e: React.TouchEvent) => {
-    const t = e.touches[0];
-    if (!t) return;
-    swipeRef.current = { x: t.clientX, y: t.clientY };
+  const selectCat = (nextIdx: number) => {
+    const wrapped = (nextIdx + categories.length) % categories.length;
+    if (wrapped === catIdx) return;
+    playSound('click_pallo');
+    setSlideDir(nextIdx > catIdx ? 1 : -1);
+    setCatIdx(wrapped);
   };
-  const onDeckTouchEnd = (e: React.TouchEvent) => {
-    const start = swipeRef.current;
-    swipeRef.current = null;
-    if (!start) return;
-    const t = e.changedTouches[0];
-    if (!t) return;
-    const dx = t.clientX - start.x;
-    const dy = t.clientY - start.y;
-    if (Math.abs(dx) < 42 || Math.abs(dx) < Math.abs(dy) * 1.2) return;
-    step(dx < 0 ? 1 : -1);
-  };
-
-  if (!game) return null;
-  const Icon = CATALOG_ICONS[game.id];
 
   return (
     <div
       data-no-swipe="true"
-      onTouchStart={onDeckTouchStart}
-      onTouchEnd={onDeckTouchEnd}
       className={cn(
-        'sheet board-paper home-mode-card relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border-2 border-ink p-4 shadow-print sm:p-5',
+        'sheet board-paper relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border-2 border-ink p-4 shadow-print sm:p-5',
         className
       )}
     >
-      {/* Top accent strip reflecting the currently spotlighted game */}
-      <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-2 transition-colors duration-200', BAR_ACCENTS[game.accent])} />
-
-      {/* Header bar: filter pills + Explore all */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="kicker mr-1 text-[0.7rem]">Spotlight</span>
-          {(
-            [
-              { id: 'all', label: `All (${ARCADE_AND_PARTY_IDS.length})` },
-              { id: 'party', label: 'Party' },
-              { id: 'arcade', label: 'Arcade' },
-            ] as const
-          ).map((tab) => {
-            const active = filter === tab.id;
+      {/* Header: Category Page Tabs + Explore all */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="More games by category">
+          {categories.map((cat, idx) => {
+            const active = idx === catIdx;
+            const count = gamesByCat[cat.id].length;
             return (
               <button
-                key={tab.id}
+                key={cat.id}
                 type="button"
-                aria-pressed={active}
-                onClick={() => {
-                  playSound('click_pallo');
-                  setFilter(tab.id);
-                  setIndex(0);
-                }}
+                role="tab"
+                aria-selected={active}
+                onClick={() => selectCat(idx)}
                 className={cn(
-                  'rounded-full border-[1.5px] border-ink px-2.5 py-0.5 text-[0.7rem] font-extrabold transition-colors',
-                  active ? 'bg-ink text-paper' : 'bg-paper text-ink hover:bg-ink/[0.06]'
+                  'inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-1 text-xs font-extrabold transition-colors',
+                  active ? 'bg-ink text-paper shadow-print-sm' : 'bg-paper text-ink hover:bg-ink/[0.06]'
                 )}
               >
-                {tab.label}
+                <span>{cat.shortLabel}</span>
+                <span className={cn('numeral text-[0.68rem]', active ? 'opacity-85' : 'text-ink-soft')}>{count}</span>
               </button>
             );
           })}
@@ -582,111 +553,116 @@ function ArcadeSpotlightDeck({
           onClick={onExploreAll}
           className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-1 text-xs font-extrabold text-ink shadow-print-sm transition-transform hover:-translate-y-0.5"
         >
-          All {GAME_CATALOG.length} games
+          All {GAME_CATALOG.length}
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
 
-      {/* Animated single-game hero card */}
+      {/* Active Category Blurb */}
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-dashed border-ink/15 pb-2.5">
+        <div>
+          <h3 className="font-display text-xl font-black leading-none sm:text-2xl">{activeCat.label}</h3>
+          <p className="mt-1 text-xs font-semibold text-ink-soft">{activeCat.blurb}</p>
+        </div>
+        <span className="numeral text-xs font-black text-ink-soft">
+          Page {catIdx + 1} / {categories.length}
+        </span>
+      </div>
+
+      {/* Category Games Grid: all games in this category at once! */}
       <AnimatePresence mode="wait" initial={false}>
-        <motion.div
-          key={`${filter}-${game.id}`}
-          initial={reduced ? { opacity: 1 } : { opacity: 0, x: slideDir * 24 }}
+        <motion.ul
+          key={activeCat.id}
+          initial={reduced ? { opacity: 1 } : { opacity: 0, x: slideDir * 20 }}
           animate={{ opacity: 1, x: 0 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, x: slideDir * -24 }}
+          exit={reduced ? { opacity: 0 } : { opacity: 0, x: slideDir * -20 }}
           transition={{ duration: reduced ? 0.05 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="relative z-10 flex flex-1 flex-col justify-between gap-4"
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
         >
-          {/* Title + Oversized Icon + Genre Hook */}
-          <div className="flex items-start gap-3.5">
-            <span
-              className={cn(
-                'home-mode-icon gv-icon-alive grid h-14 w-14 shrink-0 -rotate-2 place-items-center rounded-xl border-2 border-ink shadow-print-sm sm:h-16 sm:w-16',
-                ACCENTS[game.accent]
-              )}
-            >
-              <Icon className="h-7 w-7 sm:h-8 sm:w-8" />
-            </span>
+          {games.map((game, idx) => {
+            const Icon = CATALOG_ICONS[game.id];
+            const tilt = idx % 2 ? 1 : -1;
+            return (
+              <li key={game.id}>
+                <button
+                  type="button"
+                  onClick={() => onLaunch(game.id)}
+                  className="group relative flex h-full w-full flex-col justify-between gap-2.5 overflow-hidden rounded-xl border-2 border-ink bg-card p-3.5 text-left shadow-print-sm transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_var(--shadow-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
+                  style={{ '--tilt': `${tilt}deg` } as CSSProperties}
+                >
+                  <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', BAR_ACCENTS[game.accent])} />
 
-            <div className="min-w-0 flex-1">
-              <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-2xl font-black leading-none tracking-tight sm:text-[1.85rem]">
-                  {game.title}
-                </h3>
-                {game.badge && <GameBadge label={game.badge} />}
-              </div>
-              <p className="mt-1 font-display text-sm font-extrabold text-ink sm:text-[0.95rem]">
-                {game.hook}
-              </p>
-              <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[0.7rem] font-bold">
-                <span className="rounded-md border border-ink/30 bg-paper px-2 py-0.5 text-ink">
-                  {game.players}
-                </span>
-                <span className="rounded-md border border-ink/30 bg-paper px-2 py-0.5 text-ink">
-                  {game.pace}
-                </span>
-                <span className="rounded-md border border-ink/20 bg-paper/75 px-2 py-0.5 uppercase tracking-wide text-ink-soft">
-                  {game.category === 'party' ? 'Party & Social' : 'Word Arcade'}
-                </span>
-              </div>
-            </div>
-          </div>
+                  <div className="flex items-start justify-between gap-2 pt-0.5">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <span
+                        className={cn(
+                          'home-mode-icon gv-icon-alive grid h-11 w-11 shrink-0 place-items-center rounded-lg border-2 border-ink shadow-print-sm transition-transform duration-300 group-hover:rotate-[var(--tilt)] group-hover:scale-110',
+                          ACCENTS[game.accent]
+                        )}
+                        style={{ '--d': `${idx * 550}ms` } as CSSProperties}
+                      >
+                        <Icon className="h-5 w-5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display text-lg font-black leading-none tracking-tight">
+                            {game.title}
+                          </span>
+                          {game.badge && <GameBadge label={game.badge} delay={idx * 120} />}
+                        </div>
+                        <span className="mt-1 block truncate text-[0.72rem] font-extrabold text-ink-soft">
+                          {game.hook}
+                        </span>
+                      </div>
+                    </div>
+                    <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-0.5" />
+                  </div>
 
-          {/* Clickable Big Visual Stage */}
-          <button
-            type="button"
-            onClick={() => onLaunch(game.id)}
-            aria-label={`Play ${game.title}`}
-            className="group block w-full text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt rounded-xl"
-          >
-            <GameVisual id={game.id} accent={game.accent} size="hero" />
-          </button>
+                  <GameVisual id={game.id} accent={game.accent} size="compact" />
 
-          {/* Clear description */}
-          <p className="home-mode-body text-sm leading-relaxed text-ink-soft sm:text-[0.92rem]">
-            {game.tagline}
-          </p>
-        </motion.div>
+                  <div className="flex items-center justify-between text-[0.7rem] font-extrabold text-ink-soft">
+                    <span>{game.players} · {game.pace}</span>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </motion.ul>
       </AnimatePresence>
 
-      {/* Bottom Deck Controls + Primary Play CTA */}
-      <div className="relative z-10 flex flex-wrap items-center justify-between gap-3 border-t-2 border-dashed border-ink/20 pt-3">
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => step(-1)}
-            aria-label="Previous featured game"
-            className="btn-press grid h-10 w-10 place-items-center bg-card text-ink [--press:3px]"
-          >
-            <ArrowLeft className="h-4 w-4" />
-          </button>
-          <button
-            type="button"
-            onClick={() => step(1)}
-            aria-label="Next featured game"
-            className="btn-press grid h-10 w-10 place-items-center bg-card text-ink [--press:3px]"
-          >
-            <ArrowRight className="h-4 w-4" />
-          </button>
-          <div className="ml-0.5 min-w-0">
-            <p className="numeral text-xs font-black text-ink">
-              {safeIndex + 1} / {deck.length}
-            </p>
-            {nextGame && (
-              <p className="truncate text-[0.7rem] font-semibold text-ink-soft">
-                Next: {nextGame.title}
-              </p>
-            )}
-          </div>
+      {/* Bottom Category Page Flipper */}
+      <div className="flex items-center justify-between gap-2 border-t-2 border-dashed border-ink/15 pt-3">
+        <button
+          type="button"
+          onClick={() => selectCat(catIdx - 1)}
+          className="btn-press h-9 gap-1.5 bg-card px-3 text-xs font-black text-ink [--press:3px]"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          {prevCat.shortLabel}
+        </button>
+
+        <div className="flex items-center gap-1.5" aria-hidden>
+          {categories.map((c, idx) => (
+            <button
+              key={c.id}
+              type="button"
+              onClick={() => selectCat(idx)}
+              aria-label={`Show ${c.label}`}
+              className={cn(
+                'h-2.5 rounded-full border border-ink transition-all',
+                idx === catIdx ? 'w-7 bg-ink' : 'w-2.5 bg-paper hover:bg-ink/30'
+              )}
+            />
+          ))}
         </div>
 
         <button
           type="button"
-          onClick={() => onLaunch(game.id)}
-          className={cn('btn-press h-11 shrink-0 gap-1.5 px-5 text-sm font-black [--press:3px]', ACCENTS[game.accent])}
+          onClick={() => selectCat(catIdx + 1)}
+          className="btn-press h-9 gap-1.5 bg-ink px-3 text-xs font-black text-paper [--press:3px]"
         >
-          Play {game.title}
-          <ArrowRight className="h-4 w-4" />
+          {nextCat.shortLabel}
+          <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </div>
     </div>
@@ -747,19 +723,9 @@ function CoreModeCard({
         {/* Always-visible compact board visualization (mobile + desktop) */}
         <GameVisual id={entry.id} accent={entry.accent} size="compact" />
 
-        {/* Clear explanation + metadata */}
-        <div className="relative z-10 space-y-2">
-          <p className="home-mode-body line-clamp-2 text-[0.8rem] leading-snug text-ink-soft">
-            {entry.tagline}
-          </p>
-          <div className="flex flex-wrap items-center gap-1.5 text-[0.66rem] font-bold">
-            <span className="rounded border border-ink/25 bg-paper/90 px-1.5 py-0.5 text-ink">
-              {entry.players}
-            </span>
-            <span className="rounded border border-ink/25 bg-paper/90 px-1.5 py-0.5 text-ink">
-              {entry.pace}
-            </span>
-          </div>
+        {/* Concise metadata line */}
+        <div className="relative z-10 flex items-center justify-between gap-2 text-[0.72rem] font-extrabold text-ink-soft">
+          <span>{entry.players} · {entry.pace}</span>
         </div>
       </button>
     </li>

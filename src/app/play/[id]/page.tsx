@@ -58,6 +58,7 @@ import { socialBeacon, socialPost } from '@/lib/social-client';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { ACCENT, DemoBubbles, DemoCipher, DemoCrossword, DemoRack, DemoSplice, DemoTrail, ModeInfoPanel } from '@/components/play/mode-kit';
 import { howToSteps, type HowToId } from '@/components/play/how-to';
+import { CountdownOverlay } from '@/components/play/countdown-overlay';
 
 const BOT_ID = 'bot';
 
@@ -861,13 +862,7 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
           </button>
         )}
       </div>
-      {count !== null && (
-        <div className="no-pan fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ink/70" aria-live="assertive">
-          <span key={count} className="numeral animate-stamp-in text-[9rem] font-black leading-none text-paper drop-shadow-[6px_6px_0_hsl(var(--pink))]">
-            {count === 0 ? 'Go' : count}
-          </span>
-        </div>
-      )}
+      <CountdownOverlay count={count} accent={accent} />
     </section>
   );
 }

@@ -28,6 +28,7 @@ import { cn } from '@/lib/utils';
 
 import { FlagArena, type FlagFeedback } from './flag-arena';
 import { howToSteps } from './how-to';
+import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
@@ -254,13 +255,7 @@ function FlagReady({
           <ModeInfoPanel open onClose={() => setInfo(false)} accent="cobalt" title="Flag Dash" steps={howToSteps('flags')} />
         </div>
       )}
-      {count !== null && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-ink/70" aria-live="assertive">
-          <span key={count} className="numeral animate-stamp-in text-[9rem] font-black leading-none text-paper drop-shadow-[6px_6px_0_hsl(var(--cobalt))]">
-            {count === 0 ? 'Go' : count}
-          </span>
-        </div>
-      )}
+      <CountdownOverlay count={count} accent="cobalt" />
     </section>
   );
 }

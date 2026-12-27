@@ -209,20 +209,57 @@ function Wind({ dir, onClick, disabled }: { dir: -1 | 1; onClick: () => void; di
   );
 }
 
-/** Letters per word: a fixed length, or a different one each word. */
+/** Visual preview of the selected Speed letter length (3-6 tiles or cycling Mix). */
+function SpeedLengthPreview({ letters }: { letters: SpeedLetters }) {
+  const [mixIdx, setMixIdx] = useState(0);
+  useEffect(() => {
+    if (letters !== 'mix') return;
+    const t = window.setInterval(() => setMixIdx((n) => (n + 1) % 4), 1100);
+    return () => window.clearInterval(t);
+  }, [letters]);
+
+  const samples: Record<number, string> = { 3: 'CAT', 4: 'FAST', 5: 'SPEED', 6: 'SPRINT' };
+  const len = letters === 'mix' ? ([3, 4, 5, 6] as const)[mixIdx] : letters;
+  const word = samples[len] ?? 'SPEED';
+
+  return (
+    <div className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-ink/20 bg-paper px-3 py-2.5" aria-hidden>
+      <div key={`${letters}-${len}`} className="flex gap-1">
+        {word.split('').map((ch, i) => (
+          <span
+            key={i}
+            className="tile h-8 w-8 rounded-[6px] border-2 text-sm animate-[tile-boing_220ms_ease-out]"
+            data-state={i === 0 ? 'correct' : i === word.length - 1 ? 'present' : 'absent'}
+            data-filled="true"
+          >
+            {ch}
+          </span>
+        ))}
+      </div>
+      <span className="text-[0.68rem] font-extrabold text-ink-soft">
+        {letters === 'mix' ? `Mixed lengths · now ${len} letters` : `${len}-letter speed words`}
+      </span>
+    </div>
+  );
+}
+
+/** Letters per word: a fixed length, or a different one each word, with live tile visualizations. */
 export function SpeedLettersPicker({ value, onChange, className }: { value: SpeedLetters; onChange: (l: SpeedLetters) => void; className?: string }) {
   const { playSound, triggerHaptic } = useSound();
-  const options: { v: SpeedLetters; label: ReactNode }[] = [
-    { v: 3, label: '3' },
-    { v: 4, label: '4' },
-    { v: 5, label: '5' },
-    { v: 6, label: '6' },
-    { v: 'mix', label: <Shuffle className="h-4 w-4" strokeWidth={2.75} aria-label="Mixed" /> },
+  const options: { v: SpeedLetters; count: number | null; label: ReactNode }[] = [
+    { v: 3, count: 3, label: '3' },
+    { v: 4, count: 4, label: '4' },
+    { v: 5, count: 5, label: '5' },
+    { v: 6, count: 6, label: '6' },
+    { v: 'mix', count: null, label: <Shuffle className="h-3.5 w-3.5" strokeWidth={2.75} aria-label="Mixed" /> },
   ];
   return (
-    <div className={cn('flex items-center gap-3', className)}>
-      <span className="text-sm font-bold">Letters</span>
-      <div className="grid flex-1 grid-cols-5 gap-1.5" role="radiogroup" aria-label="Letters per word">
+    <div className={cn('space-y-2', className)}>
+      <div className="flex items-center justify-between">
+        <span className="text-sm font-bold">Letters</span>
+        <span className="text-xs font-extrabold text-ink-soft">{speedLettersLabel(value)}</span>
+      </div>
+      <div className="grid grid-cols-5 gap-1.5" role="radiogroup" aria-label="Letters per word">
         {options.map((o) => {
           const on = value === o.v;
           return (
@@ -239,11 +276,30 @@ export function SpeedLettersPicker({ value, onChange, className }: { value: Spee
                 onChange(o.v);
               }}
               className={cn(
-                'numeral grid h-9 place-items-center rounded-md border-2 border-ink text-base font-black transition-[transform,box-shadow,background-color] duration-150',
-                on ? 'bg-tomato text-on-tomato shadow-print-sm -translate-y-0.5' : 'bg-card hover:-translate-y-px'
+                'flex flex-col items-center justify-center gap-1 rounded-xl border-2 border-ink py-2 transition-[transform,box-shadow,background-color] duration-150',
+                on ? 'bg-tomato text-on-tomato shadow-print-sm -translate-y-0.5' : 'bg-card text-ink hover:-translate-y-px'
               )}
             >
-              {o.label}
+              <span className="flex h-3 items-center gap-[1.5px]" aria-hidden>
+                {o.count ? (
+                  Array.from({ length: o.count }, (_, k) => (
+                    <span
+                      key={k}
+                      className={cn(
+                        'h-2 w-1.5 rounded-[1.5px] border border-current/70',
+                        k === 0 ? 'bg-kelly' : on ? 'bg-paper/90' : 'bg-paper-sunk'
+                      )}
+                    />
+                  ))
+                ) : (
+                  <span className="flex items-end gap-[1.5px]">
+                    <span className="h-1.5 w-1.5 rounded-[1px] bg-current opacity-60" />
+                    <span className="h-2.5 w-1.5 rounded-[1px] bg-current" />
+                    <span className="h-2 w-1.5 rounded-[1px] bg-current opacity-80" />
+                  </span>
+                )}
+              </span>
+              <span className="numeral text-sm font-black leading-none">{o.label}</span>
             </button>
           );
         })}
@@ -447,25 +503,9 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
 
             {step === 'pace' && (
               <div className="space-y-3.5 pt-0.5">
-                {!versus && (
-                  <div className="flex justify-center">
-                    <DemoGuess size={34} />
-                  </div>
-                )}
+                <SpeedLengthPreview letters={settings.letters} />
                 <SpeedStats best={best} settings={settings} onChange={setSettings} hideBest={versus} />
-                <BubblePillGroup
-                  label="Letters"
-                  accent="tomato"
-                  value={settings.letters}
-                  onChange={(letters) => setSettings({ letters })}
-                  options={[
-                    { value: 3, label: '3' },
-                    { value: 4, label: '4' },
-                    { value: 5, label: '5' },
-                    { value: 6, label: '6' },
-                    { value: 'mix', label: <Shuffle className="h-4 w-4" aria-label="Mixed" /> },
-                  ]}
-                />
+                <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} />
                 <BubbleCta
                   accent="tomato"
                   loading={busy}

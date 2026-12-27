@@ -25,6 +25,7 @@ import { ProfileFrame } from '@/components/profile-frame';
 import { cn } from '@/lib/utils';
 
 import { howToSteps } from './how-to';
+import { CountdownOverlay } from './countdown-overlay';
 import { DemoGuess, ModeInfoPanel } from './mode-kit';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { PairRecord } from './pair-record';
@@ -358,13 +359,7 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
         </button>
       </div>
       <InfoOverlay open={info} onClose={() => setInfo(false)} />
-      {count !== null && (
-        <div className="no-pan fixed inset-0 z-50 grid place-items-center overflow-hidden bg-ink/70" aria-live="assertive">
-          <span key={count} className="numeral animate-stamp-in text-[9rem] font-black leading-none text-paper drop-shadow-[6px_6px_0_hsl(var(--tomato))]">
-            {count === 0 ? 'Go' : count}
-          </span>
-        </div>
-      )}
+      <CountdownOverlay count={count} accent="tomato" />
     </section>
   );
 }

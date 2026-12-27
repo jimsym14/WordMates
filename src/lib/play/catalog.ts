@@ -19,9 +19,43 @@ export type CatalogGameId =
   | 'wavelength'
   | 'spymaster';
 
-export type CatalogCategory = 'wordle' | 'arcade' | 'party';
+export type CatalogCategory = 'party' | 'arcade' | 'world' | 'wordle';
 export type CatalogFilterMode = 'solo' | '1v1' | 'party' | 'timed';
 export type CatalogAccent = 'pink' | 'cobalt' | 'kelly' | 'sun' | 'tomato';
+
+export interface CatalogCategoryMeta {
+  id: CatalogCategory;
+  label: string;
+  shortLabel: string;
+  blurb: string;
+}
+
+export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
+  {
+    id: 'party',
+    label: 'Party & Social',
+    shortLabel: 'Party',
+    blurb: 'Loud group & couch games — pass one phone or host a live room.',
+  },
+  {
+    id: 'arcade',
+    label: 'Word Arcade',
+    shortLabel: 'Arcade',
+    blurb: 'Fast puzzles, grids, and wordplay — solo, vs bot, or 1v1.',
+  },
+  {
+    id: 'world',
+    label: 'World & Quiz',
+    shortLabel: 'World & Quiz',
+    blurb: 'Crisp world flags, country outlines, and fast modern pop trivia.',
+  },
+  {
+    id: 'wordle',
+    label: 'Classic Wordle',
+    shortLabel: 'Classic',
+    blurb: 'The signature guessing grid — solo, head-to-head, or timed blitz.',
+  },
+] as const;
 
 export interface CatalogGameEntry {
   id: CatalogGameId;
@@ -156,7 +190,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     title: 'Pop Press',
     hook: 'Fast Modern Pop-Culture Quiz',
     tagline: '180 sharp trivia questions across music, gaming, film & tech — with 50/50 Ink Blots and 2× Final wagers.',
-    category: 'party',
+    category: 'world',
     accent: 'pink',
     artKey: 'quiz',
     players: '1–8 players',
@@ -170,7 +204,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     title: 'Flag Dash',
     hook: '120-Flag Geography Sprint',
     tagline: 'Name crisp national flags against the clock — 4 Choices, Type It, Endless 3-Hearts, or 1v1 Duel.',
-    category: 'arcade',
+    category: 'world',
     accent: 'cobalt',
     artKey: 'flags',
     players: '1–2 players',
@@ -184,7 +218,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     title: 'Borderline',
     hook: 'Country Silhouette Compass',
     tagline: 'Guess real country borders in six tries using live distance, compass arrows, and proximity heat.',
-    category: 'arcade',
+    category: 'world',
     accent: 'kelly',
     artKey: 'outline',
     players: '1–2 players',

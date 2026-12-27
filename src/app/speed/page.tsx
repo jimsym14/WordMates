@@ -20,6 +20,7 @@ import { cn } from '@/lib/utils';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
 import { GiveUpButton } from '@/components/play/leave-solo-dialog';
+import { CountdownOverlay } from '@/components/play/countdown-overlay';
 import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
 import { howToSteps } from '@/components/play/how-to';
 import { HowToList, SpeedLettersPicker, SpeedStats, readSpeedBest, saveSpeedBest, speedLettersLabel, useSpeedBest, useSpeedSettings, type SpeedLetters } from '@/components/play/speed-kit';
@@ -395,9 +396,7 @@ export default function SpeedPage() {
         />
       ) : phase === 'countdown' ? (
         <div className="flex flex-1 items-center justify-center">
-          <span key={count} className="numeral text-[7rem] font-black leading-none animate-stamp-in">
-            {count > 0 ? count : 'Go'}
-          </span>
+          <CountdownOverlay count={count} accent="tomato" />
         </div>
       ) : (
         <div className="flex flex-1 items-center overflow-y-auto px-4 py-6 lg:px-0">
