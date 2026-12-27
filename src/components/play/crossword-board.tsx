@@ -17,6 +17,8 @@ interface ClueInfo {
 }
 
 export interface CrosswordBoardProps {
+  /** Optional play ID for session draft persistence. */
+  playId?: string;
   board: CrosswordBoardT;
   variant: CrosswordVariant;
   /** Entry IDs already solved by me. */
@@ -35,8 +37,17 @@ export interface CrosswordBoardProps {
 }
 
 const cellKey = (r: number, c: number) => `${r},${c}`;
+const draftKey = (playId: string) => `wm:cw-draft:${playId}`;
+
+interface CrosswordDraft {
+  gridInput: Record<string, string>;
+  cipherInput: Record<number, string>;
+  revealedCells: string[];
+  revealedNums: number[];
+}
 
 export function CrosswordBoard({
+  playId,
   board,
   variant,
   solved,
@@ -92,24 +103,61 @@ export function CrosswordBoard({
   // Dictionary clues (only fetched in 'clues' variant).
   const [clues, setClues] = useState<Record<string, ClueInfo>>({});
   const [cluesLoading, setCluesLoading] = useState(!isCipher);
+  const [cluesFailed, setCluesFailed] = useState(false);
   // Which definition index (0, 1, 2) the player is viewing per entry.
   const [defIndex, setDefIndex] = useState<Record<string, number>>({});
+
+  const fetchClues = useCallback(() => {
+    if (isCipher) return;
+    setCluesLoading(true);
+    setCluesFailed(false);
+    const words = board.entries.map((e) => e.word);
+    return fetch('/api/play/definitions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ words }),
+    })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('bad_status'))))
+      .then((data: { clues?: Record<string, ClueInfo> }) => {
+        if (data?.clues && Object.keys(data.clues).length > 0) {
+          setClues(data.clues);
+          setCluesFailed(false);
+        } else {
+          setCluesFailed(true);
+        }
+      })
+      .catch(() => {
+        setCluesFailed(true);
+      })
+      .finally(() => {
+        setCluesLoading(false);
+      });
+  }, [board.entries, isCipher]);
 
   useEffect(() => {
     if (isCipher) return;
     let alive = true;
     setCluesLoading(true);
+    setCluesFailed(false);
     const words = board.entries.map((e) => e.word);
     fetch('/api/play/definitions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ words }),
     })
-      .then((r) => (r.ok ? r.json() : { clues: {} }))
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error('bad_status'))))
       .then((data: { clues?: Record<string, ClueInfo> }) => {
-        if (alive && data?.clues) setClues(data.clues);
+        if (!alive) return;
+        if (data?.clues && Object.keys(data.clues).length > 0) {
+          setClues(data.clues);
+          setCluesFailed(false);
+        } else {
+          setCluesFailed(true);
+        }
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (alive) setCluesFailed(true);
+      })
       .finally(() => {
         if (alive) setCluesLoading(false);
       });
@@ -119,24 +167,58 @@ export function CrosswordBoard({
   }, [board.entries, isCipher]);
 
   // User-entered letters (clues mode: cellKey -> char; cipher mode: cipherNum -> char).
-  const [gridInput, setGridInput] = useState<Record<string, string>>({});
-  const [revealedCells, setRevealedCells] = useState<Set<string>>(() => new Set());
+  const readDraft = useCallback((): CrosswordDraft | null => {
+    if (!playId || typeof window === 'undefined') return null;
+    try {
+      const raw = window.sessionStorage.getItem(draftKey(playId));
+      return raw ? (JSON.parse(raw) as CrosswordDraft) : null;
+    } catch {
+      return null;
+    }
+  }, [playId]);
+
+  const [gridInput, setGridInput] = useState<Record<string, string>>(() => readDraft()?.gridInput ?? {});
+  const [revealedCells, setRevealedCells] = useState<Set<string>>(() => new Set(readDraft()?.revealedCells ?? []));
   const [cipherInput, setCipherInput] = useState<Record<number, string>>(() => {
     const init: Record<number, string> = {};
     for (const ch of board.starterLetters) {
       const n = board.cipherMap[ch];
       if (n) init[n] = ch;
     }
-    return init;
+    const draft = readDraft();
+    return draft?.cipherInput ? { ...draft.cipherInput, ...init } : init;
   });
   const [revealedNums, setRevealedNums] = useState<Set<number>>(() => {
-    const s = new Set<number>();
+    const s = new Set<number>(readDraft()?.revealedNums ?? []);
     for (const ch of board.starterLetters) {
       const n = board.cipherMap[ch];
       if (n) s.add(n);
     }
     return s;
   });
+
+  useEffect(() => {
+    if (!playId || typeof window === 'undefined') return;
+    if (disabled || allSolvedSet.size >= board.entries.length) {
+      try {
+        window.sessionStorage.removeItem(draftKey(playId));
+      } catch {
+        /* storage blocked */
+      }
+      return;
+    }
+    try {
+      const draft: CrosswordDraft = {
+        gridInput,
+        cipherInput,
+        revealedCells: Array.from(revealedCells),
+        revealedNums: Array.from(revealedNums),
+      };
+      window.sessionStorage.setItem(draftKey(playId), JSON.stringify(draft));
+    } catch {
+      /* storage blocked */
+    }
+  }, [playId, disabled, allSolvedSet.size, board.entries.length, gridInput, cipherInput, revealedCells, revealedNums]);
 
   // Track cells locked by solved words (my solved + co-op partner solved).
   const lockedCells = useMemo(() => {
@@ -307,7 +389,7 @@ export function CrosswordBoard({
         setJustSolvedCells(anim);
         window.setTimeout(() => setJustSolvedCells({}), 900);
 
-        const totalPts = newlySolved.reduce((sum, e) => sum + e.word.length * 200, 0);
+        const totalPts = newlySolved.reduce((sum, e) => sum + e.word.length * 150, 0);
         playCue({
           kind: 'reveal',
           marks: Array.from({ length: Math.min(5, newlySolved[0].word.length) }, () => 'correct' as const),
@@ -546,7 +628,7 @@ export function CrosswordBoard({
       setCipherInput(nextCipher);
       triggerPulse(num);
       playSound('success_orange');
-      showStamp(`#${num} = ${letter.toUpperCase()} (-150)`, 'sun');
+      showStamp(`#${num} = ${letter.toUpperCase()} (-200)`, 'sun');
       await onReveal();
       checkSolvedEntries(gridInput, nextCipher, revealedCells, nextRevNums);
       return;
@@ -581,10 +663,18 @@ export function CrosswordBoard({
       return copy;
     });
     playSound('success_orange');
-    showStamp(`Revealed ${sol.toUpperCase()} (-150)`, 'sun');
+    showStamp(`Revealed ${sol.toUpperCase()} (-200)`, 'sun');
     await onReveal();
     checkSolvedEntries(nextGrid, cipherInput, nextRevCells, revealedNums);
   }, [disabled, isCipher, activeCipherNum, lockedCipherNums, board.cipherMap, board.cells, board.entries, cipherNumToLetter, revealedNums, cipherInput, playSound, showStamp, onReveal, checkSolvedEntries, gridInput, revealedCells, lockedCells, cursor, activeEntry]);
+
+  // One-time mount check: in cipher mode, auto-solve any entry already completed by starter letters.
+  const starterCheckedRef = useRef(false);
+  useEffect(() => {
+    if (!isCipher || disabled || starterCheckedRef.current) return;
+    starterCheckedRef.current = true;
+    checkSolvedEntries(gridInput, cipherInput, revealedCells, revealedNums);
+  }, [isCipher, disabled, checkSolvedEntries, gridInput, cipherInput, revealedCells, revealedNums]);
 
   // Tap a square on the grid.
   const onCellTap = useCallback(
@@ -817,6 +907,17 @@ export function CrosswordBoard({
           <div className="px-3 py-1.5 sm:py-2">
             {cluesLoading && !activeDefs.length ? (
               <div className="h-4 w-4/5 animate-pulse rounded bg-ink/10" />
+            ) : cluesFailed && !activeDefs.length ? (
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[0.8rem] font-semibold text-tomato">Couldn&apos;t load clues.</span>
+                <button
+                  type="button"
+                  onClick={() => void fetchClues()}
+                  className="rounded-full border-[1.5px] border-ink bg-sun px-2.5 py-0.5 text-[0.7rem] font-extrabold text-on-sun"
+                >
+                  Retry clues
+                </button>
+              </div>
             ) : (
               <p key={`${activeEntry?.id}-${curDefIdx}`} className="line-clamp-2 animate-press-in text-[0.84rem] font-semibold leading-snug text-ink sm:text-[0.9rem]">
                 {activeDefs[curDefIdx] ?? 'Loading clue…'}
@@ -866,22 +967,30 @@ export function CrosswordBoard({
         <div
           key={shakeTick}
           className={cn(
-            'relative aspect-square rounded-xl border-2 border-ink bg-[#1B2140] p-1.5 shadow-print dark:bg-[#080A16]',
-            fitViewport ? 'h-full max-h-[min(22rem,100%)] w-auto max-w-full' : 'w-full max-w-[min(100%,23.5rem)]',
+            'relative mx-auto rounded-xl border-2 border-ink bg-[#1B2140] p-1.5 shadow-print dark:bg-[#080A16]',
+            fitViewport
+              ? board.rows > board.cols
+                ? 'h-full max-h-[min(22rem,100%)] w-auto max-w-full'
+                : 'max-h-[min(22rem,100%)] w-full max-w-[min(100%,22rem)]'
+              : 'w-full max-w-[min(100%,23.5rem)]',
             shakeTick > 0 && 'animate-[row-shake_380ms_ease-in-out]'
           )}
+          style={{ aspectRatio: `${board.cols} / ${board.rows}` }}
           role="grid"
           aria-label="Crossword grid"
         >
           <div
             className="grid h-full w-full gap-[3px]"
-            style={{ gridTemplateColumns: `repeat(${board.cols}, minmax(0, 1fr))` }}
+            style={{
+              gridTemplateColumns: `repeat(${board.cols}, minmax(0, 1fr))`,
+              gridTemplateRows: `repeat(${board.rows}, minmax(0, 1fr))`,
+            }}
           >
             {board.cells.map((row, r) =>
               row.map((sol, c) => {
                 const k = cellKey(r, c);
                 if (!sol) {
-                  return <div key={k} className="aspect-square rounded-[4px] bg-[#141933] dark:bg-[#060812]" aria-hidden />;
+                  return <div key={k} className="rounded-[4px] bg-[#141933] dark:bg-[#060812]" aria-hidden />;
                 }
                 const ch = charAt(r, c);
                 const isCursor = cursor[0] === r && cursor[1] === c;
@@ -905,7 +1014,7 @@ export function CrosswordBoard({
                     onClick={() => onCellTap(r, c)}
                     aria-label={`Row ${r + 1} column ${c + 1}${num ? `, number ${num}` : ''}${ch ? `, letter ${ch.toUpperCase()}` : ', empty'}`}
                     className={cn(
-                      'relative flex aspect-square select-none items-center justify-center rounded-[5px] border-2 font-display text-[clamp(0.95rem,4.5vw,1.45rem)] font-black uppercase leading-none transition-[background-color,border-color,transform] duration-100 touch-manipulation',
+                      'relative flex select-none items-center justify-center rounded-[5px] border-2 font-display text-[clamp(0.95rem,4.5vw,1.45rem)] font-black uppercase leading-none transition-[background-color,border-color,transform] duration-100 touch-manipulation',
                       isLocked && !isRevealed && !isTeamCell && 'border-ink/40 bg-kelly text-on-kelly',
                       isLocked && isTeamCell && 'border-ink/40 bg-cobalt text-on-cobalt',
                       isLocked && isRevealed && 'border-ink/40 bg-sun/90 text-on-sun',

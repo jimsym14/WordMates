@@ -7,6 +7,7 @@ import { BookOpen, Home, Info, RotateCcw, User, X, Zap } from 'lucide-react';
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner } from '@/components/game/game-banner';
 import { revealDuration } from '@/components/game/game-grid';
+import { useGameDock } from '@/components/dock/corner-dock';
 import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
 import { useFx } from '@/components/fx/fx-provider';
 import { useRewards } from '@/components/rewards-provider';
@@ -14,10 +15,12 @@ import { useSound } from '@/components/sound-provider';
 import { getAnswers } from '@/lib/words/answers';
 import { isValidGuess } from '@/lib/words/lexicon';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
+import { SPEED_RULES } from '@/lib/play/speed';
 import { cn } from '@/lib/utils';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
 import { GiveUpButton } from '@/components/play/leave-solo-dialog';
+import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
 import { howToSteps } from '@/components/play/how-to';
 import { HowToList, SpeedLettersPicker, SpeedStats, readSpeedBest, saveSpeedBest, speedLettersLabel, useSpeedBest, useSpeedSettings, type SpeedLetters } from '@/components/play/speed-kit';
 
@@ -62,6 +65,8 @@ export default function SpeedPage() {
   const [phase, setPhase] = useState<Phase>('ready');
   const [count, setCount] = useState(3);
   const [info, setInfo] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const [word, setWord] = useState('');
   const [wordIndex, setWordIndex] = useState(0);
   const [guesses, setGuesses] = useState<GuessResult[]>([]);
@@ -158,12 +163,57 @@ export default function SpeedPage() {
   };
 
   const endRun = useCallback(() => {
+    setPaused(false);
+    setLeaveOpen(false);
     const activeWord = wordRef.current;
     if (activeWord && !lockedRef.current) {
       setUnfinishedWord(activeWord);
     }
     setPhase('over');
   }, []);
+
+  // Auto-pause when tabbing out or losing focus during a solo Speed run.
+  useEffect(() => {
+    if (phase !== 'running') {
+      setPaused(false);
+      return;
+    }
+    const triggerPause = () => {
+      pause();
+      setPaused(true);
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') triggerPause();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('blur', triggerPause);
+    return () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('blur', triggerPause);
+    };
+  }, [phase]);
+
+  // Pause clock while the exit dialog is open.
+  useEffect(() => {
+    if (phase !== 'running') return;
+    if (leaveOpen) pause();
+  }, [leaveOpen, phase]);
+
+  const resumeFromOverlay = useCallback(() => {
+    resume();
+    setPaused(false);
+  }, []);
+
+  const dock = useMemo(
+    () => ({
+      title: 'Speed · solo',
+      rules: SPEED_RULES,
+      leaveLabel: phase === 'running' ? 'End run' : 'Front page',
+      onLeave: phase === 'running' ? endRun : () => router.push('/'),
+    }),
+    [phase, endRun, router]
+  );
+  useGameDock(dock);
 
   // Clock.
   useEffect(() => {
@@ -282,7 +332,14 @@ export default function SpeedPage() {
 
       <GameBanner
         title="Speed"
-        onBack={() => router.push('/')}
+        onBack={() => {
+          if (phase === 'running') {
+            pause();
+            setLeaveOpen(true);
+            return;
+          }
+          router.push('/');
+        }}
         mode={{ icon: User, label: 'Solo', detail: speedLettersLabel(active.letters) }}
         extra={phase === 'running' ? <GiveUpButton onGiveUp={endRun} /> : null}
       >
@@ -328,7 +385,7 @@ export default function SpeedPage() {
           wordLength={wordLen}
           maxAttempts={TRIES}
           guesses={guesses}
-          canType={!locked}
+          canType={!locked && !paused && !leaveOpen}
           roundKey={wordIndex}
           winRow={winRow}
           onSubmit={onSubmit}
@@ -554,6 +611,40 @@ export default function SpeedPage() {
         </div>
       )}
       <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={steps} fixed />
+
+      {phase === 'running' && paused && !leaveOpen && (
+        <div
+          className="fixed inset-0 z-40 grid place-items-center bg-paper/80 px-4 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Game paused"
+        >
+          <button
+            type="button"
+            onClick={resumeFromOverlay}
+            className="sheet flex max-w-xs flex-col items-center gap-3 p-6 text-center shadow-print transition-transform hover:-translate-y-0.5 active:translate-y-0.5"
+          >
+            <span className="grid h-12 w-12 -rotate-3 place-items-center rounded-xl border-2 border-ink bg-sun text-on-sun shadow-print-sm">
+              <Zap className="h-6 w-6 fill-current" />
+            </span>
+            <p className="font-display text-3xl font-black leading-none">Paused</p>
+            <p className="text-sm font-semibold text-ink-soft">Your clock stopped safely. Tap to jump back in.</p>
+            <span className="btn-press mt-1 h-11 w-full bg-tomato px-5 text-base text-on-tomato [--press:3px]">
+              Tap to resume
+            </span>
+          </button>
+        </div>
+      )}
+
+      <LeaveMatchDialog
+        open={leaveOpen}
+        onOpenChange={(open) => {
+          setLeaveOpen(open);
+          if (!open && phase === 'running' && !paused) resume();
+        }}
+        mode="end-solo"
+        onForfeit={endRun}
+      />
     </div>
   );
 }

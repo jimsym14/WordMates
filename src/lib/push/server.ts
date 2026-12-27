@@ -2,7 +2,8 @@ import { createHash } from 'node:crypto';
 import { FieldValue } from 'firebase-admin/firestore';
 import webpush from 'web-push';
 
-import { adminDb } from '@/lib/firebase-admin';
+import { adminDb, adminRtdb } from '@/lib/firebase-admin';
+import { categoryForNotificationType, mergeNotificationPrefs } from '@/lib/notifications/prefs';
 import { FRIENDSHIPS_COLLECTION, type NotificationType } from '@/lib/social/constants';
 import { ApiError } from '@/lib/social/errors';
 import { buildFriendshipId } from '@/lib/social/utils';
@@ -64,14 +65,36 @@ export const removePushSubscription = async (userId: string, endpoint: unknown) 
   if (snapshot.exists && snapshot.data()?.userId === userId) await ref.delete();
 };
 
-const actorName = async (uid: string | null) => {
-  if (!uid) return 'A friend';
+const readProfileData = async (uid: string | null) => {
+  if (!uid) return null;
   const snapshot = await adminDb.collection('profiles').doc(uid).get();
-  return (snapshot.data()?.username as string | undefined) ?? 'A friend';
+  return snapshot.exists ? (snapshot.data() as Record<string, unknown>) : null;
 };
 
 const areFriends = async (a: string, b: string) =>
   (await adminDb.collection(FRIENDSHIPS_COLLECTION).doc(buildFriendshipId(a, b)).get()).exists;
+
+const isUserActivelyOnline = async (uid: string) => {
+  try {
+    if (adminRtdb) {
+      const snap = await adminRtdb.ref(`presence/${uid}`).get();
+      const val = snap.val() as { online?: boolean; lastSeen?: number } | null;
+      if (val?.online && typeof val.lastSeen === 'number' && Date.now() - val.lastSeen < 65_000) {
+        return true;
+      }
+    }
+    const lockSnap = await adminDb.collection('sessionLocks').doc(uid).get();
+    if (lockSnap.exists) {
+      const lock = lockSnap.data() as { expiresAt?: number } | undefined;
+      if (typeof lock?.expiresAt === 'number' && lock.expiresAt > Date.now()) {
+        return true;
+      }
+    }
+  } catch {
+    // Non-fatal: fall through and deliver push.
+  }
+  return false;
+};
 
 /** Buzz every device of a player. Never throws: a failed push must not fail the action behind it. */
 export const sendPush = async (userId: string, type: NotificationType, payload: Record<string, unknown>) => {
@@ -85,10 +108,25 @@ export const sendPush = async (userId: string, type: NotificationType, payload: 
     // Anyone can name a player in an invite, so only a friend's invite reaches the lock screen.
     if (type === 'game-invite' && !(actor && (await areFriends(actor, userId)))) return;
 
+    const [recipientProfile, actorProfile] = await Promise.all([
+      readProfileData(userId),
+      actor ? readProfileData(actor) : Promise.resolve(null),
+    ]);
+
+    const rawPrefs = (recipientProfile?.preferences as { notifications?: unknown } | undefined)?.notifications;
+    const prefs = mergeNotificationPrefs(rawPrefs);
+    const cat = categoryForNotificationType(type);
+    if (cat && !prefs.categories[cat].push) return;
+
+    if (prefs.suppressPushWhenActive && (await isUserActivelyOnline(userId))) {
+      return;
+    }
+
     const devices = await adminDb.collection(SUBSCRIPTIONS).where('userId', '==', userId).limit(MAX_DEVICES).get();
     if (devices.empty) return;
 
-    const message = pushMessage(type, payload, await actorName(actor));
+    const actorName = (actorProfile?.username as string | undefined) ?? 'A friend';
+    const message = pushMessage(type, payload, actorName);
     if (!message) return;
 
     await Promise.all(

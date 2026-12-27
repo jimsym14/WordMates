@@ -6,6 +6,13 @@ import {
   answerOpen,
   askOpen,
   askQuestion,
+  bombBotStep,
+  bombClaimHost,
+  bombKick,
+  bombStart,
+  bombSubmitWord,
+  bombTickTimeout,
+  bombUpdateConfig,
   crosswordChat,
   duelAgree,
   duelMethod,
@@ -14,10 +21,12 @@ import {
   duelSecret,
   finishPlay,
   imposterChat,
+  imposterClaimHost,
   imposterClue,
   imposterKick,
   imposterLastGuess,
   imposterReady,
+  imposterResetScores,
   imposterSkipTurn,
   imposterStart,
   imposterTallyNow,
@@ -26,13 +35,60 @@ import {
   joinPlay,
   leavePlay,
   markPlayPresence,
+  quizPartyAnswer,
+  quizPartyClaimHost,
+  quizPartyKick,
+  quizPartyNext,
+  quizPartyReveal,
+  quizPartyStart,
+  quizPartyUpdateConfig,
+  quizPartyUseFiftyFifty,
   readPlay,
   rematch,
   revealCrosswordHint,
+  spyClaimHost,
+  spyEndTurn,
+  spyGuessCard,
+  spyKick,
+  spySetRole,
+  spySkipTurn,
+  spyStart,
+  spySubmitClue,
+  spySwitchTeam,
+  spyToggleMark,
+  spyUpdateConfig,
   speedStep,
   startPlay,
+  submitConnectionsGuess,
   submitCrosswordWord,
+  submitFlagAnswer,
+  submitOutlineGuess,
+  submitQuizAnswer,
   submitWord,
+  tabooBeginTurn,
+  tabooClaimHost,
+  tabooEndTurn,
+  tabooKick,
+  tabooNextTurn,
+  tabooSkipCard,
+  tabooStartMatch,
+  tabooSubmitClue,
+  tabooSubmitGuess,
+  tabooSwitchTeam,
+  tabooUpdateConfig,
+  tabooWatcherBuzz,
+  unlockConnectionsHint,
+  unlockOutlineHint,
+  wlClaimHost,
+  wlKick,
+  wlNextRound,
+  wlRedrawCard,
+  wlRevealNow,
+  wlSkipPsychic,
+  wlStart,
+  wlSubmitClue,
+  wlSubmitGuess,
+  wlUpdateConfig,
 } from '@/lib/play/server';
 import { parseAsk } from '@/lib/play/engine';
 
@@ -112,6 +168,195 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       case 'imp_kick':
         await imposterKick(user, id, String(body.target ?? ''));
         break;
+      case 'imp_claim_host':
+        await imposterClaimHost(user, id);
+        break;
+      case 'imp_reset_scores':
+        await imposterResetScores(user, id);
+        break;
+      case 'taboo_config':
+        await tabooUpdateConfig(user, id, body.config, passcode);
+        break;
+      case 'taboo_team':
+        await tabooSwitchTeam(user, id, body.team);
+        break;
+      case 'taboo_start':
+        await tabooStartMatch(user, id);
+        break;
+      case 'taboo_begin_turn':
+        await tabooBeginTurn(user, id);
+        break;
+      case 'taboo_clue':
+        await tabooSubmitClue(user, id, body.text);
+        break;
+      case 'taboo_guess':
+        await tabooSubmitGuess(user, id, body.text);
+        break;
+      case 'taboo_skip':
+        await tabooSkipCard(user, id);
+        break;
+      case 'taboo_buzz':
+        await tabooWatcherBuzz(user, id);
+        break;
+      case 'taboo_end_turn':
+        await tabooEndTurn(user, id);
+        break;
+      case 'taboo_next_turn':
+        await tabooNextTurn(user, id);
+        break;
+      case 'taboo_kick':
+        await tabooKick(user, id, String(body.target ?? ''));
+        break;
+      case 'taboo_claim_host':
+        await tabooClaimHost(user, id);
+        break;
+      case 'flag_answer': {
+        const r = await submitFlagAnswer(user, id, Number(body.index), body.guess, body.elapsedMs, body.hintUsed);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'outline_hint':
+        await unlockOutlineHint(user, id, Number(body.index));
+        break;
+      case 'outline_guess': {
+        const r = await submitOutlineGuess(user, id, Number(body.index), body.guess);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'quiz_answer': {
+        const r = await submitQuizAnswer(
+          user,
+          id,
+          Number(body.index),
+          Number(body.choiceIndex),
+          body.elapsedMs,
+          body.doubled === true,
+          body.usedFiftyFifty === true,
+        );
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'quiz_party_config':
+        await quizPartyUpdateConfig(user, id, body.config, passcode);
+        break;
+      case 'quiz_party_start':
+        await quizPartyStart(user, id);
+        break;
+      case 'quiz_party_answer':
+        await quizPartyAnswer(
+          user,
+          id,
+          Number(body.index),
+          Number(body.choiceIndex),
+          body.elapsedMs,
+          body.doubled === true,
+          body.usedFiftyFifty === true,
+        );
+        break;
+      case 'quiz_party_fifty':
+        await quizPartyUseFiftyFifty(user, id);
+        break;
+      case 'quiz_party_reveal':
+        await quizPartyReveal(user, id);
+        break;
+      case 'quiz_party_next':
+        await quizPartyNext(user, id);
+        break;
+      case 'quiz_party_kick':
+        await quizPartyKick(user, id, String(body.target ?? ''));
+        break;
+      case 'quiz_party_claim_host':
+        await quizPartyClaimHost(user, id);
+        break;
+      case 'bomb_config':
+        await bombUpdateConfig(user, id, body.config, passcode);
+        break;
+      case 'bomb_start':
+        await bombStart(user, id);
+        break;
+      case 'bomb_word': {
+        const r = await bombSubmitWord(user, id, body.word);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'bomb_tick':
+        await bombTickTimeout(user, id);
+        break;
+      case 'bomb_bot_step':
+        await bombBotStep(user, id);
+        break;
+      case 'bomb_kick':
+        await bombKick(user, id, String(body.target ?? ''));
+        break;
+      case 'bomb_claim_host':
+        await bombClaimHost(user, id);
+        break;
+      case 'connections_guess': {
+        const r = await submitConnectionsGuess(user, id, body.words);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'connections_hint':
+        await unlockConnectionsHint(user, id);
+        break;
+      case 'wl_config':
+        await wlUpdateConfig(user, id, body.config, passcode);
+        break;
+      case 'wl_start':
+        await wlStart(user, id);
+        break;
+      case 'wl_redraw':
+        await wlRedrawCard(user, id);
+        break;
+      case 'wl_clue':
+        await wlSubmitClue(user, id, body.clue);
+        break;
+      case 'wl_guess':
+        await wlSubmitGuess(user, id, body.value);
+        break;
+      case 'wl_reveal':
+        await wlRevealNow(user, id);
+        break;
+      case 'wl_skip':
+        await wlSkipPsychic(user, id);
+        break;
+      case 'wl_next':
+        await wlNextRound(user, id);
+        break;
+      case 'wl_kick':
+        await wlKick(user, id, String(body.target ?? ''));
+        break;
+      case 'wl_claim_host':
+        await wlClaimHost(user, id);
+        break;
+      case 'spy_config':
+        await spyUpdateConfig(user, id, body.config, passcode);
+        break;
+      case 'spy_team':
+        await spySwitchTeam(user, id, body.team);
+        break;
+      case 'spy_role':
+        await spySetRole(user, id, body.role);
+        break;
+      case 'spy_start':
+        await spyStart(user, id);
+        break;
+      case 'spy_clue':
+        await spySubmitClue(user, id, body.word, body.count);
+        break;
+      case 'spy_mark':
+        await spyToggleMark(user, id, body.index);
+        break;
+      case 'spy_guess':
+        await spyGuessCard(user, id, body.index);
+        break;
+      case 'spy_pass':
+        await spyEndTurn(user, id);
+        break;
+      case 'spy_skip':
+        await spySkipTurn(user, id);
+        break;
+      case 'spy_kick':
+        await spyKick(user, id, String(body.target ?? ''));
+        break;
+      case 'spy_claim_host':
+        await spyClaimHost(user, id);
+        break;
       case 'speed': {
         const r = await speedStep(user, id, Number(body.index), Number(body.tries), body.guess);
         return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
@@ -143,7 +388,7 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         await duelNext(user, id, body.vote);
         break;
       case 'finish':
-        await finishPlay(user, id);
+        await finishPlay(user, id, { noContest: body.noContest === true });
         break;
       case 'rematch':
         return NextResponse.json({ id: await rematch(user, id, wordForThem) });

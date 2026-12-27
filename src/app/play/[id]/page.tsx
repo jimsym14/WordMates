@@ -19,8 +19,18 @@ import { AnythingRoom } from '@/components/play/duel/anything-room';
 import { CrosswordBoard } from '@/components/play/crossword-board';
 import { CrosswordChatControl } from '@/components/play/crossword-chat';
 import { ImposterRoom } from '@/components/play/imposter-room';
+import { TabooRoom } from '@/components/play/taboo-room';
+import { FlagPlayRoom } from '@/components/play/flag-play-room';
+import { OutlinePlayRoom } from '@/components/play/outline-play-room';
+import { QuizPlayRoom } from '@/components/play/quiz-play-room';
+import { BombRoom } from '@/components/play/bomb-room';
+import { ConnectionsPlayRoom } from '@/components/play/connections-play-room';
+import { WavelengthRoom } from '@/components/play/wavelength-room';
+import { SpymasterRoom } from '@/components/play/spymaster-room';
 import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
 import { GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dialog';
+import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
+import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
@@ -30,13 +40,21 @@ import { loadPlayDictionary } from '@/lib/play/dictionary';
 import { botPlays, fitsBoard, isCommon, makeBoard, scoreOf, solve, type Board } from '@/lib/play/engine';
 import { botCrosswordRun, crosswordScoreBreakdown, type CrosswordScoreBreakdown } from '@/lib/play/crossword';
 import { IMPOSTER_RULES } from '@/lib/play/imposter';
+import { TABOO_RULES } from '@/lib/play/taboo';
+import { FLAG_RULES } from '@/lib/play/geo';
+import { OUTLINE_RULES } from '@/lib/play/outline';
+import { QUIZ_RULES } from '@/lib/play/quiz';
+import { BOMB_RULES } from '@/lib/play/bomb';
+import { CONNECTIONS_RULES } from '@/lib/play/connections';
+import { WAVELENGTH_RULES } from '@/lib/play/wavelength';
+import { SPYMASTER_RULES } from '@/lib/play/spymaster';
 import { useToast } from '@/hooks/use-toast';
 import { useRewards } from '@/components/rewards-provider';
 import { ASKS_VARIANTS, BOT_LEVELS, CROSSWORD_VARIANTS, openSolved, playGameName, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints, type WordGameId } from '@/lib/play/modes';
 import { SPEED_RULES } from '@/lib/play/speed';
 import { SpeedVersus } from '@/components/play/speed-versus';
 import { cn } from '@/lib/utils';
-import { socialPost, socialRequest } from '@/lib/social-client';
+import { socialBeacon, socialPost } from '@/lib/social-client';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { ACCENT, DemoBubbles, DemoCipher, DemoCrossword, DemoRack, DemoSplice, DemoTrail, ModeInfoPanel } from '@/components/play/mode-kit';
 import { howToSteps, type HowToId } from '@/components/play/how-to';
@@ -47,7 +65,7 @@ export default function PlayPage() {
   const id = String(useParams<{ id: string }>()?.id ?? '');
   const router = useRouter();
   const { userId, profile } = useFirebase();
-  const { view: rawView, error, act, sendWord, ask, sendCrosswordChat, here, shaking, setShaking, setView, bump } = usePlay(id);
+  const { view: rawView, error, refresh, act, sendWord, ask, sendCrosswordChat, here, focused, connected, shaking, setShaking, setView, bump } = usePlay(id);
   const view = useMemo(() => (rawView ? withReadableNames(rawView, userId, profile?.username) : rawView), [rawView, userId, profile?.username]);
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
@@ -56,6 +74,7 @@ export default function PlayPage() {
   const [leaving, setLeaving] = useState(false);
   const [givingUp, setGivingUp] = useState(false);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [matchLeaveOpen, setMatchLeaveOpen] = useState(false);
 
   const isSoloOrBot = Boolean(view && (view.style === 'solo' || view.style === 'bot'));
   const isSeatedLive = Boolean(view && userId && view.players.includes(userId) && view.status !== 'done');
@@ -74,11 +93,7 @@ export default function PlayPage() {
 
     const markAway = () => {
       if (givingUpRef.current) return;
-      void socialRequest(`/api/play/${encodeURIComponent(id)}`, {
-        method: 'POST',
-        body: JSON.stringify({ action: 'away' }),
-        keepalive: true,
-      }).catch(() => undefined);
+      socialBeacon(`/api/play/${encodeURIComponent(id)}`, { action: 'away' });
     };
 
     window.addEventListener('pagehide', markAway);
@@ -102,9 +117,22 @@ export default function PlayPage() {
         userId &&
         view.players.includes(userId) &&
         view.status !== 'done' &&
-        (view.game === 'imposter' || view.status === 'open' || view.players.length <= 1)
+        (view.game === 'imposter' || view.game === 'taboo' || view.game === 'bomb' || view.game === 'wavelength' || view.game === 'spymaster' || (view.game === 'quiz' && Boolean(view.quizParty)) || view.status === 'open' || view.players.length <= 1)
     );
-    const dest = view?.game === 'imposter' ? '/lobbies?section=imposter' : '/';
+    const dest =
+      view?.game === 'imposter'
+        ? '/lobbies?section=imposter'
+        : view?.game === 'taboo'
+          ? '/lobbies?section=taboo'
+          : view?.game === 'bomb' && view.style === 'party'
+            ? '/lobbies?section=bomb'
+            : view?.game === 'wavelength'
+              ? '/lobbies?section=wavelength'
+              : view?.game === 'spymaster'
+                ? '/lobbies?section=spymaster'
+                : view?.game === 'quiz' && view.quizParty
+                  ? '/lobbies?section=quiz'
+                  : '/';
     if (shouldDeleteOrLeave) {
       void socialPost(`/api/play/${encodeURIComponent(id)}`, { action: 'leave' })
         .catch(() => undefined)
@@ -119,14 +147,32 @@ export default function PlayPage() {
     leavingRef.current = true;
     setLeaving(true);
     setLeaveDialogOpen(false);
+    setMatchLeaveOpen(false);
     // Keep ActiveGame remembered and start the short absence timer on the server.
-    void socialRequest(`/api/play/${encodeURIComponent(id)}`, {
-      method: 'POST',
-      body: JSON.stringify({ action: 'away' }),
-      keepalive: true,
-    })
-      .catch(() => undefined)
-      .finally(() => router.push('/'));
+    socialBeacon(`/api/play/${encodeURIComponent(id)}`, { action: 'away' });
+    router.push('/');
+  };
+
+  const forfeitAndLeave = () => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    givingUpRef.current = true;
+    setGivingUp(true);
+    setLeaving(true);
+    setMatchLeaveOpen(false);
+    forgetActiveGame(id);
+    const dest = view?.game === 'imposter' ? '/lobbies?section=imposter' : '/';
+    void act('finish')
+      .catch(() => socialPost(`/api/play/${encodeURIComponent(id)}`, { action: 'leave' }).catch(() => undefined))
+      .finally(() => router.push(dest));
+  };
+
+  const requestMatchLeave = () => {
+    if (view && view.status !== 'done' && view.players.length >= 2 && userId && view.players.includes(userId)) {
+      setMatchLeaveOpen(true);
+      return;
+    }
+    leave();
   };
 
   const handleBack = () => {
@@ -166,28 +212,240 @@ export default function PlayPage() {
 
   // Imposter party table: full-viewport room with live clues, dossier peek, ballot, and table talk.
   if (view?.game === 'imposter' && view.imposter && userId) {
-    return <ImposterRoom view={view} me={userId} act={act} here={here} onLeave={leave} />;
+    return <ImposterRoom view={view} me={userId} act={act} here={here} focused={focused} connected={connected} onLeave={leave} />;
   }
 
-  // Speed against a friend: its own screens, same live channel.
-  if (view?.game === 'speed' && view.speed && userId) {
+  // Redacted (Taboo) party/online room.
+  if (view?.game === 'taboo' && view.taboo && userId) {
+    return <TabooRoom view={view} me={userId} act={act} here={here} focused={focused} connected={connected} onLeave={leave} />;
+  }
+
+  // Dial In (Wavelength Spectrum) party room.
+  if (view?.game === 'wavelength' && view.wavelength && userId) {
+    return <WavelengthRoom view={{ ...view, wavelength: view.wavelength }} me={userId} act={act} here={here} focused={focused} connected={connected} onLeave={leave} />;
+  }
+
+  // Press Desk (5x5 Spymaster) party room.
+  if (view?.game === 'spymaster' && view.spymaster && userId) {
+    return <SpymasterRoom view={{ ...view, spymaster: view.spymaster }} me={userId} act={act} here={here} focused={focused} connected={connected} onLeave={leave} />;
+  }
+
+  // Flag Dash sprint/duel room.
+  if (view?.game === 'flags' && view.flags && userId) {
+    const flagsRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || view.style !== 'pvp') && !view.finishedAt[userId];
     return (
-      <SpeedVersus
-        view={{ ...view, speed: view.speed }}
+      <>
+        <FlagPlayRoom
+          view={{ ...view, flags: view.flags }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={flagsRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Flag Dash?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+      </>
+    );
+  }
+
+  // Borderline (country outlines) expedition/duel room.
+  if (view?.game === 'outline' && view.outline && userId) {
+    const outRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || view.style !== 'pvp') && !view.finishedAt[userId];
+    return (
+      <>
+        <OutlinePlayRoom
+          view={{ ...view, outline: view.outline }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={outRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Borderline?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+      </>
+    );
+  }
+
+  // Pop Press (modern pop quiz: Solo/Bot/1v1 Duel or 2–8 player Party Room).
+  if (view?.game === 'quiz' && (view.quiz || view.quizParty) && userId) {
+    const quizRunning =
+      Boolean(view.quiz) &&
+      view.players.includes(userId) &&
+      view.status !== 'done' &&
+      (Boolean(view.startedAt[userId]) || view.style !== 'pvp') &&
+      !view.finishedAt[userId];
+    return (
+      <>
+        <QuizPlayRoom
+          view={view}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={quizRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Pop Press?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+      </>
+    );
+  }
+
+  // Hot Type (Word Bomb: Party Room 2–8 or Vs Bot).
+  if (view?.game === 'bomb' && view.bomb && userId) {
+    return (
+      <BombRoom
+        view={{ ...view, bomb: view.bomb }}
         me={userId}
         act={act}
         setView={setView}
+        refresh={refresh}
         bump={bump}
         here={here}
-        players={bannerPlayers(view, userId, here)}
+        focused={focused}
+        connected={connected}
         onLeave={leave}
       />
     );
   }
 
+  // Headlines (4×4 Connections: Solo, Vs Bot, or 1v1 Duel).
+  if (view?.game === 'connections' && view.connections && userId) {
+    const connRunning =
+      view.players.includes(userId) &&
+      view.status !== 'done' &&
+      (Boolean(view.connections.myStartedAt) || view.style !== 'pvp') &&
+      !view.finishedAt[userId];
+    return (
+      <>
+        <ConnectionsPlayRoom
+          view={{ ...view, connections: view.connections }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={connRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Headlines?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+      </>
+    );
+  }
+
+  // Speed against a friend: its own screens, same live channel.
+  if (view?.game === 'speed' && view.speed && userId) {
+    const speedRunning = view.players.includes(userId) && view.status !== 'done' && Boolean(view.startedAt[userId]) && !view.finishedAt[userId];
+    return (
+      <>
+        <SpeedVersus
+          view={{ ...view, speed: view.speed }}
+          me={userId}
+          act={act}
+          setView={setView}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={speedRunning ? () => setMatchLeaveOpen(true) : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave the Speed race?"
+          description="Your clock keeps running if you step away, or finish your run right now to lock in your score."
+          stepAwayLabel="Step away (clock runs)"
+          forfeitLabel="Finish run now"
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+      </>
+    );
+  }
+
   // Anything, duel version: the whole screen is the chat.
   if (view?.duel && userId && (view.players.includes(userId) || view.status === 'open')) {
-    return <AnythingRoom view={view} me={userId} act={act} here={here} shaking={shaking} setShaking={setShaking} onLeave={leave} />;
+    return (
+      <>
+        <AnythingRoom
+          view={view}
+          me={userId}
+          act={act}
+          here={here}
+          focused={focused}
+          connected={connected}
+          shaking={shaking}
+          setShaking={setShaking}
+          onLeave={view.status !== 'done' && view.players.length >= 2 && view.players.includes(userId) ? requestMatchLeave : leave}
+          onNoContest={() => void act('finish', { noContest: true })}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave this round?"
+          description="Step away briefly to keep your seat, or end the round now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+      </>
+    );
   }
 
   // Actively playing Crossword gets a viewport-fitted layout so grid + full 3-row keyboard never clip.
@@ -219,7 +477,7 @@ export default function PlayPage() {
         title={def?.name ?? ' '}
         onBack={handleBack}
         mode={view ? { icon: STYLE_ICON[view.style], label: STYLE_LABEL[view.style], detail: modeDetail(view, def?.seconds) } : undefined}
-        players={view && userId ? bannerPlayers(view, userId, here) : undefined}
+        players={view && userId ? bannerPlayers(view, userId, here, focused) : undefined}
         together={view?.style === 'coop'}
         extra={
           isSoloOrBot && isSeatedLive ? (
@@ -233,7 +491,19 @@ export default function PlayPage() {
             />
           ) : null
         }
-      />
+      >
+        {view && userId && (() => {
+          const otherUid = view.players.find((p) => p !== userId) ?? null;
+          return (
+            <MatchStatusBar
+              connected={connected}
+              peerName={otherUid && view.status !== 'done' && view.style !== 'solo' && view.style !== 'bot' ? (view.names[otherUid] ?? 'Opponent') : null}
+              peerHere={otherUid ? Boolean(here[otherUid]) : undefined}
+              peerFocused={otherUid ? Boolean(focused[otherUid]) : undefined}
+            />
+          );
+        })()}
+      </GameBanner>
 
       {error && !view && (
         <div className="mt-16 text-center">
@@ -272,7 +542,7 @@ function withReadableNames(view: PlayView, me: string | null, myName?: string | 
 const STYLE_ICON = { solo: User, bot: Bot, pvp: Swords, coop: Handshake, party: Users } as const;
 
 /** Who is seated: me first, then the other seat (a friend, the bot, or an empty seat). Solo games show nobody. */
-function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>): BannerPlayer[] | undefined {
+function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>, focused: Record<string, boolean> = {}): BannerPlayer[] | undefined {
   if (view.style === 'solo') return undefined;
   const seat = (p: string): BannerPlayer => {
     const name = view.names[p] ?? 'Player';
@@ -283,6 +553,7 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
       label: name,
       name: <PlayerName uid={p} name={name} className="decoration-1" />,
       here: p === me ? true : Boolean(here[p]),
+      focused: p === me ? true : Boolean(focused[p]),
       // Word games in progress: how many each has found, right on their seat.
       clock: view.game !== 'asks' && view.status !== 'done' && view.startedAt[p] ? `${wordCount} ${wordCount === 1 ? 'word' : 'words'}` : null,
     };
@@ -306,6 +577,14 @@ function modeDetail(view: PlayView, seconds?: number | null) {
 function rulesFor(view: PlayView) {
   if (view.game === 'speed') return SPEED_RULES;
   if (view.game === 'imposter') return IMPOSTER_RULES;
+  if (view.game === 'taboo') return TABOO_RULES;
+  if (view.game === 'flags') return FLAG_RULES;
+  if (view.game === 'outline') return OUTLINE_RULES;
+  if (view.game === 'quiz') return QUIZ_RULES;
+  if (view.game === 'bomb') return BOMB_RULES;
+  if (view.game === 'connections') return CONNECTIONS_RULES;
+  if (view.game === 'wavelength') return WAVELENGTH_RULES;
+  if (view.game === 'spymaster') return SPYMASTER_RULES;
   if (view.game === 'asks') return ASKS_VARIANTS.find((v) => v.id === view.variant)?.rules ?? [];
   if (view.game === 'crossword') return CROSSWORD_VARIANTS.find((v) => v.id === view.crosswordVariant)?.rules ?? [];
   return WORD_GAME_BY_ID.get(view.game)?.rules ?? [];
@@ -475,6 +754,18 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
   const { playSound, playCue } = useSound();
   const [count, setCount] = useState<number | null>(null);
   const [info, setInfo] = useState(false);
+  const [joinedBanner, setJoinedBanner] = useState<string | null>(null);
+  const prevOtherRef = useRef<string | null>(other);
+  useEffect(() => {
+    if (other && !prevOtherRef.current) {
+      playSound('ready');
+      setJoinedBanner(`${view.names[other] ?? 'A player'} joined the puzzle!`);
+      const t = window.setTimeout(() => setJoinedBanner(null), 3200);
+      prevOtherRef.current = other;
+      return () => window.clearTimeout(t);
+    }
+    prevOtherRef.current = other;
+  }, [other, view.names, playSound]);
   useScrollLock(count !== null || info);
   const accent = def.accent;
   const howId: HowToId =
@@ -520,6 +811,11 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
 
   return (
     <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
+      {joinedBanner && (
+        <div className="animate-press-in rounded-full border-2 border-ink bg-kelly px-3 py-1 text-center text-xs font-extrabold text-on-kelly shadow-print-sm">
+          {joinedBanner}
+        </div>
+      )}
       {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} />}
       {other && (view.style === 'pvp' || view.style === 'coop') && (
         <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
@@ -702,6 +998,7 @@ function Playing({
     return (
       <CrosswordDuelView
         view={view}
+        me={me}
         otherUid={otherUid}
         board={board}
         cwMe={cwMe}
@@ -847,7 +1144,7 @@ function formatClock(sec: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-type CwLiveState = { solved: number; total: number; score: number; elapsedSec: number; done: boolean };
+type CwLiveState = { solved: number; total: number; score: number; startedAt?: number; elapsedSec?: number; reveals?: number; done: boolean };
 
 function useCwLive(playId: string, otherUid: string | null) {
   const { rtdb } = useFirebase();
@@ -876,6 +1173,7 @@ function useCwPublish(playId: string) {
 
 function CrosswordDuelView({
   view,
+  me,
   otherUid,
   board,
   cwMe,
@@ -891,6 +1189,7 @@ function CrosswordDuelView({
   onFinish,
 }: {
   view: PlayView;
+  me: string;
   otherUid: string | null;
   board: Extract<Board, { kind: 'crossword' }>;
   cwMe: string[];
@@ -905,33 +1204,58 @@ function CrosswordDuelView({
   onReveal: () => Promise<void>;
   onFinish: () => void;
 }) {
-  const { playCue } = useSound();
+  const { playCue, playSound } = useSound();
   const rivalLive = useCwLive(view.id, social ? otherUid : null);
   const publish = useCwPublish(view.id);
   const totalWords = board.entries.length;
   const myCount = view.style === 'coop' ? new Set([...cwMe, ...cwTeam]).size : cwMe.length;
+  const myStartedAt = view.startedAt[me] ?? 0;
+  const stableStartRef = useRef(myStartedAt || Date.now());
+  if (myStartedAt && stableStartRef.current !== myStartedAt) {
+    stableStartRef.current = myStartedAt;
+  }
 
+  // Publish only on meaningful state transitions (no 1Hz RTDB write storm!).
   useEffect(() => {
     if (!social) return;
     publish({
       solved: myCount,
       total: totalWords,
-      score: myBreakdown.total,
-      elapsedSec,
+      score: myBreakdown.wordPoints,
+      startedAt: stableStartRef.current,
+      reveals: cwReveals,
       done: false,
     });
-  }, [social, publish, myCount, totalWords, myBreakdown.total, elapsedSec]);
+  }, [social, publish, myCount, totalWords, myBreakdown.wordPoints, cwReveals]);
 
+  const prevOtherJoinRef = useRef<string | null>(otherUid);
   const prevRivalSolved = useRef<number | null>(null);
   const prevRivalDone = useRef(false);
   const [rivalToast, setRivalToast] = useState<string | null>(null);
   const rivalName = otherUid ? (view.names[otherUid] ?? 'Rival') : view.style === 'bot' ? 'Bot' : null;
-  const rivalSolvedCount = view.style === 'bot' ? (botSolved ?? 0) : (rivalLive?.solved ?? 0);
+  const rivalSolvedCount = view.style === 'bot' ? (botSolved ?? 0) : rivalLive?.solved ?? prevRivalSolved.current ?? 0;
   const rivalScoreNow = view.style === 'bot' ? (botScore ?? 0) : (rivalLive?.score ?? 0);
   const rivalDoneNow = view.style === 'pvp' && Boolean(rivalLive?.done);
+  const rivalElapsedSec = rivalLive?.done
+    ? (rivalLive.elapsedSec ?? 0)
+    : rivalLive?.startedAt
+      ? Math.max(0, Math.round((Date.now() - rivalLive.startedAt) / 1000))
+      : (rivalLive?.elapsedSec ?? 0);
+
+  useEffect(() => {
+    if (otherUid && !prevOtherJoinRef.current && social) {
+      playSound('ready');
+      setRivalToast(`${view.names[otherUid] ?? 'A player'} joined the puzzle!`);
+      const t = window.setTimeout(() => setRivalToast(null), 3000);
+      prevOtherJoinRef.current = otherUid;
+      return () => window.clearTimeout(t);
+    }
+    prevOtherJoinRef.current = otherUid;
+  }, [otherUid, social, view.names, playSound]);
 
   useEffect(() => {
     if (!rivalName || view.style === 'coop') return;
+    if (view.style !== 'bot' && rivalLive === null) return;
     if (prevRivalSolved.current !== null && rivalSolvedCount > prevRivalSolved.current) {
       setRivalToast(`${rivalName} solved a word! (${rivalSolvedCount}/${totalWords})`);
       playCue({ kind: 'reveal', marks: ['present'], staggerMs: 0, flipMs: 140 });
@@ -940,18 +1264,18 @@ function CrosswordDuelView({
       return () => window.clearTimeout(t);
     }
     prevRivalSolved.current = rivalSolvedCount;
-  }, [rivalSolvedCount, rivalName, totalWords, view.style, playCue]);
+  }, [rivalSolvedCount, rivalLive, rivalName, totalWords, view.style, playCue]);
 
   useEffect(() => {
     if (!rivalName || view.style !== 'pvp') return;
     if (rivalDoneNow && !prevRivalDone.current) {
-      setRivalToast(`${rivalName} finished in ${formatClock(rivalLive?.elapsedSec ?? 0)} — beat ${rivalScoreNow.toLocaleString()}!`);
+      setRivalToast(`${rivalName} finished in ${formatClock(rivalElapsedSec)} — beat ${rivalScoreNow.toLocaleString()}!`);
       playCue({ kind: 'clockWarn' });
       const t = window.setTimeout(() => setRivalToast(null), 4000);
       prevRivalDone.current = true;
       return () => window.clearTimeout(t);
     }
-  }, [rivalDoneNow, rivalName, rivalLive?.elapsedSec, rivalScoreNow, view.style, playCue]);
+  }, [rivalDoneNow, rivalName, rivalElapsedSec, rivalScoreNow, view.style, playCue]);
 
   const myPct = totalWords ? Math.min(100, Math.round((myCount / totalWords) * 100)) : 0;
   const rivalPct = totalWords ? Math.min(100, Math.round((rivalSolvedCount / totalWords) * 100)) : 0;
@@ -1025,6 +1349,7 @@ function CrosswordDuelView({
     <div className="mt-1 flex min-h-0 flex-1 flex-col overflow-hidden">
       <CrosswordBoard
         key={view.id}
+        playId={view.id}
         board={board}
         variant={view.crosswordVariant}
         solved={cwMe}
@@ -1216,6 +1541,25 @@ function Results({
   const isOpen = view.variant === 'open';
 
   const { claim } = useRewards();
+  const [sessionPuzzleNum, setSessionPuzzleNum] = useState<number | null>(null);
+  useEffect(() => {
+    if (view.game !== 'crossword' || (view.style !== 'solo' && view.style !== 'bot') || spectator) return;
+    try {
+      const seenKey = `wm:cw-counted:${view.id}`;
+      const countKey = 'wm:cw-session-count';
+      const cur = Number(window.sessionStorage.getItem(countKey) ?? '0') || 0;
+      if (!window.sessionStorage.getItem(seenKey)) {
+        const next = cur + 1;
+        window.sessionStorage.setItem(seenKey, '1');
+        window.sessionStorage.setItem(countKey, String(next));
+        setSessionPuzzleNum(next);
+      } else {
+        setSessionPuzzleNum(Math.max(1, cur));
+      }
+    } catch {
+      /* storage blocked */
+    }
+  }, [view.game, view.style, view.id, spectator]);
   const fired = useRef(false);
   useEffect(() => {
     if (fired.current || !r || spectator) return;
@@ -1277,6 +1621,9 @@ function Results({
         )}
         {view.style === 'coop' && <p className="kicker">Team score</p>}
         {view.style === 'solo' && <p className="kicker">Final score</p>}
+        {sessionPuzzleNum !== null && (
+          <p className="mt-1 text-xs font-bold text-ink-soft">Puzzle #{sessionPuzzleNum} this session</p>
+        )}
       </div>
 
       {/* Score line */}

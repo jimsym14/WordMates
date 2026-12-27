@@ -40,6 +40,45 @@ export const pushMessage = (
       return { title: 'Knock knock', body: `${actorName} wants to be friends.`, url: '/', tag };
     case 'friend-accept':
       return { title: 'It’s mutual', body: `${actorName} is now your friend.`, url: '/', tag };
+    case 'turn-ready': {
+      const name = str(payload.fromDisplayName) ?? actorName;
+      const playId = str(payload.playId);
+      const gameId = str(payload.gameId);
+      const game = str(payload.game);
+      const summary = str(payload.summary);
+      const url = playId
+        ? `/play/${encodeURIComponent(playId)}`
+        : gameId
+          ? `/game/${encodeURIComponent(gameId)}`
+          : '/';
+      return {
+        title: game ? `Your turn · ${playGameName(game)}` : 'Your turn!',
+        body: summary ?? `${name} made a move — jump back in.`,
+        url,
+        tag: `turn-ready:${playId ?? gameId ?? pushActor(payload) ?? ''}`,
+      };
+    }
+    case 'match-update': {
+      const name = str(payload.fromDisplayName) ?? actorName;
+      const playId = str(payload.playId);
+      const lobbyId = str(payload.lobbyId);
+      const gameId = str(payload.gameId);
+      const title = str(payload.title) ?? 'Match update';
+      const summary = str(payload.summary) ?? `${name} joined your table.`;
+      const url = playId
+        ? `/play/${encodeURIComponent(playId)}`
+        : gameId
+          ? `/game/${encodeURIComponent(gameId)}`
+          : lobbyId
+            ? `/lobby/${encodeURIComponent(lobbyId)}`
+            : '/';
+      return {
+        title,
+        body: summary,
+        url,
+        tag: `match-update:${playId ?? gameId ?? lobbyId ?? pushActor(payload) ?? ''}`,
+      };
+    }
     case 'pack-gift': {
       const name = str(payload.fromDisplayName) ?? actorName;
       const packName = str(payload.packName) ?? 'a style';

@@ -25,12 +25,15 @@ import {
 } from 'lucide-react';
 
 import { InlineDock } from '@/components/dock/corner-dock';
+import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { ProfileFrame } from '@/components/profile-frame';
 import { PlayerName } from '@/components/profile/player-name';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
+import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
 import type { PlayView } from '@/components/play/use-play';
 import { useSound } from '@/components/sound-provider';
 import { useFx } from '@/components/fx/fx-provider';
+import { useRewards } from '@/components/rewards-provider';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import {
@@ -51,18 +54,23 @@ export function ImposterRoom({
   me,
   act,
   here,
+  focused = {},
+  connected = true,
   onLeave,
 }: {
   view: PlayView;
   me: string;
   act: Act;
   here: Record<string, boolean>;
+  focused?: Record<string, boolean>;
+  connected?: boolean;
   onLeave: () => void;
 }) {
   useScrollLock(true);
   const { keyboardOpen } = useVisualViewport();
   const { playSound, playCue, triggerHaptic } = useSound();
   const fx = useFx();
+  const { claim } = useRewards();
 
   const imp = view.imposter as ImposterClientState;
   const amIn = view.players.includes(me);
@@ -76,6 +84,56 @@ export function ImposterRoom({
   const prevPhaseRef = useRef(imp.phase);
   const prevSpeakerRef = useRef(imp.currentSpeaker);
   const revealFiredRef = useRef(0);
+  const claimedRoundRef = useRef(0);
+  useEffect(() => {
+    if (imp.phase === 'reveal' && imp.round > 0 && claimedRoundRef.current !== imp.round && amIn) {
+      claimedRoundRef.current = imp.round;
+      void claim({ source: 'play', id: view.id });
+    }
+  }, [imp.phase, imp.round, amIn, claim, view.id]);
+
+  // Lobby join cue when a new player sits down.
+  const prevPlayersRef = useRef<string[]>(view.players);
+  const [joinBanner, setJoinBanner] = useState<string | null>(null);
+  useEffect(() => {
+    const added = view.players.find((p) => !prevPlayersRef.current.includes(p));
+    prevPlayersRef.current = view.players;
+    if (added && added !== me) {
+      playSound('pop_tap');
+      setJoinBanner(`${view.names[added] ?? 'A player'} sat down!`);
+      const t = window.setTimeout(() => setJoinBanner(null), 2600);
+      return () => window.clearTimeout(t);
+    }
+  }, [view.players, view.names, me, playSound]);
+
+  // Calm host-offline takeover offer after 15s.
+  const [hostOfflineTakeover, setHostOfflineTakeover] = useState(false);
+  useEffect(() => {
+    if (!amIn || isHost || here[view.createdBy]) {
+      setHostOfflineTakeover(false);
+      return;
+    }
+    const t = window.setTimeout(() => setHostOfflineTakeover(true), 15_000);
+    return () => window.clearTimeout(t);
+  }, [amIn, isHost, here, view.createdBy]);
+
+  // 35s soft nudge highlighting host's Skip turn / Close ballots control.
+  const [hostNudge, setHostNudge] = useState(false);
+  useEffect(() => {
+    setHostNudge(false);
+    if (!isHost || (imp.phase !== 'clues' && imp.phase !== 'vote')) return;
+    const t = window.setTimeout(() => setHostNudge(true), 35_000);
+    return () => window.clearTimeout(t);
+  }, [isHost, imp.phase, imp.currentSpeaker, imp.clues.length, imp.votedIds.length]);
+
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const requestLeave = useCallback(() => {
+    if (imp.phase !== 'lobby' && imp.phase !== 'reveal') {
+      setLeaveOpen(true);
+      return;
+    }
+    onLeave();
+  }, [imp.phase, onLeave]);
   useEffect(() => {
     if (imp.phase !== prevPhaseRef.current) {
       if (imp.phase === 'briefing') playSound('paper_open');
@@ -169,7 +227,7 @@ export function ImposterRoom({
         <div className="mx-auto flex h-12 w-full max-w-3xl items-center gap-2 px-2.5">
           <button
             type="button"
-            onClick={onLeave}
+            onClick={requestLeave}
             className="grid h-10 w-10 shrink-0 place-items-center rounded-md hover:bg-ink/[0.06]"
             aria-label="Leave table"
           >
@@ -244,11 +302,30 @@ export function ImposterRoom({
 
           <InlineDock className="shrink-0" />
         </div>
+        <MatchStatusBar connected={connected} className="mb-1" />
       </header>
 
       {/* Main scrolling arena */}
       <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="mx-auto w-full max-w-3xl px-3 py-4 sm:px-5">
+          {joinBanner && (
+            <div className="mb-3 animate-press-in rounded-full border-2 border-ink bg-kelly px-3 py-1 text-center text-xs font-extrabold text-on-kelly shadow-print-sm">
+              {joinBanner}
+            </div>
+          )}
+          {hostOfflineTakeover && !isHost && (
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-sun/25 px-3 py-2 text-xs font-bold shadow-print-sm">
+              <span>Host seems offline — keep the table rolling?</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void run('imp_claim_host')}
+                className="btn-press h-7 bg-sun px-2.5 text-xs text-on-sun [--press:2px]"
+              >
+                Take over host
+              </button>
+            </div>
+          )}
           {err && (
             <div className="mb-3 flex items-center justify-between gap-2 rounded-lg border-2 border-tomato bg-tomato/15 px-3 py-2 text-sm font-bold text-tomato animate-press-in">
               <span>{err}</span>
@@ -265,6 +342,7 @@ export function ImposterRoom({
               me={me}
               isHost={isHost}
               here={here}
+              focused={focused}
               busy={busy}
               onUpdateConfig={(cfg, passcode) => run('imp_config', { config: cfg, ...(passcode ? { passcode } : {}) })}
               onStart={() => {
@@ -272,7 +350,7 @@ export function ImposterRoom({
                 return run('imp_start');
               }}
               onKick={(uid) => run('imp_kick', { target: uid })}
-              onLeave={onLeave}
+              onLeave={requestLeave}
             />
           )}
 
@@ -298,6 +376,8 @@ export function ImposterRoom({
               me={me}
               isHost={isHost}
               here={here}
+              focused={focused}
+              hostNudge={hostNudge}
               nameOf={nameOf}
               busy={busy}
               onVote={(target) => {
@@ -333,14 +413,17 @@ export function ImposterRoom({
               me={me}
               isHost={isHost}
               here={here}
+              focused={focused}
               nameOf={nameOf}
               busy={busy}
+              onUpdateConfig={(cfg) => run('imp_config', { config: cfg })}
+              onResetScores={() => run('imp_reset_scores')}
               onNextRound={() => {
                 playSound('ready');
                 return run('imp_start');
               }}
               onKick={(uid) => run('imp_kick', { target: uid })}
-              onLeave={onLeave}
+              onLeave={requestLeave}
             />
           )}
         </div>
@@ -352,6 +435,7 @@ export function ImposterRoom({
           imp={imp}
           me={me}
           isHost={isHost}
+          hostNudge={hostNudge}
           nameOf={nameOf}
           busy={busy}
           keyboardOpen={keyboardOpen}
@@ -377,6 +461,17 @@ export function ImposterRoom({
           onClose={() => setChatOpen(false)}
         />
       )}
+
+      <LeaveMatchDialog
+        open={leaveOpen}
+        onOpenChange={setLeaveOpen}
+        mode="leave-party"
+        busy={busy}
+        onForfeit={() => {
+          setLeaveOpen(false);
+          onLeave();
+        }}
+      />
     </div>
   );
 }
@@ -468,6 +563,7 @@ function LobbyStage({
   me,
   isHost,
   here,
+  focused,
   busy,
   onUpdateConfig,
   onStart,
@@ -479,6 +575,7 @@ function LobbyStage({
   me: string;
   isHost: boolean;
   here: Record<string, boolean>;
+  focused: Record<string, boolean>;
   busy: boolean;
   onUpdateConfig: (cfg: Partial<ImposterConfig>, passcode?: string) => Promise<boolean>;
   onStart: () => Promise<boolean>;
@@ -525,6 +622,7 @@ function LobbyStage({
         <ul className="mt-3.5 grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {view.players.map((uid, i) => {
             const online = uid === me || Boolean(here[uid]);
+            const isFocused = uid === me || Boolean(focused[uid]);
             const host = uid === view.createdBy;
             return (
               <li
@@ -543,7 +641,7 @@ function LobbyStage({
                         <Crown className="h-3 w-3 text-[hsl(var(--sun-text))]" /> Host
                       </>
                     ) : online ? (
-                      'Ready'
+                      isFocused ? 'Ready' : <span className="text-[hsl(var(--sun-text))]">Tabbed out</span>
                     ) : (
                       'Away'
                     )}
@@ -891,6 +989,8 @@ function EvidenceStage({
   me,
   isHost,
   here,
+  focused,
+  hostNudge,
   nameOf,
   busy,
   onVote,
@@ -901,6 +1001,8 @@ function EvidenceStage({
   me: string;
   isHost: boolean;
   here: Record<string, boolean>;
+  focused: Record<string, boolean>;
+  hostNudge: boolean;
   nameOf: (uid: string) => string;
   busy: boolean;
   onVote: (target: string) => Promise<boolean>;
@@ -963,6 +1065,7 @@ function EvidenceStage({
           const isPicked = isVote && selectedSuspect === uid;
           const isMe = uid === me;
           const online = isMe || Boolean(here[uid]);
+          const isFocused = isMe || Boolean(focused[uid]);
 
           const content = (
             <div
@@ -979,13 +1082,17 @@ function EvidenceStage({
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-display text-base font-extrabold leading-tight">{nameOf(uid)}</p>
                   <p className="text-[0.72rem] font-semibold text-ink-soft">
-                    {isSpeaking
-                      ? 'Writing a clue…'
-                      : isVote
-                        ? hasVoted
-                          ? 'Ballot cast'
-                          : 'Deciding…'
-                        : `${myClues.length}/${imp.config.clueRounds} clues`}
+                    {!online
+                      ? 'Offline'
+                      : !isFocused
+                        ? 'Tabbed out'
+                        : isSpeaking
+                          ? 'Writing a clue…'
+                          : isVote
+                            ? hasVoted
+                              ? 'Ballot cast'
+                              : 'Deciding…'
+                            : `${myClues.length}/${imp.config.clueRounds} clues`}
                   </p>
                 </div>
                 {isPicked && (
@@ -1075,7 +1182,12 @@ function EvidenceStage({
               type="button"
               disabled={busy}
               onClick={() => void onTally()}
-              className="mx-auto block text-xs font-bold text-ink-soft underline underline-offset-4 hover:text-ink"
+              className={cn(
+                'mx-auto block text-xs font-bold transition-colors',
+                hostNudge
+                  ? 'rounded-full border-2 border-ink bg-sun px-3 py-1 text-on-sun shadow-print-sm'
+                  : 'text-ink-soft underline underline-offset-4 hover:text-ink'
+              )}
             >
               Close ballots & count now ({imp.votedIds.length}/{view.players.length})
             </button>
@@ -1092,6 +1204,7 @@ function ClueDock({
   imp,
   me,
   isHost,
+  hostNudge,
   nameOf,
   busy,
   keyboardOpen,
@@ -1101,6 +1214,7 @@ function ClueDock({
   imp: ImposterClientState;
   me: string;
   isHost: boolean;
+  hostNudge: boolean;
   nameOf: (uid: string) => string;
   busy: boolean;
   keyboardOpen: boolean;
@@ -1153,7 +1267,12 @@ function ClueDock({
                 type="button"
                 disabled={busy}
                 onClick={() => void onSkip()}
-                className="inline-flex h-8 shrink-0 items-center gap-1 rounded-md border-[1.5px] border-ink/35 bg-card px-2.5 text-xs font-bold text-ink-soft hover:border-ink hover:text-ink"
+                className={cn(
+                  'inline-flex h-8 shrink-0 items-center gap-1 rounded-md border-[1.5px] px-2.5 text-xs font-bold transition-colors',
+                  hostNudge
+                    ? 'border-ink bg-sun text-on-sun shadow-print-sm'
+                    : 'border-ink/35 bg-card text-ink-soft hover:border-ink hover:text-ink'
+                )}
               >
                 <FastForward className="h-3.5 w-3.5" /> Skip turn
               </button>
@@ -1266,8 +1385,11 @@ function RevealStage({
   me,
   isHost,
   here,
+  focused,
   nameOf,
   busy,
+  onUpdateConfig,
+  onResetScores,
   onNextRound,
   onKick,
   onLeave,
@@ -1277,8 +1399,11 @@ function RevealStage({
   me: string;
   isHost: boolean;
   here: Record<string, boolean>;
+  focused: Record<string, boolean>;
   nameOf: (uid: string) => string;
   busy: boolean;
+  onUpdateConfig: (cfg: Partial<ImposterConfig>) => Promise<boolean>;
+  onResetScores: () => Promise<boolean>;
   onNextRound: () => Promise<boolean>;
   onKick: (uid: string) => Promise<boolean>;
   onLeave: () => void;
@@ -1286,13 +1411,15 @@ function RevealStage({
   const out = imp.outcome;
   const crewWon = out?.winner === 'crew';
   const headline =
-    out?.reason === 'stolen'
-      ? 'Stolen at the wire'
-      : out?.reason === 'caught'
-        ? 'Imposter unmasked'
-        : out?.reason === 'tie'
-          ? 'Split ballot — imposter walks'
-          : 'The bluffer got away';
+    out?.reason === 'forfeit'
+      ? 'The Imposter fled the table'
+      : out?.reason === 'stolen'
+        ? 'Stolen at the wire'
+        : out?.reason === 'caught'
+          ? 'Imposter unmasked'
+          : out?.reason === 'tie'
+            ? 'Split ballot — imposter walks'
+            : 'The bluffer got away';
 
   const ranked = useMemo(
     () => [...view.players].sort((a, b) => (imp.scores[b] ?? 0) - (imp.scores[a] ?? 0)),
@@ -1374,6 +1501,7 @@ function RevealStage({
             const delta = out?.pointsAwarded?.[uid] ?? 0;
             const wasImp = imp.imposterIds.includes(uid);
             const online = uid === me || Boolean(here[uid]);
+            const isFocused = uid === me || Boolean(focused[uid]);
             return (
               <li
                 key={uid}
@@ -1387,6 +1515,9 @@ function RevealStage({
                     <span className="ml-1.5 rounded bg-tomato px-1.5 py-0.5 font-sans text-[0.65rem] font-black text-on-tomato">
                       Imposter
                     </span>
+                  )}
+                  {online && !isFocused && (
+                    <span className="ml-1.5 font-sans text-[0.65rem] font-bold text-[hsl(var(--sun-text))]">Tabbed out</span>
                   )}
                 </span>
                 {delta > 0 && (
@@ -1410,6 +1541,39 @@ function RevealStage({
           })}
         </ol>
       </section>
+
+      {/* Host quick controls before next round */}
+      {isHost && (
+        <div className="sheet-flat space-y-2.5 p-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-extrabold text-ink-soft">Next round deck</span>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void onResetScores()}
+              className="text-xs font-bold text-ink-soft underline underline-offset-4 hover:text-tomato"
+            >
+              Reset scores
+            </button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {IMPOSTER_CATEGORIES.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                disabled={busy}
+                onClick={() => void onUpdateConfig({ category: cat as ImposterCategory })}
+                className={cn(
+                  'rounded-full border-[1.5px] border-ink px-2.5 py-0.5 text-xs font-bold transition-colors',
+                  imp.config.category === cat ? 'bg-tomato text-on-tomato' : 'bg-card hover:bg-ink/[0.05]'
+                )}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Next round CTA */}
       <div className="space-y-2.5">
@@ -1497,6 +1661,13 @@ function TableChatSheet({
             </p>
           ) : (
             imp.chat.map((m) => {
+              if (m.uid === 'system') {
+                return (
+                  <p key={m.id} className="py-1 text-center text-xs font-semibold italic text-ink-soft">
+                    {m.text}
+                  </p>
+                );
+              }
               const mine = m.uid === me;
               return (
                 <div key={m.id} className={cn('flex flex-col', mine ? 'items-end' : 'items-start')}>

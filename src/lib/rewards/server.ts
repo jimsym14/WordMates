@@ -429,15 +429,195 @@ type PlayData = {
   qa?: Record<string, OpenQ[]>;
   speed?: { min?: number } | null;
   result?: { scores?: Record<string, number>; winner?: string | null } | null;
+  imposter?: {
+    phase?: string;
+    round?: number;
+    imposterIds?: string[];
+    outcome?: { winner?: 'crew' | 'imposter'; pointsAwarded?: Record<string, number> } | null;
+  } | null;
+  taboo?: {
+    phase?: string;
+    gameNum?: number;
+    config?: { format?: 'teams' | 'coop' };
+    teams?: { cobalt?: string[]; pink?: string[] };
+    scores?: { cobalt?: number; pink?: number };
+  } | null;
+  quizParty?: {
+    phase?: string;
+    round?: number;
+    players?: Record<string, { score?: number; correctCount?: number }>;
+  } | null;
+  bomb?: {
+    phase?: string;
+    round?: number;
+    winnerUid?: string | null;
+    players?: Record<string, { score?: number; wordsPlayed?: number; longestWord?: string }>;
+  } | null;
+  wavelength?: {
+    phase?: string;
+    gameNum?: number;
+    scores?: Record<string, number>;
+  } | null;
+  spymaster?: {
+    phase?: string;
+    gameNum?: number;
+    config?: { format?: 'teams' | 'coop' };
+    teams?: { cobalt?: string[]; pink?: string[] };
+    winner?: 'cobalt' | 'pink' | 'coop' | null;
+  } | null;
 };
 
-/** Reward for a finished Rack, Trail, Splice or Twenty-One, read from the server's copy. */
+/** Reward for a finished Rack, Trail, Splice, Twenty-One, Crossword, Speed, Imposter, Redacted, Flag Dash, Borderline, Pop Press, Hot Type, Headlines, Dial In, or Press Desk match. */
 export async function claimPlay(uid: string, playId: string): Promise<ClaimResult> {
   return adminDb.runTransaction(async (tx) => {
     const d = (await tx.get(adminDb.collection('plays').doc(playId))).data() as PlayData | undefined;
     if (!d) throw new ApiError(404, 'Game not found');
-    if (d.status !== 'done') throw new ApiError(409, 'Game is still running');
     if (!d.players?.includes(uid)) throw new ApiError(403, 'Not a player in this game');
+
+    if (d.game === 'imposter' && d.imposter) {
+      if (d.imposter.phase !== 'reveal' || !d.imposter.outcome) {
+        throw new ApiError(409, 'Round is still running');
+      }
+      const roundNum = Math.max(1, d.imposter.round ?? 1);
+      const isImp = (d.imposter.imposterIds ?? []).includes(uid);
+      const won =
+        (d.imposter.outcome.winner === 'imposter' && isImp) ||
+        (d.imposter.outcome.winner === 'crew' && !isImp);
+      const pts = Math.max(0, d.imposter.outcome.pointsAwarded?.[uid] ?? 0);
+      const xp = Math.min(80, 16 + Math.round(pts / 8) + (won ? 18 : 0));
+      const coins = Math.min(24, 6 + Math.round(pts / 30) + (won ? 6 : 0));
+      return grant(
+        tx,
+        uid,
+        `${uid}_imposter_${playId}_r${roundNum}`,
+        { xp, coins },
+        { source: 'play', playId, won },
+        undefined,
+        { words: 1, wordWins: won ? 1 : 0 },
+        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0 }
+      );
+    }
+
+    if (d.game === 'taboo' && d.taboo) {
+      if (d.taboo.phase !== 'match_over') {
+        throw new ApiError(409, 'Match is still running');
+      }
+      const gameNum = Math.max(1, d.taboo.gameNum ?? 1);
+      const isCoop = d.taboo.config?.format === 'coop';
+      const myTeam = d.taboo.teams?.pink?.includes(uid) ? 'pink' : 'cobalt';
+      const myScore = Math.max(0, d.taboo.scores?.[myTeam] ?? 0);
+      const otherScore = Math.max(0, d.taboo.scores?.[myTeam === 'cobalt' ? 'pink' : 'cobalt'] ?? 0);
+      const won = isCoop ? myScore > 0 : myScore > otherScore;
+      const draw = !isCoop && myScore === otherScore;
+      const xp = Math.min(90, 18 + Math.min(40, myScore * 4) + (won ? 20 : draw ? 10 : 0));
+      const coins = Math.min(28, 6 + Math.min(12, Math.floor(myScore * 1.2)) + (won ? 8 : draw ? 4 : 0));
+      return grant(
+        tx,
+        uid,
+        `${uid}_taboo_${playId}_g${gameNum}`,
+        { xp, coins },
+        { source: 'play', playId, won },
+        undefined,
+        { words: 1, wordWins: won ? 1 : 0 },
+        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0 }
+      );
+    }
+
+    if (d.game === 'quiz' && d.quizParty) {
+      if (d.quizParty.phase !== 'podium') {
+        throw new ApiError(409, 'Quiz is still running');
+      }
+      const gameNum = Math.max(1, d.quizParty.round ?? 1);
+      const playersMap = d.quizParty.players ?? {};
+      const myScore = Math.max(0, playersMap[uid]?.score ?? 0);
+      const topScore = Math.max(0, ...Object.values(playersMap).map((p) => p?.score ?? 0));
+      const won = myScore > 0 && myScore >= topScore;
+      const xp = Math.min(90, 16 + Math.min(44, Math.round(myScore / 45)) + (won ? 20 : 0));
+      const coins = Math.min(28, 6 + Math.min(14, Math.floor(myScore / 160)) + (won ? 8 : 0));
+      return grant(
+        tx,
+        uid,
+        `${uid}_quiz_${playId}_g${gameNum}`,
+        { xp, coins },
+        { source: 'play', playId, won },
+        undefined,
+        { words: 1, wordWins: won ? 1 : 0 },
+        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0 }
+      );
+    }
+
+    if (d.game === 'bomb' && d.bomb) {
+      if (d.bomb.phase !== 'over') {
+        throw new ApiError(409, 'Round is still running');
+      }
+      const roundNum = Math.max(1, d.bomb.round ?? 1);
+      const pState = d.bomb.players?.[uid];
+      const wordsPlayed = Math.max(0, pState?.wordsPlayed ?? 0);
+      const longestWord = pState?.longestWord?.length ?? 0;
+      const won = d.bomb.winnerUid === uid;
+      const xp = Math.min(90, 14 + Math.min(44, wordsPlayed * 5) + (won ? 22 : 0));
+      const coins = Math.min(28, 5 + Math.min(14, Math.floor(wordsPlayed * 1.5)) + (won ? 8 : 0));
+      return grant(
+        tx,
+        uid,
+        `${uid}_bomb_${playId}_r${roundNum}`,
+        { xp, coins },
+        { source: 'play', playId, won },
+        undefined,
+        { words: 1, wordWins: won ? 1 : 0, longest: longestWord },
+        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0, longest: longestWord }
+      );
+    }
+
+    if (d.game === 'wavelength' && d.wavelength) {
+      if (d.wavelength.phase !== 'podium') {
+        throw new ApiError(409, 'Game is still running');
+      }
+      const gameNum = Math.max(1, d.wavelength.gameNum ?? 1);
+      const scoresMap = d.wavelength.scores ?? {};
+      const myScore = Math.max(0, scoresMap[uid] ?? 0);
+      const topScore = Math.max(0, ...Object.values(scoresMap));
+      const won = myScore > 0 && myScore >= topScore;
+      const xp = Math.min(90, 16 + Math.min(44, myScore * 2) + (won ? 20 : 0));
+      const coins = Math.min(28, 6 + Math.min(12, Math.floor(myScore * 0.7)) + (won ? 8 : 0));
+      return grant(
+        tx,
+        uid,
+        `${uid}_wl_${playId}_g${gameNum}`,
+        { xp, coins },
+        { source: 'play', playId, won },
+        undefined,
+        { words: 1, wordWins: won ? 1 : 0 },
+        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0 }
+      );
+    }
+
+    if (d.game === 'spymaster' && d.spymaster) {
+      if (d.spymaster.phase !== 'over') {
+        throw new ApiError(409, 'Board is still running');
+      }
+      const gameNum = Math.max(1, d.spymaster.gameNum ?? 1);
+      const isCoop = d.spymaster.config?.format === 'coop';
+      const onCobalt = (d.spymaster.teams?.cobalt ?? []).includes(uid);
+      const onPink = (d.spymaster.teams?.pink ?? []).includes(uid);
+      const won = isCoop
+        ? d.spymaster.winner === 'coop'
+        : (d.spymaster.winner === 'cobalt' && onCobalt) || (d.spymaster.winner === 'pink' && onPink);
+      const xp = won ? 56 : 24;
+      const coins = won ? 18 : 8;
+      return grant(
+        tx,
+        uid,
+        `${uid}_spy_${playId}_g${gameNum}`,
+        { xp, coins },
+        { source: 'play', playId, won },
+        undefined,
+        { words: 1, wordWins: won ? 1 : 0 },
+        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0 }
+      );
+    }
+
+    if (d.status !== 'done') throw new ApiError(409, 'Game is still running');
 
     const versus = d.style === 'pvp' || d.style === 'bot';
     const coop = d.style === 'coop';
@@ -456,7 +636,15 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
       ? Math.min(60, Math.max(score * 3, open ? Math.min(30, openTurns * 2) : 0))
       : d.game === 'speed'
         ? Math.min(60, speedWordsNorm * 5)
-        : Math.min(60, Math.round(score / 200));
+        : d.game === 'flags'
+          ? Math.min(60, Math.round(score / 35))
+          : d.game === 'outline'
+            ? Math.min(60, Math.round(score / 40))
+            : d.game === 'quiz'
+              ? Math.min(60, Math.round(score / 45))
+              : d.game === 'connections'
+                ? Math.min(60, Math.round(score / 30))
+                : Math.min(60, Math.round(score / 200));
     const xp = Math.min(100, 14 + effort + (won ? 20 : draw ? 10 : coop ? 12 : 0));
     const coins = Math.min(30, 5 + Math.floor(effort / 3) + (won ? 7 : draw ? 3 : coop ? 5 : 0));
 

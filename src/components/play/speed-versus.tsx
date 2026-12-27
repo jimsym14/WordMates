@@ -8,6 +8,7 @@ import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
+import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { revealDuration } from '@/components/game/game-grid';
 import { useFirebase } from '@/components/firebase-provider';
 import { useFx } from '@/components/fx/fx-provider';
@@ -43,6 +44,15 @@ type Live = { solved: number; streak: number; end: number; done?: boolean };
 
 /** How far this device's clock is from the server's, measured when the race starts. */
 const skewKey = (id: string) => `wm:speed-skew:${id}`;
+const wordDraftKey = (id: string, idx: number) => `wm:speed-word:${id}:${idx}`;
+const readWordDraft = (id: string, idx: number): GuessResult[] => {
+  try {
+    const raw = window.sessionStorage.getItem(wordDraftKey(id, idx));
+    return raw ? (JSON.parse(raw) as GuessResult[]) : [];
+  } catch {
+    return [];
+  }
+};
 const readSkew = (id: string) => {
   try {
     return Number(window.sessionStorage.getItem(skewKey(id))) || 0;
@@ -63,6 +73,8 @@ export function SpeedVersus({
   setView,
   bump,
   here,
+  focused = {},
+  connected = true,
   players,
   onLeave,
 }: {
@@ -72,6 +84,8 @@ export function SpeedVersus({
   setView: Play['setView'];
   bump: Play['bump'];
   here: Record<string, boolean>;
+  focused?: Record<string, boolean>;
+  connected?: boolean;
   players?: BannerPlayer[];
   onLeave: () => void;
 }) {
@@ -82,7 +96,21 @@ export function SpeedVersus({
   const detail = `${formatSpeedClock(view.speed.min)}, ${speedLettersLabel(view.speed.letters)}`;
 
   if (running)
-    return <Running view={view} me={me} other={other} live={live} otherHere={other ? Boolean(here[other]) : false} act={act} setView={setView} bump={bump} onLeave={onLeave} />;
+    return (
+      <Running
+        view={view}
+        me={me}
+        other={other}
+        live={live}
+        otherHere={other ? Boolean(here[other]) : false}
+        otherFocused={other ? Boolean(focused[other]) : false}
+        connected={connected}
+        act={act}
+        setView={setView}
+        bump={bump}
+        onLeave={onLeave}
+      />
+    );
 
   let body;
   if (!isPlayer) {
@@ -95,7 +123,14 @@ export function SpeedVersus({
 
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
-      <GameBanner className="px-0" title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail }} players={players} />
+      <GameBanner className="px-0" title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail }} players={players}>
+        <MatchStatusBar
+          connected={connected}
+          peerName={other && view.status !== 'done' ? (view.names[other] ?? 'Opponent') : null}
+          peerHere={other ? Boolean(here[other]) : undefined}
+          peerFocused={other ? Boolean(focused[other]) : undefined}
+        />
+      </GameBanner>
       {body}
     </div>
   );
@@ -342,6 +377,8 @@ function Running({
   other,
   live,
   otherHere,
+  otherFocused,
+  connected,
   act,
   setView,
   bump,
@@ -352,6 +389,8 @@ function Running({
   other: string | null;
   live: Live | null;
   otherHere: boolean;
+  otherFocused: boolean;
+  connected: boolean;
   act: Play['act'];
   setView: Play['setView'];
   bump: Play['bump'];
@@ -369,7 +408,20 @@ function Running({
   // My log is mine to keep while racing: the server copy only ever catches up to it.
   const [log, setLog] = useState<number[]>(() => view.speed.log[me] ?? []);
   const [cur, setCur] = useState(() => (view.speed.log[me] ?? []).length);
-  const [guesses, setGuesses] = useState<GuessResult[]>([]);
+  const [guesses, setGuesses] = useState<GuessResult[]>(() => readWordDraft(view.id, (view.speed.log[me] ?? []).length));
+
+  // Persist in-progress guesses for the current word so a refresh keeps your row history.
+  useEffect(() => {
+    try {
+      if (guesses.length > 0 && view.status !== 'done') {
+        window.sessionStorage.setItem(wordDraftKey(view.id, cur), JSON.stringify(guesses));
+      } else {
+        window.sessionStorage.removeItem(wordDraftKey(view.id, cur));
+      }
+    } catch {
+      /* storage blocked */
+    }
+  }, [view.id, view.status, cur, guesses]);
   const [locked, setLocked] = useState(false);
   const [streak, setStreak] = useState(0);
   const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
@@ -448,13 +500,18 @@ function Running({
           setMissed({ id: Date.now(), word });
           playCue({ kind: 'roundLoss', mode: 'speed' });
         }
+        try {
+          window.sessionStorage.removeItem(wordDraftKey(view.id, index));
+        } catch {
+          /* storage blocked */
+        }
         setGuesses([]);
         setCur(index + 1);
         setLocked(false);
       }, wait);
       return { ok: true };
     },
-    [locked, left, word, guesses, me, cur, send, streak, fx, playCue]
+    [locked, left, word, guesses, me, cur, view.id, send, streak, fx, playCue]
   );
 
   useEffect(() => {
@@ -489,6 +546,7 @@ function Running({
         }}
       />
       <GameBanner title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail: speedLettersLabel(letters) }}>
+        <MatchStatusBar connected={connected} className="mb-1" />
         {/* My clock and count */}
         <div className="flex items-center gap-3 py-2">
           <span className={cn('numeral w-16 text-2xl font-extrabold tabular-nums', urgent && 'animate-bump text-tomato')} key={urgent ? Math.ceil(left / 1000) : 'calm'}>
@@ -509,7 +567,14 @@ function Running({
         <div className="flex h-7 items-center gap-2 text-sm" aria-live="polite">
           {other ? (
             <>
-              <span className={cn('h-2 w-2 shrink-0 rounded-full', otherHere ? 'bg-kelly' : 'bg-ink/30')} aria-hidden />
+              <span
+                className={cn(
+                  'h-2 w-2 shrink-0 rounded-full',
+                  otherHere ? (otherFocused ? 'bg-kelly' : 'bg-sun') : 'bg-ink/30'
+                )}
+                title={otherHere ? (otherFocused ? 'Online' : 'Tabbed out') : 'Offline'}
+                aria-hidden
+              />
               <span className="min-w-0 truncate font-semibold">{view.names[other] ?? 'Them'}</span>
               <span className="numeral shrink-0 font-black">{theirSolved}</span>
               <span className="shrink-0 text-ink-soft">
@@ -575,6 +640,9 @@ function Waiting({ view, me, other, live, here, onLeave }: { view: SpeedView; me
       </p>
       <p className="font-semibold text-ink-soft" aria-live="polite">
         {other && !view.startedAt[other] ? `${view.names[other]} hasn’t started. ${here ? 'They’re on the page.' : 'You’ll see both scores here.'}` : rivalLine(view, other, live, now)}
+      </p>
+      <p className="text-xs font-medium text-ink-soft">
+        You can safely head to the Front Page — we’ll ping you when results arrive.
       </p>
       {!other && <InvitePanel view={view} />}
       <button

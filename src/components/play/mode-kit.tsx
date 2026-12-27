@@ -432,6 +432,175 @@ export function DemoImposter() {
   );
 }
 
+export function DemoTaboo() {
+  const f = useLoop(4, 760);
+  const hit = f >= 2;
+  return (
+    <span className="relative flex w-[4.5rem] flex-col gap-[3px] rounded-md border-[1.5px] border-ink bg-card p-1.5 shadow-print-sm">
+      <span className="rounded-[2px] bg-sun px-1 py-0.5 text-center font-display text-[0.55rem] font-black leading-none text-on-sun">
+        BRUNCH
+      </span>
+      <span className="h-[4px] w-full rounded-[1px] bg-ink" />
+      <span className="h-[4px] w-4/5 rounded-[1px] bg-ink/85" />
+      <span className="h-[4px] w-11/12 rounded-[1px] bg-ink/75" />
+      {hit && (
+        <span className="stamp animate-stamp-in absolute -right-3 -top-2 rotate-6 bg-kelly px-1 py-0.5 text-[0.52rem] leading-none text-on-kelly">
+          +1
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function DemoFlags() {
+  const f = useLoop(4, 720);
+  const hit = f >= 2;
+  return (
+    <span className="relative inline-flex items-center">
+      <span className="grid h-9 w-[3.4rem] grid-cols-3 overflow-hidden rounded-md border-[1.5px] border-ink shadow-print-sm">
+        <span className={f % 2 === 0 ? 'bg-cobalt' : 'bg-kelly'} />
+        <span className="bg-paper" />
+        <span className={f % 2 === 0 ? 'bg-tomato' : 'bg-sun'} />
+      </span>
+      {hit && (
+        <span className="stamp animate-stamp-in absolute -right-3 -top-2 rotate-6 bg-kelly px-1 py-0.5 text-[0.52rem] leading-none text-on-kelly">
+          ✓
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function DemoOutline() {
+  const f = useLoop(4, 720);
+  const solved = f >= 2;
+  return (
+    <span className="relative inline-flex items-center gap-1">
+      <span className="grid h-10 w-12 place-items-center rounded-md border-[1.5px] border-ink bg-paper shadow-print-sm">
+        <svg viewBox="0 0 36 30" className={cn('h-7 w-9 stroke-ink transition-colors duration-300', solved ? 'fill-kelly' : 'fill-ink/20')} strokeWidth="1.5">
+          <path d="M10 4 L22 5 L28 11 L24 17 L27 24 L19 26 L12 20 L6 16 L8 9 Z" />
+        </svg>
+      </span>
+      <span className="rounded border-[1.5px] border-ink bg-sun px-1 font-display text-[0.58rem] font-black text-on-sun">
+        {solved ? 'HIT' : '↗NE'}
+      </span>
+    </span>
+  );
+}
+
+export function DemoQuiz() {
+  const f = useLoop(4, 720);
+  const hit = f >= 2;
+  return (
+    <span className="relative inline-flex items-center gap-1">
+      <span className="grid h-10 w-[4.25rem] grid-cols-2 gap-[3px] rounded-md border-[1.5px] border-ink bg-paper p-1 shadow-print-sm">
+        <span className={cn('rounded-[2px] border border-ink/50', f >= 1 ? 'bg-ink/85' : 'bg-card')} />
+        <span className={cn('rounded-[2px] border transition-colors', hit ? 'border-ink bg-kelly' : 'border-ink/50 bg-card')} />
+        <span className="rounded-[2px] border border-ink/50 bg-card" />
+        <span className={cn('rounded-[2px] border border-ink/50', f >= 1 ? 'bg-ink/85' : 'bg-card')} />
+      </span>
+      <span className={cn('stamp -rotate-6 border-[1.5px] border-ink bg-sun px-1 py-0.5 text-[0.55rem] leading-none text-on-sun transition-opacity', hit ? 'opacity-100' : 'opacity-60')}>
+        2×
+      </span>
+    </span>
+  );
+}
+
+export function DemoBomb() {
+  const f = useLoop(5, 580);
+  const word = 'STRONG';
+  const shown = word.slice(0, Math.min(6, f + 2));
+  const done = f >= 4;
+  return (
+    <span className="relative flex flex-col items-center gap-1">
+      <span className="rounded border-[1.5px] border-ink bg-ink px-2 py-0.5 font-display text-[0.62rem] font-black tracking-[0.2em] text-paper shadow-[2px_2px_0_hsl(var(--tomato))]">
+        STR
+      </span>
+      <span className={cn('rounded border-[1.5px] border-ink px-1.5 py-0.5 font-display text-[0.62rem] font-black tracking-wider', done ? 'bg-kelly text-on-kelly' : 'bg-card text-ink')}>
+        {shown}
+      </span>
+      {done && (
+        <span className="stamp animate-stamp-in absolute -right-4 -top-2 rotate-6 bg-tomato px-1 py-0.5 text-[0.5rem] leading-none text-on-tomato">
+          +160
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function DemoConnections() {
+  const f = useLoop(4, 720);
+  const grouped = f >= 2;
+  return (
+    <span className="flex w-[4.75rem] flex-col gap-[3px]">
+      {grouped ? (
+        <span className="game-band-0 animate-stamp-in rounded border-[1.5px] py-1 text-center font-display text-[0.52rem] font-black uppercase">
+          Coffee
+        </span>
+      ) : (
+        <span className="grid grid-cols-2 gap-[3px]">
+          {['LATTE', 'MOCHA', 'BOLD', 'SPORT'].map((w, i) => (
+            <span
+              key={w}
+              className={cn(
+                'rounded border border-ink px-0.5 py-0.5 text-center font-display text-[0.42rem] font-black',
+                f === 1 && i < 2 ? 'bg-ink text-on-ink' : 'bg-card text-ink',
+              )}
+            >
+              {w}
+            </span>
+          ))}
+        </span>
+      )}
+      <span className="game-band-1 h-[6px] w-full rounded-[2px] border-[1.5px]" />
+      <span className="game-band-2 h-[6px] w-full rounded-[2px] border-[1.5px]" />
+      <span className="game-band-3 h-[6px] w-full rounded-[2px] border-[1.5px]" />
+    </span>
+  );
+}
+
+export function DemoWavelength() {
+  const f = useLoop(4, 760);
+  const angle = f === 0 ? -50 : f === 1 ? 15 : 32;
+  const rad = ((angle - 90) * Math.PI) / 180;
+  const nx = 44 + Math.cos(rad) * 28;
+  const ny = 42 + Math.sin(rad) * 28;
+  return (
+    <span className="relative flex items-center">
+      <svg viewBox="0 0 88 50" className="h-11 w-[4.8rem]">
+        <path d="M8 42 A36 36 0 0 1 80 42 Z" fill="hsl(var(--paper-sunk))" stroke="hsl(var(--ink))" strokeWidth="2.5" />
+        <path d="M44 42 L55 8 A36 36 0 0 1 71 19 Z" fill="hsl(var(--kelly))" opacity={f >= 2 ? 1 : 0.35} />
+        <line x1="44" y1="42" x2={nx} y2={ny} stroke="hsl(var(--tomato))" strokeWidth="3" strokeLinecap="round" />
+        <circle cx="44" cy="42" r="5" fill="hsl(var(--ink))" />
+      </svg>
+      {f >= 2 && (
+        <span className="stamp animate-stamp-in absolute -right-2 -top-1 rotate-6 bg-kelly px-1 py-0.5 text-[0.52rem] leading-none text-on-kelly">
+          +4
+        </span>
+      )}
+    </span>
+  );
+}
+
+export function DemoSpymaster() {
+  const f = useLoop(4, 780);
+  const roles = ['bg-cobalt', 'bg-paper-sunk', 'bg-pink', 'bg-paper-sunk', 'bg-tomato', 'bg-cobalt', 'bg-pink', 'bg-cobalt', 'bg-paper-sunk'] as const;
+  return (
+    <span className="grid grid-cols-3 gap-[3px] rounded-md border-[1.5px] border-ink bg-paper p-1 shadow-print-sm">
+      {roles.map((cls, i) => (
+        <span
+          key={i}
+          className={cn(
+            'h-3.5 w-4 rounded-[2px] border border-ink/50 transition-all',
+            f >= 1 || i === 0 || i === 5 ? cls : 'bg-card',
+            f >= 2 && i === 0 && 'scale-105 ring-1 ring-ink',
+          )}
+        />
+      ))}
+    </span>
+  );
+}
+
 /* ── Pickers ───────────────────────────────────────────────────────────── */
 
 /** Word length as rows of blank tiles: you can see how long the word is. */

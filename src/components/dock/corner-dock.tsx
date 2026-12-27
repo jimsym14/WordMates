@@ -8,7 +8,10 @@ import { LogOut, Moon, Settings, Sun, Users, Volume2, VolumeX } from 'lucide-rea
 import { useFriendsModal } from '@/components/friends-modal-provider';
 import { LobbyInviteToast } from '@/components/lobby-invite-toast';
 import { MobileTabBar } from '@/components/mobile-tab-bar';
+import { NotificationBell } from '@/components/notifications/notification-bell';
+import { useNotifications } from '@/components/notifications-provider';
 import { useSound } from '@/components/sound-provider';
+import type { InGameNotifMode } from '@/lib/notifications/prefs';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import { Slider } from '@/components/ui/slider';
 import { Switch } from '@/components/ui/switch';
@@ -157,6 +160,7 @@ function DockControls({
               </span>
             )}
           </DockButton>
+          <NotificationBell compact={compact} />
         </>
       )}
       <DockButton label={game ? 'Game settings' : 'Settings'} onClick={onSettings} current={!game && pathname === '/settings'} compact={compact}>
@@ -202,8 +206,14 @@ function DockButton({
 function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: (o: boolean) => void; game: GameDockContext }) {
   const router = useRouter();
   const { volume, setVolume, isMuted, setIsMuted, hapticsEnabled, setHapticsEnabled, playSound } = useSound();
+  const { prefs, updatePrefs } = useNotifications();
   const { resolvedTheme, setTheme } = useTheme();
+  const [confirmSettings, setConfirmSettings] = useState(false);
   const dark = resolvedTheme === 'dark';
+
+  useEffect(() => {
+    if (!open) setConfirmSettings(false);
+  }, [open]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -264,6 +274,40 @@ function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: 
               </span>
               <Switch checked={dark} onCheckedChange={(on) => setTheme(on ? 'dark' : 'light')} />
             </label>
+            <div className="pt-1">
+              <p className="mb-1.5 text-sm font-medium">In-game alerts</p>
+              <div className="grid grid-cols-3 gap-1.5" role="radiogroup" aria-label="In-game notification style">
+                {(
+                  [
+                    { id: 'quiet', label: 'Quiet pill' },
+                    { id: 'standard', label: 'Full card' },
+                    { id: 'off', label: 'Muted' },
+                  ] as { id: InGameNotifMode; label: string }[]
+                ).map((opt) => {
+                  const on = prefs.inGameMode === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={on}
+                      onClick={() => {
+                        playSound('click_pallo');
+                        updatePrefs((prev) => ({ ...prev, inGameMode: opt.id }));
+                      }}
+                      className={cn(
+                        'h-8 rounded-full border-[1.5px] text-xs font-extrabold transition-colors',
+                        on
+                          ? 'border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                          : 'border-ink/25 bg-card text-ink-soft hover:border-ink hover:text-ink'
+                      )}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </section>
         </PrintScroll>
 
@@ -280,16 +324,43 @@ function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: 
               <LogOut className="h-4 w-4" /> {game.leaveLabel ?? 'Leave game'}
             </button>
           )}
-          <button
-            type="button"
-            onClick={() => {
-              onOpenChange(false);
-              router.push('/settings');
-            }}
-            className="h-10 w-full text-sm font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-pink"
-          >
-            All settings
-          </button>
+          {confirmSettings ? (
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmSettings(false)}
+                className="btn-press h-10 flex-1 bg-card text-xs [--press:2px]"
+              >
+                Keep playing
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmSettings(false);
+                  onOpenChange(false);
+                  router.push('/settings');
+                }}
+                className="btn-press h-10 flex-1 bg-ink text-xs text-paper [--press:2px]"
+              >
+                Leave to Settings
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                if (game.onLeave) {
+                  setConfirmSettings(true);
+                  return;
+                }
+                onOpenChange(false);
+                router.push('/settings');
+              }}
+              className="h-10 w-full text-sm font-semibold underline decoration-ink/30 underline-offset-4 hover:decoration-pink"
+            >
+              All settings
+            </button>
+          )}
         </div>
       </SheetContent>
     </Sheet>

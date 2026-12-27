@@ -68,7 +68,9 @@ export function usePlay(id: string) {
   const act = useCallback(
     async (action: string, extra: Record<string, unknown> = {}) => {
       const v = await socialPost<PlayView>(`/api/play/${id}`, { action, ...extra });
-      if (alive.current) setView(v);
+      if (alive.current && v && typeof v === 'object' && 'players' in v && Array.isArray((v as PlayView).players)) {
+        setView(v);
+      }
       bump();
       return v;
     },

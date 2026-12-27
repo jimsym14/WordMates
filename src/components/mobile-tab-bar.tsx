@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { Compass, Home, MessageCircle, Palette, Trophy } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
 import { useFriendsModal } from '@/components/friends-modal-provider';
+import { ACTIVE_GAME_EVENT, readActiveGame } from '@/lib/active-game';
 import { cn } from '@/lib/utils';
 
 /**
@@ -15,21 +16,33 @@ import { cn } from '@/lib/utils';
  * Ranks holds both standings and your own stats; Styles holds your locker and the market.
  */
 const TABS = [
-  { href: '/', label: 'Play', Icon: Home, match: ['/'] },
+  { href: '/', label: 'Play', Icon: Home, match: ['/', '/games'] },
   { href: '/lobbies', label: 'Lobbies', Icon: Compass, match: ['/lobbies'] },
   { href: '/chat', label: 'Chat', Icon: MessageCircle, match: ['/chat'] },
   { href: '/leaderboard', label: 'Ranks', Icon: Trophy, match: ['/leaderboard', '/statistics'] },
   { href: '/styles', label: 'Styles', Icon: Palette, match: ['/styles', '/market'] },
 ] as const;
 
-const SHOWN_ON = new Set(['/', '/lobbies', '/chat', '/leaderboard', '/statistics', '/styles', '/market', '/settings']);
+const SHOWN_ON = new Set(['/', '/games', '/lobbies', '/chat', '/leaderboard', '/statistics', '/styles', '/market', '/settings']);
 
 export function MobileTabBar() {
   const pathname = usePathname() ?? '/';
   const router = useRouter();
   const { playSound } = useSound();
   const { unreadChatCount, pendingRequestCount } = useFriendsModal();
+  const [hasActiveGame, setHasActiveGame] = useState(false);
   const shown = SHOWN_ON.has(pathname);
+
+  useEffect(() => {
+    const sync = () => setHasActiveGame(Boolean(readActiveGame()));
+    sync();
+    window.addEventListener(ACTIVE_GAME_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(ACTIVE_GAME_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, [pathname]);
 
   // Reserve room at the bottom of the page so nothing hides under the bar.
   useEffect(() => {
@@ -74,6 +87,12 @@ export function MobileTabBar() {
                   )}
                 >
                   <Icon className="h-[1.15rem] w-[1.15rem]" strokeWidth={on ? 2.5 : 2} />
+                  {href === '/' && hasActiveGame && (
+                    <span
+                      className="absolute right-1.5 top-0.5 h-2.5 w-2.5 animate-pulse rounded-full border-2 border-paper bg-kelly"
+                      aria-label="Match in progress"
+                    />
+                  )}
                   {badge > 0 && (
                     <span className="absolute -top-1 right-1 grid h-[1.15rem] min-w-[1.15rem] place-items-center rounded-full border-2 border-paper bg-tomato px-1 text-[0.6rem] font-black leading-none text-[hsl(0_0%_100%)]">
                       {badge > 9 ? '9+' : badge}

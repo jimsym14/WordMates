@@ -3,20 +3,28 @@
 import { Flame, Trophy } from 'lucide-react';
 
 import {
+  DemoBomb,
   DemoBubbles,
+  DemoConnections,
   DemoCipher,
   DemoClock,
   DemoCounter,
   DemoCrossword,
+  DemoFlags,
   DemoGuess,
   DemoImposter,
   DemoMarks,
+  DemoOutline,
   DemoPlayers,
   DemoPoints,
+  DemoQuiz,
   DemoRack,
   DemoSplice,
+  DemoTaboo,
   DemoTrail,
   DemoTrophy,
+  DemoWavelength,
+  DemoSpymaster,
   MiniTile,
   TileRow,
   type HowStep,
@@ -33,7 +41,15 @@ export type HowToId =
   | 'asks-open'
   | 'crossword-clues'
   | 'crossword-cipher'
-  | 'imposter';
+  | 'imposter'
+  | 'taboo'
+  | 'flags'
+  | 'outline'
+  | 'quiz'
+  | 'bomb'
+  | 'connections'
+  | 'wavelength'
+  | 'spymaster';
 
 /** Three short steps per mode, each shown next to a moving piece of the game. */
 export function howToSteps(id: HowToId): HowStep[] {
@@ -103,6 +119,54 @@ export function howToSteps(id: HowToId): HowStep[] {
         { visual: <DemoImposter />, text: 'Everyone at the table gets the same secret word — except the Imposter.' },
         { visual: <DemoBubbles q="Clue #1" a="Warm" />, text: 'Take turns dropping short clues. Too vague looks shady; too obvious hands it over.' },
         { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Vote out the bluffer. Caught imposters get one last shot to guess the word.' },
+      ];
+    case 'taboo':
+      return [
+        { visual: <DemoTaboo />, text: 'Describe the secret word without saying it or any of the 5 redacted words.' },
+        { visual: <DemoBubbles q="Sunday eggs" a="Brunch!" />, text: 'Pass & Play turns one phone into a living-room buzzer; Online enforces clues live.' },
+        { visual: <DemoClock label="60s" />, text: 'Score +1 per hit, −1 on a buzz. Ties spark Sudden Death overtime.' },
+      ];
+    case 'flags':
+      return [
+        { visual: <DemoFlags />, text: 'Identify crisp national flags fast — 4 Choices or Type It mode.' },
+        { visual: <DemoClock label="+100" />, text: 'Speed bonuses and streaks multiply every correct flag.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Race friends in a 10-flag sprint, battle bots, or survive Endless 3-Hearts.' },
+      ];
+    case 'outline':
+      return [
+        { visual: <DemoOutline />, text: 'Identify real country outlines in 6 guesses.' },
+        { visual: <DemoBubbles q="France" a="↗ 910km" />, text: 'Every miss gives distance, a compass arrow, and proximity %.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Play Daily Outline, Endless Atlas, Vs Bot, or 1v1 Friend Duel.' },
+      ];
+    case 'quiz':
+      return [
+        { visual: <DemoQuiz />, text: 'Lock answers fast before the clock runs out — use your single 50/50 Ink Blot wisely.' },
+        { visual: <DemoBubbles q="Final Edition" a="2× Double" />, text: 'Double down on the last question for huge swings (or −150 on a miss).' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Play Solo, Vs Bot, 1v1 Friend Duel, or host a live 2–8 player Party Room.' },
+      ];
+    case 'bomb':
+      return [
+        { visual: <DemoBomb />, text: 'Type any valid word containing the sizzling syllable slug before the fuse runs out.' },
+        { visual: <DemoClock label="−450ms" />, text: 'Every pass tightens the fuse and heats up the syllable tier. Repeats don’t count.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Clear all 20 Alphabet Rack letters for +1 Heart and +300. Last press standing wins!' },
+      ];
+    case 'connections':
+      return [
+        { visual: <DemoConnections />, text: 'Pick 4 tiles that share a hidden headline link — watch for clever red herrings.' },
+        { visual: <DemoBubbles q="3 of 4 right" a="One away…" />, text: 'Four mistakes max. Hint highlights 2 tiles from the easiest unsolved tier (−150).' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Play Daily & 40-Edition Archive, Vs Bot, or race a friend 1v1 on the exact same grid.' },
+      ];
+    case 'wavelength':
+      return [
+        { visual: <DemoWavelength />, text: 'The Psychic sees a hidden wedge between two extremes and gives one short clue.' },
+        { visual: <DemoBubbles q="Cozy at 2 a.m." a="Dial → 82" />, text: 'Drag the 180° press dial to hit the bullseye (±4 = +4 pts, ±10 = +3, ±16 = +2).' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Play online with 2–10 friends or pass one phone in the living room with Left/Right steals!' },
+      ];
+    case 'spymaster':
+      return [
+        { visual: <DemoSpymaster />, text: 'Each Desk Chief sees the color keycard showing Cobalt, Pink, neutral, and Retraction leads.' },
+        { visual: <DemoBubbles q="OCEAN · 3" a="HARBOR → C" />, text: 'Drop a one-word clue plus a count. Reporters tap up to clue + 1 leads.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Clear all your desk’s leads first — never tap the Retraction card!' },
       ];
   }
 }

@@ -14,6 +14,8 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useToast } from '@/hooks/use-toast';
 import { PageBar } from '@/components/page-bar';
+import { useGameDock } from '@/components/dock/corner-dock';
+import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { cn, NO_AUTOFILL } from '@/lib/utils';
 import { usePlayerNames } from '@/hooks/use-player-names';
 import type { GameDocument } from '@/types/game';
@@ -121,7 +123,7 @@ export default function LobbyPage() {
   const { resolvedTheme } = useTheme();
   const { toast } = useToast();
   const gameId = params?.gameId as string;
-  const { activePlayers: realtimePlayers } = useGamePresence(gameId);
+  const { activePlayers: realtimePlayers, connected: presenceConnected } = useGamePresence(gameId);
 
   const [game, setGame] = useState<GameDocument | null>(null);
   const [loading, setLoading] = useState(true);
@@ -514,6 +516,26 @@ export default function LobbyPage() {
     router.push('/');
   }, [db, game, gameId, playSound, router, userId]);
 
+  const dockGame = useMemo(
+    () =>
+      game
+        ? {
+            title: modeOf(game).label,
+            rules: [
+              `Find the ${game.wordLength ?? 5}-letter word in 6 tries.`,
+              game.multiplayerMode === 'co-op'
+                ? 'Take turns on one shared board once both players arrive.'
+                : 'Take turns head-to-head once both players arrive.',
+              'Share the invite link or code so your friend can sit down.',
+            ],
+            leaveLabel: 'Leave lobby',
+            onLeave: () => void handleReturnHome(),
+          }
+        : null,
+    [game, handleReturnHome]
+  );
+  useGameDock(dockGame);
+
   const searchParams = useSearchParams();
   const urlPasscode = searchParams?.get('passcode');
 
@@ -700,6 +722,7 @@ export default function LobbyPage() {
       <div className="mx-auto w-full max-w-3xl px-4">
         <PageBar title="The Lobby" onBack={handleReturnHome} backLabel="Leave the lobby" alwaysShowTitle className="bg-paper/90 backdrop-blur-md" />
         <div className="rule-double" />
+        <MatchStatusBar connected={presenceConnected} className="mt-2" />
 
         <section className="mt-6">
           <div className="flex flex-wrap items-center gap-2">
@@ -757,7 +780,9 @@ export default function LobbyPage() {
                   );
                 }
                 const name = resolvePlayerName(playerId);
-                const connected = activePlayersList.includes(playerId);
+                const rt = realtimePlayers.find((p) => p.userId === playerId);
+                const connected = playerId === userId ? true : rt ? rt.online : activePlayersList.includes(playerId);
+                const focused = playerId === userId ? true : rt ? rt.focused : connected;
                 const host = playerId === game.creatorId;
                 return (
                   <li key={playerId} className="sheet animate-press-in flex items-center gap-3 p-3">
@@ -769,12 +794,18 @@ export default function LobbyPage() {
                       </span>
                       <span className="flex items-center gap-1.5 text-sm text-ink-soft">
                         {connected ? (
-                          <>
-                            <span className="live-dot" aria-hidden /> Ready
-                          </>
+                          focused ? (
+                            <>
+                              <span className="live-dot" aria-hidden /> Ready
+                            </>
+                          ) : (
+                            <>
+                              <span className="h-2 w-2 rounded-full bg-sun" aria-hidden /> Tabbed out
+                            </>
+                          )
                         ) : (
                           <>
-                            <span className="h-2 w-2 rounded-full bg-sun" aria-hidden /> Reconnecting…
+                            <span className="h-2 w-2 rounded-full border border-ink/50 bg-transparent" aria-hidden /> Offline
                           </>
                         )}
                       </span>

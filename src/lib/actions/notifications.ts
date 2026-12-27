@@ -35,10 +35,20 @@ export async function markNotificationReadAction(notificationId: string, authTok
 export async function sendGameInviteAction(friendId: string, lobbyId: string, passcode: string | null | undefined, authToken: string) {
     const user = await requireUser(authToken);
 
-    // Verify friendship? (Optional but good practice)
-    // For now, assume client checks are enough or enqueueNotification handles it?
-    // enqueueNotification doesn't check friendship.
-    // But let's just send it.
+    let multiplayerMode: string | null = null;
+    let ranked = false;
+    let wordLength: number | null = null;
+    try {
+        const snap = await adminDb.collection('games').doc(lobbyId).get();
+        if (snap.exists) {
+            const g = snap.data() as { multiplayerMode?: string | null; ranked?: boolean; wordLength?: number } | undefined;
+            multiplayerMode = g?.multiplayerMode ?? null;
+            ranked = Boolean(g?.ranked);
+            wordLength = typeof g?.wordLength === 'number' ? g.wordLength : null;
+        }
+    } catch {
+        // Proceed with defaults if lookup fails transiently.
+    }
 
     await enqueueNotification({
         userId: friendId,
@@ -48,7 +58,10 @@ export async function sendGameInviteAction(friendId: string, lobbyId: string, pa
             fromDisplayName: user.displayName || 'A friend',
             lobbyId,
             passcode,
-            gameType: 'multiplayer', // Or get from args if needed
+            gameType: 'multiplayer',
+            multiplayerMode,
+            ranked,
+            wordLength,
         },
     });
 }

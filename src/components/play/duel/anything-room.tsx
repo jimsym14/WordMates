@@ -6,6 +6,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, LogOut, RotateCcw, Send, Sparkles, Target, X } from 'lucide-react';
 
 import { InlineDock } from '@/components/dock/corner-dock';
+import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useLooks, type PlayerLooks } from '@/components/cosmetics/use-looks';
 import { NameInk } from '@/components/cosmetics/looks';
@@ -50,17 +51,23 @@ export function AnythingRoom({
   me,
   act,
   here,
+  focused = {},
+  connected = true,
   shaking,
   setShaking,
   onLeave,
+  onNoContest,
 }: {
   view: PlayView;
   me: string;
   act: Act;
   here: Record<string, boolean>;
+  focused?: Record<string, boolean>;
+  connected?: boolean;
   shaking: Record<string, boolean>;
   setShaking: (on: boolean) => void;
   onLeave: () => void;
+  onNoContest?: () => void;
 }) {
   useScrollLock(true);
   const router = useRouter();
@@ -201,6 +208,31 @@ export function AnythingRoom({
     }
   }, [completedRolls, me, other]);
 
+  // Cue when opponent sits down at an open table.
+  const prevOtherRef = useRef<string | null>(other);
+  const [joinBanner, setJoinBanner] = useState<string | null>(null);
+  useEffect(() => {
+    if (other && !prevOtherRef.current) {
+      playSound('ready');
+      setJoinBanner(`${view.names[other] ?? 'Your friend'} sat down — roll for first!`);
+      const t = window.setTimeout(() => setJoinBanner(null), 3200);
+      prevOtherRef.current = other;
+      return () => window.clearTimeout(t);
+    }
+    prevOtherRef.current = other;
+  }, [other, view.names, playSound]);
+
+  // Offer calm no-contest after opponent stays offline >60s.
+  const [peerOfflineLong, setPeerOfflineLong] = useState(false);
+  useEffect(() => {
+    if (!other || done || here[other]) {
+      setPeerOfflineLong(false);
+      return;
+    }
+    const t = window.setTimeout(() => setPeerOfflineLong(true), 60_000);
+    return () => window.clearTimeout(t);
+  }, [other, done, here]);
+
   const dismissShowdown = useCallback(() => {
     setShowdownQueue((prev) => prev.slice(1));
   }, []);
@@ -234,15 +266,22 @@ export function AnythingRoom({
         </div>
         {!(keyboardOpen && typeof window !== 'undefined' && window.innerWidth < 640) && (
           <div className="mx-auto grid w-full max-w-2xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 pb-3 pt-1">
-            <Seat uid={me} name={view.names[me] ?? 'You'} you looks={myLooks} ink={inks[me]} role={roleOf(duel, me)} here turn={turn === me} wins={duel.phase === 'decide' ? (duel.wins[me] ?? 0) : null} shaking={false} />
+            <Seat uid={me} name={view.names[me] ?? 'You'} you looks={myLooks} ink={inks[me]} role={roleOf(duel, me)} here focused turn={turn === me} wins={duel.phase === 'decide' ? (duel.wins[me] ?? 0) : null} shaking={false} />
             <Center view={view} duel={duel} used={used} solved={solved} inks={inks} me={me} other={other} />
             {other ? (
-              <Seat uid={other} name={them} looks={theirLooks} ink={inks[other]} role={roleOf(duel, other)} here={Boolean(here[other])} turn={turn === other} wins={duel.phase === 'decide' ? (duel.wins[other] ?? 0) : null} shaking={Boolean(shaking[other])} right />
+              <Seat uid={other} name={them} looks={theirLooks} ink={inks[other]} role={roleOf(duel, other)} here={Boolean(here[other])} focused={Boolean(focused[other])} turn={turn === other} wins={duel.phase === 'decide' ? (duel.wins[other] ?? 0) : null} shaking={Boolean(shaking[other])} right />
             ) : (
               <EmptySeat />
             )}
           </div>
         )}
+        <MatchStatusBar
+          connected={connected}
+          peerName={other && !done ? them : null}
+          peerHere={other ? Boolean(here[other]) : undefined}
+          peerFocused={other ? Boolean(focused[other]) : undefined}
+          className="mb-1.5"
+        />
         <p className="sr-only" aria-live="polite">
           {phaseLine(view, me, name)}
         </p>
@@ -266,6 +305,23 @@ export function AnythingRoom({
           aria-live="polite"
         >
           <div className="mx-auto flex min-h-full w-full max-w-2xl flex-col justify-end gap-2.5 px-3 py-4">
+            {joinBanner && (
+              <p className="mx-auto animate-press-in rounded-full border-2 border-ink bg-kelly px-3 py-1 text-center text-xs font-extrabold text-on-kelly shadow-print-sm">
+                {joinBanner}
+              </p>
+            )}
+            {peerOfflineLong && other && !done && (
+              <div className="mx-auto flex w-full max-w-sm items-center justify-between gap-2 rounded-xl border-2 border-ink bg-sun/25 px-3 py-2 text-xs font-bold shadow-print-sm">
+                <span>{them} has been offline over a minute.</span>
+                <button
+                  type="button"
+                  onClick={() => (onNoContest ? onNoContest() : void run('finish', { noContest: true }))}
+                  className="btn-press h-7 shrink-0 bg-sun px-2.5 text-xs text-on-sun [--press:2px]"
+                >
+                  End as no-contest
+                </button>
+              </div>
+            )}
             {!other ? (
               <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} onLeave={onLeave} />
             ) : (
@@ -338,6 +394,7 @@ function Seat({
   ink,
   role,
   here,
+  focused = true,
   turn,
   wins,
   shaking,
@@ -350,12 +407,13 @@ function Seat({
   ink: DieInk;
   role: Role;
   here: boolean;
+  focused?: boolean;
   turn: boolean;
   wins: number | null;
   shaking: boolean;
   right?: boolean;
 }) {
-  const tag = role === 'asks' ? 'Asks' : role === 'answers' ? 'Hides it' : shaking ? 'Shaking…' : here ? (you ? 'You' : 'At the table') : 'Away';
+  const tag = role === 'asks' ? 'Asks' : role === 'answers' ? 'Hides it' : shaking ? 'Shaking…' : here ? (focused ? (you ? 'You' : 'At the table') : 'Tabbed out') : 'Away';
   return (
     <div className={cn('flex min-w-0 items-center gap-2.5', right && 'flex-row-reverse text-right')}>
       <span className={cn('relative shrink-0 rounded-full', turn && 'seat-turn')} style={{ '--ring': ink.die } as CSSProperties}>
@@ -1137,6 +1195,26 @@ function DiceDock({
   };
   useEffect(() => stopRattle, []);
 
+  const cancelShake = useCallback(() => {
+    stopRattle();
+    setHolding(false);
+    setShaking(false);
+  }, [setShaking]);
+
+  // Cancel shaking cleanly if the window loses focus or hides (do NOT accidentally throw).
+  useEffect(() => {
+    if (!holding) return;
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') cancelShake();
+    };
+    window.addEventListener('blur', cancelShake);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('blur', cancelShake);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [holding, cancelShake]);
+
   const start = () => {
     if (!canThrow || holding) return;
     setErr(null);
@@ -1211,7 +1289,7 @@ function DiceDock({
           start();
         }}
         onPointerUp={() => void release()}
-        onPointerCancel={() => void release()}
+        onPointerCancel={() => cancelShake()}
         onKeyDown={(e) => {
           if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
             e.preventDefault();

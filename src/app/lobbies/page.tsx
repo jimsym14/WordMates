@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { collection, limit, onSnapshot, orderBy, query, where } from 'firebase/firestore';
-import { ArrowLeft, Drama, Handshake, Lock, Plus, RefreshCw, Search, Swords, Users } from 'lucide-react';
+import { ArrowLeft, Ban, Drama, Flame, Handshake, KeyRound, Lock, Plus, Radio, RefreshCw, Search, Sparkles, Swords, Users } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ProfileFrame } from '@/components/profile-frame';
@@ -19,11 +19,11 @@ import { hashToHex } from '@/lib/hash-client';
 import { readLobbyAccess, rememberLobbyAccess } from '@/lib/lobby-access';
 import { socialGet, socialPost } from '@/lib/social-client';
 import { usePlayLauncher } from '@/components/play/play-launcher';
-import type { ImposterLobbySummary } from '@/lib/play/server';
+import type { BombLobbySummary, ImposterLobbySummary, QuizLobbySummary, SpyLobbySummary, TabooLobbySummary, WavelengthLobbySummary } from '@/lib/play/server';
 
 type VisibilityFilter = 'all' | 'public' | 'private';
 type ModeFilter = 'multiplayer' | 'pvp' | 'co-op' | 'all';
-type SectionTab = 'all' | 'imposter' | 'classic';
+type SectionTab = 'all' | 'imposter' | 'taboo' | 'quiz' | 'bomb' | 'wavelength' | 'spymaster' | 'classic';
 
 type LobbyMode = 'pvp' | 'co-op';
 
@@ -83,6 +83,36 @@ export default function LobbyBrowserPage() {
   const [impPasscodes, setImpPasscodes] = useState<Record<string, string>>({});
   const [impErrors, setImpErrors] = useState<Record<string, string | null>>({});
   const [impJoiningId, setImpJoiningId] = useState<string | null>(null);
+  const [tabooLobbies, setTabooLobbies] = useState<TabooLobbySummary[]>([]);
+  const [tabooLoading, setTabooLoading] = useState(true);
+  const [tabooExpandedId, setTabooExpandedId] = useState<string | null>(null);
+  const [tabooPasscodes, setTabooPasscodes] = useState<Record<string, string>>({});
+  const [tabooErrors, setTabooErrors] = useState<Record<string, string | null>>({});
+  const [tabooJoiningId, setTabooJoiningId] = useState<string | null>(null);
+  const [quizLobbies, setQuizLobbies] = useState<QuizLobbySummary[]>([]);
+  const [quizLoading, setQuizLoading] = useState(true);
+  const [quizExpandedId, setQuizExpandedId] = useState<string | null>(null);
+  const [quizPasscodes, setQuizPasscodes] = useState<Record<string, string>>({});
+  const [quizErrors, setQuizErrors] = useState<Record<string, string | null>>({});
+  const [quizJoiningId, setQuizJoiningId] = useState<string | null>(null);
+  const [bombLobbies, setBombLobbies] = useState<BombLobbySummary[]>([]);
+  const [bombLoading, setBombLoading] = useState(true);
+  const [bombExpandedId, setBombExpandedId] = useState<string | null>(null);
+  const [bombPasscodes, setBombPasscodes] = useState<Record<string, string>>({});
+  const [bombErrors, setBombErrors] = useState<Record<string, string | null>>({});
+  const [bombJoiningId, setBombJoiningId] = useState<string | null>(null);
+  const [wlLobbies, setWlLobbies] = useState<WavelengthLobbySummary[]>([]);
+  const [wlLoading, setWlLoading] = useState(true);
+  const [wlExpandedId, setWlExpandedId] = useState<string | null>(null);
+  const [wlPasscodes, setWlPasscodes] = useState<Record<string, string>>({});
+  const [wlErrors, setWlErrors] = useState<Record<string, string | null>>({});
+  const [wlJoiningId, setWlJoiningId] = useState<string | null>(null);
+  const [spyLobbies, setSpyLobbies] = useState<SpyLobbySummary[]>([]);
+  const [spyLoading, setSpyLoading] = useState(true);
+  const [spyExpandedId, setSpyExpandedId] = useState<string | null>(null);
+  const [spyPasscodes, setSpyPasscodes] = useState<Record<string, string>>({});
+  const [spyErrors, setSpyErrors] = useState<Record<string, string | null>>({});
+  const [spyJoiningId, setSpyJoiningId] = useState<string | null>(null);
   const [roomCode, setRoomCode] = useState('');
   const [visibilityFilter, setVisibilityFilter] = useState<VisibilityFilter>('all');
   const [modeFilter, setModeFilter] = useState<ModeFilter>('multiplayer');
@@ -94,12 +124,12 @@ export default function LobbyBrowserPage() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [creating, setCreating] = useState(false);
 
-  // Read optional ?section=imposter query param on client mount.
+  // Read optional ?section=imposter|taboo|classic query param on client mount.
   useEffect(() => {
     if (typeof window === 'undefined') return;
     const sp = new URLSearchParams(window.location.search);
     const s = sp.get('section');
-    if (s === 'imposter' || s === 'classic') setSection(s);
+    if (s === 'imposter' || s === 'taboo' || s === 'quiz' || s === 'bomb' || s === 'wavelength' || s === 'spymaster' || s === 'classic') setSection(s);
   }, []);
 
   const loadImposterLobbies = useCallback(async () => {
@@ -114,14 +144,86 @@ export default function LobbyBrowserPage() {
     }
   }, [user]);
 
+  const loadTabooLobbies = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await socialGet<{ lobbies: TabooLobbySummary[] }>('/api/play/taboo/lobbies');
+      setTabooLobbies(Array.isArray(res?.lobbies) ? res.lobbies : []);
+    } catch {
+      // ignore transient errors
+    } finally {
+      setTabooLoading(false);
+    }
+  }, [user]);
+
+  const loadQuizLobbies = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await socialGet<{ lobbies: QuizLobbySummary[] }>('/api/play/quiz/lobbies');
+      setQuizLobbies(Array.isArray(res?.lobbies) ? res.lobbies : []);
+    } catch {
+      // ignore transient errors
+    } finally {
+      setQuizLoading(false);
+    }
+  }, [user]);
+
+  const loadBombLobbies = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await socialGet<{ lobbies: BombLobbySummary[] }>('/api/play/bomb/lobbies');
+      setBombLobbies(Array.isArray(res?.lobbies) ? res.lobbies : []);
+    } catch {
+      // ignore transient errors
+    } finally {
+      setBombLoading(false);
+    }
+  }, [user]);
+
+  const loadWavelengthLobbies = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await socialGet<{ lobbies: WavelengthLobbySummary[] }>('/api/play/wavelength/lobbies');
+      setWlLobbies(Array.isArray(res?.lobbies) ? res.lobbies : []);
+    } catch {
+      // ignore transient errors
+    } finally {
+      setWlLoading(false);
+    }
+  }, [user]);
+
+  const loadSpymasterLobbies = useCallback(async () => {
+    if (!user) return;
+    try {
+      const res = await socialGet<{ lobbies: SpyLobbySummary[] }>('/api/play/spymaster/lobbies');
+      setSpyLobbies(Array.isArray(res?.lobbies) ? res.lobbies : []);
+    } catch {
+      // ignore transient errors
+    } finally {
+      setSpyLoading(false);
+    }
+  }, [user]);
+
   useEffect(() => {
     if (!user) return;
     void loadImposterLobbies();
+    void loadTabooLobbies();
+    void loadQuizLobbies();
+    void loadBombLobbies();
+    void loadWavelengthLobbies();
+    void loadSpymasterLobbies();
     const t = window.setInterval(() => {
-      if (!document.hidden) void loadImposterLobbies();
+      if (!document.hidden) {
+        void loadImposterLobbies();
+        void loadTabooLobbies();
+        void loadQuizLobbies();
+        void loadBombLobbies();
+        void loadWavelengthLobbies();
+        void loadSpymasterLobbies();
+      }
     }, 8000);
     return () => window.clearInterval(t);
-  }, [user, loadImposterLobbies]);
+  }, [user, loadImposterLobbies, loadTabooLobbies, loadQuizLobbies, loadBombLobbies, loadWavelengthLobbies, loadSpymasterLobbies]);
 
   useEffect(() => {
     const interval = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -319,6 +421,216 @@ export default function LobbyBrowserPage() {
     }
   };
 
+  const filteredTaboo = useMemo(() => {
+    return tabooLobbies.filter((t) => {
+      if (visibilityFilter === 'public' && t.hasPasscode) return false;
+      if (visibilityFilter === 'private' && !t.hasPasscode) return false;
+      if (normalizedSearch) {
+        const hay = `${t.hostName} ${t.category} ${t.format} ${t.id}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
+    });
+  }, [tabooLobbies, visibilityFilter, normalizedSearch]);
+
+  const handleTabooClick = (table: TabooLobbySummary) => {
+    playSound('quick_pop');
+    if (table.hasPasscode) {
+      setTabooExpandedId((cur) => (cur === table.id ? null : table.id));
+      setTabooErrors((prev) => ({ ...prev, [table.id]: null }));
+      return;
+    }
+    router.push(`/play/${table.id}`);
+  };
+
+  const submitTabooPasscode = async (table: TabooLobbySummary) => {
+    const code = (tabooPasscodes[table.id] ?? '').trim();
+    if (!code) {
+      setTabooErrors((prev) => ({ ...prev, [table.id]: 'Enter the passcode.' }));
+      return;
+    }
+    setTabooJoiningId(table.id);
+    setTabooErrors((prev) => ({ ...prev, [table.id]: null }));
+    try {
+      await socialPost(`/api/play/${encodeURIComponent(table.id)}`, { action: 'join', passcode: code });
+      playSound('ready');
+      router.push(`/play/${table.id}`);
+    } catch (e) {
+      playSound('cancel');
+      setTabooErrors((prev) => ({ ...prev, [table.id]: e instanceof Error ? e.message : 'Wrong passcode.' }));
+    } finally {
+      setTabooJoiningId(null);
+    }
+  };
+
+  const filteredQuiz = useMemo(() => {
+    return quizLobbies.filter((t) => {
+      if (visibilityFilter === 'public' && t.hasPasscode) return false;
+      if (visibilityFilter === 'private' && !t.hasPasscode) return false;
+      if (normalizedSearch) {
+        const hay = `${t.hostName} ${t.category} ${t.id}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
+    });
+  }, [quizLobbies, visibilityFilter, normalizedSearch]);
+
+  const handleQuizClick = (table: QuizLobbySummary) => {
+    playSound('quick_pop');
+    if (table.hasPasscode) {
+      setQuizExpandedId((cur) => (cur === table.id ? null : table.id));
+      setQuizErrors((prev) => ({ ...prev, [table.id]: null }));
+      return;
+    }
+    router.push(`/play/${table.id}`);
+  };
+
+  const submitQuizPasscode = async (table: QuizLobbySummary) => {
+    const code = (quizPasscodes[table.id] ?? '').trim();
+    if (!code) {
+      setQuizErrors((prev) => ({ ...prev, [table.id]: 'Enter the passcode.' }));
+      return;
+    }
+    setQuizJoiningId(table.id);
+    setQuizErrors((prev) => ({ ...prev, [table.id]: null }));
+    try {
+      await socialPost(`/api/play/${encodeURIComponent(table.id)}`, { action: 'join', passcode: code });
+      playSound('ready');
+      router.push(`/play/${table.id}`);
+    } catch (e) {
+      playSound('cancel');
+      setQuizErrors((prev) => ({ ...prev, [table.id]: e instanceof Error ? e.message : 'Wrong passcode.' }));
+    } finally {
+      setQuizJoiningId(null);
+    }
+  };
+
+  const filteredBomb = useMemo(() => {
+    return bombLobbies.filter((t) => {
+      if (visibilityFilter === 'public' && t.hasPasscode) return false;
+      if (visibilityFilter === 'private' && !t.hasPasscode) return false;
+      if (normalizedSearch) {
+        const hay = `${t.hostName} ${t.pace} ${t.id}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
+    });
+  }, [bombLobbies, visibilityFilter, normalizedSearch]);
+
+  const handleBombClick = (table: BombLobbySummary) => {
+    playSound('quick_pop');
+    if (table.hasPasscode) {
+      setBombExpandedId((cur) => (cur === table.id ? null : table.id));
+      setBombErrors((prev) => ({ ...prev, [table.id]: null }));
+      return;
+    }
+    router.push(`/play/${table.id}`);
+  };
+
+  const submitBombPasscode = async (table: BombLobbySummary) => {
+    const code = (bombPasscodes[table.id] ?? '').trim();
+    if (!code) {
+      setBombErrors((prev) => ({ ...prev, [table.id]: 'Enter the passcode.' }));
+      return;
+    }
+    setBombJoiningId(table.id);
+    setBombErrors((prev) => ({ ...prev, [table.id]: null }));
+    try {
+      await socialPost(`/api/play/${encodeURIComponent(table.id)}`, { action: 'join', passcode: code });
+      playSound('ready');
+      router.push(`/play/${table.id}`);
+    } catch (e) {
+      playSound('cancel');
+      setBombErrors((prev) => ({ ...prev, [table.id]: e instanceof Error ? e.message : 'Wrong passcode.' }));
+    } finally {
+      setBombJoiningId(null);
+    }
+  };
+
+  const filteredWavelength = useMemo(() => {
+    return wlLobbies.filter((t) => {
+      if (visibilityFilter === 'public' && t.hasPasscode) return false;
+      if (visibilityFilter === 'private' && !t.hasPasscode) return false;
+      if (normalizedSearch) {
+        const hay = `${t.hostName} ${t.category} ${t.id}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
+    });
+  }, [wlLobbies, visibilityFilter, normalizedSearch]);
+
+  const handleWavelengthClick = (table: WavelengthLobbySummary) => {
+    playSound('quick_pop');
+    if (table.hasPasscode) {
+      setWlExpandedId((cur) => (cur === table.id ? null : table.id));
+      setWlErrors((prev) => ({ ...prev, [table.id]: null }));
+      return;
+    }
+    router.push(`/play/${table.id}`);
+  };
+
+  const submitWavelengthPasscode = async (table: WavelengthLobbySummary) => {
+    const code = (wlPasscodes[table.id] ?? '').trim();
+    if (!code) {
+      setWlErrors((prev) => ({ ...prev, [table.id]: 'Enter the passcode.' }));
+      return;
+    }
+    setWlJoiningId(table.id);
+    setWlErrors((prev) => ({ ...prev, [table.id]: null }));
+    try {
+      await socialPost(`/api/play/${encodeURIComponent(table.id)}`, { action: 'join', passcode: code });
+      playSound('ready');
+      router.push(`/play/${table.id}`);
+    } catch (e) {
+      playSound('cancel');
+      setWlErrors((prev) => ({ ...prev, [table.id]: e instanceof Error ? e.message : 'Wrong passcode.' }));
+    } finally {
+      setWlJoiningId(null);
+    }
+  };
+
+  const filteredSpymaster = useMemo(() => {
+    return spyLobbies.filter((t) => {
+      if (visibilityFilter === 'public' && t.hasPasscode) return false;
+      if (visibilityFilter === 'private' && !t.hasPasscode) return false;
+      if (normalizedSearch) {
+        const hay = `${t.hostName} ${t.category} ${t.format} ${t.id}`.toLowerCase();
+        if (!hay.includes(normalizedSearch)) return false;
+      }
+      return true;
+    });
+  }, [spyLobbies, visibilityFilter, normalizedSearch]);
+
+  const handleSpymasterClick = (table: SpyLobbySummary) => {
+    playSound('quick_pop');
+    if (table.hasPasscode) {
+      setSpyExpandedId((cur) => (cur === table.id ? null : table.id));
+      setSpyErrors((prev) => ({ ...prev, [table.id]: null }));
+      return;
+    }
+    router.push(`/play/${table.id}`);
+  };
+
+  const submitSpymasterPasscode = async (table: SpyLobbySummary) => {
+    const code = (spyPasscodes[table.id] ?? '').trim();
+    if (!code) {
+      setSpyErrors((prev) => ({ ...prev, [table.id]: 'Enter the passcode.' }));
+      return;
+    }
+    setSpyJoiningId(table.id);
+    setSpyErrors((prev) => ({ ...prev, [table.id]: null }));
+    try {
+      await socialPost(`/api/play/${encodeURIComponent(table.id)}`, { action: 'join', passcode: code });
+      playSound('ready');
+      router.push(`/play/${table.id}`);
+    } catch (e) {
+      playSound('cancel');
+      setSpyErrors((prev) => ({ ...prev, [table.id]: e instanceof Error ? e.message : 'Wrong passcode.' }));
+    } finally {
+      setSpyJoiningId(null);
+    }
+  };
+
   const joinByCode = () => {
     const clean = roomCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
     if (clean.length < 4) return;
@@ -365,13 +677,18 @@ export default function LobbyBrowserPage() {
           <div className="rule-double" />
         </header>
 
-        {/* Section switch: All / Imposter / Classic */}
+        {/* Section switch: All / Imposter / Redacted / Pop Press / Hot Type / Dial In / Press Desk / Classic */}
         <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-full border-2 border-ink bg-card p-1 shadow-print-sm" role="tablist" aria-label="Lobby sections">
+          <div className="scrollbar-none inline-flex max-w-full overflow-x-auto rounded-full border-2 border-ink bg-card p-1 shadow-print-sm" role="tablist" aria-label="Lobby sections">
             {(
               [
-                { id: 'all', label: 'All', count: impLobbies.length + totalWaiting },
+                { id: 'all', label: 'All', count: impLobbies.length + tabooLobbies.length + quizLobbies.length + bombLobbies.length + wlLobbies.length + spyLobbies.length + totalWaiting },
                 { id: 'imposter', label: 'Imposter', count: impLobbies.length },
+                { id: 'taboo', label: 'Redacted', count: tabooLobbies.length },
+                { id: 'quiz', label: 'Pop Press', count: quizLobbies.length },
+                { id: 'bomb', label: 'Hot Type', count: bombLobbies.length },
+                { id: 'wavelength', label: 'Dial In', count: wlLobbies.length },
+                { id: 'spymaster', label: 'Press Desk', count: spyLobbies.length },
                 { id: 'classic', label: 'Classic', count: totalWaiting },
               ] as const
             ).map((tab) => {
@@ -388,15 +705,26 @@ export default function LobbyBrowserPage() {
                     setSection(tab.id);
                   }}
                   className={cn(
-                    'inline-flex h-8 items-center gap-1.5 rounded-full px-3.5 text-sm font-extrabold transition-colors',
+                    'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-extrabold transition-colors sm:px-3.5',
                     active
-                      ? tab.id === 'imposter'
+                      ? tab.id === 'imposter' || tab.id === 'bomb'
                         ? 'bg-tomato text-on-tomato'
-                        : 'bg-ink text-paper'
+                        : tab.id === 'taboo' || tab.id === 'wavelength'
+                          ? 'bg-sun text-on-sun'
+                          : tab.id === 'spymaster'
+                            ? 'bg-kelly text-on-kelly'
+                            : tab.id === 'quiz'
+                              ? 'bg-pink text-on-pink'
+                              : 'bg-ink text-paper'
                       : 'text-ink-soft hover:text-ink'
                   )}
                 >
                   {tab.id === 'imposter' && <Drama className="h-3.5 w-3.5" />}
+                  {tab.id === 'taboo' && <Ban className="h-3.5 w-3.5" />}
+                  {tab.id === 'quiz' && <Sparkles className="h-3.5 w-3.5" />}
+                  {tab.id === 'bomb' && <Flame className="h-3.5 w-3.5" />}
+                  {tab.id === 'wavelength' && <Radio className="h-3.5 w-3.5" />}
+                  {tab.id === 'spymaster' && <KeyRound className="h-3.5 w-3.5" />}
                   {tab.label}
                   <span className={cn('numeral text-xs', active ? 'opacity-90' : 'text-ink-soft')}>{tab.count}</span>
                 </button>
@@ -430,7 +758,7 @@ export default function LobbyBrowserPage() {
         </div>
 
         {/* ── IMPOSTER SECTION ──────────────────────────────────────────── */}
-        {section !== 'classic' && (
+        {(section === 'all' || section === 'imposter') && (
           <section id="imposter" className="mt-6" aria-labelledby="imposter-lobbies-heading">
             <div className="flex flex-wrap items-end justify-between gap-3">
               <div className="flex items-center gap-3">
@@ -614,8 +942,725 @@ export default function LobbyBrowserPage() {
 
         {section === 'all' && <div className="rule-double my-8" />}
 
+        {/* ── REDACTED (TABOO) SECTION ──────────────────────────────────── */}
+        {(section === 'all' || section === 'taboo') && (
+          <section id="taboo" className="mt-6" aria-labelledby="taboo-lobbies-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-sun text-on-sun shadow-print-sm">
+                  <Ban className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="kicker">Taboo clues · 2–10 players</p>
+                  <h2 id="taboo-lobbies-heading" className="font-display text-[1.75rem] font-extrabold leading-none">
+                    Redacted <span className="numeral text-[hsl(var(--sun-text))]">{tabooLobbies.length}</span>
+                  </h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    void loadTabooLobbies();
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border-2 border-ink bg-card shadow-print-sm hover:bg-ink/[0.04]"
+                  aria-label="Refresh Redacted tables"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    launcher.openTaboo();
+                  }}
+                  className="btn-press h-11 bg-sun px-4 text-on-sun [--press:3px]"
+                >
+                  <Plus className="h-4 w-4" /> Host Redacted
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              {tabooLoading && tabooLobbies.length === 0 ? (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {[0, 1].map((i) => (
+                    <li key={i} className="h-32 animate-pulse rounded-md border-2 border-dashed border-ink/20 bg-ink/[0.04]" />
+                  ))}
+                </ul>
+              ) : filteredTaboo.length === 0 ? (
+                <div className="sheet-flat flex flex-col items-center justify-between gap-4 border-2 border-dashed border-ink/35 bg-card/70 px-5 py-6 text-center sm:flex-row sm:text-left">
+                  <div>
+                    <p className="font-display text-xl font-extrabold leading-tight">No online Redacted rooms open</p>
+                    <p className="mt-0.5 text-sm text-ink-soft">
+                      Play Pass &amp; Play on one phone or host a live online room.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      launcher.openTaboo();
+                    }}
+                    className="btn-press h-10 shrink-0 bg-sun px-4 text-sm text-on-sun [--press:3px]"
+                  >
+                    Host Redacted
+                  </button>
+                </div>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {filteredTaboo.map((table) => {
+                    const isExpanded = tabooExpandedId === table.id;
+                    const full = table.playersCount >= table.maxPlayers;
+                    return (
+                      <li key={table.id}>
+                        <div className="sheet relative overflow-hidden">
+                          <span className="absolute inset-y-0 left-0 w-1.5 bg-sun" aria-hidden />
+                          <button
+                            type="button"
+                            disabled={full}
+                            onClick={() => handleTabooClick(table)}
+                            aria-expanded={table.hasPasscode ? isExpanded : undefined}
+                            className="group flex w-full items-start gap-3 p-4 pl-5 text-left disabled:opacity-60"
+                          >
+                            <ProfileFrame uid={table.hostId} name={table.hostName} size={44} tone="cobalt" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-display text-lg font-bold leading-tight">{table.hostName}</span>
+                              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                                <span className="font-bold text-ink">{table.format === 'coop' ? 'Co-op' : 'Teams'}</span>
+                                <span>{table.category}</span>
+                                <span>{table.turnSeconds}s</span>
+                                {table.hasPasscode && (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                    <Lock className="h-3.5 w-3.5" /> Passcode
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
+                                <Users className="h-3 w-3" /> {table.playersCount}/{table.maxPlayers} seated
+                              </span>
+                            </span>
+                            <span className="stamp mt-1 shrink-0 text-sm text-[hsl(var(--sun-text))]">
+                              {full ? 'Full' : 'Join'}
+                            </span>
+                          </button>
+                          {table.hasPasscode && isExpanded && (
+                            <form
+                              className="space-y-2 border-t border-dashed border-ink/30 px-4 pb-4 pl-5 pt-3"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void submitTabooPasscode(table);
+                              }}
+                            >
+                              <div className="flex gap-2">
+                                <Input
+                                  autoFocus
+                                  {...NO_AUTOFILL}
+                                  name="wm-taboo-code"
+                                  value={tabooPasscodes[table.id] ?? ''}
+                                  onChange={(e) => {
+                                    setTabooPasscodes((p) => ({ ...p, [table.id]: e.target.value }));
+                                    setTabooErrors((p) => ({ ...p, [table.id]: null }));
+                                  }}
+                                  placeholder="Table passcode"
+                                  disabled={tabooJoiningId === table.id}
+                                  className="h-11 flex-1"
+                                />
+                                <Button type="submit" disabled={tabooJoiningId === table.id}>
+                                  {tabooJoiningId === table.id ? 'Checking…' : 'Join'}
+                                </Button>
+                              </div>
+                              {tabooErrors[table.id] && <p className="text-sm font-medium text-tomato">{tabooErrors[table.id]}</p>}
+                            </form>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {section === 'all' && <div className="rule-double my-8" />}
+
+        {/* ── POP PRESS (QUIZ) SECTION ──────────────────────────────────── */}
+        {(section === 'all' || section === 'quiz') && (
+          <section id="quiz" className="mt-6" aria-labelledby="quiz-lobbies-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-pink text-on-pink shadow-print-sm">
+                  <Sparkles className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="kicker">Pop quiz party · 2–8 players</p>
+                  <h2 id="quiz-lobbies-heading" className="font-display text-[1.75rem] font-extrabold leading-none">
+                    Pop Press <span className="numeral text-pink">{quizLobbies.length}</span>
+                  </h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    void loadQuizLobbies();
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border-2 border-ink bg-card shadow-print-sm hover:bg-ink/[0.04]"
+                  aria-label="Refresh Pop Press rooms"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    launcher.openQuiz();
+                  }}
+                  className="btn-press h-11 bg-pink px-4 text-on-pink [--press:3px]"
+                >
+                  <Plus className="h-4 w-4" /> Host Quiz
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              {quizLoading && quizLobbies.length === 0 ? (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {[0, 1].map((i) => (
+                    <li key={i} className="h-32 animate-pulse rounded-md border-2 border-dashed border-ink/20 bg-ink/[0.04]" />
+                  ))}
+                </ul>
+              ) : filteredQuiz.length === 0 ? (
+                <div className="sheet-flat flex flex-col items-center justify-between gap-4 border-2 border-dashed border-ink/35 bg-card/70 px-5 py-6 text-center sm:flex-row sm:text-left">
+                  <div>
+                    <p className="font-display text-xl font-extrabold leading-tight">No Pop Press rooms open</p>
+                    <p className="mt-0.5 text-sm text-ink-soft">
+                      Start a live 2–8 player trivia showdown or challenge a friend 1v1.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      launcher.openQuiz();
+                    }}
+                    className="btn-press h-10 shrink-0 bg-pink px-4 text-sm text-on-pink [--press:3px]"
+                  >
+                    Host Quiz
+                  </button>
+                </div>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {filteredQuiz.map((table) => {
+                    const isExpanded = quizExpandedId === table.id;
+                    const full = table.playersCount >= table.maxPlayers;
+                    return (
+                      <li key={table.id}>
+                        <div className="sheet relative overflow-hidden">
+                          <span className="absolute inset-y-0 left-0 w-1.5 bg-pink" aria-hidden />
+                          <button
+                            type="button"
+                            disabled={full}
+                            onClick={() => handleQuizClick(table)}
+                            aria-expanded={table.hasPasscode ? isExpanded : undefined}
+                            className="group flex w-full items-start gap-3 p-4 pl-5 text-left disabled:opacity-60"
+                          >
+                            <ProfileFrame uid={table.hostId} name={table.hostName} size={44} tone="pink" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-display text-lg font-bold leading-tight">{table.hostName}</span>
+                              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                                <span className="font-bold text-pink">{table.category}</span>
+                                <span>{table.count} Qs</span>
+                                <span>{table.secondsPerQ}s</span>
+                                {table.hasPasscode && (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                    <Lock className="h-3.5 w-3.5" /> Passcode
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
+                                <Users className="h-3 w-3" /> {table.playersCount}/{table.maxPlayers} seated
+                              </span>
+                            </span>
+                            <span className="stamp mt-1 shrink-0 text-sm text-pink">
+                              {full ? 'Full' : 'Join'}
+                            </span>
+                          </button>
+                          {table.hasPasscode && isExpanded && (
+                            <form
+                              className="space-y-2 border-t border-dashed border-ink/30 px-4 pb-4 pl-5 pt-3"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void submitQuizPasscode(table);
+                              }}
+                            >
+                              <div className="flex gap-2">
+                                <Input
+                                  autoFocus
+                                  {...NO_AUTOFILL}
+                                  name="wm-quiz-code"
+                                  value={quizPasscodes[table.id] ?? ''}
+                                  onChange={(e) => {
+                                    setQuizPasscodes((p) => ({ ...p, [table.id]: e.target.value }));
+                                    setQuizErrors((p) => ({ ...p, [table.id]: null }));
+                                  }}
+                                  placeholder="Room passcode"
+                                  disabled={quizJoiningId === table.id}
+                                  className="h-11 flex-1"
+                                />
+                                <Button type="submit" disabled={quizJoiningId === table.id}>
+                                  {quizJoiningId === table.id ? 'Checking…' : 'Join'}
+                                </Button>
+                              </div>
+                              {quizErrors[table.id] && <p className="text-sm font-medium text-tomato">{quizErrors[table.id]}</p>}
+                            </form>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {section === 'all' && <div className="rule-double my-8" />}
+
+        {/* ── HOT TYPE (WORD BOMB) SECTION ──────────────────────────────── */}
+        {(section === 'all' || section === 'bomb') && (
+          <section id="bomb" className="mt-6" aria-labelledby="bomb-lobbies-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-tomato text-on-tomato shadow-print-sm">
+                  <Flame className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="kicker">Word bomb · 2–8 players</p>
+                  <h2 id="bomb-lobbies-heading" className="font-display text-[1.75rem] font-extrabold leading-none">
+                    Hot Type <span className="numeral text-tomato">{bombLobbies.length}</span>
+                  </h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    void loadBombLobbies();
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border-2 border-ink bg-card shadow-print-sm hover:bg-ink/[0.04]"
+                  aria-label="Refresh Hot Type rooms"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    launcher.openBomb();
+                  }}
+                  className="btn-press h-11 bg-tomato px-4 text-on-tomato [--press:3px]"
+                >
+                  <Plus className="h-4 w-4" /> Host Hot Type
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              {bombLoading && bombLobbies.length === 0 ? (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {[0, 1].map((i) => (
+                    <li key={i} className="h-32 animate-pulse rounded-md border-2 border-dashed border-ink/20 bg-ink/[0.04]" />
+                  ))}
+                </ul>
+              ) : filteredBomb.length === 0 ? (
+                <div className="sheet-flat flex flex-col items-center justify-between gap-4 border-2 border-dashed border-ink/35 bg-card/70 px-5 py-6 text-center sm:flex-row sm:text-left">
+                  <div>
+                    <p className="font-display text-xl font-extrabold leading-tight">No Hot Type rooms open</p>
+                    <p className="mt-0.5 text-sm text-ink-soft">
+                      Start a live word-bomb table or play Solo Survival / Vs Bot.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      launcher.openBomb();
+                    }}
+                    className="btn-press h-10 shrink-0 bg-tomato px-4 text-sm text-on-tomato [--press:3px]"
+                  >
+                    Host Hot Type
+                  </button>
+                </div>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {filteredBomb.map((table) => {
+                    const isExpanded = bombExpandedId === table.id;
+                    const full = table.playersCount >= table.maxPlayers;
+                    return (
+                      <li key={table.id}>
+                        <div className="sheet relative overflow-hidden">
+                          <span className="absolute inset-y-0 left-0 w-1.5 bg-tomato" aria-hidden />
+                          <button
+                            type="button"
+                            disabled={full}
+                            onClick={() => handleBombClick(table)}
+                            aria-expanded={table.hasPasscode ? isExpanded : undefined}
+                            className="group flex w-full items-start gap-3 p-4 pl-5 text-left disabled:opacity-60"
+                          >
+                            <ProfileFrame uid={table.hostId} name={table.hostName} size={44} tone="ink" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-display text-lg font-bold leading-tight">{table.hostName}</span>
+                              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                                <span className="font-bold capitalize text-tomato">{table.pace}</span>
+                                <span>{table.startingHearts} ♥</span>
+                                {table.hasPasscode && (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                    <Lock className="h-3.5 w-3.5" /> Passcode
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
+                                <Users className="h-3 w-3" /> {table.playersCount}/{table.maxPlayers} seated
+                              </span>
+                            </span>
+                            <span className="stamp mt-1 shrink-0 text-sm text-tomato">
+                              {full ? 'Full' : 'Join'}
+                            </span>
+                          </button>
+                          {table.hasPasscode && isExpanded && (
+                            <form
+                              className="space-y-2 border-t border-dashed border-ink/30 px-4 pb-4 pl-5 pt-3"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void submitBombPasscode(table);
+                              }}
+                            >
+                              <div className="flex gap-2">
+                                <Input
+                                  autoFocus
+                                  {...NO_AUTOFILL}
+                                  name="wm-bomb-code"
+                                  value={bombPasscodes[table.id] ?? ''}
+                                  onChange={(e) => {
+                                    setBombPasscodes((p) => ({ ...p, [table.id]: e.target.value }));
+                                    setBombErrors((p) => ({ ...p, [table.id]: null }));
+                                  }}
+                                  placeholder="Room passcode"
+                                  disabled={bombJoiningId === table.id}
+                                  className="h-11 flex-1"
+                                />
+                                <Button type="submit" disabled={bombJoiningId === table.id}>
+                                  {bombJoiningId === table.id ? 'Checking…' : 'Join'}
+                                </Button>
+                              </div>
+                              {bombErrors[table.id] && <p className="text-sm font-medium text-tomato">{bombErrors[table.id]}</p>}
+                            </form>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {section === 'all' && <div className="rule-double my-8" />}
+
+        {/* ── DIAL IN (WAVELENGTH) SECTION ──────────────────────────────── */}
+        {(section === 'all' || section === 'wavelength') && (
+          <section id="wavelength" className="mt-6" aria-labelledby="wavelength-lobbies-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-sun text-on-sun shadow-print-sm">
+                  <Radio className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="kicker">Spectrum party · 2–10 players</p>
+                  <h2 id="wavelength-lobbies-heading" className="font-display text-[1.75rem] font-extrabold leading-none">
+                    Dial In <span className="numeral text-[hsl(var(--sun-text))]">{wlLobbies.length}</span>
+                  </h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    void loadWavelengthLobbies();
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border-2 border-ink bg-card shadow-print-sm hover:bg-ink/[0.04]"
+                  aria-label="Refresh Dial In rooms"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    launcher.openWavelength();
+                  }}
+                  className="btn-press h-11 bg-sun px-4 text-on-sun [--press:3px]"
+                >
+                  <Plus className="h-4 w-4" /> Host Dial In
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              {wlLoading && wlLobbies.length === 0 ? (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {[0, 1].map((i) => (
+                    <li key={i} className="h-32 animate-pulse rounded-md border-2 border-dashed border-ink/20 bg-ink/[0.04]" />
+                  ))}
+                </ul>
+              ) : filteredWavelength.length === 0 ? (
+                <div className="sheet-flat flex flex-col items-center justify-between gap-4 border-2 border-dashed border-ink/35 bg-card/70 px-5 py-6 text-center sm:flex-row sm:text-left">
+                  <div>
+                    <p className="font-display text-xl font-extrabold leading-tight">No Dial In rooms open</p>
+                    <p className="mt-0.5 text-sm text-ink-soft">
+                      Play Pass &amp; Play on one screen or host an online spectrum room.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      launcher.openWavelength();
+                    }}
+                    className="btn-press h-10 shrink-0 bg-sun px-4 text-sm text-on-sun [--press:3px]"
+                  >
+                    Host Dial In
+                  </button>
+                </div>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {filteredWavelength.map((table) => {
+                    const isExpanded = wlExpandedId === table.id;
+                    const full = table.playersCount >= table.maxPlayers;
+                    return (
+                      <li key={table.id}>
+                        <div className="sheet relative overflow-hidden">
+                          <span className="absolute inset-y-0 left-0 w-1.5 bg-sun" aria-hidden />
+                          <button
+                            type="button"
+                            disabled={full}
+                            onClick={() => handleWavelengthClick(table)}
+                            aria-expanded={table.hasPasscode ? isExpanded : undefined}
+                            className="group flex w-full items-start gap-3 p-4 pl-5 text-left disabled:opacity-60"
+                          >
+                            <ProfileFrame uid={table.hostId} name={table.hostName} size={44} tone="ink" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-display text-lg font-bold leading-tight">{table.hostName}</span>
+                              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                                <span className="font-bold text-ink">{table.category}</span>
+                                <span>{table.totalRounds} rds</span>
+                                {table.hasPasscode && (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                    <Lock className="h-3.5 w-3.5" /> Passcode
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
+                                <Users className="h-3 w-3" /> {table.playersCount}/{table.maxPlayers} seated
+                              </span>
+                            </span>
+                            <span className="stamp mt-1 shrink-0 text-sm text-[hsl(var(--sun-text))]">
+                              {full ? 'Full' : 'Join'}
+                            </span>
+                          </button>
+                          {table.hasPasscode && isExpanded && (
+                            <form
+                              className="space-y-2 border-t border-dashed border-ink/30 px-4 pb-4 pl-5 pt-3"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void submitWavelengthPasscode(table);
+                              }}
+                            >
+                              <div className="flex gap-2">
+                                <Input
+                                  autoFocus
+                                  {...NO_AUTOFILL}
+                                  name="wm-wl-code"
+                                  value={wlPasscodes[table.id] ?? ''}
+                                  onChange={(e) => {
+                                    setWlPasscodes((p) => ({ ...p, [table.id]: e.target.value }));
+                                    setWlErrors((p) => ({ ...p, [table.id]: null }));
+                                  }}
+                                  placeholder="Room passcode"
+                                  disabled={wlJoiningId === table.id}
+                                  className="h-11 flex-1"
+                                />
+                                <Button type="submit" disabled={wlJoiningId === table.id}>
+                                  {wlJoiningId === table.id ? 'Checking…' : 'Join'}
+                                </Button>
+                              </div>
+                              {wlErrors[table.id] && <p className="text-sm font-medium text-tomato">{wlErrors[table.id]}</p>}
+                            </form>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {section === 'all' && <div className="rule-double my-8" />}
+
+        {/* ── PRESS DESK (SPYMASTER) SECTION ────────────────────────────── */}
+        {(section === 'all' || section === 'spymaster') && (
+          <section id="spymaster" className="mt-6" aria-labelledby="spymaster-lobbies-heading">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="grid h-11 w-11 -rotate-3 place-items-center rounded-lg border-2 border-ink bg-kelly text-on-kelly shadow-print-sm">
+                  <KeyRound className="h-6 w-6" />
+                </span>
+                <div>
+                  <p className="kicker">5×5 team deduction · 2–10 players</p>
+                  <h2 id="spymaster-lobbies-heading" className="font-display text-[1.75rem] font-extrabold leading-none">
+                    Press Desk <span className="numeral text-kelly">{spyLobbies.length}</span>
+                  </h2>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    void loadSpymasterLobbies();
+                  }}
+                  className="grid h-11 w-11 place-items-center rounded-lg border-2 border-ink bg-card shadow-print-sm hover:bg-ink/[0.04]"
+                  aria-label="Refresh Press Desk rooms"
+                >
+                  <RefreshCw className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    launcher.openSpymaster();
+                  }}
+                  className="btn-press h-11 bg-kelly px-4 text-on-kelly [--press:3px]"
+                >
+                  <Plus className="h-4 w-4" /> Host Press Desk
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-4">
+              {spyLoading && spyLobbies.length === 0 ? (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {[0, 1].map((i) => (
+                    <li key={i} className="h-32 animate-pulse rounded-md border-2 border-dashed border-ink/20 bg-ink/[0.04]" />
+                  ))}
+                </ul>
+              ) : filteredSpymaster.length === 0 ? (
+                <div className="sheet-flat flex flex-col items-center justify-between gap-4 border-2 border-dashed border-ink/35 bg-card/70 px-5 py-6 text-center sm:flex-row sm:text-left">
+                  <div>
+                    <p className="font-display text-xl font-extrabold leading-tight">No Press Desk rooms open</p>
+                    <p className="mt-0.5 text-sm text-ink-soft">
+                      Play Pass &amp; Play on one screen or host an online 5×5 team/co-op board.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      launcher.openSpymaster();
+                    }}
+                    className="btn-press h-10 shrink-0 bg-kelly px-4 text-sm text-on-kelly [--press:3px]"
+                  >
+                    Host Press Desk
+                  </button>
+                </div>
+              ) : (
+                <ul className="grid gap-4 sm:grid-cols-2">
+                  {filteredSpymaster.map((table) => {
+                    const isExpanded = spyExpandedId === table.id;
+                    const full = table.playersCount >= table.maxPlayers;
+                    return (
+                      <li key={table.id}>
+                        <div className="sheet relative overflow-hidden">
+                          <span className="absolute inset-y-0 left-0 w-1.5 bg-kelly" aria-hidden />
+                          <button
+                            type="button"
+                            disabled={full}
+                            onClick={() => handleSpymasterClick(table)}
+                            aria-expanded={table.hasPasscode ? isExpanded : undefined}
+                            className="group flex w-full items-start gap-3 p-4 pl-5 text-left disabled:opacity-60"
+                          >
+                            <ProfileFrame uid={table.hostId} name={table.hostName} size={44} tone="cobalt" />
+                            <span className="min-w-0 flex-1">
+                              <span className="block truncate font-display text-lg font-bold leading-tight">{table.hostName}</span>
+                              <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm text-ink-soft">
+                                <span className="font-bold text-kelly">{table.format === 'coop' ? 'Co-op' : 'Teams'}</span>
+                                <span>{table.category}</span>
+                                {table.hasPasscode && (
+                                  <span className="inline-flex items-center gap-1 font-semibold text-ink">
+                                    <Lock className="h-3.5 w-3.5" /> Passcode
+                                  </span>
+                                )}
+                              </span>
+                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-ink-soft">
+                                <Users className="h-3 w-3" /> {table.playersCount}/{table.maxPlayers} seated
+                              </span>
+                            </span>
+                            <span className="stamp mt-1 shrink-0 text-sm text-kelly">
+                              {full ? 'Full' : 'Join'}
+                            </span>
+                          </button>
+                          {table.hasPasscode && isExpanded && (
+                            <form
+                              className="space-y-2 border-t border-dashed border-ink/30 px-4 pb-4 pl-5 pt-3"
+                              onSubmit={(e) => {
+                                e.preventDefault();
+                                void submitSpymasterPasscode(table);
+                              }}
+                            >
+                              <div className="flex gap-2">
+                                <Input
+                                  autoFocus
+                                  {...NO_AUTOFILL}
+                                  name="wm-spy-code"
+                                  value={spyPasscodes[table.id] ?? ''}
+                                  onChange={(e) => {
+                                    setSpyPasscodes((p) => ({ ...p, [table.id]: e.target.value }));
+                                    setSpyErrors((p) => ({ ...p, [table.id]: null }));
+                                  }}
+                                  placeholder="Room passcode"
+                                  disabled={spyJoiningId === table.id}
+                                  className="h-11 flex-1"
+                                />
+                                <Button type="submit" disabled={spyJoiningId === table.id}>
+                                  {spyJoiningId === table.id ? 'Checking…' : 'Join'}
+                                </Button>
+                              </div>
+                              {spyErrors[table.id] && <p className="text-sm font-medium text-tomato">{spyErrors[table.id]}</p>}
+                            </form>
+                          )}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+
+        {section === 'all' && <div className="rule-double my-8" />}
+
         {/* ── CLASSIC LOBBIES SECTION ───────────────────────────────────── */}
-        {section !== 'imposter' && (
+        {(section === 'all' || section === 'classic') && (
         <section aria-labelledby="classic-lobbies-heading">
         <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
           <p id="classic-lobbies-heading" className="font-display text-[1.9rem] font-extrabold leading-none">

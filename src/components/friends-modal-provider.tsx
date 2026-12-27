@@ -3,15 +3,15 @@
 import type { ReactNode } from "react";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { collection, onSnapshot, query, where } from "firebase/firestore";
 
 import { FriendsModal } from "@/components/friends-modal";
 import { useFirebase } from "@/components/firebase-provider";
-import { useRealtime } from "@/components/realtime-provider";
 import { isGuestProfile } from "@/types/user";
 import { useToast } from "@/hooks/use-toast";
 import { socialGet } from "@/lib/social-client";
+import { FRIEND_REQUESTS_COLLECTION, NOTIFICATIONS_COLLECTION } from "@/lib/social/constants";
 import type { FriendRequestSummary } from "@/types/social";
-import type { FriendRealtimeEvent } from "@/types/realtime";
 
 import { useUnreadChats } from "@/hooks/use-unread-chats";
 import { useSound } from "@/components/sound-provider";
@@ -31,14 +31,13 @@ const FriendsModalContext = createContext<FriendsModalContextValue | undefined>(
 
 export function FriendsModalProvider({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
-  const { user, profile } = useFirebase();
+  const { user, profile, db } = useFirebase();
   const router = useRouter();
   const { toast } = useToast();
   const guest = profile ? isGuestProfile(profile) : false;
   const [pendingRequestCount, setPendingRequestCount] = useState(0);
   const { totalUnread: unreadChatCount, unreadChatIds } = useUnreadChats();
   const canUseFriends = Boolean(user) && !guest;
-  const { socket } = useRealtime();
   const [inviteSettingsCallback, setInviteSettingsCallback] = useState<((friendId: string, username: string, passcode: string) => void) | null>(null);
   const { playSound } = useSound();
 
@@ -85,18 +84,35 @@ export function FriendsModalProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [refreshPendingRequests]);
 
+  // Watch unread friend notifications (allowed by firestore.rules, equality-only) + focus refresh so badge stays live without Socket.IO.
   useEffect(() => {
-    if (!socket) return;
-    const handleFriendEvent = (event: FriendRealtimeEvent) => {
-      if (event.kind === "pending-requests" || event.kind === "friends-list") {
-        void refreshPendingRequests();
-      }
-    };
-    socket.on("friends:event", handleFriendEvent);
+    if (!canUseFriends || !db || !user) {
+      setPendingRequestCount(0);
+      return;
+    }
+    const q = query(
+      collection(db, NOTIFICATIONS_COLLECTION),
+      where("userId", "==", user.uid),
+      where("read", "==", false)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snapshot) => {
+        const hasFriendNotif = snapshot.docs.some((d) => {
+          const t = d.data()?.type;
+          return t === "friend-request" || t === "friend-accept";
+        });
+        if (hasFriendNotif) void refreshPendingRequests();
+      },
+      () => undefined
+    );
+    const onFocus = () => void refreshPendingRequests();
+    window.addEventListener("focus", onFocus);
     return () => {
-      socket.off("friends:event", handleFriendEvent);
+      unsub();
+      window.removeEventListener("focus", onFocus);
     };
-  }, [socket, refreshPendingRequests]);
+  }, [canUseFriends, db, user, refreshPendingRequests]);
 
   const value = useMemo(
     () => ({

@@ -64,6 +64,121 @@ import {
   type ImposterRoundOutcome,
   type ImposterServerState,
 } from './imposter';
+import {
+  balanceTeamForPlayer,
+  cardById,
+  cleanTabooConfig,
+  detectTabooViolation,
+  drawTabooCard,
+  matchesTabooAnswer,
+  newTabooServerState,
+  TABOO_CLUE_MAX,
+  TABOO_GUESS_MAX,
+  TABOO_MIN_COOP,
+  TABOO_MIN_TEAMS,
+  type TabooClientState,
+  type TabooConfig,
+  type TabooServerState,
+  type TabooStreamEntry,
+  type TabooTeamId,
+} from './taboo';
+import {
+  botFlagRun,
+  buildFlagDeck,
+  cleanFlagSetup,
+  flagRoundPoints,
+  matchesCountryName,
+  type FlagAnswerLog,
+  type FlagSetup,
+} from './geo';
+import {
+  botOutlineRun,
+  buildOutlineDeck,
+  cleanOutlineSetup,
+  evaluateOutlineGuess,
+  OUTLINE_MAX_TRIES,
+  outlineRoundPoints,
+  type OutlineRoundLog,
+  type OutlineSetup,
+} from './outline';
+import {
+  botQuizRun,
+  buildQuizDeck,
+  cleanQuizSetup,
+  fiftyFiftyEliminations,
+  newQuizPartyState,
+  QUIZ_MIN_PARTY,
+  quizQuestionById,
+  quizQuestionPoints,
+  quizSeedHash,
+  type QuizAnswerLog,
+  type QuizClientState,
+  type QuizPartyAnswer,
+  type QuizPartyClientState,
+  type QuizPartyPlayerState,
+  type QuizPartyState,
+  type QuizRunRecord,
+  type QuizSetup,
+} from './quiz';
+import {
+  applyAlphabetProgress,
+  BOMB_BOT_UID,
+  BOMB_MIN_PARTY,
+  bombFuseMs,
+  cleanBombConfig,
+  defaultBombPlayer,
+  newBombServerState,
+  nextAliveUid,
+  pickBombSyllable,
+  pickBotBombWord,
+  scoreBombWord,
+  validateBombWord,
+  type BombClientState,
+  type BombConfig,
+  type BombFeedEntry,
+  type BombServerState,
+} from './bomb';
+import {
+  botConnectionsRun,
+  CONNECTIONS_MAX_MISTAKES,
+  connectionsPuzzleById,
+  connectionsPuzzleForSeed,
+  connectionsScore,
+  evaluateConnectionsGuess,
+  pickConnectionsHint,
+  shuffledTilesForPuzzle,
+  type ConnectionsClientState,
+  type ConnectionsRunRecord,
+} from './connections';
+import {
+  cleanWavelengthConfig,
+  drawWavelengthCard,
+  WAVELENGTH_MIN_PLAYERS,
+  WAVELENGTH_CLUE_MAX,
+  wavelengthCardById,
+  wavelengthPsychicScore,
+  wavelengthTargetScore,
+  newWavelengthServerState,
+  type WavelengthClientState,
+  type WavelengthConfig,
+  type WavelengthRoundResult,
+  type WavelengthServerState,
+} from './wavelength';
+import {
+  cleanSpyConfig,
+  dealSpyBoard,
+  makeSpyLog,
+  newSpyServerState,
+  SPY_COOP_TURNS,
+  SPY_MIN_PLAYERS_COOP,
+  SPY_MIN_PLAYERS_TEAMS,
+  validateSpyClue,
+  type SpyClientState,
+  type SpyConfig,
+  type SpyFormat,
+  type SpyServerState,
+  type SpyTeam,
+} from './spymaster';
 import { cleanSpeedSetup, SPEED_TRIES, speedDeadline, speedSolved, speedTries, speedWord, type SpeedSetup } from './speed';
 import { fiveLetterWords, playDictionary } from './dictionary.server';
 import { recordPair } from './pairs.server';
@@ -134,6 +249,33 @@ export interface PlayDoc {
   cwChat?: CrosswordChatMsg[];
   /** Imposter party table state (server-authoritative, secrets stripped in readPlay). */
   imposter?: ImposterServerState | null;
+  /** Redacted (Taboo) party/online state (server-authoritative, secret card stripped for guessers). */
+  taboo?: TabooServerState | null;
+  /** Flag Dash setup & per-player server-scored answer logs. */
+  flags?: (FlagSetup & { answers: Record<string, FlagAnswerLog[]> }) | null;
+  /** Borderline (Country Outline) setup & per-player round logs. */
+  outline?: (OutlineSetup & { rounds: Record<string, OutlineRoundLog[]> }) | null;
+  /** Pop Press (Quiz) solo/bot/1v1 state. */
+  quiz?: {
+    setup: QuizSetup;
+    deck: string[];
+    runs: Record<string, QuizRunRecord>;
+    botRun?: QuizRunRecord | null;
+  } | null;
+  /** Pop Press (Quiz) party room state (2–8 players). */
+  quizParty?: QuizPartyState | null;
+  /** Hot Type (Word Bomb) elimination party or bot match state. */
+  bomb?: BombServerState | null;
+  /** Headlines (4×4 Connections) solo, bot, or 1v1 duel state. */
+  connections?: {
+    puzzleId: string;
+    runs: Record<string, ConnectionsRunRecord>;
+    botRun?: { score: number; solvedCount: number; mistakes: number; won: boolean } | null;
+  } | null;
+  /** Dial In (Wavelength Spectrum) online party state. */
+  wavelength?: WavelengthServerState | null;
+  /** Press Desk (5x5 Spymaster) online team/co-op party state. */
+  spymaster?: SpyServerState | null;
 }
 
 /** After a round the table suggests swapping. Both swap: they swap. Both keep: same asker. Split: dice. */
@@ -191,6 +333,14 @@ export async function createPlay(
     variant?: AsksVariant;
     crosswordVariant?: CrosswordVariant;
     imposterConfig?: Partial<ImposterConfig> | null;
+    tabooConfig?: Partial<TabooConfig> | null;
+    flags?: Partial<FlagSetup> | null;
+    outline?: Partial<OutlineSetup> | null;
+    quiz?: Partial<QuizSetup> | null;
+    bombConfig?: Partial<BombConfig> | null;
+    connectionsPuzzleId?: string | null;
+    wavelengthConfig?: Partial<WavelengthConfig> | null;
+    spymasterConfig?: Partial<SpyConfig> | null;
     passcode?: string | null;
     speed?: Partial<SpeedSetup> | null;
   }
@@ -200,15 +350,33 @@ export async function createPlay(
   // An open round needs a person on the other side to answer.
   // Twenty-One has no co-op: one secret, one asker. Treat an old co-op request as versus.
   // Speed comes here only to race a friend; solo Speed stays on its own page.
-  // Imposter is always a party table (3–10 players).
+  // Flag Dash and Borderline support solo, bot, and 1v1 pvp.
+  // Pop Press supports solo, bot, 1v1 pvp, and 2–8 player party rooms.
+  // Hot Type (Word Bomb) supports vs bot and 2–8 player party rooms.
+  // Headlines (Connections) supports solo, bot, and 1v1 pvp.
+  // Imposter, Redacted (Taboo), and Dial In (Wavelength) are party tables.
   const style: PlayStyle =
-    game === 'imposter'
+    game === 'imposter' || game === 'taboo' || game === 'wavelength' || game === 'spymaster'
       ? 'party'
-      : open || game === 'speed' || (game === 'asks' && input.style === 'coop')
-        ? 'pvp'
-        : input.style === 'party'
-          ? 'solo'
-          : input.style;
+      : game === 'bomb'
+        ? input.style === 'bot'
+          ? 'bot'
+          : 'party'
+        : game === 'quiz'
+          ? input.style === 'party'
+            ? 'party'
+            : input.style === 'coop'
+              ? 'pvp'
+              : input.style
+          : (game === 'flags' || game === 'outline' || game === 'connections') && input.style === 'coop'
+            ? 'pvp'
+            : game === 'connections' && input.style === 'party'
+              ? 'solo'
+              : open || game === 'speed' || (game === 'asks' && input.style === 'coop')
+                ? 'pvp'
+                : input.style === 'party'
+                  ? 'solo'
+                  : input.style;
   const seed = input.seed ?? newSeed();
   const now = new Date().toISOString();
   const doc: PlayDoc = {
@@ -225,7 +393,7 @@ export async function createPlay(
     status: style === 'solo' || style === 'bot' ? 'live' : 'open',
     day: today(),
     createdAt: now,
-    startedAt: game === 'crossword' && style !== 'pvp' && style !== 'coop' ? { [user.uid]: Date.now() } : {},
+    startedAt: (game === 'crossword' || game === 'flags' || game === 'outline' || game === 'quiz' || game === 'connections') && style !== 'pvp' && style !== 'coop' && style !== 'party' ? { [user.uid]: Date.now() } : {},
     finishedAt: {},
     words: {},
     result: null,
@@ -234,6 +402,63 @@ export async function createPlay(
 
   if (game === 'speed') {
     doc.speed = { ...cleanSpeedSetup(input.speed), log: {} };
+  } else if (game === 'flags') {
+    doc.flags = { ...cleanFlagSetup(input.flags), answers: {} };
+  } else if (game === 'outline') {
+    doc.outline = { ...cleanOutlineSetup(input.outline), rounds: {} };
+  } else if (game === 'quiz') {
+    const clean = cleanQuizSetup(input.quiz);
+    const { passcode: cleanPass, ...persisted } = clean;
+    if (style === 'party') {
+      const rawCode = typeof input.passcode === 'string' && input.passcode.trim().length > 0 ? input.passcode.trim() : (cleanPass ?? '');
+      const passcodeHash = persisted.isPublic === false && rawCode ? hashPasscode(rawCode) : null;
+      if (persisted.isPublic === false && !passcodeHash) {
+        persisted.isPublic = true;
+      }
+      doc.quizParty = newQuizPartyState(user.uid, persisted, passcodeHash);
+    } else {
+      const deck = buildQuizDeck(quizSeedHash(seed), persisted);
+      doc.quiz = { setup: persisted, deck, runs: {} };
+    }
+  } else if (game === 'bomb') {
+    const cfg = cleanBombConfig(input.bombConfig);
+    const rawCode = typeof input.passcode === 'string' ? input.passcode.trim() : '';
+    const passcodeHash = style === 'party' && cfg.visibility === 'private' && rawCode ? hashPasscode(rawCode) : null;
+    if (cfg.visibility === 'private' && !passcodeHash) cfg.visibility = 'public';
+    const b = newBombServerState(user.uid, cfg, passcodeHash);
+    if (style === 'bot') {
+      const lvl = input.bot ?? 'steady';
+      const label = lvl === 'easy' ? 'Easy bot' : lvl === 'sharp' ? 'Sharp bot' : 'Steady bot';
+      doc.names[BOMB_BOT_UID] = label;
+      b.players[BOMB_BOT_UID] = defaultBombPlayer(cfg.startingHearts);
+      b.turnOrder = [user.uid, BOMB_BOT_UID];
+      b.activeUid = user.uid;
+      b.phase = 'live';
+      const picked = pickBombSyllable(0, '', (m) => randomInt(m));
+      b.syllable = picked.syllable;
+      b.tier = picked.tier;
+      b.fuseMs = bombFuseMs(cfg.pace, 0, 2);
+      const tNow = Date.now();
+      b.startedAt = tNow;
+      b.turnEndsAt = tNow + b.fuseMs;
+      b.feed = [makeBombFeed('system', 'system', `Vs ${label} — type a word with “${picked.syllable}”!`, picked.syllable)];
+    }
+    doc.bomb = b;
+  } else if (game === 'connections') {
+    const puzzle = connectionsPuzzleForSeed(seed, input.connectionsPuzzleId);
+    doc.connections = { puzzleId: puzzle.id, runs: {} };
+  } else if (game === 'wavelength') {
+    const cfg = cleanWavelengthConfig(input.wavelengthConfig);
+    const rawCode = typeof input.passcode === 'string' ? input.passcode.trim() : '';
+    const passcodeHash = cfg.visibility === 'private' && rawCode ? hashPasscode(rawCode) : null;
+    if (cfg.visibility === 'private' && !passcodeHash) cfg.visibility = 'public';
+    doc.wavelength = newWavelengthServerState(user.uid, cfg, passcodeHash);
+  } else if (game === 'spymaster') {
+    const cfg = cleanSpyConfig(input.spymasterConfig);
+    const rawCode = typeof input.passcode === 'string' ? input.passcode.trim() : '';
+    const passcodeHash = cfg.visibility === 'private' && rawCode ? hashPasscode(rawCode) : null;
+    if (cfg.visibility === 'private' && !passcodeHash) cfg.visibility = 'public';
+    doc.spymaster = newSpyServerState(user.uid, cfg, passcodeHash);
   } else if (game === 'crossword') {
     doc.crosswordVariant = input.crosswordVariant === 'cipher' ? 'cipher' : 'clues';
     doc.cwSolved = {};
@@ -248,6 +473,15 @@ export async function createPlay(
     }
     doc.imposter = newImposterServerState(cfg, passcodeHash);
     doc.imposter.scores[user.uid] = 0;
+  } else if (game === 'taboo') {
+    const cfg = cleanTabooConfig(input.tabooConfig);
+    const rawCode = typeof input.passcode === 'string' ? input.passcode.trim() : '';
+    const passcodeHash = cfg.visibility === 'private' && rawCode ? hashPasscode(rawCode) : null;
+    if (cfg.visibility === 'private' && !passcodeHash) {
+      cfg.visibility = 'public';
+    }
+    doc.taboo = newTabooServerState(cfg, passcodeHash);
+    doc.taboo.teams.cobalt = [user.uid];
   } else if (open) {
     doc.variant = 'open';
     doc.qa = {};
@@ -291,6 +525,7 @@ export async function createPlay(
 export async function joinPlay(user: RequestUser, id: string, wordForThem?: string | null, passcode?: string | null) {
   const ref = adminDb.collection(PLAYS).doc(id);
   const words5 = await fiveLetterWords();
+  let joinedNotify: { to: string; game: PlayGameId } | null = null;
   await adminDb.runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data() as PlayDoc | undefined;
     if (!d) throw new ApiError(404, 'This game no longer exists');
@@ -321,6 +556,159 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       return;
     }
 
+    if (d.game === 'taboo' && d.taboo) {
+      if (d.taboo.phase === 'live') {
+        throw new ApiError(409, 'Turn is live — join when this turn wraps up', { code: 'in_progress' });
+      }
+      if (d.players.length >= d.taboo.config.maxPlayers) {
+        throw new ApiError(409, 'This table is full', { code: 'full' });
+      }
+      if (d.taboo.passcodeHash) {
+        const raw = String(passcode ?? '').trim();
+        const ok = raw === d.taboo.passcodeHash || (raw.length > 0 && hashPasscode(raw) === d.taboo.passcodeHash);
+        if (!ok) throw new ApiError(403, 'Wrong table passcode', { code: 'bad_passcode' });
+      }
+      const team = balanceTeamForPlayer(d.taboo.teams, d.taboo.config.format);
+      const nextTeams = {
+        cobalt: d.taboo.teams.cobalt.filter((p) => p !== user.uid),
+        pink: d.taboo.teams.pink.filter((p) => p !== user.uid),
+      };
+      nextTeams[team] = [...nextTeams[team], user.uid];
+      const nextOrder = {
+        cobalt: d.taboo.teamOrder.cobalt.filter((p) => p !== user.uid),
+        pink: d.taboo.teamOrder.pink.filter((p) => p !== user.uid),
+      };
+      if (d.taboo.phase !== 'lobby' && d.taboo.phase !== 'match_over') {
+        nextOrder[team] = [...nextOrder[team], user.uid];
+      }
+      tx.update(ref, {
+        players: [...d.players, user.uid],
+        activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+        absentClosesAt: null,
+        [`names.${user.uid}`]: nameOf(user),
+        'taboo.teams': nextTeams,
+        'taboo.teamOrder': nextOrder,
+      });
+      return;
+    }
+
+    if (d.game === 'quiz' && d.quizParty) {
+      if (d.quizParty.phase !== 'lobby' && d.quizParty.phase !== 'podium') {
+        throw new ApiError(409, 'Quiz is live — join after this round wraps up', { code: 'in_progress' });
+      }
+      if (d.players.length >= d.quizParty.setup.maxPlayers) {
+        throw new ApiError(409, 'This room is full', { code: 'full' });
+      }
+      if (d.quizParty.passcodeHash) {
+        const raw = String(passcode ?? '').trim();
+        const ok = raw === d.quizParty.passcodeHash || (raw.length > 0 && hashPasscode(raw) === d.quizParty.passcodeHash);
+        if (!ok) throw new ApiError(403, 'Wrong room passcode', { code: 'bad_passcode' });
+      }
+      const patch: Patch = {
+        players: [...d.players, user.uid],
+        activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+        absentClosesAt: null,
+        [`names.${user.uid}`]: nameOf(user),
+      };
+      if (!d.quizParty.players[user.uid]) {
+        patch[`quizParty.players.${user.uid}`] = {
+          score: 0,
+          streak: 0,
+          bestStreak: 0,
+          correctCount: 0,
+          fiftyFiftyUsed: false,
+          totalElapsedMs: 0,
+        } satisfies QuizPartyPlayerState;
+      }
+      tx.update(ref, patch);
+      return;
+    }
+
+    if (d.game === 'wavelength' && d.wavelength) {
+      if (d.wavelength.phase !== 'lobby' && d.wavelength.phase !== 'podium') {
+        throw new ApiError(409, 'Round is live — join when this round wraps up', { code: 'in_progress' });
+      }
+      if (d.players.length >= d.wavelength.config.maxPlayers) {
+        throw new ApiError(409, 'This room is full', { code: 'full' });
+      }
+      if (d.wavelength.passcodeHash) {
+        const raw = String(passcode ?? '').trim();
+        const ok = raw === d.wavelength.passcodeHash || (raw.length > 0 && hashPasscode(raw) === d.wavelength.passcodeHash);
+        if (!ok) throw new ApiError(403, 'Wrong room passcode', { code: 'bad_passcode' });
+      }
+      const patch: Patch = {
+        players: [...d.players, user.uid],
+        activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+        absentClosesAt: null,
+        [`names.${user.uid}`]: nameOf(user),
+        'wavelength.psychicOrder': Array.from(new Set([...d.wavelength.psychicOrder, user.uid])),
+      };
+      if (d.wavelength.scores[user.uid] === undefined) {
+        patch[`wavelength.scores.${user.uid}`] = 0;
+      }
+      tx.update(ref, patch);
+      return;
+    }
+
+    if (d.game === 'spymaster' && d.spymaster) {
+      const sp = d.spymaster;
+      if (sp.phase !== 'lobby' && sp.phase !== 'over') {
+        throw new ApiError(409, 'Board is live — join when this round wraps up', { code: 'in_progress' });
+      }
+      if (d.players.length >= sp.config.maxPlayers) {
+        throw new ApiError(409, 'This room is full', { code: 'full' });
+      }
+      if (sp.passcodeHash) {
+        const raw = String(passcode ?? '').trim();
+        const ok = raw === sp.passcodeHash || (raw.length > 0 && hashPasscode(raw) === sp.passcodeHash);
+        if (!ok) throw new ApiError(403, 'Wrong room passcode', { code: 'bad_passcode' });
+      }
+      const nextCobalt = [...sp.teams.cobalt.filter((u) => u !== user.uid)];
+      const nextPink = [...sp.teams.pink.filter((u) => u !== user.uid)];
+      const team: SpyTeam =
+        sp.config.format === 'coop' ? 'cobalt' : nextCobalt.length <= nextPink.length ? 'cobalt' : 'pink';
+      if (team === 'cobalt') nextCobalt.push(user.uid);
+      else nextPink.push(user.uid);
+      const nextChiefs = { ...sp.chiefs };
+      if (!nextChiefs[team]) nextChiefs[team] = user.uid;
+      tx.update(ref, {
+        players: [...d.players, user.uid],
+        activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+        absentClosesAt: null,
+        [`names.${user.uid}`]: nameOf(user),
+        'spymaster.teams': { cobalt: nextCobalt, pink: nextPink },
+        'spymaster.chiefs': nextChiefs,
+      });
+      return;
+    }
+
+    if (d.game === 'bomb' && d.bomb) {
+      if (d.style !== 'party') throw new ApiError(403, 'This is a bot match');
+      if (d.bomb.phase !== 'lobby' && d.bomb.phase !== 'over') {
+        throw new ApiError(409, 'Round is live — join when this round finishes', { code: 'in_progress' });
+      }
+      if (d.players.length >= d.bomb.config.maxPlayers) {
+        throw new ApiError(409, 'This room is full', { code: 'full' });
+      }
+      if (d.bomb.passcodeHash) {
+        const raw = String(passcode ?? '').trim();
+        const ok = raw === d.bomb.passcodeHash || (raw.length > 0 && hashPasscode(raw) === d.bomb.passcodeHash);
+        if (!ok) throw new ApiError(403, 'Wrong room passcode', { code: 'bad_passcode' });
+      }
+      const patch: Patch = {
+        players: [...d.players, user.uid],
+        activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
+        absentClosesAt: null,
+        [`names.${user.uid}`]: nameOf(user),
+        'bomb.turnOrder': Array.from(new Set([...d.bomb.turnOrder, user.uid])),
+      };
+      if (!d.bomb.players[user.uid]) {
+        patch[`bomb.players.${user.uid}`] = defaultBombPlayer(d.bomb.config.startingHearts);
+      }
+      tx.update(ref, patch);
+      return;
+    }
+
     if (d.status !== 'open' || d.players.length >= 2) throw new ApiError(409, 'This game is full', { code: 'full' });
     if (d.invitee && d.invitee !== user.uid) throw new ApiError(403, 'This invite is for someone else', { code: 'not_invited' });
     const patch: Patch = {
@@ -330,8 +718,8 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       [`names.${user.uid}`]: nameOf(user),
       status: 'live',
     };
-    if (d.game === 'crossword') {
-      patch[`startedAt.${user.uid}`] = Date.now();
+    if (d.game === 'crossword' || d.game === 'flags' || d.game === 'outline' || d.game === 'quiz' || d.game === 'connections') {
+      // Leave startedAt unset so Player 2 gets the same Ready screen & 3-2-1 countdown as Player 1.
     } else if (d.variant === 'open' && d.duel) {
       // Nothing to write yet: the table decides who picks the secret.
     } else if (d.variant === 'open') {
@@ -346,7 +734,25 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       patch.pendingSecret = null;
     }
     tx.update(ref, patch);
+    if (d.createdBy !== user.uid && !(d.activePlayers ?? []).includes(d.createdBy)) {
+      joinedNotify = { to: d.createdBy, game: d.game };
+    }
   });
+  if (joinedNotify) {
+    const { to, game } = joinedNotify as { to: string; game: PlayGameId };
+    await enqueueNotification({
+      userId: to,
+      type: 'match-update',
+      payload: {
+        from: user.uid,
+        fromDisplayName: nameOf(user),
+        playId: id,
+        game,
+        title: 'Opponent joined!',
+        summary: `${nameOf(user)} sat down at your ${game === 'asks' ? 'Twenty-One' : game} table.`,
+      },
+    }).catch(() => undefined);
+  }
 }
 
 export async function leavePlay(user: RequestUser, id: string): Promise<{ deleted: boolean }> {
@@ -367,6 +773,156 @@ export async function leavePlay(user: RequestUser, id: string): Promise<{ delete
       return;
     }
     if (d.game === 'imposter' && d.imposter) {
+      const imp = d.imposter;
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      const nextOrder = imp.turnOrder.filter((p) => p !== user.uid && remaining.includes(p));
+      const patch: Patch = {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+        'imposter.turnOrder': nextOrder,
+      };
+      if (d.createdBy === user.uid && remaining.length > 0) {
+        patch.createdBy = remaining[0];
+      }
+
+      const activeRound = imp.phase === 'briefing' || imp.phase === 'clues' || imp.phase === 'vote' || imp.phase === 'last_guess';
+      if (activeRound) {
+        const remainingImposters = imp.imposterIds.filter((p) => p !== user.uid && remaining.includes(p));
+        // Imposter left (or the caught imposter left during last_guess): award crew forfeit win.
+        if (remainingImposters.length === 0 || (imp.phase === 'last_guess' && imp.caughtImposterId === user.uid)) {
+          const pointsAwarded: Record<string, number> = {};
+          const nextScores: Record<string, number> = { ...imp.scores };
+          for (const p of remaining) {
+            const pts = imp.imposterIds.includes(p) ? 0 : 125;
+            pointsAwarded[p] = pts;
+            nextScores[p] = (nextScores[p] ?? 0) + pts;
+          }
+          patch['imposter.phase'] = 'reveal';
+          patch['imposter.caughtImposterId'] = null;
+          patch['imposter.scores'] = nextScores;
+          patch['imposter.outcome'] = {
+            winner: 'crew',
+            reason: 'forfeit',
+            votedOutId: user.uid,
+            tally: tallyImposterVotes(imp.votes).tally,
+            lastGuess: null,
+            pointsAwarded,
+          } satisfies ImposterRoundOutcome;
+        } else if (remaining.length < IMPOSTER_MIN_PLAYERS) {
+          // Too few players left to keep playing meaningfully: reset cleanly to lobby.
+          const msg = {
+            id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+            uid: 'system',
+            text: `${d.names[user.uid] ?? 'A player'} left — not enough players, back to the table.`,
+            at: Date.now(),
+          };
+          patch['imposter.phase'] = 'lobby';
+          patch['imposter.readyIds'] = [];
+          patch['imposter.clues'] = [];
+          patch['imposter.votes'] = {};
+          patch['imposter.caughtImposterId'] = null;
+          patch['imposter.outcome'] = null;
+          patch['imposter.turnIndex'] = 0;
+          patch['imposter.chat'] = [...(imp.chat ?? []), msg].slice(-60);
+        } else if (imp.phase === 'briefing') {
+          const nextReady = imp.readyIds.filter((p) => p !== user.uid);
+          patch['imposter.readyIds'] = nextReady;
+          if (remaining.every((p) => nextReady.includes(p))) {
+            patch['imposter.phase'] = 'clues';
+          }
+        } else if (imp.phase === 'clues') {
+          // Subtract departed player's completed turns from turnIndex so active speaker pointer stays exact.
+          const oldOrder = imp.turnOrder.filter((p) => d.players.includes(p));
+          let priorTurns = 0;
+          if (oldOrder.length > 0) {
+            for (let i = 0; i < imp.turnIndex; i++) {
+              if (oldOrder[i % oldOrder.length] === user.uid) priorTurns++;
+            }
+          }
+          const nextIdx = Math.max(0, imp.turnIndex - priorTurns);
+          patch['imposter.turnIndex'] = nextIdx;
+          if (nextOrder.length === 0 || nextIdx >= nextOrder.length * imp.config.clueRounds) {
+            patch['imposter.phase'] = 'vote';
+          }
+        } else if (imp.phase === 'vote') {
+          // Strip departed player's vote and any votes targeting them; auto-tally if everyone remaining voted.
+          const nextVotes: Record<string, string> = {};
+          for (const [voter, target] of Object.entries(imp.votes ?? {})) {
+            if (voter === user.uid || target === user.uid) continue;
+            if (remaining.includes(voter)) nextVotes[voter] = target;
+          }
+          if (remaining.every((p) => Boolean(nextVotes[p]))) {
+            Object.assign(patch, resolveImposterTally({ ...d, players: remaining }, imp, nextVotes));
+          } else {
+            patch['imposter.votes'] = nextVotes;
+          }
+        }
+      }
+      tx.update(ref, patch);
+      return;
+    }
+    if (d.game === 'taboo' && d.taboo) {
+      const tb = d.taboo;
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      const nextTeams = {
+        cobalt: tb.teams.cobalt.filter((p) => p !== user.uid),
+        pink: tb.teams.pink.filter((p) => p !== user.uid),
+      };
+      const nextOrder = {
+        cobalt: tb.teamOrder.cobalt.filter((p) => p !== user.uid),
+        pink: tb.teamOrder.pink.filter((p) => p !== user.uid),
+      };
+      const patch: Patch = {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+        'taboo.teams': nextTeams,
+        'taboo.teamOrder': nextOrder,
+      };
+      if (d.createdBy === user.uid && remaining.length > 0) {
+        patch.createdBy = remaining[0];
+      }
+      const inGame = tb.phase === 'handoff' || tb.phase === 'live' || tb.phase === 'turn_summary';
+      const tooFew =
+        tb.config.format === 'coop'
+          ? remaining.length < TABOO_MIN_COOP
+          : nextTeams.cobalt.length < 2 || nextTeams.pink.length < 2;
+      if (inGame && tooFew) {
+        const msg: TabooStreamEntry = {
+          id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+          uid: 'system',
+          kind: 'system',
+          text: `${d.names[user.uid] ?? 'A player'} left — back to the lobby to rebalance teams.`,
+          at: Date.now(),
+        };
+        patch['taboo.phase'] = 'lobby';
+        patch['taboo.currentCardId'] = null;
+        patch['taboo.turnEndsAt'] = null;
+        patch['taboo.activeGiverUid'] = null;
+        patch['taboo.overtime'] = false;
+        patch['taboo.stream'] = [...(tb.stream ?? []), msg].slice(-80);
+      } else if (tb.phase === 'live' && tb.activeGiverUid === user.uid) {
+        const msg: TabooStreamEntry = {
+          id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+          uid: 'system',
+          kind: 'system',
+          text: `${d.names[user.uid] ?? 'Clue-giver'} left — turn wrapped up.`,
+          at: Date.now(),
+        };
+        patch['taboo.phase'] = 'turn_summary';
+        patch['taboo.turnEndsAt'] = null;
+        patch['taboo.currentCardId'] = null;
+        patch['taboo.stream'] = [...(tb.stream ?? []), msg].slice(-80);
+      } else if (tb.phase === 'handoff' && tb.activeGiverUid === user.uid) {
+        const activeList = nextOrder[tb.activeTeam].length ? nextOrder[tb.activeTeam] : nextTeams[tb.activeTeam];
+        patch['taboo.activeGiverUid'] = activeList[0] ?? null;
+      }
+      tx.update(ref, patch);
+      return;
+    }
+    if (d.game === 'quiz' && d.quizParty) {
+      const qp = d.quizParty;
       const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
       const patch: Patch = {
         players: remaining,
@@ -376,20 +932,151 @@ export async function leavePlay(user: RequestUser, id: string): Promise<{ delete
       if (d.createdBy === user.uid && remaining.length > 0) {
         patch.createdBy = remaining[0];
       }
-      if (d.imposter.phase === 'briefing') {
-        const nextReady = d.imposter.readyIds.filter((p) => p !== user.uid);
-        patch['imposter.readyIds'] = nextReady;
-        if (remaining.length >= 2 && remaining.every((p) => nextReady.includes(p))) {
-          patch['imposter.phase'] = 'clues';
+      if (qp.phase === 'lobby') {
+        const nextPlayers = { ...qp.players };
+        delete nextPlayers[user.uid];
+        patch['quizParty.players'] = nextPlayers;
+      } else if ((qp.phase === 'question' || qp.phase === 'reveal') && remaining.length < QUIZ_MIN_PARTY) {
+        const resetPlayers: Record<string, QuizPartyPlayerState> = {};
+        for (const p of remaining) {
+          resetPlayers[p] = { score: 0, streak: 0, bestStreak: 0, correctCount: 0, fiftyFiftyUsed: false, totalElapsedMs: 0 };
         }
-      } else if (d.imposter.phase === 'clues') {
-        const curSpeaker = d.imposter.turnOrder[d.imposter.turnIndex % Math.max(1, d.imposter.turnOrder.length)];
-        if (curSpeaker === user.uid) {
-          const nextIdx = d.imposter.turnIndex + 1;
-          patch['imposter.turnIndex'] = nextIdx;
-          if (nextIdx >= d.imposter.turnOrder.length * d.imposter.config.clueRounds) {
-            patch['imposter.phase'] = 'vote';
+        patch['quizParty.phase'] = 'lobby';
+        patch['quizParty.deck'] = [];
+        patch['quizParty.answers'] = {};
+        patch['quizParty.questionIndex'] = 0;
+        patch['quizParty.questionEndsAt'] = 0;
+        patch['quizParty.revealEndsAt'] = 0;
+        patch['quizParty.players'] = resetPlayers;
+      } else if (qp.phase === 'question' && remaining.every((p) => Boolean(qp.answers[p]))) {
+        patch['quizParty.phase'] = 'reveal';
+        patch['quizParty.revealEndsAt'] = Date.now() + 4500;
+      }
+      tx.update(ref, patch);
+      return;
+    }
+    if (d.game === 'wavelength' && d.wavelength) {
+      const wl = d.wavelength;
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      const nextOrder = wl.psychicOrder.filter((p) => p !== user.uid && remaining.includes(p));
+      const patch: Patch = {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+        'wavelength.psychicOrder': nextOrder,
+      };
+      if (d.createdBy === user.uid && remaining.length > 0) patch.createdBy = remaining[0];
+      if ((wl.phase === 'clue' || wl.phase === 'dial' || wl.phase === 'reveal') && remaining.length < WAVELENGTH_MIN_PLAYERS) {
+        patch['wavelength.phase'] = 'lobby';
+        patch['wavelength.psychicUid'] = null;
+        patch['wavelength.currentCardId'] = null;
+        patch['wavelength.clue'] = '';
+        patch['wavelength.guesses'] = {};
+        patch['wavelength.redrewThisTurn'] = false;
+      } else if ((wl.phase === 'clue' || wl.phase === 'dial') && wl.psychicUid === user.uid) {
+        const order = nextOrder.length ? nextOrder : remaining;
+        const nextPsychic = order[wl.psychicIndex % order.length] ?? null;
+        const drawn = drawWavelengthCard(wl.config.category, wl.usedCardIds, (m) => randomInt(m));
+        patch['wavelength.phase'] = 'clue';
+        patch['wavelength.psychicUid'] = nextPsychic;
+        patch['wavelength.currentCardId'] = drawn.card.id;
+        patch['wavelength.usedCardIds'] = drawn.usedCardIds.slice(-120);
+        patch['wavelength.target'] = randomInt(10, 91);
+        patch['wavelength.clue'] = '';
+        patch['wavelength.guesses'] = {};
+        patch['wavelength.redrewThisTurn'] = false;
+      } else if (wl.phase === 'dial') {
+        const nextGuesses = { ...wl.guesses };
+        delete nextGuesses[user.uid];
+        const guessers = remaining.filter((u) => u !== wl.psychicUid);
+        if (guessers.length > 0 && guessers.every((u) => nextGuesses[u] !== undefined)) {
+          Object.assign(patch, resolveWavelengthReveal({ ...d, players: remaining }, wl, nextGuesses));
+        } else {
+          patch['wavelength.guesses'] = nextGuesses;
+        }
+      }
+      tx.update(ref, patch);
+      return;
+    }
+    if (d.game === 'spymaster' && d.spymaster) {
+      const sp = d.spymaster;
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      const nextCobalt = sp.teams.cobalt.filter((p) => p !== user.uid && remaining.includes(p));
+      const nextPink = sp.teams.pink.filter((p) => p !== user.uid && remaining.includes(p));
+      const nextChiefs = {
+        cobalt: sp.chiefs.cobalt === user.uid ? null : sp.chiefs.cobalt,
+        pink: sp.chiefs.pink === user.uid ? null : sp.chiefs.pink,
+      };
+      const nextMarks: Record<string, number[]> = { ...(sp.marks ?? {}) };
+      delete nextMarks[user.uid];
+      const patch: Patch = {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+        'spymaster.teams': { cobalt: nextCobalt, pink: nextPink },
+        'spymaster.marks': nextMarks,
+      };
+      if (d.createdBy === user.uid && remaining.length > 0) patch.createdBy = remaining[0];
+      const isLive = sp.phase === 'clue' || sp.phase === 'guess';
+      if (isLive && sp.config.format === 'coop' && remaining.length < SPY_MIN_PLAYERS_COOP) {
+        patch['spymaster.phase'] = 'lobby';
+        patch['spymaster.currentClue'] = null;
+        patch['spymaster.marks'] = {};
+        patch['spymaster.log'] = [...(sp.log ?? []), makeSpyLog('cobalt', 'system', 'Returned to lobby — need 2+ players.')].slice(-30);
+      } else if (isLive && sp.config.format === 'teams' && (nextCobalt.length < 2 || nextPink.length < 2)) {
+        patch['spymaster.phase'] = 'lobby';
+        patch['spymaster.currentClue'] = null;
+        patch['spymaster.marks'] = {};
+        patch['spymaster.log'] = [...(sp.log ?? []), makeSpyLog('cobalt', 'system', 'Returned to lobby — each desk needs 2+ players.')].slice(-30);
+      } else if (isLive) {
+        if (!nextChiefs.cobalt && nextCobalt.length > 0) nextChiefs.cobalt = nextCobalt[0];
+        if (sp.config.format === 'teams' && !nextChiefs.pink && nextPink.length > 0) nextChiefs.pink = nextPink[0];
+      }
+      patch['spymaster.chiefs'] = nextChiefs;
+      tx.update(ref, patch);
+      return;
+    }
+    if (d.game === 'bomb' && d.bomb) {
+      const b = d.bomb;
+      const nextActive = (d.activePlayers ?? []).filter((p) => p !== user.uid);
+      const nextOrder = b.turnOrder.filter((p) => p !== user.uid);
+      const nextPlayers = { ...b.players };
+      const patch: Patch = {
+        players: remaining,
+        activePlayers: nextActive,
+        absentClosesAt: nextActive.length === 0 ? Date.now() + ABSENCE_GRACE_MS : null,
+        'bomb.turnOrder': nextOrder,
+      };
+      if (d.createdBy === user.uid && remaining.length > 0) patch.createdBy = remaining[0];
+      if (b.phase === 'lobby') {
+        delete nextPlayers[user.uid];
+        patch['bomb.players'] = nextPlayers;
+      } else if (b.phase === 'live') {
+        if (nextPlayers[user.uid]) {
+          nextPlayers[user.uid] = { ...nextPlayers[user.uid], alive: false, hearts: 0 };
+        }
+        const aliveList = nextOrder.filter((u) => nextPlayers[u]?.alive);
+        const msg = makeBombFeed('system', 'system', `${d.names[user.uid] ?? 'Player'} stepped out.`);
+        if (aliveList.length <= 1) {
+          patch['bomb.players'] = nextPlayers;
+          patch['bomb.phase'] = 'over';
+          patch['bomb.winnerUid'] = aliveList[0] ?? null;
+          patch['bomb.activeUid'] = null;
+          patch['bomb.turnEndsAt'] = 0;
+          patch['bomb.finishedAt'] = Date.now();
+          patch['bomb.feed'] = [...(b.feed ?? []), msg].slice(-40);
+        } else {
+          patch['bomb.players'] = nextPlayers;
+          if (b.activeUid === user.uid) {
+            const nextTurn = b.turnNumber + 1;
+            const nextUid = nextAliveUid(nextOrder, nextPlayers, user.uid);
+            const fuse = bombFuseMs(b.config.pace, nextTurn, aliveList.length);
+            patch['bomb.activeUid'] = nextUid;
+            patch['bomb.turnNumber'] = nextTurn;
+            patch['bomb.fuseMs'] = fuse;
+            patch['bomb.turnEndsAt'] = Date.now() + fuse;
           }
+          patch['bomb.feed'] = [...(b.feed ?? []), msg].slice(-40);
         }
       }
       tx.update(ref, patch);
@@ -486,7 +1173,7 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   const word = String(raw ?? '').toLowerCase().trim();
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
-  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter') throw new ApiError(400, 'Wrong game');
+  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'flags' || d.game === 'outline' || d.game === 'quiz' || d.game === 'bomb' || d.game === 'connections' || d.game === 'wavelength' || d.game === 'spymaster') throw new ApiError(400, 'Wrong game');
   if (d.finishedAt[user.uid]) throw new ApiError(409, 'Your round is over', { code: 'finished' });
   const started = d.startedAt[user.uid];
   const secs = secondsOf(d.game);
@@ -501,6 +1188,1885 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   if (d.style === 'coop' && Object.values(d.words).some((w) => w.includes(word))) return { ok: false as const, reason: 'teammate' };
   await ref.update({ [`words.${user.uid}`]: FieldValue.arrayUnion(word) });
   return { ok: true as const, word };
+}
+
+export async function submitFlagAnswer(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawGuess: unknown,
+  rawElapsedMs: unknown,
+  hintUsedRaw: unknown
+) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const guess = String(rawGuess ?? '').trim().slice(0, 80);
+  const hintUsed = hintUsedRaw === true;
+  const elapsedMs = Math.max(0, Math.min(60_000, Math.round(Number(rawElapsedMs) || 0)));
+
+  let result: { entry: FlagAnswerLog; correctCode: string; correctName: string; fact: string } | null = null;
+  let finishedNow = false;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'flags' || !d.flags) throw new ApiError(404, 'Flag game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const prev = d.flags.answers[user.uid] ?? [];
+    if (index !== prev.length || index < 0 || index >= d.flags.count) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+    const deck = buildFlagDeck(d.seed, d.flags.region, d.flags.count);
+    const target = deck[index];
+    if (!target) throw new ApiError(400, 'Invalid card index');
+
+    const correct =
+      d.flags.inputMode === 'choices'
+        ? guess.toUpperCase() === target.code || matchesCountryName(guess, target)
+        : matchesCountryName(guess, target);
+
+    let streakBefore = 0;
+    for (let i = prev.length - 1; i >= 0; i--) {
+      if (prev[i].correct) streakBefore++;
+      else break;
+    }
+
+    const points = flagRoundPoints(correct, elapsedMs, streakBefore, hintUsed, d.flags.inputMode);
+    const entry: FlagAnswerLog = { code: target.code, guess, correct, elapsedMs, hintUsed, points };
+    const nextAnswers = [...prev, entry];
+    const patch: Patch = { [`flags.answers.${user.uid}`]: nextAnswers };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    result = { entry, correctCode: target.code, correctName: target.name, fact: target.fact };
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return result!;
+}
+
+export async function unlockOutlineHint(user: RequestUser, id: string, index: number) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'outline' || !d.outline) throw new ApiError(404, 'Outline game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count);
+    const target = deck[index];
+    if (!target) throw new ApiError(400, 'Invalid round index');
+    const rounds = [...(d.outline.rounds[user.uid] ?? [])];
+    if (index === rounds.length) {
+      rounds.push({ code: target.code, guesses: [], hintsUsed: 1, solved: false, points: 0 });
+    } else if (index === rounds.length - 1 && !rounds[index].solved && rounds[index].guesses.length < OUTLINE_MAX_TRIES) {
+      rounds[index] = { ...rounds[index], hintsUsed: Math.min(3, rounds[index].hintsUsed + 1) };
+    } else {
+      throw new ApiError(409, 'Round already finished');
+    }
+    tx.update(ref, { [`outline.rounds.${user.uid}`]: rounds });
+  });
+}
+
+export async function submitOutlineGuess(user: RequestUser, id: string, index: number, rawGuess: unknown) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const guessText = String(rawGuess ?? '').trim().slice(0, 80);
+  let finishedNow = false;
+  let roundResult: OutlineRoundLog | null = null;
+  let reveal: { code: string; name: string; capital: string; region: string; fact: string } | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'outline' || !d.outline) throw new ApiError(404, 'Outline game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count);
+    const target = deck[index];
+    if (!target) throw new ApiError(400, 'Invalid round index');
+
+    const rounds = [...(d.outline.rounds[user.uid] ?? [])];
+    let cur: OutlineRoundLog;
+    if (index === rounds.length) {
+      cur = { code: target.code, guesses: [], hintsUsed: 0, solved: false, points: 0 };
+      rounds.push(cur);
+    } else if (index === rounds.length - 1 && !rounds[index].solved && rounds[index].guesses.length < OUTLINE_MAX_TRIES) {
+      cur = { ...rounds[index], guesses: [...rounds[index].guesses] };
+      rounds[index] = cur;
+    } else {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+
+    const ev = evaluateOutlineGuess(guessText, target);
+    if (!ev.code) throw new ApiError(400, 'Pick a country from the list');
+    if (cur.guesses.some((g) => g.code === ev.code)) {
+      throw new ApiError(400, 'Already guessed that country');
+    }
+
+    cur.guesses.push(ev);
+    const roundDone = ev.correct || cur.guesses.length >= OUTLINE_MAX_TRIES;
+    if (roundDone) {
+      cur.solved = ev.correct;
+      cur.points = outlineRoundPoints(ev.correct, cur.guesses.length, cur.hintsUsed);
+      reveal = { code: target.code, name: target.name, capital: target.capital, region: target.region, fact: target.fact };
+    }
+    const patch: Patch = { [`outline.rounds.${user.uid}`]: rounds };
+    if (roundDone && index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    roundResult = cur;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { round: roundResult!, reveal };
+}
+
+/* ── Headlines (4×4 Connections) solo, bot & 1v1 duel ─────────────────── */
+
+function emptyConnectionsRun(): ConnectionsRunRecord {
+  return {
+    solvedTiers: [],
+    mistakes: 0,
+    guesses: [],
+    hintGroupTier: null,
+    hintWords: null,
+    score: 0,
+    elapsedMs: 0,
+    won: false,
+    finishedAt: null,
+  };
+}
+
+export async function submitConnectionsGuess(user: RequestUser, id: string, rawWords: unknown) {
+  const words = Array.isArray(rawWords) ? rawWords.map((w) => String(w ?? '')) : [];
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let finishedNow = false;
+  let result:
+    | { ok: true; matchedTier: 0 | 1 | 2 | 3; group: { tier: 0 | 1 | 2 | 3; title: string; words: [string, string, string, string] }; oneAway: false }
+    | { ok: false; reason: string; oneAway: boolean; message: string } = {
+    ok: false,
+    reason: 'invalid',
+    oneAway: false,
+    message: 'Pick exactly 4 tiles.',
+  };
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'connections' || !d.connections) throw new ApiError(404, 'Headlines game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+
+    const puzzle = connectionsPuzzleById(d.connections.puzzleId) ?? connectionsPuzzleForSeed(d.seed);
+    const prevRun = d.connections.runs[user.uid] ?? emptyConnectionsRun();
+    const evalRes = evaluateConnectionsGuess(puzzle, words, prevRun.solvedTiers, prevRun.guesses);
+    const now = Date.now();
+    const startedAt = d.startedAt[user.uid] ?? now;
+
+    if (!evalRes.ok && (evalRes.reason === 'invalid' || evalRes.reason === 'duplicate')) {
+      result = { ok: false, reason: evalRes.reason, oneAway: false, message: evalRes.message };
+      return;
+    }
+
+    const sortedFour = [...words]
+      .map((w) => w.toUpperCase().trim())
+      .slice(0, 4) as [string, string, string, string];
+
+    const nextSolved = evalRes.ok
+      ? [...prevRun.solvedTiers, evalRes.matchedTier]
+      : [...prevRun.solvedTiers];
+    const nextMistakes = evalRes.ok ? prevRun.mistakes : prevRun.mistakes + 1;
+    const won = nextSolved.length === 4;
+    const done = won || nextMistakes >= CONNECTIONS_MAX_MISTAKES;
+    const nextGuesses = [
+      ...prevRun.guesses,
+      {
+        words: sortedFour,
+        solvedTier: evalRes.ok ? evalRes.matchedTier : null,
+        oneAway: !evalRes.ok && evalRes.oneAway,
+        at: now,
+      },
+    ];
+    const score = connectionsScore(nextSolved, nextMistakes, Boolean(prevRun.hintWords));
+    const nextRun: ConnectionsRunRecord = {
+      ...prevRun,
+      solvedTiers: nextSolved,
+      mistakes: nextMistakes,
+      guesses: nextGuesses,
+      score,
+      elapsedMs: Math.max(0, now - startedAt),
+      won,
+      finishedAt: done ? now : null,
+    };
+
+    const patch: Patch = { [`connections.runs.${user.uid}`]: nextRun };
+    if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = startedAt;
+    if (done) {
+      patch[`finishedAt.${user.uid}`] = now;
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+
+    if (evalRes.ok) {
+      result = { ok: true, matchedTier: evalRes.matchedTier, group: evalRes.group, oneAway: false };
+    } else {
+      result = { ok: false, reason: 'wrong', oneAway: evalRes.oneAway, message: evalRes.message };
+    }
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return result;
+}
+
+export async function unlockConnectionsHint(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'connections' || !d.connections) throw new ApiError(404, 'Headlines game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+
+    const puzzle = connectionsPuzzleById(d.connections.puzzleId) ?? connectionsPuzzleForSeed(d.seed);
+    const prevRun = d.connections.runs[user.uid] ?? emptyConnectionsRun();
+    if (prevRun.hintWords) return;
+    const hint = pickConnectionsHint(puzzle, prevRun.solvedTiers, `${d.seed}:${user.uid}`);
+    if (!hint) return;
+    const nextRun: ConnectionsRunRecord = {
+      ...prevRun,
+      hintGroupTier: hint.tier,
+      hintWords: hint.words,
+      score: connectionsScore(prevRun.solvedTiers, prevRun.mistakes, true),
+    };
+    const patch: Patch = { [`connections.runs.${user.uid}`]: nextRun };
+    if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = Date.now();
+    tx.update(ref, patch);
+  });
+}
+
+/* ── Pop Press (Quiz) solo/bot/1v1 & party room ───────────────────────── */
+
+function defaultQuizPartyPlayer(): QuizPartyPlayerState {
+  return {
+    score: 0,
+    streak: 0,
+    bestStreak: 0,
+    correctCount: 0,
+    fiftyFiftyUsed: false,
+    totalElapsedMs: 0,
+  };
+}
+
+export async function submitQuizAnswer(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawChoiceIndex: number,
+  rawElapsedMs: unknown,
+  doubledRaw: boolean,
+  usedFiftyRaw: boolean,
+) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let finishedNow = false;
+  let result: { entry: QuizAnswerLog; correctIndex: 0 | 1 | 2 | 3; quip: string } | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quiz) throw new ApiError(404, 'Quiz not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+
+    const prevRun: QuizRunRecord = d.quiz.runs[user.uid] ?? {
+      answers: [],
+      score: 0,
+      correctCount: 0,
+      elapsedMs: 0,
+      fiftyFiftyUsed: false,
+      finishedAt: null,
+    };
+
+    if (index !== prevRun.answers.length || index < 0 || index >= d.quiz.deck.length) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+
+    const q = quizQuestionById(d.quiz.deck[index]);
+    if (!q) throw new ApiError(400, 'Invalid question index');
+
+    const choiceIndex = Number.isInteger(rawChoiceIndex) && rawChoiceIndex >= 0 && rawChoiceIndex <= 3 ? rawChoiceIndex : -1;
+    const budgetMs = d.quiz.setup.secondsPerQ * 1000;
+    const elapsedMs = Math.max(0, Math.min(budgetMs, Math.round(Number(rawElapsedMs) || budgetMs)));
+    const isFinal = index === d.quiz.deck.length - 1;
+    const doubled = isFinal && doubledRaw;
+    const usedFiftyFifty = usedFiftyRaw && !prevRun.fiftyFiftyUsed;
+
+    const lastAnswer = prevRun.answers[prevRun.answers.length - 1];
+    const streakBefore = lastAnswer ? lastAnswer.streakAfter : 0;
+    const correct = choiceIndex === q.answerIndex;
+    const points = quizQuestionPoints(correct, elapsedMs, d.quiz.setup.secondsPerQ, streakBefore, doubled);
+    const streakAfter = correct ? streakBefore + 1 : 0;
+
+    const entry: QuizAnswerLog = {
+      questionId: q.id,
+      choiceIndex,
+      correct,
+      elapsedMs,
+      doubled,
+      usedFiftyFifty,
+      points,
+      streakAfter,
+    };
+
+    const nextAnswers = [...prevRun.answers, entry];
+    const nextRun: QuizRunRecord = {
+      answers: nextAnswers,
+      score: prevRun.score + points,
+      correctCount: prevRun.correctCount + (correct ? 1 : 0),
+      elapsedMs: prevRun.elapsedMs + elapsedMs,
+      fiftyFiftyUsed: prevRun.fiftyFiftyUsed || usedFiftyFifty,
+      finishedAt: index + 1 >= d.quiz.deck.length ? Date.now() : null,
+    };
+
+    const patch: Patch = { [`quiz.runs.${user.uid}`]: nextRun };
+    if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = Date.now();
+    if (index + 1 >= d.quiz.deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    result = { entry, correctIndex: q.answerIndex, quip: q.quip };
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return result!;
+}
+
+function fillMissingQuizPartyAnswers(d: PlayDoc, qp: QuizPartyState): { answers: Record<string, QuizPartyAnswer>; players: Record<string, QuizPartyPlayerState> } {
+  const answers = { ...qp.answers };
+  const players = { ...qp.players };
+  const now = Date.now();
+  const budgetMs = qp.setup.secondsPerQ * 1000;
+  for (const uid of d.players) {
+    if (answers[uid]) continue;
+    answers[uid] = {
+      choiceIndex: -1,
+      elapsedMs: budgetMs,
+      doubled: false,
+      usedFiftyFifty: false,
+      points: 0,
+      correct: false,
+      at: now,
+    };
+    const prev = players[uid] ?? defaultQuizPartyPlayer();
+    players[uid] = {
+      ...prev,
+      streak: 0,
+      totalElapsedMs: prev.totalElapsedMs + budgetMs,
+    };
+  }
+  return { answers, players };
+}
+
+async function sweepQuizPartyQuestion(id: string, d: PlayDoc): Promise<boolean> {
+  const qp = d.quizParty;
+  if (d.game !== 'quiz' || !qp || qp.phase !== 'question' || !qp.questionEndsAt) return false;
+  if (Date.now() < qp.questionEndsAt + 1500) return false;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  return adminDb.runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() as PlayDoc | undefined;
+    const cqp = cur?.quizParty;
+    if (!cur || !cqp || cqp.phase !== 'question' || !cqp.questionEndsAt) return false;
+    if (Date.now() < cqp.questionEndsAt + 1500) return false;
+    const filled = fillMissingQuizPartyAnswers(cur, cqp);
+    tx.update(ref, {
+      'quizParty.phase': 'reveal',
+      'quizParty.answers': filled.answers,
+      'quizParty.players': filled.players,
+      'quizParty.revealEndsAt': Date.now() + 4500,
+    });
+    return true;
+  });
+}
+
+export async function quizPartyUpdateConfig(user: RequestUser, id: string, rawConfig: unknown, passcode?: string | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change room rules');
+    if (d.quizParty.phase !== 'lobby' && d.quizParty.phase !== 'podium') {
+      throw new ApiError(409, 'Finish this round before changing rules');
+    }
+    const merged = cleanQuizSetup({
+      ...d.quizParty.setup,
+      ...(rawConfig && typeof rawConfig === 'object' ? rawConfig : {}),
+    });
+    const { passcode: mergedPass, ...persisted } = merged;
+    const patch: Patch = {
+      'quizParty.setup': persisted,
+      'quizParty.isPublic': persisted.isPublic !== false,
+    };
+    if (persisted.isPublic !== false) {
+      patch['quizParty.passcodeHash'] = null;
+    } else {
+      const raw = typeof passcode === 'string' && passcode.trim().length > 0 ? passcode.trim() : (mergedPass ?? '');
+      if (raw) {
+        patch['quizParty.passcodeHash'] = hashPasscode(raw);
+      } else if (!d.quizParty.passcodeHash) {
+        persisted.isPublic = true;
+        patch['quizParty.setup'] = persisted;
+        patch['quizParty.isPublic'] = true;
+      }
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function quizPartyStart(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can start the quiz');
+    const qp = d.quizParty;
+    if (qp.phase !== 'lobby' && qp.phase !== 'podium') {
+      throw new ApiError(409, 'A round is already running');
+    }
+    if (d.players.length < QUIZ_MIN_PARTY) {
+      throw new ApiError(409, `Need at least ${QUIZ_MIN_PARTY} players to start`);
+    }
+    const roundSeed = newSeed();
+    const deck = buildQuizDeck(quizSeedHash(roundSeed), qp.setup);
+    const players: Record<string, QuizPartyPlayerState> = {};
+    for (const p of d.players) players[p] = defaultQuizPartyPlayer();
+    const now = Date.now();
+    tx.update(ref, {
+      status: 'live',
+      seed: roundSeed,
+      'quizParty.phase': 'question',
+      'quizParty.round': qp.startedAt ? (qp.round ?? 1) + 1 : 1,
+      'quizParty.deck': deck,
+      'quizParty.questionIndex': 0,
+      'quizParty.questionEndsAt': now + qp.setup.secondsPerQ * 1000,
+      'quizParty.revealEndsAt': 0,
+      'quizParty.answers': {},
+      'quizParty.fiftyBlots': {},
+      'quizParty.players': players,
+      'quizParty.startedAt': now,
+      'quizParty.finishedAt': null,
+    });
+  });
+}
+
+export async function quizPartyUseFiftyFifty(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let redacted: [number, number] = [0, 1];
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const qp = d.quizParty;
+    if (qp.phase !== 'question') throw new ApiError(409, 'Not accepting 50/50 right now');
+    if (qp.answers[user.uid]) return;
+    const prevPlayer = qp.players[user.uid] ?? defaultQuizPartyPlayer();
+    const existing = qp.fiftyBlots?.[user.uid];
+    if (existing) {
+      redacted = existing;
+      return;
+    }
+    if (prevPlayer.fiftyFiftyUsed) throw new ApiError(409, 'Already used your 50/50 Ink Blot');
+    const q = quizQuestionById(qp.deck[qp.questionIndex]);
+    if (!q) throw new ApiError(400, 'Question missing');
+    redacted = fiftyFiftyEliminations(q, quizSeedHash(`${id}:${qp.round}:${qp.questionIndex}:${user.uid}`));
+    tx.update(ref, {
+      [`quizParty.fiftyBlots.${user.uid}`]: redacted,
+      [`quizParty.players.${user.uid}.fiftyFiftyUsed`]: true,
+    });
+  });
+  return { redacted };
+}
+
+export async function quizPartyAnswer(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawChoiceIndex: number,
+  rawElapsedMs: unknown,
+  doubledRaw: boolean,
+  usedFiftyRaw: boolean,
+) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const qp = d.quizParty;
+    if (qp.phase !== 'question') return;
+    if (index !== qp.questionIndex) return;
+    if (qp.answers[user.uid]) return;
+
+    const q = quizQuestionById(qp.deck[qp.questionIndex]);
+    if (!q) return;
+
+    const choiceIndex = Number.isInteger(rawChoiceIndex) && rawChoiceIndex >= 0 && rawChoiceIndex <= 3 ? rawChoiceIndex : -1;
+    const budgetMs = qp.setup.secondsPerQ * 1000;
+    const serverElapsed = Math.max(0, Math.min(budgetMs, budgetMs - Math.max(0, qp.questionEndsAt - Date.now())));
+    const clientElapsed = Number(rawElapsedMs);
+    const elapsedMs = Number.isFinite(clientElapsed)
+      ? Math.max(0, Math.min(budgetMs, Math.round(Math.max(clientElapsed, serverElapsed - 1500))))
+      : serverElapsed;
+
+    const prevPlayer = qp.players[user.uid] ?? defaultQuizPartyPlayer();
+    const isFinal = qp.questionIndex === qp.deck.length - 1;
+    const doubled = isFinal && doubledRaw;
+    const usedFiftyFifty = Boolean(qp.fiftyBlots?.[user.uid]) || (usedFiftyRaw && !prevPlayer.fiftyFiftyUsed);
+    const correct = choiceIndex === q.answerIndex;
+    const points = quizQuestionPoints(correct, elapsedMs, qp.setup.secondsPerQ, prevPlayer.streak, doubled);
+    const nextStreak = correct ? prevPlayer.streak + 1 : 0;
+
+    const answer: QuizPartyAnswer = {
+      choiceIndex,
+      elapsedMs,
+      doubled,
+      usedFiftyFifty,
+      points,
+      correct,
+      at: Date.now(),
+    };
+    const nextAnswers = { ...qp.answers, [user.uid]: answer };
+    const nextPlayers = {
+      ...qp.players,
+      [user.uid]: {
+        score: prevPlayer.score + points,
+        streak: nextStreak,
+        bestStreak: Math.max(prevPlayer.bestStreak, nextStreak),
+        correctCount: prevPlayer.correctCount + (correct ? 1 : 0),
+        fiftyFiftyUsed: prevPlayer.fiftyFiftyUsed || usedFiftyFifty,
+        totalElapsedMs: prevPlayer.totalElapsedMs + elapsedMs,
+      },
+    };
+
+    const allAnswered = d.players.every((p) => Boolean(nextAnswers[p]));
+    if (allAnswered) {
+      tx.update(ref, {
+        'quizParty.phase': 'reveal',
+        'quizParty.answers': nextAnswers,
+        'quizParty.players': nextPlayers,
+        'quizParty.revealEndsAt': Date.now() + 4500,
+      });
+    } else {
+      tx.update(ref, {
+        'quizParty.answers': nextAnswers,
+        'quizParty.players': nextPlayers,
+      });
+    }
+  });
+}
+
+export async function quizPartyReveal(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const qp = d.quizParty;
+    if (qp.phase !== 'question') return;
+    const expired = Date.now() >= qp.questionEndsAt;
+    if (!expired && d.createdBy !== user.uid) {
+      throw new ApiError(403, 'Wait for the timer or everyone to lock in');
+    }
+    const filled = fillMissingQuizPartyAnswers(d, qp);
+    tx.update(ref, {
+      'quizParty.phase': 'reveal',
+      'quizParty.answers': filled.answers,
+      'quizParty.players': filled.players,
+      'quizParty.revealEndsAt': Date.now() + 4500,
+    });
+  });
+}
+
+export async function quizPartyNext(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const qp = d.quizParty;
+    if (qp.phase !== 'reveal') return;
+    const readyToAdvance = d.createdBy === user.uid || Date.now() >= qp.revealEndsAt;
+    if (!readyToAdvance) {
+      throw new ApiError(403, 'Only the host can skip ahead right now');
+    }
+    const nextIdx = qp.questionIndex + 1;
+    if (nextIdx >= qp.deck.length) {
+      tx.update(ref, {
+        'quizParty.phase': 'podium',
+        'quizParty.finishedAt': Date.now(),
+        'quizParty.questionEndsAt': 0,
+        'quizParty.revealEndsAt': 0,
+      });
+      return;
+    }
+    tx.update(ref, {
+      'quizParty.phase': 'question',
+      'quizParty.questionIndex': nextIdx,
+      'quizParty.answers': {},
+      'quizParty.fiftyBlots': {},
+      'quizParty.questionEndsAt': Date.now() + qp.setup.secondsPerQ * 1000,
+      'quizParty.revealEndsAt': 0,
+    });
+  });
+}
+
+export async function quizPartyKick(user: RequestUser, id: string, targetUid: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can free a seat');
+    if (targetUid === user.uid) return;
+    if (d.quizParty.phase !== 'lobby' && d.quizParty.phase !== 'podium') {
+      throw new ApiError(409, 'Wait until the quiz ends');
+    }
+    const nextPlayers = { ...d.quizParty.players };
+    delete nextPlayers[targetUid];
+    tx.update(ref, {
+      players: d.players.filter((p) => p !== targetUid),
+      activePlayers: (d.activePlayers ?? []).filter((p) => p !== targetUid),
+      'quizParty.players': nextPlayers,
+    });
+  });
+}
+
+export async function quizPartyClaimHost(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'quiz' || !d.quizParty) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    if (d.createdBy === user.uid) return;
+    if ((d.activePlayers ?? []).includes(d.createdBy)) {
+      throw new ApiError(409, 'The host is still in the room');
+    }
+    tx.update(ref, { createdBy: user.uid });
+  });
+}
+
+export interface QuizLobbySummary {
+  id: string;
+  hostId: string;
+  hostName: string;
+  playersCount: number;
+  maxPlayers: number;
+  category: string;
+  count: number;
+  secondsPerQ: number;
+  hasPasscode: boolean;
+  phase: 'lobby' | 'podium';
+  createdAt: string;
+}
+
+/** Open Pop Press (Quiz) party rooms for /lobbies. Single-field equality filter so no composite index is required. */
+export async function listOpenQuizLobbies(): Promise<QuizLobbySummary[]> {
+  const snap = await adminDb.collection(PLAYS).where('game', '==', 'quiz').limit(80).get();
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  const now = Date.now();
+  const out: QuizLobbySummary[] = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as PlayDoc;
+    const qp = d.quizParty;
+    if (!qp || d.status === 'done') continue;
+    if (qp.phase !== 'lobby' && qp.phase !== 'podium') continue;
+    if (!d.players?.length) continue;
+    const createdMs = Date.parse(d.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs < cutoff) continue;
+    if (d.absentClosesAt && now >= d.absentClosesAt && (d.activePlayers?.length ?? 0) === 0) continue;
+
+    out.push({
+      id: doc.id,
+      hostId: d.createdBy,
+      hostName: d.names?.[d.createdBy] ?? 'Host',
+      playersCount: d.players.length,
+      maxPlayers: qp.setup.maxPlayers,
+      category: qp.setup.category,
+      count: qp.setup.count,
+      secondsPerQ: qp.setup.secondsPerQ,
+      hasPasscode: Boolean(qp.passcodeHash),
+      phase: qp.phase,
+      createdAt: d.createdAt,
+    });
+  }
+
+  out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return out;
+}
+
+/* ── Hot Type (Word Bomb) party & bot actions ─────────────────────────── */
+
+function makeBombFeed(
+  uid: string,
+  kind: BombFeedEntry['kind'],
+  text: string,
+  syllable?: string,
+  points?: number,
+): BombFeedEntry {
+  return {
+    id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+    uid,
+    kind,
+    text,
+    ...(syllable ? { syllable } : {}),
+    ...(typeof points === 'number' ? { points } : {}),
+    at: Date.now(),
+  };
+}
+
+function applyBombExplosion(d: PlayDoc, b: BombServerState, victimUid: string, now: number): Patch {
+  const players = { ...b.players };
+  const victimPrev = players[victimUid] ?? defaultBombPlayer(b.config.startingHearts);
+  const nextHearts = Math.max(0, victimPrev.hearts - 1);
+  const stillAlive = nextHearts > 0;
+  players[victimUid] = { ...victimPrev, hearts: nextHearts, alive: stillAlive, streak: 0 };
+
+  const victimName = d.names[victimUid] ?? (victimUid === BOMB_BOT_UID ? 'Bot' : 'Player');
+  const feedText = stillAlive
+    ? `BOOM! ${victimName} lost a heart (${nextHearts} left).`
+    : `BOOM! ${victimName} is out of the pressroom!`;
+  const nextFeed = [...(b.feed ?? []), makeBombFeed(victimUid, 'boom', feedText, b.syllable)].slice(-40);
+
+  const aliveList = b.turnOrder.filter((u) => players[u]?.alive);
+  if (aliveList.length <= 1) {
+    return {
+      'bomb.players': players,
+      'bomb.phase': 'over',
+      'bomb.winnerUid': aliveList[0] ?? null,
+      'bomb.activeUid': null,
+      'bomb.turnEndsAt': 0,
+      'bomb.finishedAt': now,
+      'bomb.feed': nextFeed,
+    };
+  }
+
+  const nextFails = b.consecutiveFails + 1;
+  const swapSyllable = nextFails >= 2;
+  const nextTurn = b.turnNumber + 1;
+  const picked = swapSyllable
+    ? pickBombSyllable(nextTurn, b.syllable, (m) => randomInt(m))
+    : { syllable: b.syllable, tier: b.tier };
+  const nextUid = nextAliveUid(b.turnOrder, players, victimUid);
+  const nextFuse = bombFuseMs(b.config.pace, nextTurn, aliveList.length);
+
+  return {
+    'bomb.players': players,
+    'bomb.turnNumber': nextTurn,
+    'bomb.activeUid': nextUid,
+    'bomb.syllable': picked.syllable,
+    'bomb.tier': picked.tier,
+    'bomb.consecutiveFails': swapSyllable ? 0 : nextFails,
+    'bomb.fuseMs': nextFuse,
+    'bomb.turnEndsAt': now + nextFuse,
+    'bomb.feed': swapSyllable
+      ? [...nextFeed, makeBombFeed('system', 'system', `Swapped slug to “${picked.syllable}”`, picked.syllable)].slice(-40)
+      : nextFeed,
+  };
+}
+
+function applyBombValidWord(
+  d: PlayDoc,
+  b: BombServerState,
+  actorUid: string,
+  word: string,
+  now: number,
+): { patch: Patch; points: number; clearedRack: boolean } {
+  const players = { ...b.players };
+  const prev = players[actorUid] ?? defaultBombPlayer(b.config.startingHearts);
+  const remainingMs = Math.max(0, b.turnEndsAt - now);
+  const basePts = scoreBombWord(word, b.tier, remainingMs, b.fuseMs, prev.streak);
+  const alpha = applyAlphabetProgress(prev.lettersHit, word);
+  const clearedRack = alpha.cleared;
+  const bonusPts = clearedRack ? 300 : 0;
+  const gainedHeart = clearedRack && prev.hearts < prev.maxHearts;
+  const nextHearts = gainedHeart ? prev.hearts + 1 : prev.hearts;
+  const points = basePts + bonusPts;
+  const nextStreak = prev.streak + 1;
+
+  players[actorUid] = {
+    ...prev,
+    hearts: nextHearts,
+    wordsPlayed: prev.wordsPlayed + 1,
+    score: prev.score + points,
+    streak: nextStreak,
+    bestStreak: Math.max(prev.bestStreak, nextStreak),
+    lettersHit: alpha.nextLetters,
+    racksCleared: prev.racksCleared + (clearedRack ? 1 : 0),
+    longestWord: word.length > prev.longestWord.length ? word : prev.longestWord,
+  };
+
+  const actorName = d.names[actorUid] ?? (actorUid === BOMB_BOT_UID ? 'Bot' : 'Player');
+  const nextFeed = [...(b.feed ?? []), makeBombFeed(actorUid, 'word', word.toUpperCase(), b.syllable, basePts)];
+  if (clearedRack) {
+    nextFeed.push(
+      makeBombFeed(
+        actorUid,
+        'heart',
+        gainedHeart ? `${actorName} cleared the rack! +1 ♥ & +300` : `${actorName} cleared the rack! +300`,
+      ),
+    );
+  }
+
+  const nextUsed = [...b.usedWords, word].slice(-600);
+  const aliveList = b.turnOrder.filter((u) => players[u]?.alive);
+  const nextTurn = b.turnNumber + 1;
+  const nextUid = nextAliveUid(b.turnOrder, players, actorUid);
+  const picked = pickBombSyllable(nextTurn, b.syllable, (m) => randomInt(m));
+  const nextFuse = bombFuseMs(b.config.pace, nextTurn, aliveList.length);
+
+  return {
+    points,
+    clearedRack,
+    patch: {
+      'bomb.players': players,
+      'bomb.usedWords': nextUsed,
+      'bomb.turnNumber': nextTurn,
+      'bomb.activeUid': nextUid,
+      'bomb.syllable': picked.syllable,
+      'bomb.tier': picked.tier,
+      'bomb.consecutiveFails': 0,
+      'bomb.fuseMs': nextFuse,
+      'bomb.turnEndsAt': now + nextFuse,
+      'bomb.feed': nextFeed.slice(-40),
+    },
+  };
+}
+
+async function sweepBombTurn(id: string, d: PlayDoc): Promise<boolean> {
+  const b = d.bomb;
+  if (d.game !== 'bomb' || !b || b.phase !== 'live' || !b.activeUid || !b.turnEndsAt) return false;
+  if (Date.now() < b.turnEndsAt + 600) return false;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  return adminDb.runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() as PlayDoc | undefined;
+    const cb = cur?.bomb;
+    if (!cur || !cb || cb.phase !== 'live' || !cb.activeUid || !cb.turnEndsAt) return false;
+    if (Date.now() < cb.turnEndsAt + 600) return false;
+    tx.update(ref, applyBombExplosion(cur, cb, cb.activeUid, Date.now()));
+    return true;
+  });
+}
+
+export async function bombUpdateConfig(user: RequestUser, id: string, rawConfig: unknown, passcode?: string | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'bomb' || !d.bomb) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change rules');
+    if (d.bomb.phase !== 'lobby' && d.bomb.phase !== 'over') {
+      throw new ApiError(409, 'Wait for this round to finish');
+    }
+    const cfg = cleanBombConfig({
+      ...d.bomb.config,
+      ...(rawConfig && typeof rawConfig === 'object' ? rawConfig : {}),
+    });
+    const patch: Patch = { 'bomb.config': cfg };
+    if (cfg.visibility === 'public') {
+      patch['bomb.passcodeHash'] = null;
+    } else if (typeof passcode === 'string' && passcode.trim().length > 0) {
+      patch['bomb.passcodeHash'] = hashPasscode(passcode);
+    } else if (!d.bomb.passcodeHash) {
+      cfg.visibility = 'public';
+      patch['bomb.config'] = cfg;
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function bombStart(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'bomb' || !d.bomb) throw new ApiError(404, 'Room not found');
+    const isBotMatch = d.style === 'bot';
+    if (!isBotMatch && d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can start');
+    if (isBotMatch) mustPlay(d, user.uid);
+    const b = d.bomb;
+    if (b.phase !== 'lobby' && b.phase !== 'over') throw new ApiError(409, 'Round is already live');
+
+    const seats = isBotMatch ? [user.uid, BOMB_BOT_UID] : cryptoShuffle(d.players);
+    if (seats.length < BOMB_MIN_PARTY) throw new ApiError(409, `Need at least ${BOMB_MIN_PARTY} players to start`);
+    const players: Record<string, BombServerState['players'][string]> = {};
+    for (const u of seats) players[u] = defaultBombPlayer(b.config.startingHearts);
+
+    const picked = pickBombSyllable(0, '', (m) => randomInt(m));
+    const fuse = bombFuseMs(b.config.pace, 0, seats.length);
+    const now = Date.now();
+    tx.update(ref, {
+      status: 'live',
+      'bomb.phase': 'live',
+      'bomb.round': b.startedAt ? (b.round ?? 1) + 1 : 1,
+      'bomb.turnOrder': seats,
+      'bomb.activeUid': seats[0],
+      'bomb.turnNumber': 0,
+      'bomb.syllable': picked.syllable,
+      'bomb.tier': picked.tier,
+      'bomb.fuseMs': fuse,
+      'bomb.turnEndsAt': now + fuse,
+      'bomb.consecutiveFails': 0,
+      'bomb.usedWords': [],
+      'bomb.players': players,
+      'bomb.winnerUid': null,
+      'bomb.startedAt': now,
+      'bomb.finishedAt': null,
+      'bomb.feed': [makeBombFeed('system', 'system', `Round started! Type a word with “${picked.syllable}”`, picked.syllable)],
+    });
+  });
+}
+
+export async function bombSubmitWord(user: RequestUser, id: string, rawWord: unknown) {
+  const dict = await playDictionary();
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let out:
+    | { ok: true; word: string; points: number; clearedRack: boolean }
+    | { ok: false; reason: string; message: string } = { ok: false, reason: 'not_turn', message: 'Not your turn.' };
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'bomb' || !d.bomb) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const b = d.bomb;
+    if (b.phase !== 'live' || b.activeUid !== user.uid) {
+      out = { ok: false, reason: 'not_turn', message: 'Wait for your turn!' };
+      return;
+    }
+    const now = Date.now();
+    if (b.turnEndsAt && now > b.turnEndsAt + 600) {
+      tx.update(ref, applyBombExplosion(d, b, user.uid, now));
+      out = { ok: false, reason: 'timeout', message: 'Time ran out!' };
+      return;
+    }
+    const check = validateBombWord(String(rawWord ?? ''), b.syllable, b.usedWords, dict);
+    if (!check.ok) {
+      out = { ok: false, reason: check.reason, message: check.message };
+      return;
+    }
+    const res = applyBombValidWord(d, b, user.uid, check.word, now);
+    tx.update(ref, res.patch);
+    out = { ok: true, word: check.word, points: res.points, clearedRack: res.clearedRack };
+  });
+
+  return out;
+}
+
+export async function bombTickTimeout(user: RequestUser, id: string) {
+  const { d } = await load(id);
+  if (d.game !== 'bomb' || !d.bomb) throw new ApiError(404, 'Room not found');
+  mustPlay(d, user.uid);
+  await sweepBombTurn(id, d);
+}
+
+export async function bombBotStep(user: RequestUser, id: string) {
+  const dict = await playDictionary();
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'bomb' || !d.bomb || d.style !== 'bot') throw new ApiError(404, 'Bot match not found');
+    mustPlay(d, user.uid);
+    const b = d.bomb;
+    if (b.phase !== 'live' || b.activeUid !== BOMB_BOT_UID) return;
+    const now = Date.now();
+    const picked = pickBotBombWord(b.syllable, b.usedWords, dict, d.bot ?? 'steady', b.tier, () => randomInt(1_000_000) / 1_000_000);
+    if (!picked) {
+      tx.update(ref, applyBombExplosion(d, b, BOMB_BOT_UID, now));
+      return;
+    }
+    const res = applyBombValidWord(d, b, BOMB_BOT_UID, picked, now);
+    tx.update(ref, res.patch);
+  });
+}
+
+export async function bombKick(user: RequestUser, id: string, targetUid: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'bomb' || !d.bomb) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can free a seat');
+    if (targetUid === user.uid) return;
+    if (d.bomb.phase !== 'lobby' && d.bomb.phase !== 'over') {
+      throw new ApiError(409, 'Wait until the round ends');
+    }
+    const nextPlayers = { ...d.bomb.players };
+    delete nextPlayers[targetUid];
+    tx.update(ref, {
+      players: d.players.filter((p) => p !== targetUid),
+      activePlayers: (d.activePlayers ?? []).filter((p) => p !== targetUid),
+      'bomb.turnOrder': d.bomb.turnOrder.filter((p) => p !== targetUid),
+      'bomb.players': nextPlayers,
+    });
+  });
+}
+
+export async function bombClaimHost(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'bomb' || !d.bomb) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    if (d.createdBy === user.uid) return;
+    if ((d.activePlayers ?? []).includes(d.createdBy)) {
+      throw new ApiError(409, 'The host is still in the room');
+    }
+    tx.update(ref, { createdBy: user.uid });
+  });
+}
+
+export interface BombLobbySummary {
+  id: string;
+  hostId: string;
+  hostName: string;
+  playersCount: number;
+  maxPlayers: number;
+  pace: BombConfig['pace'];
+  startingHearts: 2 | 3;
+  hasPasscode: boolean;
+  phase: 'lobby' | 'over';
+  createdAt: string;
+}
+
+/** Open Hot Type (Word Bomb) party rooms for /lobbies. Single-field equality filter so no composite index is required. */
+export async function listOpenBombLobbies(): Promise<BombLobbySummary[]> {
+  const snap = await adminDb.collection(PLAYS).where('game', '==', 'bomb').limit(80).get();
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  const now = Date.now();
+  const out: BombLobbySummary[] = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as PlayDoc;
+    const b = d.bomb;
+    if (!b || d.style !== 'party' || d.status === 'done') continue;
+    if (b.phase !== 'lobby' && b.phase !== 'over') continue;
+    if (!d.players?.length) continue;
+    const createdMs = Date.parse(d.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs < cutoff) continue;
+    if (d.absentClosesAt && now >= d.absentClosesAt && (d.activePlayers?.length ?? 0) === 0) continue;
+
+    out.push({
+      id: doc.id,
+      hostId: d.createdBy,
+      hostName: d.names?.[d.createdBy] ?? 'Host',
+      playersCount: d.players.length,
+      maxPlayers: b.config.maxPlayers,
+      pace: b.config.pace,
+      startingHearts: b.config.startingHearts,
+      hasPasscode: Boolean(b.passcodeHash),
+      phase: b.phase,
+      createdAt: d.createdAt,
+    });
+  }
+
+  out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return out;
+}
+
+/* ── Dial In (Wavelength Spectrum) online party actions ───────────────── */
+
+function resolveWavelengthReveal(
+  d: PlayDoc,
+  wl: WavelengthServerState,
+  guesses: Record<string, number>,
+): Patch {
+  const card = wavelengthCardById(wl.currentCardId) ?? {
+    id: 'fallback',
+    category: 'Everyday Vibes' as const,
+    left: 'Low',
+    right: 'High',
+  };
+  const pointsAwarded: Record<string, number> = {};
+  const nextScores: Record<string, number> = { ...wl.scores };
+  const guessScoreList: number[] = [];
+
+  for (const uid of d.players) {
+    if (uid === wl.psychicUid) continue;
+    const g = guesses[uid];
+    if (typeof g !== 'number') {
+      pointsAwarded[uid] = 0;
+      continue;
+    }
+    const pts = wavelengthTargetScore(g, wl.target).points;
+    pointsAwarded[uid] = pts;
+    guessScoreList.push(pts);
+    nextScores[uid] = (nextScores[uid] ?? 0) + pts;
+  }
+
+  if (wl.psychicUid) {
+    const psychPts = wavelengthPsychicScore(guessScoreList);
+    pointsAwarded[wl.psychicUid] = psychPts;
+    nextScores[wl.psychicUid] = (nextScores[wl.psychicUid] ?? 0) + psychPts;
+  }
+
+  const result: WavelengthRoundResult = {
+    round: wl.round,
+    card,
+    psychicUid: wl.psychicUid ?? d.createdBy,
+    clue: wl.clue,
+    target: wl.target,
+    guesses,
+    pointsAwarded,
+  };
+
+  return {
+    'wavelength.phase': 'reveal',
+    'wavelength.guesses': guesses,
+    'wavelength.scores': nextScores,
+    'wavelength.lastRound': result,
+    'wavelength.history': [...(wl.history ?? []), result].slice(-12),
+  };
+}
+
+export async function wlUpdateConfig(user: RequestUser, id: string, rawConfig: unknown, passcode?: string | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change rules');
+    if (d.wavelength.phase !== 'lobby' && d.wavelength.phase !== 'podium') {
+      throw new ApiError(409, 'Finish this game before changing rules');
+    }
+    const cfg = cleanWavelengthConfig({
+      ...d.wavelength.config,
+      ...(rawConfig && typeof rawConfig === 'object' ? rawConfig : {}),
+    });
+    const patch: Patch = { 'wavelength.config': cfg };
+    if (cfg.visibility === 'public') {
+      patch['wavelength.passcodeHash'] = null;
+    } else if (typeof passcode === 'string' && passcode.trim().length > 0) {
+      patch['wavelength.passcodeHash'] = hashPasscode(passcode);
+    } else if (!d.wavelength.passcodeHash) {
+      cfg.visibility = 'public';
+      patch['wavelength.config'] = cfg;
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function wlStart(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can start');
+    const wl = d.wavelength;
+    if (wl.phase !== 'lobby' && wl.phase !== 'podium') throw new ApiError(409, 'Game is already live');
+    if (d.players.length < WAVELENGTH_MIN_PLAYERS) {
+      throw new ApiError(409, `Need at least ${WAVELENGTH_MIN_PLAYERS} players to start`);
+    }
+    const order = cryptoShuffle(d.players);
+    const drawn = drawWavelengthCard(wl.config.category, wl.usedCardIds, (m) => randomInt(m));
+    const scores: Record<string, number> = {};
+    for (const u of d.players) scores[u] = 0;
+
+    tx.update(ref, {
+      status: 'live',
+      'wavelength.phase': 'clue',
+      'wavelength.gameNum': (wl.gameNum ?? 0) + 1,
+      'wavelength.round': 1,
+      'wavelength.psychicOrder': order,
+      'wavelength.psychicIndex': 0,
+      'wavelength.psychicUid': order[0] ?? null,
+      'wavelength.currentCardId': drawn.card.id,
+      'wavelength.usedCardIds': drawn.usedCardIds.slice(-120),
+      'wavelength.target': randomInt(10, 91),
+      'wavelength.clue': '',
+      'wavelength.redrewThisTurn': false,
+      'wavelength.guesses': {},
+      'wavelength.scores': scores,
+      'wavelength.lastRound': null,
+      'wavelength.history': [],
+    });
+  });
+}
+
+export async function wlRedrawCard(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const wl = d.wavelength;
+    if (wl.phase !== 'clue' || wl.psychicUid !== user.uid) throw new ApiError(403, 'Only the Psychic can redraw right now');
+    if (wl.redrewThisTurn) throw new ApiError(409, 'Already redrew this round');
+    const drawn = drawWavelengthCard(wl.config.category, wl.usedCardIds, (m) => randomInt(m));
+    tx.update(ref, {
+      'wavelength.currentCardId': drawn.card.id,
+      'wavelength.usedCardIds': drawn.usedCardIds.slice(-120),
+      'wavelength.redrewThisTurn': true,
+    });
+  });
+}
+
+export async function wlSubmitClue(user: RequestUser, id: string, rawClue: unknown) {
+  const clue = cleanText(rawClue, WAVELENGTH_CLUE_MAX);
+  if (clue.length < 1) throw new ApiError(400, 'Write a clue first');
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const wl = d.wavelength;
+    if (wl.phase !== 'clue' || wl.psychicUid !== user.uid) throw new ApiError(403, 'Only the Psychic can drop a clue');
+    tx.update(ref, {
+      'wavelength.clue': clue,
+      'wavelength.phase': 'dial',
+      'wavelength.guesses': {},
+    });
+  });
+}
+
+export async function wlSubmitGuess(user: RequestUser, id: string, rawValue: unknown) {
+  const num = Number(rawValue);
+  if (!Number.isFinite(num)) throw new ApiError(400, 'Dial a number between 0 and 100');
+  const val = Math.max(0, Math.min(100, Math.round(num)));
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const wl = d.wavelength;
+    if (wl.phase !== 'dial') throw new ApiError(409, 'Dialing is closed');
+    if (wl.psychicUid === user.uid) throw new ApiError(403, 'The Psychic watches this round!');
+    const nextGuesses = { ...wl.guesses, [user.uid]: val };
+    const guessers = d.players.filter((u) => u !== wl.psychicUid);
+    if (guessers.length > 0 && guessers.every((u) => nextGuesses[u] !== undefined)) {
+      tx.update(ref, resolveWavelengthReveal(d, wl, nextGuesses));
+    } else {
+      tx.update(ref, { 'wavelength.guesses': nextGuesses });
+    }
+  });
+}
+
+export async function wlRevealNow(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can reveal early');
+    if (d.wavelength.phase !== 'dial') return;
+    tx.update(ref, resolveWavelengthReveal(d, d.wavelength, d.wavelength.guesses));
+  });
+}
+
+export async function wlNextRound(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const wl = d.wavelength;
+    if (wl.phase !== 'reveal') return;
+    if (d.createdBy !== user.uid && wl.psychicUid !== user.uid) {
+      throw new ApiError(403, 'Only the host or Psychic can advance');
+    }
+    if (wl.round >= wl.config.totalRounds) {
+      tx.update(ref, { 'wavelength.phase': 'podium' });
+      return;
+    }
+    const pool = wl.psychicOrder.filter((u) => d.players.includes(u));
+    const order = pool.length ? pool : d.players;
+    const nextIdx = (wl.psychicIndex + 1) % order.length;
+    const nextPsychic = order[nextIdx] ?? null;
+    const drawn = drawWavelengthCard(wl.config.category, wl.usedCardIds, (m) => randomInt(m));
+    tx.update(ref, {
+      'wavelength.phase': 'clue',
+      'wavelength.round': wl.round + 1,
+      'wavelength.psychicIndex': nextIdx,
+      'wavelength.psychicUid': nextPsychic,
+      'wavelength.currentCardId': drawn.card.id,
+      'wavelength.usedCardIds': drawn.usedCardIds.slice(-120),
+      'wavelength.target': randomInt(10, 91),
+      'wavelength.clue': '',
+      'wavelength.redrewThisTurn': false,
+      'wavelength.guesses': {},
+    });
+  });
+}
+
+export async function wlKick(user: RequestUser, id: string, targetUid: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can free a seat');
+    if (targetUid === user.uid) return;
+    if (d.wavelength.phase !== 'lobby' && d.wavelength.phase !== 'podium') {
+      throw new ApiError(409, 'Wait until the game ends');
+    }
+    const nextScores = { ...d.wavelength.scores };
+    delete nextScores[targetUid];
+    tx.update(ref, {
+      players: d.players.filter((p) => p !== targetUid),
+      activePlayers: (d.activePlayers ?? []).filter((p) => p !== targetUid),
+      'wavelength.psychicOrder': d.wavelength.psychicOrder.filter((p) => p !== targetUid),
+      'wavelength.scores': nextScores,
+    });
+  });
+}
+
+export async function wlClaimHost(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    if (d.createdBy === user.uid) return;
+    if ((d.activePlayers ?? []).includes(d.createdBy)) {
+      throw new ApiError(409, 'The host is still in the room');
+    }
+    tx.update(ref, { createdBy: user.uid });
+  });
+}
+
+export async function wlSkipPsychic(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wavelength' || !d.wavelength) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can skip a stalled Psychic');
+    const wl = d.wavelength;
+    if (wl.phase !== 'clue') return;
+    const pool = wl.psychicOrder.filter((u) => d.players.includes(u));
+    const order = pool.length ? pool : d.players;
+    const nextIdx = (wl.psychicIndex + 1) % order.length;
+    const nextPsychic = order[nextIdx] ?? null;
+    const drawn = drawWavelengthCard(wl.config.category, wl.usedCardIds, (m) => randomInt(m));
+    tx.update(ref, {
+      'wavelength.psychicIndex': nextIdx,
+      'wavelength.psychicUid': nextPsychic,
+      'wavelength.currentCardId': drawn.card.id,
+      'wavelength.usedCardIds': drawn.usedCardIds.slice(-120),
+      'wavelength.target': randomInt(10, 91),
+      'wavelength.clue': '',
+      'wavelength.redrewThisTurn': false,
+      'wavelength.guesses': {},
+    });
+  });
+}
+
+export interface WavelengthLobbySummary {
+  id: string;
+  hostId: string;
+  hostName: string;
+  playersCount: number;
+  maxPlayers: number;
+  category: string;
+  totalRounds: number;
+  hasPasscode: boolean;
+  phase: 'lobby' | 'podium';
+  createdAt: string;
+}
+
+/** Open Dial In (Wavelength Spectrum) party rooms for /lobbies. Single-field equality filter so no composite index is required. */
+export async function listOpenWavelengthLobbies(): Promise<WavelengthLobbySummary[]> {
+  const snap = await adminDb.collection(PLAYS).where('game', '==', 'wavelength').limit(80).get();
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  const now = Date.now();
+  const out: WavelengthLobbySummary[] = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as PlayDoc;
+    const wl = d.wavelength;
+    if (!wl || d.status === 'done') continue;
+    if (wl.phase !== 'lobby' && wl.phase !== 'podium') continue;
+    if (!d.players?.length) continue;
+    const createdMs = Date.parse(d.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs < cutoff) continue;
+    if (d.absentClosesAt && now >= d.absentClosesAt && (d.activePlayers?.length ?? 0) === 0) continue;
+
+    out.push({
+      id: doc.id,
+      hostId: d.createdBy,
+      hostName: d.names?.[d.createdBy] ?? 'Host',
+      playersCount: d.players.length,
+      maxPlayers: wl.config.maxPlayers,
+      category: wl.config.category,
+      totalRounds: wl.config.totalRounds,
+      hasPasscode: Boolean(wl.passcodeHash),
+      phase: wl.phase,
+      createdAt: d.createdAt,
+    });
+  }
+
+  out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return out;
+}
+
+/* ── Press Desk (5x5 Spymaster) ───────────────────────────────────────── */
+
+function spyTeamOf(sp: SpyServerState, uid: string): SpyTeam | null {
+  if (sp.teams.cobalt.includes(uid)) return 'cobalt';
+  if (sp.teams.pink.includes(uid)) return 'pink';
+  return null;
+}
+
+function advanceSpyTurnPatch(sp: SpyServerState, reasonLog?: ReturnType<typeof makeSpyLog>): Patch {
+  const logs = reasonLog ? [...(sp.log ?? []), reasonLog].slice(-30) : (sp.log ?? []);
+  if (sp.config.format === 'coop') {
+    const nextTurns = Math.max(0, (sp.coopTurnsLeft ?? SPY_COOP_TURNS) - 1);
+    if (nextTurns <= 0) {
+      return {
+        'spymaster.phase': 'over',
+        'spymaster.coopTurnsLeft': 0,
+        'spymaster.currentClue': null,
+        'spymaster.guessesMade': 0,
+        'spymaster.guessesRemaining': 0,
+        'spymaster.marks': {},
+        'spymaster.winner': null,
+        'spymaster.endReason': 'out_of_turns',
+        'spymaster.log': [...logs, makeSpyLog('cobalt', 'system', 'Out of turns — the Press Desk ran dry.')].slice(-30),
+      };
+    }
+    return {
+      'spymaster.phase': 'clue',
+      'spymaster.activeTeam': 'cobalt',
+      'spymaster.coopTurnsLeft': nextTurns,
+      'spymaster.currentClue': null,
+      'spymaster.guessesMade': 0,
+      'spymaster.guessesRemaining': 0,
+      'spymaster.marks': {},
+      'spymaster.log': logs,
+    };
+  }
+  const nextTeam: SpyTeam = sp.activeTeam === 'cobalt' ? 'pink' : 'cobalt';
+  return {
+    'spymaster.phase': 'clue',
+    'spymaster.activeTeam': nextTeam,
+    'spymaster.currentClue': null,
+    'spymaster.guessesMade': 0,
+    'spymaster.guessesRemaining': 0,
+    'spymaster.marks': {},
+    'spymaster.log': logs,
+  };
+}
+
+export async function spyUpdateConfig(user: RequestUser, id: string, rawConfig: unknown, passcode?: string | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change rules');
+    const sp = d.spymaster;
+    if (sp.phase !== 'lobby' && sp.phase !== 'over') {
+      throw new ApiError(409, 'Finish this board before changing rules');
+    }
+    const cfg = cleanSpyConfig({
+      ...sp.config,
+      ...(rawConfig && typeof rawConfig === 'object' ? rawConfig : {}),
+    });
+    const patch: Patch = { 'spymaster.config': cfg };
+    if (cfg.visibility === 'public') {
+      patch['spymaster.passcodeHash'] = null;
+    } else if (typeof passcode === 'string' && passcode.trim().length > 0) {
+      patch['spymaster.passcodeHash'] = hashPasscode(passcode);
+    } else if (!sp.passcodeHash) {
+      cfg.visibility = 'public';
+      patch['spymaster.config'] = cfg;
+    }
+    const seated = d.players;
+    if (cfg.format === 'coop') {
+      patch['spymaster.teams'] = { cobalt: seated, pink: [] };
+      patch['spymaster.chiefs'] = {
+        cobalt: sp.chiefs.cobalt && seated.includes(sp.chiefs.cobalt) ? sp.chiefs.cobalt : (seated[0] ?? null),
+        pink: null,
+      };
+    } else if (sp.config.format === 'coop' || (sp.teams.pink.length === 0 && seated.length >= 2)) {
+      const cobalt: string[] = [];
+      const pink: string[] = [];
+      seated.forEach((uid, i) => (i % 2 === 0 ? cobalt.push(uid) : pink.push(uid)));
+      patch['spymaster.teams'] = { cobalt, pink };
+      patch['spymaster.chiefs'] = {
+        cobalt: sp.chiefs.cobalt && cobalt.includes(sp.chiefs.cobalt) ? sp.chiefs.cobalt : (cobalt[0] ?? null),
+        pink: sp.chiefs.pink && pink.includes(sp.chiefs.pink) ? sp.chiefs.pink : (pink[0] ?? null),
+      };
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function spySwitchTeam(user: RequestUser, id: string, rawTeam: unknown) {
+  const team: SpyTeam | null = rawTeam === 'cobalt' || rawTeam === 'pink' ? rawTeam : null;
+  if (!team) throw new ApiError(400, 'Choose Cobalt or Pink desk');
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const sp = d.spymaster;
+    if (sp.phase !== 'lobby' && sp.phase !== 'over') throw new ApiError(409, 'Teams are locked mid-board');
+    if (sp.config.format === 'coop') throw new ApiError(409, 'Everyone is on Cobalt desk in Co-op');
+    const cobalt = sp.teams.cobalt.filter((u) => u !== user.uid);
+    const pink = sp.teams.pink.filter((u) => u !== user.uid);
+    if (team === 'cobalt') cobalt.push(user.uid);
+    else pink.push(user.uid);
+    const nextChiefs = {
+      cobalt: sp.chiefs.cobalt === user.uid ? null : sp.chiefs.cobalt,
+      pink: sp.chiefs.pink === user.uid ? null : sp.chiefs.pink,
+    };
+    tx.update(ref, {
+      'spymaster.teams': { cobalt, pink },
+      'spymaster.chiefs': nextChiefs,
+    });
+  });
+}
+
+export async function spySetRole(user: RequestUser, id: string, rawRole: unknown) {
+  const role = rawRole === 'chief' ? 'chief' : rawRole === 'reporter' ? 'reporter' : null;
+  if (!role) throw new ApiError(400, 'Invalid role');
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const sp = d.spymaster;
+    if (sp.phase !== 'lobby' && sp.phase !== 'over') throw new ApiError(409, 'Roles are locked mid-board');
+    const team = spyTeamOf(sp, user.uid);
+    if (!team) throw new ApiError(409, 'Join a desk first');
+    const nextChiefs = { ...sp.chiefs };
+    if (role === 'chief') nextChiefs[team] = user.uid;
+    else if (nextChiefs[team] === user.uid) nextChiefs[team] = null;
+    tx.update(ref, { 'spymaster.chiefs': nextChiefs });
+  });
+}
+
+export async function spyStart(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can deal a board');
+    const sp = d.spymaster;
+    if (sp.phase !== 'lobby' && sp.phase !== 'over') throw new ApiError(409, 'A board is already live');
+    const format: SpyFormat = sp.config.format;
+    const cobalt = sp.teams.cobalt.filter((u) => d.players.includes(u));
+    const pink = format === 'coop' ? [] : sp.teams.pink.filter((u) => d.players.includes(u));
+    if (format === 'coop') {
+      const merged = d.players;
+      if (merged.length < SPY_MIN_PLAYERS_COOP) {
+        throw new ApiError(409, `Need at least ${SPY_MIN_PLAYERS_COOP} players for Co-op`);
+      }
+      const chiefC = sp.chiefs.cobalt && merged.includes(sp.chiefs.cobalt) ? sp.chiefs.cobalt : merged[0];
+      const dealt = dealSpyBoard('coop', sp.config.category, sp.usedWords ?? [], (m) => randomInt(m));
+      tx.update(ref, {
+        status: 'live',
+        'spymaster.phase': 'clue',
+        'spymaster.gameNum': (sp.gameNum ?? 0) + 1,
+        'spymaster.teams': { cobalt: merged, pink: [] },
+        'spymaster.chiefs': { cobalt: chiefC, pink: null },
+        'spymaster.cards': dealt.cards,
+        'spymaster.usedWords': dealt.usedWords.slice(-400),
+        'spymaster.startingTeam': 'cobalt',
+        'spymaster.activeTeam': 'cobalt',
+        'spymaster.currentClue': null,
+        'spymaster.guessesMade': 0,
+        'spymaster.guessesRemaining': 0,
+        'spymaster.remaining': dealt.remaining,
+        'spymaster.coopTurnsLeft': SPY_COOP_TURNS,
+        'spymaster.marks': {},
+        'spymaster.winner': null,
+        'spymaster.endReason': null,
+        'spymaster.log': [makeSpyLog('cobalt', 'system', `Co-op board dealt — clear 9 leads in ${SPY_COOP_TURNS} turns.`)],
+      });
+      return;
+    }
+    if (d.players.length < SPY_MIN_PLAYERS_TEAMS || cobalt.length < 2 || pink.length < 2) {
+      throw new ApiError(409, 'Need at least 2 players on both Cobalt and Pink desks');
+    }
+    const chiefC = sp.chiefs.cobalt && cobalt.includes(sp.chiefs.cobalt) ? sp.chiefs.cobalt : cobalt[0];
+    const chiefP = sp.chiefs.pink && pink.includes(sp.chiefs.pink) ? sp.chiefs.pink : pink[0];
+    const dealt = dealSpyBoard('teams', sp.config.category, sp.usedWords ?? [], (m) => randomInt(m));
+    tx.update(ref, {
+      status: 'live',
+      'spymaster.phase': 'clue',
+      'spymaster.gameNum': (sp.gameNum ?? 0) + 1,
+      'spymaster.teams': { cobalt, pink },
+      'spymaster.chiefs': { cobalt: chiefC, pink: chiefP },
+      'spymaster.cards': dealt.cards,
+      'spymaster.usedWords': dealt.usedWords.slice(-400),
+      'spymaster.startingTeam': dealt.startingTeam,
+      'spymaster.activeTeam': dealt.startingTeam,
+      'spymaster.currentClue': null,
+      'spymaster.guessesMade': 0,
+      'spymaster.guessesRemaining': 0,
+      'spymaster.remaining': dealt.remaining,
+      'spymaster.coopTurnsLeft': SPY_COOP_TURNS,
+      'spymaster.marks': {},
+      'spymaster.winner': null,
+      'spymaster.endReason': null,
+      'spymaster.log': [
+        makeSpyLog(dealt.startingTeam, 'system', `${dealt.startingTeam === 'cobalt' ? 'Cobalt' : 'Pink'} Desk opens with 9 leads!`),
+      ],
+    });
+  });
+}
+
+export async function spySubmitClue(user: RequestUser, id: string, rawWord: unknown, rawCount: unknown) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const sp = d.spymaster;
+    if (sp.phase !== 'clue') throw new ApiError(409, 'Not accepting a clue right now');
+    if (sp.chiefs[sp.activeTeam] !== user.uid) {
+      throw new ApiError(403, 'Only the active Desk Chief can give a clue');
+    }
+    const unrevealed = sp.cards.filter((c) => !c.revealed).map((c) => c.word);
+    const check = validateSpyClue(rawWord, rawCount, unrevealed);
+    if (!check.ok) throw new ApiError(400, check.reason);
+    const countLabel = check.count === -1 ? '∞' : String(check.count);
+    const maxGuesses = check.count <= 0 ? 99 : check.count + 1;
+    tx.update(ref, {
+      'spymaster.phase': 'guess',
+      'spymaster.currentClue': {
+        word: check.word,
+        count: check.count,
+        team: sp.activeTeam,
+        byUid: user.uid,
+        at: Date.now(),
+      },
+      'spymaster.guessesMade': 0,
+      'spymaster.guessesRemaining': maxGuesses,
+      'spymaster.marks': {},
+      'spymaster.log': [
+        ...(sp.log ?? []),
+        makeSpyLog(sp.activeTeam, 'clue', `${check.word} · ${countLabel}`),
+      ].slice(-30),
+    });
+  });
+}
+
+export async function spyToggleMark(user: RequestUser, id: string, rawIndex: unknown) {
+  const idx = Math.round(Number(rawIndex));
+  if (!Number.isFinite(idx) || idx < 0 || idx >= 25) return;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const sp = d.spymaster;
+    if (sp.phase !== 'guess') return;
+    if (spyTeamOf(sp, user.uid) !== sp.activeTeam || sp.chiefs[sp.activeTeam] === user.uid) return;
+    if (sp.cards[idx]?.revealed) return;
+    const prev = Array.isArray(sp.marks?.[user.uid]) ? sp.marks[user.uid] : [];
+    const next = prev.includes(idx) ? prev.filter((x) => x !== idx) : [...prev, idx].slice(-5);
+    tx.update(ref, { [`spymaster.marks.${user.uid}`]: next });
+  });
+}
+
+export async function spyGuessCard(user: RequestUser, id: string, rawIndex: unknown) {
+  const idx = Math.round(Number(rawIndex));
+  if (!Number.isFinite(idx) || idx < 0 || idx >= 25) throw new ApiError(400, 'Invalid card');
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const sp = d.spymaster;
+    if (sp.phase !== 'guess') throw new ApiError(409, 'Wait for the Chief’s clue');
+    const team = spyTeamOf(sp, user.uid);
+    if (team !== sp.activeTeam) throw new ApiError(403, 'It is the other desk’s turn');
+    if (sp.chiefs[sp.activeTeam] === user.uid) throw new ApiError(403, 'Chiefs can’t tap leads — let your Reporters pick');
+    const card = sp.cards[idx];
+    if (!card || card.revealed) throw new ApiError(409, 'That lead is already revealed');
+
+    const cards = sp.cards.map((c, i) => (i === idx ? { ...c, revealed: true, revealedBy: sp.activeTeam } : c));
+    const remaining = {
+      cobalt: cards.filter((c) => c.role === 'cobalt' && !c.revealed).length,
+      pink: cards.filter((c) => c.role === 'pink' && !c.revealed).length,
+    };
+    const otherTeam: SpyTeam = sp.activeTeam === 'cobalt' ? 'pink' : 'cobalt';
+    const guessLog = makeSpyLog(sp.activeTeam, 'guess', card.word, card.role);
+
+    if (card.role === 'retraction') {
+      tx.update(ref, {
+        'spymaster.cards': cards,
+        'spymaster.remaining': remaining,
+        'spymaster.phase': 'over',
+        'spymaster.marks': {},
+        'spymaster.currentClue': null,
+        'spymaster.winner': sp.config.format === 'coop' ? null : otherTeam,
+        'spymaster.endReason': 'retraction',
+        'spymaster.log': [...(sp.log ?? []), guessLog, makeSpyLog(sp.activeTeam, 'system', `RETRACTION hit on ${card.word}!`, 'retraction')].slice(-30),
+      });
+      return;
+    }
+
+    if (card.role === sp.activeTeam) {
+      if (remaining[sp.activeTeam] === 0) {
+        tx.update(ref, {
+          'spymaster.cards': cards,
+          'spymaster.remaining': remaining,
+          'spymaster.phase': 'over',
+          'spymaster.marks': {},
+          'spymaster.currentClue': null,
+          'spymaster.winner': sp.config.format === 'coop' ? 'coop' : sp.activeTeam,
+          'spymaster.endReason': 'cleared',
+          'spymaster.log': [...(sp.log ?? []), guessLog].slice(-30),
+        });
+        return;
+      }
+      const nextMade = sp.guessesMade + 1;
+      const nextRem = sp.guessesRemaining - 1;
+      if (nextRem <= 0) {
+        tx.update(ref, {
+          'spymaster.cards': cards,
+          'spymaster.remaining': remaining,
+          ...advanceSpyTurnPatch(sp, guessLog),
+        });
+      } else {
+        tx.update(ref, {
+          'spymaster.cards': cards,
+          'spymaster.remaining': remaining,
+          'spymaster.guessesMade': nextMade,
+          'spymaster.guessesRemaining': nextRem,
+          'spymaster.marks': {},
+          'spymaster.log': [...(sp.log ?? []), guessLog].slice(-30),
+        });
+      }
+      return;
+    }
+
+    if (card.role === otherTeam && remaining[otherTeam] === 0) {
+      tx.update(ref, {
+        'spymaster.cards': cards,
+        'spymaster.remaining': remaining,
+        'spymaster.phase': 'over',
+        'spymaster.marks': {},
+        'spymaster.currentClue': null,
+        'spymaster.winner': otherTeam,
+        'spymaster.endReason': 'opponent_cleared',
+        'spymaster.log': [...(sp.log ?? []), guessLog].slice(-30),
+      });
+      return;
+    }
+
+    tx.update(ref, {
+      'spymaster.cards': cards,
+      'spymaster.remaining': remaining,
+      ...advanceSpyTurnPatch(sp, guessLog),
+    });
+  });
+}
+
+export async function spyEndTurn(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    const sp = d.spymaster;
+    if (sp.phase !== 'guess') return;
+    if (spyTeamOf(sp, user.uid) !== sp.activeTeam || sp.chiefs[sp.activeTeam] === user.uid) {
+      throw new ApiError(403, 'Only active Reporters can end the turn');
+    }
+    if (sp.guessesMade < 1 && sp.currentClue?.count !== 0) {
+      throw new ApiError(409, 'Make at least one guess first');
+    }
+    tx.update(ref, advanceSpyTurnPatch(sp, makeSpyLog(sp.activeTeam, 'pass', `${sp.activeTeam === 'cobalt' ? 'Cobalt' : 'Pink'} passed.`)));
+  });
+}
+
+export async function spySkipTurn(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can skip a stalled turn');
+    const sp = d.spymaster;
+    if (sp.phase !== 'clue' && sp.phase !== 'guess') return;
+    tx.update(ref, advanceSpyTurnPatch(sp, makeSpyLog(sp.activeTeam, 'system', 'Host skipped stalled turn.')));
+  });
+}
+
+export async function spyKick(user: RequestUser, id: string, targetUid: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can free a seat');
+    if (targetUid === user.uid) return;
+    const sp = d.spymaster;
+    if (sp.phase !== 'lobby' && sp.phase !== 'over') throw new ApiError(409, 'Wait until the board ends');
+    tx.update(ref, {
+      players: d.players.filter((p) => p !== targetUid),
+      activePlayers: (d.activePlayers ?? []).filter((p) => p !== targetUid),
+      'spymaster.teams': {
+        cobalt: sp.teams.cobalt.filter((p) => p !== targetUid),
+        pink: sp.teams.pink.filter((p) => p !== targetUid),
+      },
+      'spymaster.chiefs': {
+        cobalt: sp.chiefs.cobalt === targetUid ? null : sp.chiefs.cobalt,
+        pink: sp.chiefs.pink === targetUid ? null : sp.chiefs.pink,
+      },
+    });
+  });
+}
+
+export async function spyClaimHost(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'spymaster' || !d.spymaster) throw new ApiError(404, 'Room not found');
+    mustPlay(d, user.uid);
+    if (d.createdBy === user.uid) return;
+    if ((d.activePlayers ?? []).includes(d.createdBy)) {
+      throw new ApiError(409, 'The host is still in the room');
+    }
+    tx.update(ref, { createdBy: user.uid });
+  });
+}
+
+export interface SpyLobbySummary {
+  id: string;
+  hostId: string;
+  hostName: string;
+  playersCount: number;
+  maxPlayers: number;
+  format: SpyFormat;
+  category: string;
+  hasPasscode: boolean;
+  phase: 'lobby' | 'over';
+  createdAt: string;
+}
+
+/** Open Press Desk (5x5 Spymaster) party rooms for /lobbies. Single-field equality filter so no composite index is required. */
+export async function listOpenSpymasterLobbies(): Promise<SpyLobbySummary[]> {
+  const snap = await adminDb.collection(PLAYS).where('game', '==', 'spymaster').limit(80).get();
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  const now = Date.now();
+  const out: SpyLobbySummary[] = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as PlayDoc;
+    const sp = d.spymaster;
+    if (!sp || d.status === 'done') continue;
+    if (sp.phase !== 'lobby' && sp.phase !== 'over') continue;
+    if (!d.players?.length) continue;
+    const createdMs = Date.parse(d.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs < cutoff) continue;
+    if (d.absentClosesAt && now >= d.absentClosesAt && (d.activePlayers?.length ?? 0) === 0) continue;
+
+    out.push({
+      id: doc.id,
+      hostId: d.createdBy,
+      hostName: d.names?.[d.createdBy] ?? 'Host',
+      playersCount: d.players.length,
+      maxPlayers: sp.config.maxPlayers,
+      format: sp.config.format,
+      category: sp.config.category,
+      hasPasscode: Boolean(sp.passcodeHash),
+      phase: sp.phase,
+      createdAt: d.createdAt,
+    });
+  }
+
+  out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return out;
 }
 
 /**
@@ -578,6 +3144,7 @@ export async function askOpen(user: RequestUser, id: string, rawText: unknown, g
   const q = cleanText(rawText, QUESTION_MAX);
   if (q.length < 2) throw new ApiError(400, 'Write a question first');
   const ref = adminDb.collection(PLAYS).doc(id);
+  let notifyTo: string | null = null;
   await adminDb.runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data() as PlayDoc | undefined;
     if (!d) throw new ApiError(404, 'This game no longer exists');
@@ -595,13 +3162,29 @@ export async function askOpen(user: RequestUser, id: string, rawText: unknown, g
     const patch: Patch = { [`qa.${user.uid}`]: [...log, { q, guess, at: Date.now() }] };
     if (!d.startedAt[user.uid]) patch[`startedAt.${user.uid}`] = Date.now();
     tx.update(ref, patch);
+    const responder = d.duel ? d.duel.chooser : d.players.find((p) => p !== user.uid) ?? null;
+    if (responder && !(d.activePlayers ?? []).includes(responder)) notifyTo = responder;
   });
+  if (notifyTo) {
+    await enqueueNotification({
+      userId: notifyTo,
+      type: 'turn-ready',
+      payload: {
+        from: user.uid,
+        fromDisplayName: nameOf(user),
+        playId: id,
+        game: 'asks',
+        summary: guess ? `${nameOf(user)} made a guess in Anything!` : `${nameOf(user)} asked a question in Anything.`,
+      },
+    }).catch(() => undefined);
+  }
 }
 
 /** Open round: answer the other player's question number `index`. */
 export async function answerOpen(user: RequestUser, id: string, index: number, raw: unknown, rawNote: unknown) {
   const ref = adminDb.collection(PLAYS).doc(id);
   let done = false;
+  let notifyAsker: string | null = null;
   await adminDb.runTransaction(async (tx) => {
     const d = (await tx.get(ref)).data() as PlayDoc | undefined;
     if (!d) throw new ApiError(404, 'This game no longer exists');
@@ -624,18 +3207,34 @@ export async function answerOpen(user: RequestUser, id: string, index: number, r
     // Duel: one round between the two of them, so the answerer is done too.
     if (done && d.duel && !d.finishedAt[user.uid]) patch[`finishedAt.${user.uid}`] = Date.now();
     tx.update(ref, patch);
+    if (!done && !(d.activePlayers ?? []).includes(asker)) notifyAsker = asker;
   });
+  if (notifyAsker) {
+    await enqueueNotification({
+      userId: notifyAsker,
+      type: 'turn-ready',
+      payload: {
+        from: user.uid,
+        fromDisplayName: nameOf(user),
+        playId: id,
+        game: 'asks',
+        summary: `${nameOf(user)} answered your question in Anything!`,
+      },
+    }).catch(() => undefined);
+  }
   if (done) await maybeFinalize(id);
 }
 
-export async function finishPlay(user: RequestUser, id: string) {
+export async function finishPlay(user: RequestUser, id: string, opts?: { noContest?: boolean }) {
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
   if (d.duel && d.players.length === 2) {
-    // Either side walking away ends the round for both.
+    const other = d.players.find((p) => p !== user.uid);
+    const otherAway = Boolean(other && !(d.activePlayers ?? []).includes(other));
+    // Either side walking away ends the round for both; if the opponent vanished, allow a no-contest draw.
     const patch: Patch = {};
     for (const p of d.players) if (!d.finishedAt[p]) patch[`finishedAt.${p}`] = Date.now();
-    patch['duel.quitter'] = user.uid;
+    patch['duel.quitter'] = opts?.noContest && otherAway ? null : user.uid;
     await ref.update(patch);
   } else if (!d.finishedAt[user.uid]) await ref.update({ [`finishedAt.${user.uid}`]: Date.now() });
   await maybeFinalize(id);
@@ -1060,6 +3659,41 @@ export async function imposterKick(user: RequestUser, id: string, targetUid: str
   });
 }
 
+export async function imposterClaimHost(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    if (d.createdBy === user.uid) return;
+    if ((d.activePlayers ?? []).includes(d.createdBy)) {
+      throw new ApiError(409, 'The host is still at the table');
+    }
+    const msg = {
+      id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+      uid: 'system',
+      text: `${nameOf(user)} took over as host.`,
+      at: Date.now(),
+    };
+    tx.update(ref, {
+      createdBy: user.uid,
+      'imposter.chat': [...(d.imposter.chat ?? []), msg].slice(-60),
+    });
+  });
+}
+
+export async function imposterResetScores(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'imposter' || !d.imposter) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can reset scores');
+    const nextScores: Record<string, number> = {};
+    for (const p of d.players) nextScores[p] = 0;
+    tx.update(ref, { 'imposter.scores': nextScores });
+  });
+}
+
 export interface ImposterLobbySummary {
   id: string;
   hostId: string;
@@ -1108,6 +3742,562 @@ export async function listOpenImposterLobbies(): Promise<ImposterLobbySummary[]>
       hasPasscode: Boolean(imp.passcodeHash),
       phase: imp.phase,
       round: imp.round ?? 0,
+      createdAt: d.createdAt,
+    });
+  }
+
+  out.sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  return out;
+}
+
+/* ── Redacted (Taboo) party & online table actions ────────────────────── */
+
+function makeStreamMsg(uid: string, kind: TabooStreamEntry['kind'], text: string): TabooStreamEntry {
+  return {
+    id: `${Date.now().toString(36)}-${randomInt(1000, 9999)}`,
+    uid,
+    kind,
+    text,
+    at: Date.now(),
+  };
+}
+
+function tabooTeamOf(tb: TabooServerState, uid: string): TabooTeamId | null {
+  if (tb.teams.cobalt.includes(uid)) return 'cobalt';
+  if (tb.teams.pink.includes(uid)) return 'pink';
+  return null;
+}
+
+async function sweepTabooTurn(id: string, d: PlayDoc): Promise<boolean> {
+  if (d.game !== 'taboo' || !d.taboo) return false;
+  if (d.taboo.phase !== 'live' || !d.taboo.turnEndsAt) return false;
+  if (Date.now() < d.taboo.turnEndsAt + 1500) return false;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  return adminDb.runTransaction(async (tx) => {
+    const cur = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!cur?.taboo || cur.taboo.phase !== 'live' || !cur.taboo.turnEndsAt) return false;
+    if (Date.now() < cur.taboo.turnEndsAt + 1500) return false;
+    const msg = makeStreamMsg('system', 'system', 'Time’s up!');
+    tx.update(ref, {
+      'taboo.phase': 'turn_summary',
+      'taboo.turnEndsAt': null,
+      'taboo.currentCardId': null,
+      'taboo.stream': [...(cur.taboo.stream ?? []), msg].slice(-80),
+    });
+    return true;
+  });
+}
+
+export async function tabooUpdateConfig(user: RequestUser, id: string, rawConfig: unknown, passcode?: string | null) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change table rules');
+    if (d.taboo.phase !== 'lobby' && d.taboo.phase !== 'match_over') {
+      throw new ApiError(409, 'Finish this match before changing rules');
+    }
+    const prevFormat = d.taboo.config.format;
+    const cfg = cleanTabooConfig({ ...d.taboo.config, ...(rawConfig && typeof rawConfig === 'object' ? rawConfig : {}) });
+    const patch: Patch = { 'taboo.config': cfg };
+    if (prevFormat !== cfg.format) {
+      if (cfg.format === 'coop') {
+        patch['taboo.teams'] = { cobalt: [...d.players], pink: [] };
+      } else {
+        const cobalt: string[] = [];
+        const pink: string[] = [];
+        d.players.forEach((p, idx) => (idx % 2 === 0 ? cobalt.push(p) : pink.push(p)));
+        patch['taboo.teams'] = { cobalt, pink };
+      }
+    }
+    if (cfg.visibility === 'public') {
+      patch['taboo.passcodeHash'] = null;
+    } else if (typeof passcode === 'string' && passcode.trim().length > 0) {
+      patch['taboo.passcodeHash'] = hashPasscode(passcode);
+    } else if (!d.taboo.passcodeHash) {
+      cfg.visibility = 'public';
+      patch['taboo.config'] = cfg;
+    }
+    tx.update(ref, patch);
+  });
+}
+
+export async function tabooSwitchTeam(user: RequestUser, id: string, rawTeam: unknown) {
+  const target: TabooTeamId = rawTeam === 'pink' ? 'pink' : 'cobalt';
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    if (d.taboo.config.format !== 'teams') return;
+    if (d.taboo.phase !== 'lobby' && d.taboo.phase !== 'match_over') {
+      throw new ApiError(409, 'Teams are locked while a match is running');
+    }
+    const nextTeams = {
+      cobalt: d.taboo.teams.cobalt.filter((p) => p !== user.uid),
+      pink: d.taboo.teams.pink.filter((p) => p !== user.uid),
+    };
+    nextTeams[target] = [...nextTeams[target], user.uid];
+    tx.update(ref, { 'taboo.teams': nextTeams });
+  });
+}
+
+export async function tabooStartMatch(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can start the match');
+    const tb = d.taboo;
+    if (tb.phase !== 'lobby' && tb.phase !== 'match_over') {
+      throw new ApiError(409, 'A match is already running');
+    }
+    const cobalt = tb.teams.cobalt.filter((p) => d.players.includes(p));
+    const pink = tb.teams.pink.filter((p) => d.players.includes(p));
+    if (tb.config.format === 'coop') {
+      if (d.players.length < TABOO_MIN_COOP) {
+        throw new ApiError(409, `Need at least ${TABOO_MIN_COOP} players for Co-op Blitz`);
+      }
+      const order = cryptoShuffle(d.players);
+      tx.update(ref, {
+        status: 'live',
+        'taboo.phase': 'handoff',
+        'taboo.gameNum': (tb.gameNum ?? 0) + 1,
+        'taboo.round': 1,
+        'taboo.turnNumber': 1,
+        'taboo.totalTurns': tb.config.roundsPerTeam,
+        'taboo.activeTeam': 'cobalt',
+        'taboo.activeGiverUid': order[0] ?? null,
+        'taboo.teams': { cobalt: [...d.players], pink: [] },
+        'taboo.teamOrder': { cobalt: order, pink: [] },
+        'taboo.teamCursors': { cobalt: 0, pink: 0 },
+        'taboo.scores': { cobalt: 0, pink: 0 },
+        'taboo.currentCardId': null,
+        'taboo.skipsUsedThisTurn': 0,
+        'taboo.turnEndsAt': null,
+        'taboo.turnLog': [],
+        'taboo.stream': [makeStreamMsg('system', 'system', 'Co-op Blitz started! Get ready.')],
+        'taboo.overtime': false,
+      });
+    } else {
+      if (cobalt.length < 2 || pink.length < 2) {
+        throw new ApiError(409, 'Each team needs at least 2 players to start');
+      }
+      const cOrder = cryptoShuffle(cobalt);
+      const pOrder = cryptoShuffle(pink);
+      tx.update(ref, {
+        status: 'live',
+        'taboo.phase': 'handoff',
+        'taboo.gameNum': (tb.gameNum ?? 0) + 1,
+        'taboo.round': 1,
+        'taboo.turnNumber': 1,
+        'taboo.totalTurns': tb.config.roundsPerTeam * 2,
+        'taboo.activeTeam': 'cobalt',
+        'taboo.activeGiverUid': cOrder[0] ?? null,
+        'taboo.teams': { cobalt, pink },
+        'taboo.teamOrder': { cobalt: cOrder, pink: pOrder },
+        'taboo.teamCursors': { cobalt: 0, pink: 0 },
+        'taboo.scores': { cobalt: 0, pink: 0 },
+        'taboo.currentCardId': null,
+        'taboo.skipsUsedThisTurn': 0,
+        'taboo.turnEndsAt': null,
+        'taboo.turnLog': [],
+        'taboo.stream': [makeStreamMsg('system', 'system', 'Team Battle ready! Team Cobalt goes first.')],
+        'taboo.overtime': false,
+      });
+    }
+  });
+}
+
+export async function tabooBeginTurn(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'handoff') throw new ApiError(409, 'Not waiting to start a turn');
+    if (user.uid !== tb.activeGiverUid && user.uid !== d.createdBy) {
+      throw new ApiError(403, 'Only the clue-giver or host can start this turn');
+    }
+    const drawn = drawTabooCard(tb.config.category, tb.usedCardIds, (m) => randomInt(m));
+    const giverName = tb.activeGiverUid ? (d.names[tb.activeGiverUid] ?? 'Clue-giver') : 'Clue-giver';
+    tx.update(ref, {
+      'taboo.phase': 'live',
+      'taboo.currentCardId': drawn.card.id,
+      'taboo.usedCardIds': drawn.usedCardIds.slice(-180),
+      'taboo.skipsUsedThisTurn': 0,
+      'taboo.turnEndsAt': Date.now() + tb.config.turnSeconds * 1000,
+      'taboo.turnLog': [],
+      'taboo.stream': [makeStreamMsg('system', 'system', `${giverName} is on the clock — go!`)],
+    });
+  });
+}
+
+export async function tabooSubmitClue(user: RequestUser, id: string, rawText: unknown) {
+  const text = cleanText(rawText, TABOO_CLUE_MAX);
+  if (!text) return;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'live') throw new ApiError(409, 'The turn is not live');
+    if (tb.activeGiverUid !== user.uid) throw new ApiError(403, 'Only the clue-giver can send clues');
+    if (tb.turnEndsAt && Date.now() > tb.turnEndsAt + 1000) {
+      tx.update(ref, {
+        'taboo.phase': 'turn_summary',
+        'taboo.turnEndsAt': null,
+        'taboo.currentCardId': null,
+        'taboo.stream': [...(tb.stream ?? []), makeStreamMsg('system', 'system', 'Time’s up!')].slice(-80),
+      });
+      return;
+    }
+    const card = cardById(tb.currentCardId);
+    if (!card) return;
+    const violation = detectTabooViolation(text, card);
+    if (violation) {
+      const drawn = drawTabooCard(tb.config.category, tb.usedCardIds, (m) => randomInt(m));
+      const nextScores = {
+        ...tb.scores,
+        [tb.activeTeam]: Math.max(0, (tb.scores[tb.activeTeam] ?? 0) - 1),
+      };
+      const logEntry = {
+        cardId: card.id,
+        word: card.word,
+        category: card.category,
+        outcome: 'buzzed' as const,
+        byUid: user.uid,
+        reason: 'auto' as const,
+        offendingWord: violation,
+        at: Date.now(),
+      };
+      const msg = makeStreamMsg(
+        'system',
+        'buzz',
+        `BUZZED (−1)! Forbidden word “${violation}” on ${card.word.toUpperCase()}.`
+      );
+      tx.update(ref, {
+        'taboo.scores': nextScores,
+        'taboo.currentCardId': drawn.card.id,
+        'taboo.usedCardIds': drawn.usedCardIds.slice(-180),
+        'taboo.turnLog': [...tb.turnLog, logEntry],
+        'taboo.stream': [...tb.stream, msg].slice(-80),
+      });
+      return;
+    }
+    const msg = makeStreamMsg(user.uid, 'clue', text);
+    tx.update(ref, { 'taboo.stream': [...tb.stream, msg].slice(-80) });
+  });
+}
+
+export async function tabooSubmitGuess(user: RequestUser, id: string, rawText: unknown) {
+  const text = cleanText(rawText, TABOO_GUESS_MAX);
+  if (!text) return;
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'live') throw new ApiError(409, 'The turn is not live');
+    const myTeam = tabooTeamOf(tb, user.uid);
+    if (myTeam !== tb.activeTeam || user.uid === tb.activeGiverUid) {
+      throw new ApiError(403, 'Only the active team’s guessers can guess');
+    }
+    if (tb.turnEndsAt && Date.now() > tb.turnEndsAt + 1000) {
+      tx.update(ref, {
+        'taboo.phase': 'turn_summary',
+        'taboo.turnEndsAt': null,
+        'taboo.currentCardId': null,
+        'taboo.stream': [...(tb.stream ?? []), makeStreamMsg('system', 'system', 'Time’s up!')].slice(-80),
+      });
+      return;
+    }
+    const card = cardById(tb.currentCardId);
+    if (!card) return;
+    const guessMsg = makeStreamMsg(user.uid, 'guess', text);
+    if (matchesTabooAnswer(text, card.word)) {
+      const drawn = drawTabooCard(tb.config.category, tb.usedCardIds, (m) => randomInt(m));
+      const nextScores = {
+        ...tb.scores,
+        [tb.activeTeam]: (tb.scores[tb.activeTeam] ?? 0) + 1,
+      };
+      const logEntry = {
+        cardId: card.id,
+        word: card.word,
+        category: card.category,
+        outcome: 'got' as const,
+        byUid: user.uid,
+        reason: null,
+        offendingWord: null,
+        at: Date.now(),
+      };
+      const hitMsg = makeStreamMsg('system', 'hit', `${d.names[user.uid] ?? 'Player'} nailed ${card.word.toUpperCase()}! (+1)`);
+      tx.update(ref, {
+        'taboo.scores': nextScores,
+        'taboo.currentCardId': drawn.card.id,
+        'taboo.usedCardIds': drawn.usedCardIds.slice(-180),
+        'taboo.turnLog': [...tb.turnLog, logEntry],
+        'taboo.stream': [...tb.stream, guessMsg, hitMsg].slice(-80),
+      });
+      return;
+    }
+    tx.update(ref, { 'taboo.stream': [...tb.stream, guessMsg].slice(-80) });
+  });
+}
+
+export async function tabooSkipCard(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'live') throw new ApiError(409, 'The turn is not live');
+    if (tb.activeGiverUid !== user.uid) throw new ApiError(403, 'Only the clue-giver can skip');
+    if (tb.config.skipLimit > 0 && tb.skipsUsedThisTurn >= tb.config.skipLimit) {
+      throw new ApiError(409, 'No skips left this turn');
+    }
+    const card = cardById(tb.currentCardId);
+    if (!card) return;
+    const drawn = drawTabooCard(tb.config.category, tb.usedCardIds, (m) => randomInt(m));
+    const logEntry = {
+      cardId: card.id,
+      word: card.word,
+      category: card.category,
+      outcome: 'skipped' as const,
+      byUid: user.uid,
+      reason: null,
+      offendingWord: null,
+      at: Date.now(),
+    };
+    const msg = makeStreamMsg('system', 'skip', `Skipped ${card.word.toUpperCase()}.`);
+    tx.update(ref, {
+      'taboo.skipsUsedThisTurn': tb.skipsUsedThisTurn + 1,
+      'taboo.currentCardId': drawn.card.id,
+      'taboo.usedCardIds': drawn.usedCardIds.slice(-180),
+      'taboo.turnLog': [...tb.turnLog, logEntry],
+      'taboo.stream': [...tb.stream, msg].slice(-80),
+    });
+  });
+}
+
+export async function tabooWatcherBuzz(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'live') throw new ApiError(409, 'The turn is not live');
+    if (tb.config.format !== 'teams') throw new ApiError(403, 'No opposing team in Co-op Blitz');
+    const myTeam = tabooTeamOf(tb, user.uid);
+    if (!myTeam || myTeam === tb.activeTeam) throw new ApiError(403, 'Only the opposing team can hit Buzz');
+    const card = cardById(tb.currentCardId);
+    if (!card) return;
+    const drawn = drawTabooCard(tb.config.category, tb.usedCardIds, (m) => randomInt(m));
+    const nextScores = {
+      ...tb.scores,
+      [tb.activeTeam]: Math.max(0, (tb.scores[tb.activeTeam] ?? 0) - 1),
+    };
+    const logEntry = {
+      cardId: card.id,
+      word: card.word,
+      category: card.category,
+      outcome: 'buzzed' as const,
+      byUid: user.uid,
+      reason: 'watcher' as const,
+      offendingWord: null,
+      at: Date.now(),
+    };
+    const msg = makeStreamMsg('system', 'buzz', `${d.names[user.uid] ?? 'Rival'} hit BUZZ (−1) on ${card.word.toUpperCase()}!`);
+    tx.update(ref, {
+      'taboo.scores': nextScores,
+      'taboo.currentCardId': drawn.card.id,
+      'taboo.usedCardIds': drawn.usedCardIds.slice(-180),
+      'taboo.turnLog': [...tb.turnLog, logEntry],
+      'taboo.stream': [...tb.stream, msg].slice(-80),
+    });
+  });
+}
+
+export async function tabooEndTurn(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'live') return;
+    const expired = Boolean(tb.turnEndsAt && Date.now() >= tb.turnEndsAt);
+    if (!expired && user.uid !== tb.activeGiverUid && user.uid !== d.createdBy) {
+      throw new ApiError(403, 'Wait for the clock to finish');
+    }
+    const msg = makeStreamMsg('system', 'system', expired ? 'Time’s up!' : 'Turn ended early.');
+    tx.update(ref, {
+      'taboo.phase': 'turn_summary',
+      'taboo.turnEndsAt': null,
+      'taboo.currentCardId': null,
+      'taboo.stream': [...tb.stream, msg].slice(-80),
+    });
+  });
+}
+
+export async function tabooNextTurn(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    const tb = d.taboo;
+    if (tb.phase !== 'turn_summary') return;
+    if (user.uid !== d.createdBy && user.uid !== tb.activeGiverUid) {
+      throw new ApiError(403, 'Only the host or clue-giver can advance');
+    }
+
+    const nextCursors = {
+      ...tb.teamCursors,
+      [tb.activeTeam]: (tb.teamCursors[tb.activeTeam] ?? 0) + 1,
+    };
+    const nextTurnNumber = tb.turnNumber + 1;
+
+    if (nextTurnNumber > tb.totalTurns) {
+      if (tb.config.format === 'teams' && tb.scores.cobalt === tb.scores.pink && !tb.overtime) {
+        const cOrder = tb.teamOrder.cobalt.filter((p) => d.players.includes(p));
+        const nextGiver = cOrder.length ? cOrder[nextCursors.cobalt % cOrder.length] : null;
+        tx.update(ref, {
+          'taboo.phase': 'handoff',
+          'taboo.overtime': true,
+          'taboo.totalTurns': tb.totalTurns + 2,
+          'taboo.turnNumber': nextTurnNumber,
+          'taboo.round': tb.round + 1,
+          'taboo.activeTeam': 'cobalt',
+          'taboo.activeGiverUid': nextGiver,
+          'taboo.teamCursors': nextCursors,
+          'taboo.turnLog': [],
+          'taboo.stream': [makeStreamMsg('system', 'system', 'DEAD HEAT! Sudden Death overtime — 1 turn each.')],
+        });
+        return;
+      }
+      tx.update(ref, {
+        'taboo.phase': 'match_over',
+        'taboo.teamCursors': nextCursors,
+        'taboo.currentCardId': null,
+        'taboo.turnEndsAt': null,
+      });
+      return;
+    }
+
+    const nextTeam: TabooTeamId = tb.config.format === 'coop' ? 'cobalt' : tb.activeTeam === 'cobalt' ? 'pink' : 'cobalt';
+    const nextRound = tb.config.format === 'coop' ? nextTurnNumber : Math.ceil(nextTurnNumber / 2);
+    const pool = tb.teamOrder[nextTeam].filter((p) => d.players.includes(p));
+    const fallback = tb.teams[nextTeam].filter((p) => d.players.includes(p));
+    const order = pool.length ? pool : fallback;
+    const nextGiver = order.length ? order[nextCursors[nextTeam] % order.length] : null;
+
+    tx.update(ref, {
+      'taboo.phase': 'handoff',
+      'taboo.turnNumber': nextTurnNumber,
+      'taboo.round': nextRound,
+      'taboo.activeTeam': nextTeam,
+      'taboo.activeGiverUid': nextGiver,
+      'taboo.teamCursors': nextCursors,
+      'taboo.turnLog': [],
+      'taboo.currentCardId': null,
+      'taboo.turnEndsAt': null,
+      'taboo.stream': [makeStreamMsg('system', 'system', `Up next: ${nextTeam === 'cobalt' ? 'Team Cobalt' : 'Team Pink'}!`)],
+    });
+  });
+}
+
+export async function tabooKick(user: RequestUser, id: string, targetUid: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can free a seat');
+    if (targetUid === user.uid) return;
+    if (d.taboo.phase !== 'lobby' && d.taboo.phase !== 'match_over') {
+      throw new ApiError(409, 'Wait until the match ends');
+    }
+    tx.update(ref, {
+      players: d.players.filter((p) => p !== targetUid),
+      activePlayers: (d.activePlayers ?? []).filter((p) => p !== targetUid),
+      'taboo.teams': {
+        cobalt: d.taboo.teams.cobalt.filter((p) => p !== targetUid),
+        pink: d.taboo.teams.pink.filter((p) => p !== targetUid),
+      },
+      'taboo.teamOrder': {
+        cobalt: d.taboo.teamOrder.cobalt.filter((p) => p !== targetUid),
+        pink: d.taboo.teamOrder.pink.filter((p) => p !== targetUid),
+      },
+    });
+  });
+}
+
+export async function tabooClaimHost(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'taboo' || !d.taboo) throw new ApiError(404, 'Table not found');
+    mustPlay(d, user.uid);
+    if (d.createdBy === user.uid) return;
+    if ((d.activePlayers ?? []).includes(d.createdBy)) {
+      throw new ApiError(409, 'The host is still at the table');
+    }
+    tx.update(ref, {
+      createdBy: user.uid,
+      'taboo.stream': [...(d.taboo.stream ?? []), makeStreamMsg('system', 'system', `${nameOf(user)} took over as host.`)].slice(-80),
+    });
+  });
+}
+
+export interface TabooLobbySummary {
+  id: string;
+  hostId: string;
+  hostName: string;
+  playersCount: number;
+  maxPlayers: number;
+  format: TabooConfig['format'];
+  category: string;
+  turnSeconds: number;
+  roundsPerTeam: number;
+  hasPasscode: boolean;
+  phase: 'lobby' | 'match_over';
+  createdAt: string;
+}
+
+/** Open Redacted (Taboo) tables for /lobbies. Single-field equality filter so no composite index is required. */
+export async function listOpenTabooLobbies(): Promise<TabooLobbySummary[]> {
+  const snap = await adminDb.collection(PLAYS).where('game', '==', 'taboo').limit(80).get();
+  const cutoff = Date.now() - 3 * 60 * 60 * 1000;
+  const now = Date.now();
+  const out: TabooLobbySummary[] = [];
+
+  for (const doc of snap.docs) {
+    const d = doc.data() as PlayDoc;
+    const tb = d.taboo;
+    if (!tb || d.status === 'done') continue;
+    if (tb.phase !== 'lobby' && tb.phase !== 'match_over') continue;
+    if (!d.players?.length) continue;
+    const createdMs = Date.parse(d.createdAt ?? '');
+    if (Number.isFinite(createdMs) && createdMs < cutoff) continue;
+    if (d.absentClosesAt && now >= d.absentClosesAt && (d.activePlayers?.length ?? 0) === 0) continue;
+
+    out.push({
+      id: doc.id,
+      hostId: d.createdBy,
+      hostName: d.names?.[d.createdBy] ?? 'Host',
+      playersCount: d.players.length,
+      maxPlayers: tb.config.maxPlayers,
+      format: tb.config.format,
+      category: tb.config.category,
+      turnSeconds: tb.config.turnSeconds,
+      roundsPerTeam: tb.config.roundsPerTeam,
+      hasPasscode: Boolean(tb.passcodeHash),
+      phase: tb.phase,
       createdAt: d.createdAt,
     });
   }
@@ -1196,11 +4386,26 @@ export async function duelAgree(user: RequestUser, id: string, raw: unknown) {
 /** The chooser writes the secret, and the asking starts. */
 export async function duelSecret(user: RequestUser, id: string, raw: unknown) {
   const secret = openSecret(raw);
-  await duelTx(user, id, (_d, duel) => {
+  let notifyAsker: string | null = null;
+  await duelTx(user, id, (d, duel) => {
     if (duel.phase !== 'pick') throw new ApiError(409, 'Not the time to pick', { code: 'not_pick' });
     if (duel.chooser !== user.uid) throw new ApiError(403, 'They’re picking this one', { code: 'not_chooser' });
+    if (duel.asker && !(d.activePlayers ?? []).includes(duel.asker)) notifyAsker = duel.asker;
     return { [`secrets.${duel.asker}`]: secret, 'duel.phase': 'play', [`startedAt.${duel.asker}`]: Date.now() };
   });
+  if (notifyAsker) {
+    await enqueueNotification({
+      userId: notifyAsker,
+      type: 'turn-ready',
+      payload: {
+        from: user.uid,
+        fromDisplayName: nameOf(user),
+        playId: id,
+        game: 'asks',
+        summary: `${nameOf(user)} hid a secret — ask your first question!`,
+      },
+    }).catch(() => undefined);
+  }
 }
 
 /**
@@ -1275,7 +4480,7 @@ async function sweepAbsence(id: string, d: PlayDoc) {
   if (Date.now() < d.absentClosesAt) return false;
 
   const ref = adminDb.collection(PLAYS).doc(id);
-  if (d.status === 'open' || d.game === 'imposter') {
+  if (d.status === 'open' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'bomb' || d.game === 'wavelength' || d.game === 'spymaster' || (d.game === 'quiz' && Boolean(d.quizParty))) {
     await ref.update({ status: 'done', absentClosesAt: null });
     return true;
   }
@@ -1307,7 +4512,7 @@ async function sweepClocks(id: string, d: PlayDoc) {
 
 async function maybeFinalize(id: string) {
   const { ref, d } = await load(id);
-  if (d.status === 'done' || d.game === 'imposter') return;
+  if (d.status === 'done' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'bomb' || d.game === 'wavelength' || d.game === 'spymaster' || (d.game === 'quiz' && Boolean(d.quizParty))) return;
   const humans = d.players;
   const needed = d.style === 'pvp' || d.style === 'coop' ? 2 : 1;
   if (humans.length < needed || !humans.every((p) => d.finishedAt[p])) return;
@@ -1315,6 +4520,8 @@ async function maybeFinalize(id: string) {
   const scores: Record<string, number> = {};
   let winner: string | 'draw' | null = null;
   let bot: NonNullable<PlayDoc['result']>['bot'];
+  let quizBotRun: QuizRunRecord | null = null;
+  let connectionsBotSummary: { score: number; solvedCount: number; mistakes: number; won: boolean } | null = null;
 
   if (d.duel?.asker && d.duel.chooser) {
     const log = d.qa?.[d.duel.asker] ?? [];
@@ -1322,13 +4529,47 @@ async function maybeFinalize(id: string) {
     const quit = d.duel.quitter;
     scores[d.duel.asker] = openScore(log);
     scores[d.duel.chooser] = solved ? 0 : log.length;
-    winner = quit ? humans.find((p) => p !== quit) ?? null : solved ? d.duel.asker : d.duel.chooser;
+    winner = quit === null ? 'draw' : quit ? humans.find((p) => p !== quit) ?? null : solved ? d.duel.asker : d.duel.chooser;
   } else if (d.duel) {
     // Left before anyone asked: nobody wins.
     for (const p of humans) scores[p] = 0;
     winner = 'draw';
   } else if (d.game === 'speed') {
     for (const p of humans) scores[p] = speedSolved(d.speed?.log[p] ?? []);
+  } else if (d.game === 'flags' && d.flags) {
+    for (const p of humans) {
+      scores[p] = (d.flags.answers[p] ?? []).reduce((sum, a) => sum + a.points, 0);
+    }
+    if (d.style === 'bot') {
+      const botRun = botFlagRun(d.seed, d.flags, d.bot ?? 'steady');
+      bot = { score: botRun.score };
+    }
+  } else if (d.game === 'outline' && d.outline) {
+    for (const p of humans) {
+      scores[p] = (d.outline.rounds[p] ?? []).reduce((sum, r) => sum + r.points, 0);
+    }
+    if (d.style === 'bot') {
+      const botRun = botOutlineRun(d.seed, d.outline, d.bot ?? 'steady');
+      bot = { score: botRun.score };
+    }
+  } else if (d.game === 'quiz' && d.quiz) {
+    for (const p of humans) {
+      scores[p] = d.quiz.runs[p]?.score ?? 0;
+    }
+    if (d.style === 'bot') {
+      quizBotRun = botQuizRun(d.quiz.deck, quizSeedHash(d.seed), d.quiz.setup.secondsPerQ, d.bot ?? 'steady');
+      bot = { score: quizBotRun.score };
+    }
+  } else if (d.game === 'connections' && d.connections) {
+    const puzzle = connectionsPuzzleById(d.connections.puzzleId) ?? connectionsPuzzleForSeed(d.seed);
+    for (const p of humans) {
+      scores[p] = d.connections.runs[p]?.score ?? 0;
+    }
+    if (d.style === 'bot') {
+      const br = botConnectionsRun(puzzle, d.seed, d.bot ?? 'steady');
+      connectionsBotSummary = { score: br.score, solvedCount: br.solvedCount, mistakes: br.mistakes, won: br.won };
+      bot = { score: br.score };
+    }
   } else if (d.game === 'crossword') {
     const board = makeCrosswordBoard(d.seed);
     if (d.style === 'coop') {
@@ -1367,7 +4608,7 @@ async function maybeFinalize(id: string) {
       const team = [...new Set(humans.flatMap((p) => d.words[p] ?? []))];
       for (const p of humans) scores[p] = scoreOf(team);
     } else for (const p of humans) scores[p] = scoreOf(d.words[p] ?? []);
-    if (d.style === 'bot') {
+    if (d.style === 'bot' && d.game !== 'flags' && d.game !== 'outline' && d.game !== 'quiz' && d.game !== 'connections') {
       const all = solve(makeBoard(d.game, d.seed), await playDictionary());
       const plays = botPlays(d.game, d.seed, d.bot ?? 'steady', all, secondsOf(d.game) ?? 60);
       bot = { score: scoreOf(plays.map((p) => p.word)), words: plays.map((p) => p.word) };
@@ -1380,6 +4621,28 @@ async function maybeFinalize(id: string) {
     const ta = speedTries(d.speed?.log[a] ?? []);
     const tb = speedTries(d.speed?.log[b] ?? []);
     winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : ta !== tb ? (ta < tb ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'flags' && d.flags) {
+    const [a, b] = humans;
+    const tA = (d.flags.answers[a] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    const tB = (d.flags.answers[b] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'outline' && d.outline) {
+    const [a, b] = humans;
+    const gA = (d.outline.rounds[a] ?? []).reduce((s, r) => s + r.guesses.length, 0);
+    const gB = (d.outline.rounds[b] ?? []).reduce((s, r) => s + r.guesses.length, 0);
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : gA !== gB ? (gA < gB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'quiz' && d.quiz) {
+    const [a, b] = humans;
+    const tA = d.quiz.runs[a]?.elapsedMs ?? Number.MAX_SAFE_INTEGER;
+    const tB = d.quiz.runs[b]?.elapsedMs ?? Number.MAX_SAFE_INTEGER;
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'connections' && d.connections) {
+    const [a, b] = humans;
+    const mA = d.connections.runs[a]?.mistakes ?? CONNECTIONS_MAX_MISTAKES;
+    const mB = d.connections.runs[b]?.mistakes ?? CONNECTIONS_MAX_MISTAKES;
+    const tA = d.connections.runs[a]?.elapsedMs ?? Number.MAX_SAFE_INTEGER;
+    const tB = d.connections.runs[b]?.elapsedMs ?? Number.MAX_SAFE_INTEGER;
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : mA !== mB ? (mA < mB ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
   } else if (d.style === 'pvp' && !d.duel) {
     const [a, b] = humans;
     winner = scores[a] === scores[b] ? 'draw' : scores[a] > scores[b] ? a : b;
@@ -1391,7 +4654,10 @@ async function maybeFinalize(id: string) {
   const committed = await adminDb.runTransaction(async (tx) => {
     const cur = (await tx.get(ref)).data() as PlayDoc;
     if (cur.status === 'done') return false;
-    tx.update(ref, { status: 'done', result: { scores, winner, ...(bot ? { bot } : {}) } });
+    const patch: Patch = { status: 'done', result: { scores, winner, ...(bot ? { bot } : {}) } };
+    if (quizBotRun) patch['quiz.botRun'] = quizBotRun;
+    if (connectionsBotSummary) patch['connections.botRun'] = connectionsBotSummary;
+    tx.update(ref, patch);
     return true;
   });
   if (committed && (d.style === 'pvp' || d.style === 'coop')) {
@@ -1404,6 +4670,25 @@ async function maybeFinalize(id: string) {
       winner: d.style === 'pvp' ? winner : null,
       teamScore: d.style === 'coop' ? scores[humans[0]] : undefined,
     }).catch((e) => console.error('pair record failed', e));
+
+    // Ping any player who stepped away so they know the final results are ready.
+    const activeSet = new Set(d.activePlayers ?? []);
+    const awayPlayers = humans.filter((p) => !activeSet.has(p));
+    await Promise.all(
+      awayPlayers.map((to) =>
+        enqueueNotification({
+          userId: to,
+          type: 'match-update',
+          payload: {
+            from: humans.find((p) => p !== to) ?? to,
+            playId: id,
+            game: d.game,
+            title: 'Results are in!',
+            summary: `Your ${d.game === 'asks' ? 'Twenty-One' : d.game} match just wrapped up.`,
+          },
+        }).catch(() => undefined)
+      )
+    );
   }
 }
 
@@ -1413,6 +4698,15 @@ async function maybeFinalize(id: string) {
 export async function readPlay(uid: string, id: string) {
   let { d } = await load(id);
   if (d.status !== 'done' && (await sweepAbsence(id, d))) {
+    d = (await load(id)).d;
+  }
+  if (d.game === 'taboo' && d.taboo && (await sweepTabooTurn(id, d))) {
+    d = (await load(id)).d;
+  }
+  if (d.game === 'quiz' && d.quizParty && (await sweepQuizPartyQuestion(id, d))) {
+    d = (await load(id)).d;
+  }
+  if (d.game === 'bomb' && d.bomb && (await sweepBombTurn(id, d))) {
     d = (await load(id)).d;
   }
   if (d.status === 'live' && (await sweepClocks(id, d))) {
@@ -1518,6 +4812,235 @@ export async function readPlay(uid: string, id: string) {
       chat: imp.chat ?? [],
     };
   }
+  let taboo: TabooClientState | null = null;
+  if (d.game === 'taboo' && d.taboo) {
+    const tb = d.taboo;
+    const myTeam = tabooTeamOf(tb, uid);
+    const myRole: TabooClientState['myRole'] = !d.players.includes(uid)
+      ? null
+      : tb.phase === 'live' || tb.phase === 'handoff'
+        ? tb.activeGiverUid === uid
+          ? 'giver'
+          : myTeam === tb.activeTeam
+            ? 'guesser'
+            : 'watcher'
+        : null;
+    const card = cardById(tb.currentCardId);
+    const showCard = Boolean(card && tb.phase === 'live' && (myRole === 'giver' || myRole === 'watcher'));
+    taboo = {
+      phase: tb.phase,
+      config: tb.config,
+      hasPasscode: Boolean(tb.passcodeHash),
+      gameNum: tb.gameNum,
+      round: tb.round,
+      totalTurns: tb.totalTurns,
+      turnNumber: tb.turnNumber,
+      activeTeam: tb.activeTeam,
+      activeGiverUid: tb.activeGiverUid,
+      teams: tb.teams,
+      scores: tb.scores,
+      myTeam,
+      myRole,
+      // Strictly strip secret word and forbidden words for guessers during 'live'!
+      currentCard: showCard ? card : null,
+      currentCardMeta: card ? { category: card.category, difficulty: card.difficulty } : null,
+      skipsUsedThisTurn: tb.skipsUsedThisTurn,
+      turnEndsAt: tb.turnEndsAt,
+      turnLog: tb.turnLog,
+      stream: tb.stream,
+      overtime: tb.overtime,
+    };
+  }
+  let quiz: QuizClientState | null = null;
+  if (d.game === 'quiz' && d.quiz) {
+    const rivalId = other;
+    const rivalFull = rivalId ? (d.quiz.runs[rivalId] ?? null) : null;
+    quiz = {
+      setup: d.quiz.setup,
+      deck: d.quiz.deck,
+      myRun: d.quiz.runs[uid] ?? null,
+      myStartedAt: d.startedAt[uid] ?? null,
+      rivalId,
+      rivalProgress: rivalId
+        ? {
+            answered: rivalFull?.answers.length ?? 0,
+            score: rivalFull?.score ?? 0,
+            done: Boolean(d.finishedAt[rivalId]),
+          }
+        : null,
+      rivalRun: done || meDone ? rivalFull : null,
+      botRun: done ? (d.quiz.botRun ?? null) : null,
+    };
+  }
+  let quizParty: QuizPartyClientState | null = null;
+  if (d.game === 'quiz' && d.quizParty) {
+    const qp = d.quizParty;
+    const qObj = qp.phase === 'question' || qp.phase === 'reveal' ? quizQuestionById(qp.deck[qp.questionIndex]) : null;
+    let optionCounts: [number, number, number, number] | null = null;
+    if (qp.phase === 'reveal') {
+      const countsArr: [number, number, number, number] = [0, 0, 0, 0];
+      for (const ans of Object.values(qp.answers ?? {})) {
+        if (ans.choiceIndex >= 0 && ans.choiceIndex <= 3) countsArr[ans.choiceIndex] += 1;
+      }
+      optionCounts = countsArr;
+    }
+    const uidHash = quizSeedHash(`${id}:${qp.round}:${qp.questionIndex}:${uid}`);
+    quizParty = {
+      phase: qp.phase,
+      round: qp.round,
+      setup: qp.setup,
+      questionIndex: qp.questionIndex,
+      totalQuestions: qp.deck.length || qp.setup.count,
+      questionEndsAt: qp.questionEndsAt,
+      revealEndsAt: qp.revealEndsAt,
+      isPublic: qp.isPublic,
+      requiresPasscode: Boolean(qp.passcodeHash),
+      players: qp.players,
+      answeredUids: Object.keys(qp.answers ?? {}),
+      myAnswer: qp.answers?.[uid] ?? null,
+      // Strict projection: never leak answerIndex or quip during 'question'!
+      currentQuestion: qObj
+        ? qp.phase === 'reveal'
+          ? {
+              id: qObj.id,
+              category: qObj.category,
+              prompt: qObj.prompt,
+              options: qObj.options,
+              difficulty: qObj.difficulty,
+              answerIndex: qObj.answerIndex,
+              quip: qObj.quip,
+            }
+          : {
+              id: qObj.id,
+              category: qObj.category,
+              prompt: qObj.prompt,
+              options: qObj.options,
+              difficulty: qObj.difficulty,
+            }
+        : null,
+      optionCounts,
+      revealAnswers: qp.phase === 'reveal' ? qp.answers : null,
+      fiftyFiftySeed: uidHash,
+      myRedacted: qp.fiftyBlots?.[uid] ?? null,
+    };
+  }
+  let bomb: BombClientState | null = null;
+  if (d.game === 'bomb' && d.bomb) {
+    const b = d.bomb;
+    bomb = {
+      phase: b.phase,
+      round: b.round,
+      config: b.config,
+      hasPasscode: Boolean(b.passcodeHash),
+      turnOrder: b.turnOrder,
+      activeUid: b.activeUid,
+      turnNumber: b.turnNumber,
+      syllable: b.syllable,
+      tier: b.tier,
+      fuseMs: b.fuseMs,
+      turnEndsAt: b.turnEndsAt,
+      consecutiveFails: b.consecutiveFails,
+      usedWordsCount: b.usedWords.length,
+      recentWords: b.usedWords.slice(-12),
+      players: b.players,
+      winnerUid: b.winnerUid,
+      feed: b.feed,
+      startedAt: b.startedAt,
+      finishedAt: b.finishedAt,
+    };
+  }
+  let connections: ConnectionsClientState | null = null;
+  if (d.game === 'connections' && d.connections) {
+    const puzzle = connectionsPuzzleById(d.connections.puzzleId) ?? connectionsPuzzleForSeed(d.seed);
+    const myRun = d.connections.runs[uid] ?? null;
+    const rivalId = other;
+    const rivalFull = rivalId ? (d.connections.runs[rivalId] ?? null) : null;
+    const solvedSet = new Set(myRun?.solvedTiers ?? []);
+    // Strict anti-cheat: only reveal unsolved category titles/words after done or meDone!
+    const visibleGroups =
+      done || meDone
+        ? puzzle.groups
+        : puzzle.groups.filter((g) => solvedSet.has(g.tier));
+    connections = {
+      puzzleId: puzzle.id,
+      puzzleTitle: puzzle.title,
+      tiles: shuffledTilesForPuzzle(puzzle, d.seed),
+      solvedGroups: visibleGroups,
+      myRun,
+      myStartedAt: d.startedAt[uid] ?? null,
+      rivalId,
+      rivalProgress: rivalId
+        ? {
+            solved: rivalFull?.solvedTiers.length ?? 0,
+            mistakes: rivalFull?.mistakes ?? 0,
+            score: rivalFull?.score ?? 0,
+            done: Boolean(d.finishedAt[rivalId]),
+          }
+        : null,
+      rivalRun: done || meDone ? rivalFull : null,
+      botRun: done ? (d.connections.botRun ?? null) : null,
+    };
+  }
+  let wavelength: WavelengthClientState | null = null;
+  if (d.game === 'wavelength' && d.wavelength) {
+    const wl = d.wavelength;
+    const isPsychic = wl.psychicUid === uid;
+    const revealed = wl.phase === 'reveal' || wl.phase === 'podium';
+    wavelength = {
+      phase: wl.phase,
+      gameNum: wl.gameNum,
+      round: wl.round,
+      config: wl.config,
+      hasPasscode: Boolean(wl.passcodeHash),
+      psychicUid: wl.psychicUid,
+      card: wavelengthCardById(wl.currentCardId),
+      // Strict anti-cheat: never leak hidden target to non-Psychics before reveal!
+      target: revealed || isPsychic ? wl.target : null,
+      clue: wl.clue,
+      redrewThisTurn: wl.redrewThisTurn,
+      lockedUids: Object.keys(wl.guesses ?? {}),
+      myGuess: wl.guesses?.[uid] ?? null,
+      guesses: revealed ? wl.guesses : null,
+      scores: wl.scores,
+      lastRound: wl.lastRound,
+      history: wl.history ?? [],
+    };
+  }
+  let spymaster: SpyClientState | null = null;
+  if (d.game === 'spymaster' && d.spymaster) {
+    const sp = d.spymaster;
+    const myTeam = spyTeamOf(sp, uid);
+    const isChief = Boolean(myTeam && sp.chiefs[myTeam] === uid);
+    const showAll = isChief || sp.phase === 'over';
+    spymaster = {
+      phase: sp.phase,
+      gameNum: sp.gameNum,
+      config: sp.config,
+      hasPasscode: Boolean(sp.passcodeHash),
+      teams: sp.teams,
+      chiefs: sp.chiefs,
+      // Strict anti-cheat: strip unrevealed card roles from Reporters & spectators until Chief/game-over!
+      cards: (sp.cards ?? []).map((c) => ({
+        word: c.word,
+        role: c.revealed || showAll ? c.role : null,
+        revealed: c.revealed,
+        revealedBy: c.revealedBy ?? null,
+      })),
+      startingTeam: sp.startingTeam,
+      activeTeam: sp.activeTeam,
+      currentClue: sp.currentClue,
+      guessesMade: sp.guessesMade,
+      guessesRemaining: sp.guessesRemaining,
+      remaining: sp.remaining,
+      coopTurnsLeft: sp.coopTurnsLeft,
+      marks: sp.marks ?? {},
+      winner: sp.winner,
+      endReason: sp.endReason,
+      log: sp.log ?? [],
+      myTeam,
+      isChief,
+    };
+  }
   return {
     id,
     game: d.game,
@@ -1528,6 +5051,13 @@ export async function readPlay(uid: string, id: string) {
     cwChat: d.game === 'crossword' ? (d.cwChat ?? []) : [],
     cwBreakdowns,
     imposter,
+    taboo,
+    quiz,
+    quizParty,
+    bomb,
+    connections,
+    wavelength,
+    spymaster,
     /** Open round: every question both ways (each side answers the other's). */
     qa: open ? (d.qa ?? {}) : {},
     /** Open round: what I wrote for the other player to find, so I can answer. */
@@ -1566,6 +5096,42 @@ export async function readPlay(uid: string, id: string) {
     next: d.next ?? null,
     /** Speed versus: clock, letters, and each log (tries per word; no words in it). */
     speed: d.speed ?? null,
+    /** Flag Dash: setup and answers (rival answers stripped until done/meDone). */
+    flags: d.game === 'flags' && d.flags
+      ? {
+          region: d.flags.region,
+          inputMode: d.flags.inputMode,
+          count: d.flags.count,
+          answers: Object.fromEntries(
+            Object.entries(d.flags.answers ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone ? list : [],
+            ])
+          ),
+          answerCounts: Object.fromEntries(
+            Object.entries(d.flags.answers ?? {}).map(([p, list]) => [p, list.length])
+          ),
+        }
+      : null,
+    /** Borderline: setup and rounds (rival rounds stripped until done/meDone). */
+    outline: d.game === 'outline' && d.outline
+      ? {
+          region: d.outline.region,
+          count: d.outline.count,
+          rounds: Object.fromEntries(
+            Object.entries(d.outline.rounds ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone ? list : [],
+            ])
+          ),
+          completedCounts: Object.fromEntries(
+            Object.entries(d.outline.rounds ?? {}).map(([p, list]) => [
+              p,
+              list.filter((r) => r.solved || r.guesses.length >= OUTLINE_MAX_TRIES).length,
+            ])
+          ),
+        }
+      : null,
   };
 }
 
@@ -1585,6 +5151,9 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
     variant: d.variant,
     crosswordVariant: d.crosswordVariant,
     speed: d.speed ? { min: d.speed.min, letters: d.speed.letters, ...(d.speed.difficulty ? { difficulty: d.speed.difficulty } : {}) } : null,
+    flags: d.flags ? { region: d.flags.region, inputMode: d.flags.inputMode, count: d.flags.count } : null,
+    outline: d.outline ? { region: d.outline.region, count: d.outline.count } : null,
+    quiz: d.quiz ? d.quiz.setup : null,
   });
   await ref.update({ rematchId: newId });
   return newId;

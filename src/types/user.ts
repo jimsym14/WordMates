@@ -1,4 +1,5 @@
 import type { FieldValue, Timestamp } from 'firebase/firestore';
+import type { NotificationPrefs } from '@/lib/notifications/prefs';
 
 export type AuthProviderType = 'guest' | 'google' | 'password';
 
@@ -10,6 +11,7 @@ export interface UserPreferences {
   language: UserLanguage;
   theme: UserThemePreference;
   colorStyle?: UserColorStyle;
+  notifications?: NotificationPrefs;
 }
 
 export interface UserProfile {

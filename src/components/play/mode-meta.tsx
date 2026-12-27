@@ -1,7 +1,7 @@
 'use client';
 
 import type { CSSProperties } from 'react';
-import { Drama, Grid2x2, Grid3x3, HelpCircle, MessageCircleQuestion, Puzzle, Route, Shuffle, Zap, type LucideIcon } from 'lucide-react';
+import { Ban, Drama, Flag, Flame, Globe2, Grid2x2, Grid3x3, HelpCircle, KeyRound, LayoutGrid, MessageCircleQuestion, Puzzle, Radio, Route, Shuffle, Sparkles, Zap, type LucideIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 
@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
  * Keys: 'classic', 'speed', the word games ('rack', 'trail', 'splice', 'asks'),
  * and 'anything' (Twenty-One played as a chat).
  */
-export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything' | 'crossword' | 'imposter';
+export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything' | 'crossword' | 'imposter' | 'taboo' | 'flags' | 'outline' | 'quiz' | 'bomb' | 'connections' | 'wavelength' | 'spymaster';
 
 export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: string; tint: string; dot: string }> = {
   classic: { name: 'Classic', Icon: Grid3x3, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
@@ -25,8 +25,16 @@ export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: 
   anything: { name: 'Anything', Icon: MessageCircleQuestion, band: 'bg-ink text-paper', tint: 'bg-ink/[0.05]', dot: 'hsl(var(--ink))' },
   crossword: { name: 'Crossword', Icon: Grid2x2, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
   imposter: { name: 'Imposter', Icon: Drama, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
+  taboo: { name: 'Redacted', Icon: Ban, band: 'bg-sun text-on-sun', tint: 'bg-sun/15', dot: 'hsl(var(--sun))' },
+  flags: { name: 'Flag Dash', Icon: Flag, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
+  outline: { name: 'Borderline', Icon: Globe2, band: 'bg-kelly text-on-kelly', tint: 'bg-kelly/10', dot: 'hsl(var(--kelly))' },
+  quiz: { name: 'Pop Press', Icon: Sparkles, band: 'bg-pink text-on-pink', tint: 'bg-pink/10', dot: 'hsl(var(--pink))' },
+  bomb: { name: 'Hot Type', Icon: Flame, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
+  connections: { name: 'Headlines', Icon: LayoutGrid, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
+  wavelength: { name: 'Dial In', Icon: Radio, band: 'bg-sun text-on-sun', tint: 'bg-sun/15', dot: 'hsl(var(--sun))' },
+  spymaster: { name: 'Press Desk', Icon: KeyRound, band: 'bg-kelly text-on-kelly', tint: 'bg-kelly/10', dot: 'hsl(var(--kelly))' },
 };
-export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything', 'crossword', 'imposter'];
+export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything', 'crossword', 'imposter', 'taboo', 'flags', 'outline', 'quiz', 'bomb', 'connections', 'wavelength', 'spymaster'];
 export const modeMeta = (k: string) => MODE_META[(k in MODE_META ? k : 'classic') as ModeKey];
 
 /** A thumbnail of each game's board, drawn small. Decorative. */
@@ -118,6 +126,100 @@ export function ModeArt({ mode, className }: { mode: ModeKey; className?: string
         <span className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper font-display text-xs font-black text-ink">C</span>
         <span className="-rotate-6 grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-tomato font-display text-xs font-black text-on-tomato shadow-[1.5px_1.5px_0_hsl(var(--ink))]">?</span>
         <span className="grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink bg-paper font-display text-xs font-black text-ink">C</span>
+      </span>
+    );
+  if (mode === 'taboo')
+    return (
+      <span className={cn(wrap, 'flex w-16 flex-col gap-[3px] rounded-[5px] border-[1.5px] border-ink bg-paper p-[4px] shadow-[1.5px_1.5px_0_hsl(var(--ink))]')} aria-hidden>
+        <span className="rounded-[2px] bg-sun px-1 text-center font-display text-[0.52rem] font-black leading-[0.8rem] text-on-sun">WORD</span>
+        <span className="h-[4px] w-full rounded-[1px] bg-ink" />
+        <span className="h-[4px] w-4/5 rounded-[1px] bg-ink/85" />
+        <span className="h-[4px] w-11/12 rounded-[1px] bg-ink/75" />
+      </span>
+    );
+  if (mode === 'flags')
+    return (
+      <span className={cn(wrap, 'relative flex items-center gap-1.5')} aria-hidden>
+        <span className="grid h-8 w-12 grid-cols-3 overflow-hidden rounded-[4px] border-[1.5px] border-ink shadow-[1.5px_1.5px_0_hsl(var(--ink))]">
+          <span className="bg-cobalt" />
+          <span className="bg-paper" />
+          <span className="bg-tomato" />
+        </span>
+        <span className="-rotate-6 rounded-[4px] border-[1.5px] border-ink bg-kelly px-1 font-display text-[0.6rem] font-black leading-[1.1rem] text-on-kelly shadow-[1px_1px_0_hsl(var(--ink))]">
+          +200
+        </span>
+      </span>
+    );
+  if (mode === 'outline')
+    return (
+      <span className={cn(wrap, 'relative flex items-center gap-1')} aria-hidden>
+        <span className="grid h-9 w-12 place-items-center rounded-[5px] border-[1.5px] border-ink bg-paper shadow-[1.5px_1.5px_0_hsl(var(--ink))]">
+          <svg viewBox="0 0 36 30" className="h-6 w-8 fill-kelly stroke-ink" strokeWidth="1.5">
+            <path d="M10 4 L22 5 L28 11 L24 17 L27 24 L19 26 L12 20 L6 16 L8 9 Z" />
+          </svg>
+        </span>
+        <span className="rotate-6 rounded-[4px] border-[1.5px] border-ink bg-sun px-1 font-display text-[0.58rem] font-black leading-[1rem] text-on-sun shadow-[1px_1px_0_hsl(var(--ink))]">
+          ↗NE
+        </span>
+      </span>
+    );
+  if (mode === 'quiz')
+    return (
+      <span className={cn(wrap, 'relative flex items-center gap-1')} aria-hidden>
+        <span className="grid h-9 w-12 grid-cols-2 gap-[3px] rounded-[5px] border-[1.5px] border-ink bg-paper p-[4px] shadow-[1.5px_1.5px_0_hsl(var(--ink))]">
+          <span className="rounded-[2px] border border-ink/50 bg-card" />
+          <span className="rounded-[2px] border border-ink bg-kelly" />
+          <span className="rounded-[2px] border border-ink/50 bg-card" />
+          <span className="rounded-[2px] border border-ink/50 bg-ink/80" />
+        </span>
+        <span className="-rotate-6 rounded-[4px] border-[1.5px] border-ink bg-sun px-1 font-display text-[0.58rem] font-black leading-[1rem] text-on-sun shadow-[1px_1px_0_hsl(var(--ink))]">
+          2×
+        </span>
+      </span>
+    );
+  if (mode === 'bomb')
+    return (
+      <span className={cn(wrap, 'relative flex flex-col items-center gap-[3px]')} aria-hidden>
+        <span className="flex items-center gap-1">
+          <span className="-rotate-3 rounded-[4px] border-[1.5px] border-ink bg-ink px-1.5 py-0.5 font-display text-[0.62rem] font-black tracking-widest text-paper shadow-[1.5px_1.5px_0_hsl(var(--tomato))]">
+            STR
+          </span>
+          <span className="rotate-6 rounded-[4px] border-[1.5px] border-ink bg-tomato px-1 font-display text-[0.55rem] font-black leading-[1rem] text-on-tomato">
+            6s
+          </span>
+        </span>
+        <span className="flex gap-[3px]">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="h-[6px] w-[6px] rounded-full border border-ink bg-tomato" />
+          ))}
+        </span>
+      </span>
+    );
+  if (mode === 'connections')
+    return (
+      <span className={cn(wrap, 'flex w-14 flex-col gap-[3px]')} aria-hidden>
+        {[0, 1, 2, 3].map((tier) => (
+          <span key={tier} className={cn(`game-band-${tier}`, 'h-[7px] w-full rounded-[2px] border-[1.5px]')} />
+        ))}
+      </span>
+    );
+  if (mode === 'wavelength')
+    return (
+      <span className={cn(wrap, 'flex items-center')} aria-hidden>
+        <svg viewBox="0 0 64 38" className="h-9 w-16">
+          <path d="M6 32 A26 26 0 0 1 58 32 Z" fill="hsl(var(--paper-sunk))" stroke="hsl(var(--ink))" strokeWidth="2.5" />
+          <path d="M32 32 L40 7 A26 26 0 0 1 52 16 Z" fill="hsl(var(--kelly))" />
+          <line x1="32" y1="32" x2="45" y2="12" stroke="hsl(var(--tomato))" strokeWidth="3" strokeLinecap="round" />
+          <circle cx="32" cy="32" r="4.5" fill="hsl(var(--ink))" />
+        </svg>
+      </span>
+    );
+  if (mode === 'spymaster')
+    return (
+      <span className={cn(wrap, 'grid grid-cols-3 gap-[2px] rounded-[4px] border-[1.5px] border-ink bg-paper p-[3px] shadow-[1.5px_1.5px_0_hsl(var(--ink))]')} aria-hidden>
+        {(['bg-cobalt', 'bg-paper-sunk', 'bg-pink', 'bg-paper-sunk', 'bg-tomato', 'bg-cobalt', 'bg-pink', 'bg-cobalt', 'bg-paper-sunk'] as const).map((cls, i) => (
+          <span key={i} className={cn('h-2.5 w-3 rounded-[2px] border border-ink/40', cls)} />
+        ))}
       </span>
     );
   return (

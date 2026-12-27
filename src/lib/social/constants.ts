@@ -22,5 +22,13 @@ export type ChatScope = (typeof CHAT_SCOPES)[number];
 export const MAX_FRIEND_REQUEST_MESSAGE_LENGTH = 280;
 export const MAX_CHAT_MESSAGE_LENGTH = 1000;
 
-export const NOTIFICATION_TYPES = ['chat-entry', 'friend-request', 'friend-accept', 'game-invite', 'pack-gift'] as const;
+export const NOTIFICATION_TYPES = [
+  'chat-entry',
+  'friend-request',
+  'friend-accept',
+  'game-invite',
+  'pack-gift',
+  'turn-ready',
+  'match-update',
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];

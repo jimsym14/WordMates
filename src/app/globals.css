@@ -58,6 +58,23 @@
     --game-correct: var(--tile-correct);
     --game-correct-foreground: var(--tile-correct-ink);
 
+    /* Shared Game Surface Language (override globally here or per theme in src/lib/themes.ts) */
+    --game-stage-pad: 1rem;
+    --game-stage-gap: 0.875rem;
+    --game-stage-radius: 0.75rem;
+    --game-panel-radius: 0.625rem;
+    --game-tile-radius: 0.625rem;
+    --game-border-w: 2px;
+    --game-hud-gap: 0.5rem;
+    --game-band-0: var(--sun);
+    --game-on-band-0: var(--on-sun);
+    --game-band-1: var(--kelly);
+    --game-on-band-1: var(--on-kelly);
+    --game-band-2: var(--cobalt);
+    --game-on-band-2: var(--on-cobalt);
+    --game-band-3: var(--pink);
+    --game-on-band-3: var(--on-pink);
+
     /* Print shadow (misregistration offset) */
     --press: 3px;
     --shadow-ink: hsl(var(--ink));
@@ -501,6 +518,89 @@
     border-radius: 0.375rem;
     box-shadow: 4px 4px 0 var(--shadow-ink);
   }
+
+  /* ── Shared Game Surface Language (flows through every theme & board paper) ── */
+  .game-stage {
+    padding: var(--game-stage-pad);
+    border-radius: var(--game-stage-radius);
+  }
+  .game-panel {
+    background: hsl(var(--card));
+    color: hsl(var(--card-foreground));
+    border: var(--game-border-w) solid hsl(var(--line));
+    border-radius: var(--game-panel-radius);
+  }
+  .game-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    padding: 0.2rem 0.625rem;
+    border: 1.5px solid hsl(var(--line));
+    border-radius: 9999px;
+    background: hsl(var(--paper-raised));
+    color: hsl(var(--ink));
+    font-size: 0.72rem;
+    font-weight: 800;
+    line-height: 1.25;
+  }
+  .game-clock-track {
+    position: relative;
+    height: 0.75rem;
+    overflow: hidden;
+    border: var(--game-border-w) solid hsl(var(--line));
+    border-radius: 9999px;
+    background: hsl(var(--paper-sunk));
+  }
+  .game-clock-fill {
+    height: 100%;
+    transition: width 100ms linear, background-color 150ms ease;
+  }
+  .game-clock-fill[data-urgent='true'] {
+    background-color: hsl(var(--tomato));
+  }
+  .game-tile {
+    background: hsl(var(--paper-raised));
+    color: hsl(var(--ink));
+    border: var(--game-border-w) solid hsl(var(--line));
+    border-radius: var(--game-tile-radius);
+    box-shadow: 0 3px 0 var(--shadow-ink);
+    transition: transform 120ms cubic-bezier(.34,1.56,.64,1), box-shadow 120ms ease, background-color 150ms ease, color 150ms ease, opacity 150ms ease;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .game-tile:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow: 0 1px 0 var(--shadow-ink);
+  }
+  .game-tile[data-selected='true'] {
+    background: hsl(var(--ink));
+    color: hsl(var(--on-ink));
+    transform: translateY(-1px);
+  }
+  .game-tile[data-eliminated='true'] {
+    opacity: 0.45;
+    box-shadow: none;
+  }
+  .game-band-0 {
+    background: hsl(var(--game-band-0));
+    color: hsl(var(--game-on-band-0));
+    border-color: hsl(var(--line));
+  }
+  .game-band-1 {
+    background: hsl(var(--game-band-1));
+    color: hsl(var(--game-on-band-1));
+    border-color: hsl(var(--line));
+  }
+  .game-band-2 {
+    background: hsl(var(--game-band-2));
+    color: hsl(var(--game-on-band-2));
+    border-color: hsl(var(--line));
+  }
+  .game-band-3 {
+    background: hsl(var(--game-band-3));
+    color: hsl(var(--game-on-band-3));
+    border-color: hsl(var(--line));
+  }
 }
 
 @layer utilities {
@@ -676,6 +776,17 @@
 }
 
 /* Skins sit outside @layer so they win over the component defaults. */
+/* Monochrome group-band patterns so Black & White theme keeps all 4 tiers distinguishable */
+html.theme-mono .game-band-1 {
+  background-image: repeating-linear-gradient(-45deg, transparent 0 6px, hsl(var(--ink) / 0.14) 6px 8px);
+}
+html.theme-mono .game-band-2 {
+  background-image: repeating-linear-gradient(45deg, transparent 0 5px, hsl(var(--paper) / 0.22) 5px 7px);
+}
+html.theme-mono .game-band-3 {
+  background-image: radial-gradient(hsl(var(--paper) / 0.22) 1.2px, transparent 1.4px);
+  background-size: 8px 8px;
+}
 /* ── Tile skins (html.tiles-*) ───────────────────────────────────────── */
 html.tiles-letterpress .tile { border-radius: 2px; border-width: 2.5px; font-variation-settings: 'SOFT' 0, 'WONK' 0, 'opsz' 144; }
 html.tiles-letterpress .tile[data-state] { box-shadow: inset 0 -4px 0 hsl(0 0% 0% / 0.18), 2px 2px 0 var(--shadow-ink); }

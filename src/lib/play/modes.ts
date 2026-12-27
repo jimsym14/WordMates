@@ -9,8 +9,8 @@
  */
 
 export type WordGameId = 'rack' | 'trail' | 'splice' | 'asks' | 'crossword';
-/** Everything a play document can hold: the word games, Speed against a friend, and Imposter party tables. */
-export type PlayGameId = WordGameId | 'speed' | 'imposter';
+/** Everything a play document can hold: the word games, Speed against a friend, Imposter, Redacted, Flag Dash, Borderline, Pop Press, Hot Type, Headlines, Dial In, and Press Desk. */
+export type PlayGameId = WordGameId | 'speed' | 'imposter' | 'taboo' | 'flags' | 'outline' | 'quiz' | 'bomb' | 'connections' | 'wavelength' | 'spymaster';
 export type PlayStyle = 'solo' | 'bot' | 'pvp' | 'coop' | 'party';
 export type BotLevel = 'easy' | 'steady' | 'sharp';
 
@@ -81,9 +81,9 @@ export const WORD_GAMES: WordGameDef[] = [
 
 export const WORD_GAME_BY_ID = new Map<string, WordGameDef>(WORD_GAMES.map((g) => [g.id, g]));
 
-/** Display name for any play game id ('speed' and 'imposter' included). */
+/** Display name for any play game id ('speed', 'imposter', 'taboo', 'flags', 'outline', 'quiz', 'bomb', 'connections', 'wavelength', and 'spymaster' included). */
 export const playGameName = (id: string) =>
-  id === 'speed' ? 'Speed' : id === 'imposter' ? 'Imposter' : (WORD_GAME_BY_ID.get(id)?.name ?? id);
+  id === 'speed' ? 'Speed' : id === 'imposter' ? 'Imposter' : id === 'taboo' ? 'Redacted' : id === 'flags' ? 'Flag Dash' : id === 'outline' ? 'Borderline' : id === 'quiz' ? 'Pop Press' : id === 'bomb' ? 'Hot Type' : id === 'connections' ? 'Headlines' : id === 'wavelength' ? 'Dial In' : id === 'spymaster' ? 'Press Desk' : (WORD_GAME_BY_ID.get(id)?.name ?? id);
 
 export const isWordGameId = (v: unknown): v is WordGameId => typeof v === 'string' && WORD_GAME_BY_ID.has(v as WordGameId);
 

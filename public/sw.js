@@ -33,6 +33,17 @@ self.addEventListener('notificationclick', (event) => {
       await open.focus();
       // The home page target means "just bring the app up": don't yank someone out of a game.
       if (target.pathname !== '/' && open.url !== target.href) {
+        let openPath = '/';
+        try {
+          openPath = new URL(open.url).pathname;
+        } catch {
+          openPath = '/';
+        }
+        const inActiveGame = /^\/(game|play|speed|daily)(\/|$)/.test(openPath);
+        if (inActiveGame && target.pathname !== openPath) {
+          open.postMessage({ type: 'wm:navigate-prompt', url: target.href });
+          return;
+        }
         await open.navigate(target.href).catch(() => self.clients.openWindow(target.href));
       }
     })()

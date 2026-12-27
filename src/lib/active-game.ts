@@ -18,6 +18,15 @@ export type ActiveGame = {
 
 const KEY = 'wm:active-game';
 const SNOOZE = 'wm:active-game:snoozed';
+export const ACTIVE_GAME_EVENT = 'wm:active-game-change';
+
+const emitChange = () => {
+  try {
+    window.dispatchEvent(new Event(ACTIVE_GAME_EVENT));
+  } catch {
+    /* ignore */
+  }
+};
 
 export function readActiveGame(): ActiveGame | null {
   try {
@@ -35,6 +44,7 @@ export function rememberActiveGame(g: Omit<ActiveGame, 'at'>) {
   try {
     window.localStorage.setItem(KEY, JSON.stringify({ ...g, at: Date.now() }));
     window.sessionStorage.removeItem(SNOOZE);
+    emitChange();
   } catch {
     /* storage blocked */
   }
@@ -43,7 +53,10 @@ export function rememberActiveGame(g: Omit<ActiveGame, 'at'>) {
 export function forgetActiveGame(id?: string) {
   try {
     const cur = readActiveGame();
-    if (!id || cur?.id === id) window.localStorage.removeItem(KEY);
+    if (!id || cur?.id === id) {
+      window.localStorage.removeItem(KEY);
+      emitChange();
+    }
   } catch {
     /* storage blocked */
   }
@@ -53,6 +66,7 @@ export function forgetActiveGame(id?: string) {
 export const snoozeActiveGame = (id: string) => {
   try {
     window.sessionStorage.setItem(SNOOZE, id);
+    emitChange();
   } catch {
     /* storage blocked */
   }

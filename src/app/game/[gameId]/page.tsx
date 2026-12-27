@@ -30,6 +30,8 @@ import { ChatDock } from '@/components/chat-dock';
 import { useGameDock } from '@/components/dock/corner-dock';
 import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
 import { ABSENCE_GRACE_MINUTES, GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dialog';
+import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
+import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { PlayerName } from '@/components/profile/player-name';
 import { isGuestProfile } from '@/types/user';
 import type { ChatAvailability, ChatContextDescriptor } from '@/types/social';
@@ -126,6 +128,7 @@ export default function GamePage() {
   const [disconnectCountdown, setDisconnectCountdown] = useState<number | null>(null);
   const [isEndMatchDialogOpen, setIsEndMatchDialogOpen] = useState(false);
   const [leaveSoloOpen, setLeaveSoloOpen] = useState(false);
+  const [leaveMpOpen, setLeaveMpOpen] = useState(false);
   const [leavingSolo, setLeavingSolo] = useState(false);
   const givingUpRef = useRef(false);
   const [showVoteAnnouncement, setShowVoteAnnouncement] = useState(false);
@@ -146,7 +149,7 @@ export default function GamePage() {
   const previousVoteCountRef = useRef(0);
 
   const gameId = params?.gameId ? String(params.gameId) : '';
-  const { activePlayers: realtimePlayers, loading: presenceLoading } = useGamePresence(gameId);
+  const { activePlayers: realtimePlayers, connected: presenceConnected, loading: presenceLoading } = useGamePresence(gameId);
   const isMultiplayer = game?.gameType === 'multiplayer';
   const { broadcastTyping, clearTyping, peerTyping } = useGameTyping(gameId, Boolean(isMultiplayer));
   const guest = profile ? isGuestProfile(profile) : false;
@@ -305,8 +308,10 @@ export default function GamePage() {
 
     void register();
     window.addEventListener('beforeunload', unregister);
+    window.addEventListener('pagehide', unregister);
     return () => {
       window.removeEventListener('beforeunload', unregister);
+      window.removeEventListener('pagehide', unregister);
       unregister();
     };
   }, [db, gameId, isPlayer, userId]);
@@ -413,11 +418,17 @@ export default function GamePage() {
       disconnectHandledRef.current = true;
       clearDisconnect();
       try {
+        const connectedUid = all.find((id) => online.has(id)) ?? null;
+        const winnerName = connectedUid ? formatPlayerLabel(connectedUid) : null;
+        const missingLabel = names.join(', ');
+        const awardWin = Boolean(isPvp && connectedUid && missing.length > 0);
         await updateDoc(doc(db, 'games', gameId), {
           status: 'completed',
           completedAt: new Date().toISOString(),
-          winnerId: null,
-          completionMessage: 'Draw: a player disconnected',
+          winnerId: awardWin ? connectedUid : null,
+          completionMessage: awardWin
+            ? `${missingLabel} disconnected — ${winnerName} wins`
+            : 'Draw: a player disconnected',
           turnDeadline: null,
           matchDeadline: null,
           lobbyClosesAt: null,
@@ -425,13 +436,13 @@ export default function GamePage() {
           matchHardStopAt: null,
           endedBy: 'system_disconnect',
         });
-        playSound('draw');
+        playSound(awardWin ? (connectedUid === userId ? 'win' : 'draw') : 'draw');
       } catch (e) {
         console.error('Failed to finish disconnect draw', e);
         disconnectHandledRef.current = false;
       }
     }, DISCONNECT_DRAW_MS);
-  }, [clearDisconnect, db, formatPlayerLabel, game, gameId, isMultiplayerGame, playSound, presenceLoading, realtimePlayers]);
+  }, [clearDisconnect, db, formatPlayerLabel, game, gameId, isMultiplayerGame, isPvp, playSound, presenceLoading, realtimePlayers, userId]);
 
   useEffect(() => clearDisconnect, [clearDisconnect]);
 
@@ -478,6 +489,11 @@ export default function GamePage() {
       const matchMinutes = matchMinutesFromSetting(live.matchTime);
       const turnSeconds = turnSecondsFromSetting(live.turnTime);
       if (matchMinutes && !live.roundDeadline) payload.roundDeadline = addMinutesIso(submittedAt, matchMinutes);
+      if (live.playerTimers && live.turnStartedAt && typeof live.playerTimers[userId] === 'number') {
+        const startedMs = new Date(live.turnStartedAt).getTime();
+        const elapsedSec = Number.isNaN(startedMs) ? 0 : Math.max(0, Math.floor((Date.now() - startedMs) / 1000));
+        payload[`playerTimers.${userId}`] = Math.max(0, live.playerTimers[userId]! - elapsedSec);
+      }
       if (!live.turnStartedAt) payload.turnStartedAt = submittedAt;
       payload.turnDeadline = turnSeconds ? addSecondsIso(submittedAt, turnSeconds) : null;
 
@@ -829,8 +845,9 @@ export default function GamePage() {
   }, [db, gameId, userId]);
 
   const handleBackArrow = useCallback(() => {
-    if (game?.gameType === 'solo' && game.status === 'in_progress' && isPlayer) {
-      setLeaveSoloOpen(true);
+    if (game?.status === 'in_progress' && isPlayer) {
+      if (game.gameType === 'solo') setLeaveSoloOpen(true);
+      else setLeaveMpOpen(true);
       return;
     }
     router.push('/');
@@ -940,14 +957,23 @@ export default function GamePage() {
       }
       const turn: Record<string, string> = {};
       if (game.playerTimers) {
+        const onlineNow = new Set(realtimePlayers.filter((p) => p.online).map((p) => p.userId));
         const started = game.turnStartedAt ? new Date(game.turnStartedAt).getTime() : now;
         Object.entries(game.playerTimers).forEach(([pid, bank]) => {
           if (typeof bank !== 'number') return;
           const remaining = game.currentTurnPlayerId === pid && game.turnStartedAt ? bank * 1000 - (now - started) : bank * 1000;
           turn[pid] = formatClock(remaining);
-          if (remaining <= 0 && pid === userId && game.currentTurnPlayerId === pid && !turnTimeoutFiredRef.current) {
+          const isActiveExpired = remaining <= 0 && game.currentTurnPlayerId === pid && !turnTimeoutFiredRef.current;
+          const canSettleTimeout = pid === userId || (!presenceLoading && !onlineNow.has(pid));
+          if (isActiveExpired && canSettleTimeout) {
             turnTimeoutFiredRef.current = true;
-            void handleSurrenderTimeout();
+            if (pid === userId) {
+              void handleSurrenderTimeout();
+            } else {
+              void advanceGameRound(gameId, userId ?? null, game.matchState?.currentRound ?? 1).catch(() => {
+                turnTimeoutFiredRef.current = false;
+              });
+            }
           }
         });
       }
@@ -959,7 +985,7 @@ export default function GamePage() {
     tick();
     const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [game, gameId, handleSurrenderTimeout, userId]);
+  }, [game, gameId, handleSurrenderTimeout, presenceLoading, realtimePlayers, userId]);
 
   const handleCopyLink = useCallback(async () => {
     try {
@@ -1039,7 +1065,9 @@ export default function GamePage() {
 
   const scores = game.matchState?.scores ?? {};
   const onlineIds = new Set(realtimePlayers.filter((p) => p.online).map((p) => p.userId));
+  const focusedIds = new Set(realtimePlayers.filter((p) => p.online && p.focused).map((p) => p.userId));
   const players = game.players ?? [];
+  const otherPeerId = isMultiplayer ? players.find((p) => p !== userId) ?? null : null;
   const isComplete = game.status === 'completed';
   const coopWin = Boolean(isComplete && isCoopMode && game.winnerId);
   const didWin = Boolean(isComplete && (game.winnerId === userId || (coopWin && isPlayer)));
@@ -1142,6 +1170,7 @@ export default function GamePage() {
                       <PlayerName uid={pid} name={formatPlayerLabel(pid)} className="decoration-1" />
                     ),
                   here: pid === userId ? true : presenceLoading ? undefined : onlineIds.has(pid),
+                  focused: pid === userId ? true : presenceLoading ? undefined : focusedIds.has(pid),
                   active: activeTurnPlayerId === pid && game.status === 'in_progress',
                   score: isMultiRound ? scores[pid] ?? 0 : undefined,
                   clock: clock.turn[pid],
@@ -1150,6 +1179,17 @@ export default function GamePage() {
           }
           watching={spectatorIds.length}
         >
+          <MatchStatusBar
+            connected={presenceConnected}
+            peerName={
+              otherPeerId && game.status === 'in_progress' && !missingPlayerNames.length
+                ? formatPlayerLabel(otherPeerId)
+                : null
+            }
+            peerHere={otherPeerId && !presenceLoading ? onlineIds.has(otherPeerId) : undefined}
+            peerFocused={otherPeerId && !presenceLoading ? focusedIds.has(otherPeerId) : undefined}
+            className="mb-1"
+          />
           {missingPlayerNames.length > 0 && (
             <div className="mb-1 flex items-center gap-2 rounded-md border-[1.5px] border-tomato bg-tomato/10 px-3 py-1.5 text-sm">
               <AlertTriangle className="h-4 w-4 shrink-0 text-tomato" />
@@ -1267,6 +1307,24 @@ export default function GamePage() {
         onGiveUp={() => void handleSoloGiveUpAndLeave()}
         busy={leavingSolo}
         hasClock={Boolean(game.matchDeadline)}
+      />
+
+      <LeaveMatchDialog
+        open={leaveMpOpen}
+        onOpenChange={setLeaveMpOpen}
+        mode="step-away-or-forfeit"
+        title="Leave this match?"
+        description="Step away briefly (60s to return before disconnect settles), or resign this match right now."
+        stepAwayLabel="Step away (60s to return)"
+        forfeitLabel="Resign match"
+        onStepAway={() => {
+          setLeaveMpOpen(false);
+          router.push('/');
+        }}
+        onForfeit={() => {
+          setLeaveMpOpen(false);
+          void handleSurrenderMatch().then(() => router.push('/'));
+        }}
       />
 
       <Dialog open={isEndMatchDialogOpen} onOpenChange={setIsEndMatchDialogOpen}>

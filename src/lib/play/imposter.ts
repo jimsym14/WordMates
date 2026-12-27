@@ -30,6 +30,9 @@ export const IMPOSTER_CATEGORIES = [
   'Nature',
   'Jobs',
   'Music & Art',
+  'Pop Culture',
+  'Internet & Tech',
+  'World & Travel',
 ] as const;
 
 export type ImposterCategory = (typeof IMPOSTER_CATEGORIES)[number];
@@ -164,6 +167,54 @@ export const IMPOSTER_DECK: ImposterWordItem[] = [
   { word: 'Caricature', category: 'Music & Art' },
   { word: 'Encore', category: 'Music & Art' },
   { word: 'Pottery', category: 'Music & Art' },
+  // Pop Culture
+  { word: 'Cosplay', category: 'Pop Culture' },
+  { word: 'Headliner', category: 'Pop Culture' },
+  { word: 'Crossover', category: 'Pop Culture' },
+  { word: 'Fandom', category: 'Pop Culture' },
+  { word: 'Boy Band', category: 'Pop Culture' },
+  { word: 'Meme', category: 'Pop Culture' },
+  { word: 'Easter Egg', category: 'Pop Culture' },
+  { word: 'Cameo', category: 'Pop Culture' },
+  { word: 'Remake', category: 'Pop Culture' },
+  { word: 'Viral', category: 'Pop Culture' },
+  { word: 'Paparazzi', category: 'Pop Culture' },
+  { word: 'Spin-off', category: 'Pop Culture' },
+  { word: 'Throwback', category: 'Pop Culture' },
+  { word: 'Autograph', category: 'Pop Culture' },
+  { word: 'Talk Show', category: 'Pop Culture' },
+  // Internet & Tech
+  { word: 'Podcast', category: 'Internet & Tech' },
+  { word: 'Algorithm', category: 'Internet & Tech' },
+  { word: 'Livestream', category: 'Internet & Tech' },
+  { word: 'Playlist', category: 'Internet & Tech' },
+  { word: 'Hashtag', category: 'Internet & Tech' },
+  { word: 'Screenshot', category: 'Internet & Tech' },
+  { word: 'Bluetooth', category: 'Internet & Tech' },
+  { word: 'Airplane Mode', category: 'Internet & Tech' },
+  { word: 'Wi-Fi', category: 'Internet & Tech' },
+  { word: 'Emoji', category: 'Internet & Tech' },
+  { word: 'Captcha', category: 'Internet & Tech' },
+  { word: 'Dark Mode', category: 'Internet & Tech' },
+  { word: 'Group Chat', category: 'Internet & Tech' },
+  { word: 'Incognito', category: 'Internet & Tech' },
+  { word: 'Autocorrect', category: 'Internet & Tech' },
+  // World & Travel
+  { word: 'Passport', category: 'World & Travel' },
+  { word: 'Gondola', category: 'World & Travel' },
+  { word: 'Fjord', category: 'World & Travel' },
+  { word: 'Night Market', category: 'World & Travel' },
+  { word: 'Souvenir', category: 'World & Travel' },
+  { word: 'Jet Lag', category: 'World & Travel' },
+  { word: 'Hostel', category: 'World & Travel' },
+  { word: 'Ferry', category: 'World & Travel' },
+  { word: 'Pyramids', category: 'World & Travel' },
+  { word: 'Safari', category: 'World & Travel' },
+  { word: 'Boardwalk', category: 'World & Travel' },
+  { word: 'Tram', category: 'World & Travel' },
+  { word: 'Customs', category: 'World & Travel' },
+  { word: 'Duty Free', category: 'World & Travel' },
+  { word: 'Postbox', category: 'World & Travel' },
 ];
 
 export interface ImposterConfig {
@@ -219,7 +270,7 @@ export interface ImposterChatMsg {
 
 export interface ImposterRoundOutcome {
   winner: 'crew' | 'imposter';
-  reason: 'caught' | 'survived' | 'stolen' | 'tie';
+  reason: 'caught' | 'survived' | 'stolen' | 'tie' | 'forfeit';
   votedOutId: string | null;
   tally: Record<string, number>;
   lastGuess?: { uid: string; guess: string; correct: boolean } | null;
