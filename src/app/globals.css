@@ -2687,3 +2687,152 @@ html.wm-keyboard .tabbar { display: none; }
   .game-badge, .game-badge-new, .game-badge-pulse, .game-badge-new .game-badge-icon, .game-badge-tick .game-badge-icon { animation: none; }
   .game-badge-new::after { display: none; }
 }
+
+/* ── Game showcase visuals: tactile, GPU-composited living mini-stages ── */
+.gv-tile-wave { animation: gv-tile-wave 2.8s cubic-bezier(.3,1.5,.5,1) var(--d, 0ms) infinite; }
+.gv-float { animation: gv-float 3.4s ease-in-out var(--d, 0ms) infinite; }
+.gv-clash { animation: gv-clash 2.4s ease-in-out infinite; }
+.gv-drain { transform-origin: left center; animation: gv-drain 3.2s linear infinite; }
+.gv-fill-bar { transform-origin: left center; animation: gv-fill-bar 3s ease-in-out infinite; }
+.gv-stamp-pop { animation: gv-stamp-pop 3s cubic-bezier(.3,1.6,.5,1) var(--d, 0ms) infinite; }
+.gv-flame { transform-origin: 50% 80%; animation: gv-flame 1.1s ease-in-out infinite; }
+.gv-redact-sweep { transform-origin: left center; animation: gv-redact-sweep 3.2s ease-in-out var(--d, 0ms) infinite; }
+.gv-dial-needle { transform-origin: 90px 88px; animation: gv-dial-needle 3.6s cubic-bezier(.45,0,.25,1) infinite; }
+.gv-sizzle { animation: gv-sizzle 1.8s ease-in-out infinite; }
+.gv-heartbeat { animation: gv-heartbeat 1.8s ease-in-out var(--d, 0ms) infinite; }
+.gv-wiggle { animation: gv-wiggle 3.2s ease-in-out var(--d, 0ms) infinite; }
+.gv-nudge-ne { animation: gv-nudge-ne 2.4s ease-in-out infinite; }
+.gv-scan { animation: gv-scan 2.8s ease-in-out infinite; }
+.gv-path-draw { stroke-dasharray: 120; stroke-dashoffset: 120; animation: gv-path-draw 2.8s ease-in-out infinite; }
+.gv-splice-snap { animation: gv-splice-snap 2.8s cubic-bezier(.3,1.35,.4,1) infinite; }
+.gv-bubble-1 { animation: gv-bubble-1 3.4s ease-out infinite; }
+.gv-bubble-2 { animation: gv-bubble-2 3.4s ease-out infinite; }
+.gv-card-pulse { animation: gv-card-pulse 3s ease-in-out var(--d, 0ms) infinite; }
+.gv-icon-alive { animation: gv-icon-alive 4.6s ease-in-out var(--d, 0ms) infinite; }
+
+@keyframes gv-tile-wave {
+  0%, 55%, 100% { transform: translateY(0) scale(1); }
+  20% { transform: translateY(-5px) scale(1.08); }
+  36% { transform: translateY(0) scale(1); }
+}
+@keyframes gv-float {
+  0%, 100% { transform: translateY(0) rotate(var(--r, 0deg)); }
+  50% { transform: translateY(-4px) rotate(var(--r, 0deg)); }
+}
+@keyframes gv-clash {
+  0%, 100% { transform: rotate(-6deg) scale(1); }
+  45% { transform: rotate(8deg) scale(1.12); }
+  65% { transform: rotate(-10deg) scale(1.06); }
+}
+@keyframes gv-drain {
+  0% { transform: scaleX(1); }
+  78% { transform: scaleX(0.22); }
+  88% { transform: scaleX(1); }
+  100% { transform: scaleX(1); }
+}
+@keyframes gv-fill-bar {
+  0%, 15% { transform: scaleX(0.28); }
+  65%, 90% { transform: scaleX(1); }
+  100% { transform: scaleX(0.28); }
+}
+@keyframes gv-stamp-pop {
+  0%, 60%, 100% { transform: rotate(var(--r, -4deg)) scale(1); }
+  72% { transform: rotate(var(--r, -4deg)) scale(1.16); }
+  84% { transform: rotate(var(--r, -4deg)) scale(0.97); }
+}
+@keyframes gv-flame {
+  0%, 100% { transform: scale(1) rotate(-3deg); }
+  50% { transform: scale(1.18) rotate(5deg); }
+}
+@keyframes gv-redact-sweep {
+  0%, 15% { transform: scaleX(0.18); opacity: 0.55; }
+  42%, 85% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(0.18); opacity: 0.55; }
+}
+@keyframes gv-dial-needle {
+  0% { transform: rotate(-52deg); }
+  28% { transform: rotate(12deg); }
+  46% { transform: rotate(-6deg); }
+  62%, 86% { transform: rotate(0deg); }
+  100% { transform: rotate(-52deg); }
+}
+@keyframes gv-sizzle {
+  0%, 65%, 100% { transform: rotate(-3deg) scale(1); }
+  72% { transform: rotate(-5deg) scale(1.06); }
+  78% { transform: rotate(-1deg) scale(1.06); }
+  84% { transform: rotate(-4deg) scale(1.03); }
+}
+@keyframes gv-heartbeat {
+  0%, 70%, 100% { transform: scale(1); }
+  82% { transform: scale(1.24); }
+}
+@keyframes gv-wiggle {
+  0%, 70%, 100% { transform: rotate(var(--r, 3deg)) scale(1); }
+  78% { transform: rotate(calc(var(--r, 3deg) - 7deg)) scale(1.08); }
+  86% { transform: rotate(calc(var(--r, 3deg) + 6deg)) scale(1.08); }
+  94% { transform: rotate(var(--r, 3deg)) scale(1.02); }
+}
+@keyframes gv-nudge-ne {
+  0%, 100% { transform: translate(0, 0) rotate(-2deg); }
+  50% { transform: translate(3px, -3px) rotate(1deg); }
+}
+@keyframes gv-scan {
+  0%, 100% { transform: translateY(-28px); opacity: 0; }
+  20%, 80% { opacity: 0.45; }
+  50% { transform: translateY(28px); }
+}
+@keyframes gv-path-draw {
+  0%, 10% { stroke-dashoffset: 120; }
+  55%, 85% { stroke-dashoffset: 0; }
+  100% { stroke-dashoffset: 120; }
+}
+@keyframes gv-splice-snap {
+  0%, 18% { transform: translateX(12px) translateY(-4px) rotate(-5deg); }
+  42%, 82% { transform: translateX(-6px) translateY(0) rotate(0deg); }
+  100% { transform: translateX(12px) translateY(-4px) rotate(-5deg); }
+}
+@keyframes gv-bubble-1 {
+  0%, 10% { opacity: 0.25; transform: translateY(4px) scale(0.95); }
+  25%, 90% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0.25; transform: translateY(4px) scale(0.95); }
+}
+@keyframes gv-bubble-2 {
+  0%, 35% { opacity: 0; transform: translateY(5px) scale(0.92); }
+  52%, 90% { opacity: 1; transform: translateY(0) scale(1); }
+  100% { opacity: 0; transform: translateY(5px) scale(0.92); }
+}
+@keyframes gv-card-pulse {
+  0%, 60%, 100% { transform: scale(1); }
+  75% { transform: scale(1.08); }
+}
+@keyframes gv-icon-alive {
+  0%, 76%, 100% { transform: rotate(0deg) scale(1); }
+  84% { transform: rotate(-6deg) scale(1.07); }
+  92% { transform: rotate(4deg) scale(1.04); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gv-tile-wave,
+  .gv-float,
+  .gv-clash,
+  .gv-drain,
+  .gv-fill-bar,
+  .gv-stamp-pop,
+  .gv-flame,
+  .gv-redact-sweep,
+  .gv-dial-needle,
+  .gv-sizzle,
+  .gv-heartbeat,
+  .gv-wiggle,
+  .gv-nudge-ne,
+  .gv-scan,
+  .gv-path-draw,
+  .gv-splice-snap,
+  .gv-bubble-1,
+  .gv-bubble-2,
+  .gv-card-pulse,
+  .gv-icon-alive {
+    animation: none;
+  }
+  .gv-path-draw { stroke-dashoffset: 0; }
+}
