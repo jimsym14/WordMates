@@ -1035,6 +1035,7 @@ export default function GamePage() {
                 : []),
             ],
             leaveLabel: game.gameType === 'solo' ? 'Give up' : 'End match',
+            helpId: game.gameType === 'solo' ? ('solo' as const) : ('multiplayer' as const),
             onLeave:
               isPlayer && game.status === 'in_progress'
                 ? () => (game.gameType === 'solo' ? void handleSoloEnd() : setIsEndMatchDialogOpen(true))

@@ -231,6 +231,7 @@ export default function BorderlinePage() {
   const dock = useMemo(
     () => ({
       title: tab === 'daily' ? 'Borderline · Daily' : 'Borderline · Endless',
+      helpId: 'outline' as const,
       rules: OUTLINE_RULES,
       leaveLabel: 'Front page',
       onLeave: () => router.push('/'),

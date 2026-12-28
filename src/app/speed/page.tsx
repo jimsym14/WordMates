@@ -208,6 +208,7 @@ export default function SpeedPage() {
   const dock = useMemo(
     () => ({
       title: 'Speed · solo',
+      helpId: 'speed' as const,
       rules: SPEED_RULES,
       leaveLabel: phase === 'running' ? 'End run' : 'Front page',
       onLeave: phase === 'running' ? endRun : () => router.push('/'),

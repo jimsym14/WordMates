@@ -201,6 +201,7 @@ export default function FlagsEndlessPage() {
   const dock = useMemo(
     () => ({
       title: 'Flag Dash · Endless',
+      helpId: 'flags' as const,
       rules: FLAG_RULES,
       leaveLabel: phase === 'running' ? 'End run' : 'Front page',
       onLeave: phase === 'running' ? endGame : () => router.push('/'),

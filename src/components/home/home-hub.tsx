@@ -8,6 +8,7 @@ import {
   ArrowRight,
   Compass,
   Gamepad2,
+  HelpCircle,
   MessageCircle,
   Newspaper,
   Palette,
@@ -38,8 +39,12 @@ import { TopPlayers } from '@/components/home/podium';
 import { FrontPageDeck } from '@/components/home/front-page-deck';
 import { ActiveGameStrip } from '@/components/home/active-game-strip';
 import { ArcadeFloor, CATALOG_ICONS } from '@/components/home/arcade-floor';
+import { CategoryTabGrid, buildCategoryTabs } from '@/components/home/category-tabs';
 import { GameBadge } from '@/components/home/game-badge';
 import { GameVisual } from '@/components/home/game-visual';
+import { GameHelpModal } from '@/components/play/game-help-modal';
+import { catalogIdToHelpId } from '@/components/play/help-visualizers';
+import type { HowToId } from '@/components/play/how-to';
 import { cn } from '@/lib/utils';
 import { Banner, NameInk } from '@/components/cosmetics/looks';
 import { InlineDock } from '@/components/dock/corner-dock';
@@ -98,6 +103,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
   const [paperOpen, setPaperOpen] = useState(false);
   const launcher = usePlayLauncher();
   const [modal, setModal] = useState<ModalState>({ isOpen: false, gameType: null });
+  const [helpId, setHelpId] = useState<HowToId | null>(null);
 
   useEffect(() => {
     setView(initialView);
@@ -406,6 +412,10 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                     tilt={-1.2}
                     idle={0}
                     onClick={() => openMode('solo')}
+                    onHelp={() => {
+                      playSound('pop_tap');
+                      setHelpId('solo');
+                    }}
                   />
                   <CoreModeCard
                     entry={multiEntry}
@@ -413,6 +423,10 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                     tilt={1}
                     idle={1}
                     onClick={() => openMode('multiplayer')}
+                    onHelp={() => {
+                      playSound('pop_tap');
+                      setHelpId('multiplayer');
+                    }}
                   />
                   <CoreModeCard
                     entry={speedEntry}
@@ -420,6 +434,10 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                     tilt={-0.9}
                     idle={2}
                     onClick={() => launchGame('speed')}
+                    onHelp={() => {
+                      playSound('pop_tap');
+                      setHelpId('speed');
+                    }}
                   />
                 </ul>
 
@@ -427,6 +445,10 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                 <ArcadeSpotlightDeck
                   className="mt-5 flex-1"
                   onLaunch={launchGame}
+                  onHelp={(id) => {
+                    playSound('pop_tap');
+                    setHelpId(catalogIdToHelpId(id));
+                  }}
                   onExploreAll={() => switchView('arcade')}
                 />
               </section>
@@ -466,6 +488,12 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
         inviteFriendUsername={modal.inviteFriendUsername}
         prefilledPasscode={modal.prefilledPasscode}
       />
+      <GameHelpModal
+        open={helpId !== null}
+        onClose={() => setHelpId(null)}
+        id={helpId ?? 'solo'}
+        fixed
+      />
     </div>
   );
 }
@@ -476,10 +504,12 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
  */
 function ArcadeSpotlightDeck({
   onLaunch,
+  onHelp,
   onExploreAll,
   className,
 }: {
   onLaunch: (id: CatalogGameId) => void;
+  onHelp: (id: CatalogGameId) => void;
   onExploreAll: () => void;
   className?: string;
 }) {
@@ -497,13 +527,24 @@ function ArcadeSpotlightDeck({
   const nextCat = categories[(catIdx + 1) % categories.length];
 
   const gamesByCat = useMemo(() => {
-    const map: Record<FrontCategoryId, CatalogGameEntry[]> = { party: [], arcade: [], world: [] };
+    const map: Record<FrontCategoryId, CatalogGameEntry[]> = { arcade: [], party: [], world: [] };
     for (const id of ARCADE_AND_PARTY_IDS) {
       const entry = CATALOG_BY_ID.get(id);
       if (entry && entry.category !== 'wordle') map[entry.category].push(entry);
     }
     return map;
   }, []);
+
+  const tabItems = useMemo(
+    () =>
+      buildCategoryTabs(categories, {
+        arcade: gamesByCat.arcade.length,
+        party: gamesByCat.party.length,
+        world: gamesByCat.world.length,
+        wordle: 0,
+      }),
+    [categories, gamesByCat]
+  );
 
   const games = gamesByCat[activeCat.id] ?? [];
 
@@ -523,39 +564,30 @@ function ArcadeSpotlightDeck({
         className
       )}
     >
-      {/* Header: Category Page Tabs + Explore all */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="More games by category">
-          {categories.map((cat, idx) => {
-            const active = idx === catIdx;
-            const count = gamesByCat[cat.id].length;
-            return (
-              <button
-                key={cat.id}
-                type="button"
-                role="tab"
-                aria-selected={active}
-                onClick={() => selectCat(idx)}
-                className={cn(
-                  'inline-flex items-center gap-1.5 rounded-full border-2 border-ink px-3 py-1 text-xs font-extrabold transition-colors',
-                  active ? 'bg-ink text-paper shadow-print-sm' : 'bg-paper text-ink hover:bg-ink/[0.06]'
-                )}
-              >
-                <span>{cat.shortLabel}</span>
-                <span className={cn('numeral text-[0.68rem]', active ? 'opacity-85' : 'text-ink-soft')}>{count}</span>
-              </button>
-            );
-          })}
+      {/* Header: Stylized Category Tile Buttons + Explore all */}
+      <div className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <p className="kicker text-[0.7rem]">Pick a Floor</p>
+          <button
+            type="button"
+            onClick={onExploreAll}
+            className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-2.5 py-1 text-xs font-extrabold text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5"
+          >
+            All {GAME_CATALOG.length} games
+            <ArrowRight className="h-3.5 w-3.5" />
+          </button>
         </div>
 
-        <button
-          type="button"
-          onClick={onExploreAll}
-          className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-1 text-xs font-extrabold text-ink shadow-print-sm transition-transform hover:-translate-y-0.5"
-        >
-          All {GAME_CATALOG.length}
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+        <CategoryTabGrid
+          items={tabItems}
+          activeId={activeCat.id}
+          onSelect={(id) => {
+            const idx = categories.findIndex((c) => c.id === id);
+            if (idx >= 0) selectCat(idx);
+          }}
+          variant="front-deck"
+          ariaLabel="More games by category"
+        />
       </div>
 
       {/* Active Category Blurb */}
@@ -583,7 +615,7 @@ function ArcadeSpotlightDeck({
             const Icon = CATALOG_ICONS[game.id];
             const tilt = idx % 2 ? 1 : -1;
             return (
-              <li key={game.id}>
+              <li key={game.id} className="relative">
                 <button
                   type="button"
                   onClick={() => onLaunch(game.id)}
@@ -592,7 +624,7 @@ function ArcadeSpotlightDeck({
                 >
                   <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', BAR_ACCENTS[game.accent])} />
 
-                  <div className="flex items-start justify-between gap-2 pt-0.5">
+                  <div className="flex items-start justify-between gap-2 pr-8 pt-0.5">
                     <div className="flex min-w-0 items-center gap-2.5">
                       <span
                         className={cn(
@@ -615,14 +647,23 @@ function ArcadeSpotlightDeck({
                         </span>
                       </div>
                     </div>
-                    <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-0.5" />
                   </div>
 
                   <GameVisual id={game.id} accent={game.accent} size="compact" />
 
                   <div className="flex items-center justify-between text-[0.7rem] font-extrabold text-ink-soft">
                     <span>{game.players} · {game.pace}</span>
+                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-0.5" />
                   </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onHelp(game.id)}
+                  aria-label={`How to play ${game.title}`}
+                  title={`How to play ${game.title}`}
+                  className="absolute right-2.5 top-3.5 z-20 grid h-7 w-7 place-items-center rounded-full border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none"
+                >
+                  <HelpCircle className="h-3.5 w-3.5" strokeWidth={2.6} />
                 </button>
               </li>
             );
@@ -673,17 +714,19 @@ function CoreModeCard({
   entry,
   icon,
   onClick,
+  onHelp,
   tilt,
   idle,
 }: {
   entry: CatalogGameEntry;
   icon: React.ReactNode;
   onClick: () => void;
+  onHelp: () => void;
   tilt: number;
   idle?: number;
 }) {
   return (
-    <li>
+    <li className="relative">
       <button
         type="button"
         onClick={onClick}
@@ -693,7 +736,7 @@ function CoreModeCard({
         <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', BAR_ACCENTS[entry.accent])} />
 
         {/* Icon + Title + Hook */}
-        <div className="relative z-10 flex items-start justify-between gap-2.5 pt-0.5">
+        <div className="relative z-10 flex items-start justify-between gap-2.5 pr-8 pt-0.5">
           <div className="flex min-w-0 items-center gap-3">
             <span
               className={cn(
@@ -717,7 +760,6 @@ function CoreModeCard({
               </span>
             </div>
           </div>
-          <ArrowRight className="mt-1 h-4 w-4 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-1" />
         </div>
 
         {/* Always-visible compact board visualization (mobile + desktop) */}
@@ -726,7 +768,18 @@ function CoreModeCard({
         {/* Concise metadata line */}
         <div className="relative z-10 flex items-center justify-between gap-2 text-[0.72rem] font-extrabold text-ink-soft">
           <span>{entry.players} · {entry.pace}</span>
+          <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-1" />
         </div>
+      </button>
+
+      <button
+        type="button"
+        onClick={onHelp}
+        aria-label={`How to play ${entry.title}`}
+        title={`How to play ${entry.title}`}
+        className="absolute right-3 top-4 z-20 grid h-7 w-7 place-items-center rounded-full border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none"
+      >
+        <HelpCircle className="h-3.5 w-3.5" strokeWidth={2.6} />
       </button>
     </li>
   );

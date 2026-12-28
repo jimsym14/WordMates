@@ -3,13 +3,15 @@
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { LogOut, Moon, Settings, Sun, Users, Volume2, VolumeX } from 'lucide-react';
+import { BookOpen, HelpCircle, LogOut, Moon, Settings, Sun, Users, Volume2, VolumeX } from 'lucide-react';
 
 import { useFriendsModal } from '@/components/friends-modal-provider';
 import { LobbyInviteToast } from '@/components/lobby-invite-toast';
 import { MobileTabBar } from '@/components/mobile-tab-bar';
 import { NotificationBell } from '@/components/notifications/notification-bell';
 import { useNotifications } from '@/components/notifications-provider';
+import { GameHelpModal } from '@/components/play/game-help-modal';
+import type { HowToId } from '@/components/play/how-to';
 import { useSound } from '@/components/sound-provider';
 import type { InGameNotifMode } from '@/lib/notifications/prefs';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
@@ -27,6 +29,8 @@ import { cn } from '@/lib/utils';
 export interface GameDockContext {
   /** e.g. "Trail · vs bot" */
   title: string;
+  /** Interactive visual tutorial guide ID — adds a `?` Help button in the game top bar & drawer. */
+  helpId?: HowToId;
   rules?: string[];
   /** Extra game-specific controls rendered in the sheet. */
   controls?: ReactNode;
@@ -38,6 +42,7 @@ type DockCtx = {
   set: (c: GameDockContext | null) => void;
   game: GameDockContext | null;
   openGameSheet: () => void;
+  openGameHelp: () => void;
   /** A page header that shows the buttons itself; the fixed corner copy hides meanwhile. */
   claim: () => () => void;
 };
@@ -60,18 +65,50 @@ const noopSubscribe = () => () => {};
 export function DockProvider({ children }: { children: ReactNode }) {
   const [game, setGame] = useState<GameDockContext | null>(null);
   const [sheet, setSheet] = useState(false);
+  const [helpOpen, setHelpOpen] = useState(false);
   const [claims, setClaims] = useState(0);
   const claim = useCallback(() => {
     setClaims((n) => n + 1);
     return () => setClaims((n) => n - 1);
   }, []);
   const openGameSheet = useCallback(() => setSheet(true), []);
-  const value = useMemo(() => ({ set: setGame, game, openGameSheet, claim }), [game, openGameSheet, claim]);
+  const openGameHelp = useCallback(() => setHelpOpen(true), []);
+
+  useEffect(() => {
+    if (!game?.helpId) setHelpOpen(false);
+  }, [game?.helpId]);
+
+  const value = useMemo(
+    () => ({ set: setGame, game, openGameSheet, openGameHelp, claim }),
+    [game, openGameSheet, openGameHelp, claim]
+  );
   return (
     <Ctx.Provider value={value}>
       {children}
       <CornerDock hidden={claims > 0} />
-      {game && <GameSheet open={sheet} onOpenChange={setSheet} game={game} />}
+      {game && (
+        <GameSheet
+          open={sheet}
+          onOpenChange={setSheet}
+          game={game}
+          onOpenHelp={
+            game.helpId
+              ? () => {
+                  setSheet(false);
+                  setHelpOpen(true);
+                }
+              : undefined
+          }
+        />
+      )}
+      {game?.helpId && (
+        <GameHelpModal
+          open={helpOpen}
+          onClose={() => setHelpOpen(false)}
+          id={game.helpId}
+          fixed
+        />
+      )}
       <MobileTabBar />
       <LobbyInviteToast />
     </Ctx.Provider>
@@ -131,6 +168,19 @@ function DockControls({
 
   return (
     <nav aria-label="Quick controls" className={cn('flex items-center gap-1.5', className)} style={style}>
+      {game?.helpId && (
+        <DockButton
+          label="How to play"
+          compact={compact}
+          accent
+          onClick={() => {
+            playSound('pop_tap');
+            ctx?.openGameHelp();
+          }}
+        >
+          <HelpCircle className="h-[1.1rem] w-[1.1rem]" strokeWidth={2.5} />
+        </DockButton>
+      )}
       {!settingsOnly && (
         <>
           <DockButton
@@ -176,6 +226,7 @@ function DockButton({
   children,
   pressed,
   current,
+  accent,
   compact,
 }: {
   label: string;
@@ -183,6 +234,7 @@ function DockButton({
   children: ReactNode;
   pressed?: boolean;
   current?: boolean;
+  accent?: boolean;
   compact?: boolean;
 }) {
   return (
@@ -192,8 +244,10 @@ function DockButton({
       aria-label={label}
       aria-pressed={pressed}
       aria-current={current ? 'page' : undefined}
+      title={label}
       className={cn(
-        'btn-press relative bg-card px-0 [--press:3px]',
+        'btn-press relative px-0 [--press:3px]',
+        accent ? 'bg-sun text-on-sun' : 'bg-card',
         compact ? 'h-9 w-9' : 'h-10 w-10',
         current && 'bg-ink text-paper'
       )}
@@ -203,7 +257,17 @@ function DockButton({
   );
 }
 
-function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: (o: boolean) => void; game: GameDockContext }) {
+function GameSheet({
+  open,
+  onOpenChange,
+  game,
+  onOpenHelp,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  game: GameDockContext;
+  onOpenHelp?: () => void;
+}) {
   const router = useRouter();
   const { volume, setVolume, isMuted, setIsMuted, hapticsEnabled, setHapticsEnabled, playSound } = useSound();
   const { prefs, updatePrefs } = useNotifications();
@@ -225,6 +289,20 @@ function GameSheet({ open, onOpenChange, game }: { open: boolean; onOpenChange: 
         <div className="mx-5 rule-thick" />
 
         <PrintScroll contentClassName="space-y-6 px-5 py-5">
+          {onOpenHelp && (
+            <button
+              type="button"
+              onClick={() => {
+                playSound('pop_tap');
+                onOpenHelp();
+              }}
+              className="btn-press h-12 w-full gap-2 bg-sun text-sm font-black text-on-sun [--press:3px]"
+            >
+              <BookOpen className="h-4 w-4" strokeWidth={2.5} />
+              Visual Tutorial &amp; How to Play
+            </button>
+          )}
+
           {game.rules && game.rules.length > 0 && (
             <section>
               <h3 className="font-display text-lg font-bold">How it works</h3>

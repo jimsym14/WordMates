@@ -30,8 +30,12 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
+import { CategoryTabGrid, buildCategoryTabs, type CategoryTabId } from '@/components/home/category-tabs';
 import { GameBadge } from '@/components/home/game-badge';
 import { GameVisual } from '@/components/home/game-visual';
+import { GameHelpModal } from '@/components/play/game-help-modal';
+import { catalogIdToHelpId } from '@/components/play/help-visualizers';
+import type { HowToId } from '@/components/play/how-to';
 import { useSound } from '@/components/sound-provider';
 import {
   CATALOG_BY_ID,
@@ -90,7 +94,7 @@ const QUICK_FILTERS: { id: CatalogFilterMode; label: string; Icon: LucideIcon }[
   { id: 'timed', label: 'Timed', Icon: Clock },
 ];
 
-type FloorTab = CatalogCategory | 'all';
+type FloorTab = CategoryTabId;
 
 export function ArcadeFloor({
   onLaunch,
@@ -102,10 +106,11 @@ export function ArcadeFloor({
   const { playSound } = useSound();
   const topRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<FloorTab>('party');
+  const [tab, setTab] = useState<FloorTab>('arcade');
   const [modeFilter, setModeFilter] = useState<CatalogFilterMode | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [recent, setRecent] = useState<CatalogGameId[]>([]);
+  const [helpId, setHelpId] = useState<HowToId | null>(null);
 
   useEffect(() => {
     const sync = () => setRecent(readRecentGames());
@@ -119,10 +124,15 @@ export function ArcadeFloor({
   }, []);
 
   const countsByCategory = useMemo(() => {
-    const counts: Record<CatalogCategory, number> = { party: 0, arcade: 0, world: 0, wordle: 0 };
+    const counts: Record<CatalogCategory, number> = { arcade: 0, party: 0, world: 0, wordle: 0 };
     for (const g of GAME_CATALOG) counts[g.category] += 1;
     return counts;
   }, []);
+
+  const categoryTabs = useMemo(
+    () => buildCategoryTabs(CATALOG_CATEGORIES, countsByCategory, GAME_CATALOG.length),
+    [countsByCategory]
+  );
 
   const isSearchingOrFiltered = query.trim().length > 0 || modeFilter !== null;
 
@@ -172,46 +182,18 @@ export function ArcadeFloor({
 
   return (
     <section ref={topRef} className={cn('space-y-5 pb-10', className)} aria-label="Arcade and Party games">
-      {/* Category Page Tabs + Compact Filter & Surprise */}
-      <div className="sheet-flat flex flex-col gap-3 rounded-2xl border-2 border-ink bg-card p-3 shadow-print-sm sm:p-3.5">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Game categories">
-            {CATALOG_CATEGORIES.map((cat) => {
-              const active = !query.trim() && tab === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => switchCategoryPage(cat.id)}
-                  className={cn(
-                    'inline-flex items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 py-1 text-xs font-extrabold transition-colors',
-                    active ? 'bg-ink text-paper shadow-print-sm' : 'bg-paper text-ink hover:bg-ink/[0.06]'
-                  )}
-                >
-                  <span>{cat.label}</span>
-                  <span className={cn('numeral text-[0.68rem]', active ? 'opacity-85' : 'text-ink-soft')}>
-                    {countsByCategory[cat.id]}
-                  </span>
-                </button>
-              );
-            })}
-            <button
-              type="button"
-              role="tab"
-              aria-selected={!query.trim() && tab === 'all'}
-              onClick={() => switchCategoryPage('all')}
-              className={cn(
-                'inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink px-3 py-1 text-xs font-extrabold transition-colors',
-                !query.trim() && tab === 'all' ? 'bg-ink text-paper shadow-print-sm' : 'bg-paper text-ink hover:bg-ink/[0.06]'
-              )}
-            >
-              All <span className="numeral text-[0.68rem] opacity-80">{GAME_CATALOG.length}</span>
-            </button>
-          </div>
+      {/* Stylized Big Category Tabs + Utility Action Row */}
+      <div className="sheet-flat flex flex-col gap-3 rounded-2xl border-2 border-ink bg-card p-3 shadow-print-sm sm:p-4">
+        <CategoryTabGrid
+          items={categoryTabs}
+          activeId={query.trim() ? null : tab}
+          onSelect={(next) => switchCategoryPage(next)}
+          variant="arcade-floor"
+          ariaLabel="Game categories"
+        />
 
-          <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-dashed border-ink/15 pt-2.5">
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -220,26 +202,26 @@ export function ArcadeFloor({
               }}
               aria-expanded={filtersOpen}
               className={cn(
-                'inline-flex h-9 items-center gap-1.5 rounded-lg border-2 border-ink px-3 text-xs font-extrabold transition-colors',
+                'inline-flex h-9 items-center gap-1.5 rounded-xl border-2 border-ink px-3 text-xs font-extrabold transition-colors',
                 filtersOpen || isSearchingOrFiltered
                   ? 'bg-cobalt text-on-cobalt shadow-print-sm'
                   : 'bg-paper text-ink hover:bg-ink/[0.06]'
               )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Filter</span>
+              <span>Search &amp; Filter</span>
               {isSearchingOrFiltered && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
             </button>
-
-            <button
-              type="button"
-              onClick={surpriseMe}
-              className="btn-press h-9 shrink-0 gap-1.5 bg-sun px-3 text-xs font-black text-on-sun [--press:3px]"
-            >
-              <Dices className="h-4 w-4" />
-              Surprise me
-            </button>
           </div>
+
+          <button
+            type="button"
+            onClick={surpriseMe}
+            className="btn-press h-9 shrink-0 gap-1.5 bg-sun px-3.5 text-xs font-black text-on-sun [--press:3px]"
+          >
+            <Dices className="h-4 w-4" />
+            Surprise me
+          </button>
         </div>
 
         {(filtersOpen || isSearchingOrFiltered) && (
@@ -365,7 +347,7 @@ export function ArcadeFloor({
               const Icon = CATALOG_ICONS[g.id];
               const tilt = idx % 2 ? 1.1 : -1.1;
               return (
-                <li key={g.id}>
+                <li key={g.id} className="relative">
                   <button
                     type="button"
                     onClick={() => {
@@ -377,7 +359,7 @@ export function ArcadeFloor({
                   >
                     <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-2', BAR_CLS[g.accent])} />
 
-                    <div className="relative z-10 flex items-start justify-between gap-3 pt-1">
+                    <div className="relative z-10 flex items-start justify-between gap-3 pr-10 pt-1">
                       <div className="flex min-w-0 items-center gap-3.5">
                         <span
                           className={cn(
@@ -423,6 +405,20 @@ export function ArcadeFloor({
                         <ArrowRight className="h-3.5 w-3.5" />
                       </span>
                     </div>
+                  </button>
+
+                  {/* Quick Visual Tutorial Help Button (sibling, never nested inside card button) */}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      setHelpId(catalogIdToHelpId(g.id));
+                    }}
+                    aria-label={`How to play ${g.title}`}
+                    title={`How to play ${g.title}`}
+                    className="absolute right-3.5 top-5 z-20 grid h-8 w-8 place-items-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none sm:right-4 sm:top-6"
+                  >
+                    <HelpCircle className="h-4 w-4" strokeWidth={2.6} />
                   </button>
                 </li>
               );
@@ -472,6 +468,13 @@ export function ArcadeFloor({
           )}
         </>
       )}
+
+      <GameHelpModal
+        open={helpId !== null}
+        onClose={() => setHelpId(null)}
+        id={helpId ?? 'solo'}
+        fixed
+      />
     </section>
   );
 }

@@ -195,17 +195,29 @@ export default function PlayPage() {
   }, [act, id, isSeatedLive, view]);
 
   const name = view ? playGameName(view.game) : '';
+  const playHelpId: HowToId | undefined = view
+    ? view.game === 'asks'
+      ? view.variant === 'open'
+        ? 'asks-open'
+        : 'asks-letters'
+      : view.game === 'crossword'
+        ? view.crosswordVariant === 'cipher'
+          ? 'crossword-cipher'
+          : 'crossword-clues'
+        : (view.game as HowToId)
+    : undefined;
   const dock = useMemo(
     () =>
       view && name
         ? {
             title: `${name}, ${view.variant === 'open' ? 'anything' : STYLE_LABEL[view.style].toLowerCase()}`,
+            helpId: playHelpId,
             rules: rulesFor(view),
             leaveLabel: isSoloOrBot && isSeatedLive ? 'Give up' : 'Leave game',
             onLeave: isSoloOrBot && isSeatedLive ? giveUpInPlace : leave,
           }
         : null,
-    [view, name, isSoloOrBot, isSeatedLive, giveUpInPlace, leave],
+    [view, name, playHelpId, isSoloOrBot, isSeatedLive, giveUpInPlace, leave],
   );
   useGameDock(dock);
   const seated = Boolean(!givingUp && view && userId && view.players.includes(userId));
@@ -844,7 +856,7 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
       </div>
       {info && (
         <div className="fixed inset-0 z-50">
-          <ModeInfoPanel open onClose={() => setInfo(false)} accent={accent} title={def.name} steps={howToSteps(howId)} />
+          <ModeInfoPanel open onClose={() => setInfo(false)} accent={accent} title={def.name} helpId={howId} steps={howToSteps(howId)} />
         </div>
       )}
       <div className="space-y-2.5">

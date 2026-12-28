@@ -95,6 +95,7 @@ export default function DialInPartyPage() {
   const dock = useMemo(
     () => ({
       title: 'Dial In · Pass & Play',
+      helpId: 'wavelength' as const,
       rules: WAVELENGTH_RULES,
       leaveLabel: 'Back to Arcade',
       onLeave: () => router.push('/games'),

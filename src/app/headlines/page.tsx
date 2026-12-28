@@ -97,6 +97,7 @@ export default function HeadlinesPage() {
   const dock = useMemo(
     () => ({
       title: 'Headlines · 4×4 Connections',
+      helpId: 'connections' as const,
       rules: CONNECTIONS_RULES,
       leaveLabel: 'Back to Arcade',
       onLeave: () => router.push('/games'),

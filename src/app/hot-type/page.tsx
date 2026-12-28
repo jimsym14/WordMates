@@ -127,6 +127,7 @@ export default function HotTypeSoloPage() {
   const dock = useMemo(
     () => ({
       title: 'Hot Type · Solo Survival',
+      helpId: 'bomb' as const,
       rules: BOMB_RULES,
       leaveLabel: 'Leave',
       onLeave: () => router.push('/games'),

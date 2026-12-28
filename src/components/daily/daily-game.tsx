@@ -12,6 +12,7 @@ import { getDailyEditionNumber } from '@/lib/daily-word';
 import { DailyNewspaperModal } from '@/components/daily/daily-newspaper-modal';
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
 import { GameBanner } from '@/components/game/game-banner';
+import { useGameDock } from '@/components/dock/corner-dock';
 import { revealDuration } from '@/components/game/game-grid';
 import { useFx } from '@/components/fx/fx-provider';
 import { useSound } from '@/components/sound-provider';
@@ -111,6 +112,21 @@ export function DailyGame() {
     month: 'short',
     day: 'numeric',
   });
+
+  const dock = useMemo(
+    () => ({
+      title: `The Daily Word · No. ${edition}`,
+      helpId: 'solo' as const,
+      rules: [
+        'Find today’s 5-letter word in 6 tries.',
+        'Green = exact spot, yellow = in the word elsewhere, grey = not in the word.',
+      ],
+      leaveLabel: 'Front page',
+      onLeave: () => router.push('/'),
+    }),
+    [edition, router]
+  );
+  useGameDock(dock);
 
   if (initializing) {
     return (

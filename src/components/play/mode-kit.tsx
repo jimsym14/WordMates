@@ -1,27 +1,17 @@
 'use client';
 
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, type CSSProperties, type ReactNode } from 'react';
 import { Check, Info, Infinity as InfinityIcon, X } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
 import { PrintScroll } from '@/components/print-scroll';
+import { GameHelpModal } from '@/components/play/game-help-modal';
+import { inferHelpIdFromTitle } from '@/components/play/help-visualizers';
+import type { HowToId } from '@/components/play/how-to';
+import { ACCENT, MiniTile, useLoop, type Accent } from '@/components/play/mode-primitives';
 import { cn } from '@/lib/utils';
 
-/**
- * Shared pieces for the game setup popups. Each mode has its own colour, used
- * for its header, its selected options and its start button, and an (i)
- * button that opens a short visual explainer built from real game pieces.
- */
-
-export type Accent = 'pink' | 'cobalt' | 'sun' | 'kelly' | 'tomato';
-
-export const ACCENT: Record<Accent, { bg: string; on: string; ring: string; soft: string; text: string }> = {
-  pink: { bg: 'bg-pink', on: 'text-on-pink', ring: 'hsl(var(--pink))', soft: 'bg-pink/15', text: 'text-pink' },
-  cobalt: { bg: 'bg-cobalt', on: 'text-on-cobalt', ring: 'hsl(var(--cobalt))', soft: 'bg-cobalt/15', text: 'text-cobalt' },
-  sun: { bg: 'bg-sun', on: 'text-on-sun', ring: 'hsl(var(--sun))', soft: 'bg-sun/20', text: 'text-[hsl(var(--sun-text))]' },
-  kelly: { bg: 'bg-kelly', on: 'text-on-kelly', ring: 'hsl(var(--kelly))', soft: 'bg-kelly/15', text: 'text-kelly' },
-  tomato: { bg: 'bg-tomato', on: 'text-on-tomato', ring: 'hsl(var(--tomato))', soft: 'bg-tomato/15', text: 'text-tomato' },
-};
+export { ACCENT, MiniTile, useLoop, type Accent };
 
 /* ── Header ─────────────────────────────────────────────────────────────── */
 
@@ -94,6 +84,7 @@ export function ModeInfoPanel({
   accent,
   title,
   steps,
+  helpId,
   fixed = false,
 }: {
   open: boolean;
@@ -101,11 +92,15 @@ export function ModeInfoPanel({
   accent: Accent;
   title: string;
   steps: HowStep[];
+  /** Explicit tutorial ID (auto-inferred from title when omitted). */
+  helpId?: HowToId;
   fixed?: boolean;
 }) {
   const { playSound } = useSound();
+  const resolvedHelpId = helpId ?? inferHelpIdFromTitle(title);
+
   useEffect(() => {
-    if (!open) return;
+    if (!open || resolvedHelpId) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -114,8 +109,22 @@ export function ModeInfoPanel({
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [open, onClose]);
+  }, [open, onClose, resolvedHelpId]);
+
   if (!open) return null;
+
+  if (resolvedHelpId) {
+    return (
+      <GameHelpModal
+        open={open}
+        onClose={onClose}
+        id={resolvedHelpId}
+        accentOverride={accent}
+        fixed={fixed}
+      />
+    );
+  }
+
   const a = ACCENT[accent];
   return (
     <div
@@ -171,33 +180,6 @@ export function ModeInfoPanel({
 }
 
 /* ── Mini game pieces for the explainers ───────────────────────────────── */
-
-export function MiniTile({ ch, state, size = 22, className, style }: { ch?: string; state?: 'correct' | 'present' | 'absent' | 'filled'; size?: number; className?: string; style?: CSSProperties }) {
-  return (
-    <span
-      className={cn('tile shrink-0 !rounded-[4px] !border-[1.5px] !shadow-none', className)}
-      style={{ width: size, height: size, fontSize: size * 0.55, ...style }}
-      data-filled={ch ? 'true' : undefined}
-      data-state={state && state !== 'filled' ? state : undefined}
-    >
-      {ch}
-    </span>
-  );
-}
-
-/** Cycles through frames on a timer, for tiny looping demos. */
-const prefersReduced = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-export function useLoop(frames: number, ms = 700) {
-  // Reduced motion: hold on the last (finished) frame.
-  const [i, setI] = useState(() => (prefersReduced() ? frames - 1 : 0));
-  useEffect(() => {
-    if (prefersReduced()) return;
-    const id = window.setInterval(() => setI((x) => (x + 1) % frames), ms);
-    return () => window.clearInterval(id);
-  }, [frames, ms]);
-  return i;
-}
 
 export function TileRow({ word, marks, size = 20 }: { word: string; marks?: ('correct' | 'present' | 'absent' | undefined)[]; size?: number }) {
   return (

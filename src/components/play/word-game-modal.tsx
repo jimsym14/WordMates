@@ -538,6 +538,17 @@ export function WordGameModal({
             onClose={() => setInfo(false)}
             accent={accent}
             title={def.name}
+            helpId={
+              game === 'asks'
+                ? variant === 'open'
+                  ? 'asks-open'
+                  : 'asks-letters'
+                : game === 'crossword'
+                  ? cwVariant === 'cipher'
+                    ? 'crossword-cipher'
+                    : 'crossword-clues'
+                  : (game as 'rack' | 'trail' | 'splice')
+            }
             steps={howToSteps(
               game === 'asks'
                 ? variant === 'open'

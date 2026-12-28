@@ -27,32 +27,42 @@ export interface CatalogCategoryMeta {
   id: CatalogCategory;
   label: string;
   shortLabel: string;
+  subtitle: string;
+  accent: CatalogAccent;
   blurb: string;
 }
 
 export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
   {
-    id: 'party',
-    label: 'Party & Social',
-    shortLabel: 'Party',
-    blurb: 'Loud group & couch games — pass one phone or host a live room.',
-  },
-  {
     id: 'arcade',
     label: 'Word Arcade',
     shortLabel: 'Arcade',
+    subtitle: 'Grids & sprints',
+    accent: 'cobalt',
     blurb: 'Fast puzzles, grids, and wordplay — solo, vs bot, or 1v1.',
+  },
+  {
+    id: 'party',
+    label: 'Party & Social',
+    shortLabel: 'Party',
+    subtitle: 'Group laughs',
+    accent: 'pink',
+    blurb: 'Loud group & couch games — pass one phone or host a live room.',
   },
   {
     id: 'world',
     label: 'World & Quiz',
-    shortLabel: 'World & Quiz',
+    shortLabel: 'Quizzes',
+    subtitle: 'Flags & trivia',
+    accent: 'sun',
     blurb: 'Crisp world flags, country outlines, and fast modern pop trivia.',
   },
   {
     id: 'wordle',
     label: 'Classic Wordle',
-    shortLabel: 'Classic',
+    shortLabel: 'Wordle',
+    subtitle: '6-try words',
+    accent: 'kelly',
     blurb: 'The signature guessing grid — solo, head-to-head, or timed blitz.',
   },
 ] as const;

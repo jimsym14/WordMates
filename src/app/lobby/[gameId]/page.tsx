@@ -529,6 +529,7 @@ export default function LobbyPage() {
               'Share the invite link or code so your friend can sit down.',
             ],
             leaveLabel: 'Leave lobby',
+            helpId: 'multiplayer' as const,
             onLeave: () => void handleReturnHome(),
           }
         : null,

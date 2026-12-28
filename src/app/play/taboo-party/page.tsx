@@ -428,6 +428,7 @@ export default function TabooPartyPage() {
   const dock = useMemo(
     () => ({
       title: 'Redacted · party',
+      helpId: 'taboo' as const,
       rules: TABOO_RULES,
       leaveLabel: phase === 'setup' ? 'Front page' : 'End party game',
       onLeave: phase === 'setup' ? () => router.push('/') : () => setLeaveOpen(true),

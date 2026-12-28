@@ -89,6 +89,7 @@ export default function PressDeskPartyPage() {
   const dock = useMemo(
     () => ({
       title: 'Press Desk · Pass & Play',
+      helpId: 'spymaster' as const,
       rules: SPYMASTER_RULES,
       leaveLabel: 'Back to Arcade',
       onLeave: () => router.push('/games'),
