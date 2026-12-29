@@ -4,14 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
-  ArrowLeft,
   ArrowRight,
   Compass,
   Gamepad2,
+  Globe2,
   HelpCircle,
+  LayoutGrid,
   MessageCircle,
   Newspaper,
   Palette,
+  PartyPopper,
+  Puzzle,
+  Route,
+  Shuffle,
   Swords,
   Trophy,
   User,
@@ -39,7 +44,7 @@ import { TopPlayers } from '@/components/home/podium';
 import { FrontPageDeck } from '@/components/home/front-page-deck';
 import { ActiveGameStrip } from '@/components/home/active-game-strip';
 import { ArcadeFloor, CATALOG_ICONS } from '@/components/home/arcade-floor';
-import { CategoryTabGrid, buildCategoryTabs } from '@/components/home/category-tabs';
+import { CategoryTabGrid, buildCategoryTabs, type CategoryTabId } from '@/components/home/category-tabs';
 import { GameBadge } from '@/components/home/game-badge';
 import { GameVisual } from '@/components/home/game-visual';
 import { GameHelpModal } from '@/components/play/game-help-modal';
@@ -49,10 +54,12 @@ import { cn } from '@/lib/utils';
 import { Banner, NameInk } from '@/components/cosmetics/looks';
 import { InlineDock } from '@/components/dock/corner-dock';
 import {
-  ARCADE_AND_PARTY_IDS,
   CATALOG_BY_ID,
   CATALOG_CATEGORIES,
+  FRONT_PAGE_GAME_IDS,
   GAME_CATALOG,
+  RECENT_GAMES_EVENT,
+  readRecentGames,
   recordRecentGame,
   type CatalogAccent,
   type CatalogCategory,
@@ -61,8 +68,7 @@ import {
 } from '@/lib/play/catalog';
 import type { GameType } from '@/types/game';
 
-type HubView = 'front' | 'arcade';
-type FrontCategoryId = Exclude<CatalogCategory, 'wordle'>;
+export type HubView = 'front' | 'arcade' | 'party' | 'world' | 'all';
 
 type ModalState = {
   isOpen: boolean;
@@ -70,6 +76,61 @@ type ModalState = {
   inviteFriendId?: string;
   inviteFriendUsername?: string;
   prefilledPasscode?: string;
+};
+
+const EDITION_ORDER: readonly HubView[] = ['front', 'arcade', 'party', 'world', 'all'] as const;
+
+const EDITION_META: Record<
+  HubView,
+  {
+    masthead: string;
+    label: string;
+    mobileLabel: string;
+    Icon: LucideIcon;
+    activePill: string;
+    activeText: string;
+  }
+> = {
+  front: {
+    masthead: 'WordMates',
+    label: 'Front Page',
+    mobileLabel: 'Home',
+    Icon: Newspaper,
+    activePill: 'bg-ink',
+    activeText: 'text-paper',
+  },
+  arcade: {
+    masthead: 'Word Arcade',
+    label: 'Arcade',
+    mobileLabel: 'Arcade',
+    Icon: Gamepad2,
+    activePill: 'bg-cobalt',
+    activeText: 'text-on-cobalt',
+  },
+  party: {
+    masthead: 'Party Table',
+    label: 'Party',
+    mobileLabel: 'Party',
+    Icon: PartyPopper,
+    activePill: 'bg-pink',
+    activeText: 'text-on-pink',
+  },
+  world: {
+    masthead: 'Quizzes & Atlas',
+    label: 'Quizzes',
+    mobileLabel: 'Quizzes',
+    Icon: Globe2,
+    activePill: 'bg-sun',
+    activeText: 'text-on-sun',
+  },
+  all: {
+    masthead: 'All Games',
+    label: `All (${GAME_CATALOG.length})`,
+    mobileLabel: 'All',
+    Icon: LayoutGrid,
+    activePill: 'bg-ink',
+    activeText: 'text-paper',
+  },
 };
 
 const ACCENTS: Record<CatalogAccent, string> = {
@@ -88,6 +149,10 @@ const BAR_ACCENTS: Record<CatalogAccent, string> = {
   tomato: 'bg-tomato',
 };
 
+function isHubView(v: string | null): v is HubView {
+  return v === 'front' || v === 'arcade' || v === 'party' || v === 'world' || v === 'all';
+}
+
 export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
   const router = useRouter();
   const reduced = useReducedMotion();
@@ -100,14 +165,36 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
   const { streak, maxStreak, history, dailyDate } = useDailyStats(profile);
 
   const [view, setView] = useState<HubView>(initialView);
+  const [slideDir, setSlideDir] = useState(1);
   const [paperOpen, setPaperOpen] = useState(false);
   const launcher = usePlayLauncher();
   const [modal, setModal] = useState<ModalState>({ isOpen: false, gameType: null });
   const [helpId, setHelpId] = useState<HowToId | null>(null);
+  const [recentIds, setRecentIds] = useState<CatalogGameId[]>([]);
 
   useEffect(() => {
-    setView(initialView);
+    // Allow deep-linking via `/games?tab=party|world|arcade|all` or `/?tab=...` without SSR hydration mismatch.
+    let target: HubView = initialView;
+    try {
+      const tab = new URLSearchParams(window.location.search).get('tab');
+      if (isHubView(tab)) target = tab;
+    } catch {
+      /* ignore */
+    }
+    const id = window.requestAnimationFrame(() => setView(target));
+    return () => window.cancelAnimationFrame(id);
   }, [initialView]);
+
+  useEffect(() => {
+    const sync = () => setRecentIds(readRecentGames());
+    sync();
+    window.addEventListener(RECENT_GAMES_EVENT, sync);
+    window.addEventListener('storage', sync);
+    return () => {
+      window.removeEventListener(RECENT_GAMES_EVENT, sync);
+      window.removeEventListener('storage', sync);
+    };
+  }, []);
 
   // A friend's invite can ask us to open the multiplayer setup pre-filled.
   useEffect(() => {
@@ -194,10 +281,17 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
   );
 
   const switchView = useCallback(
-    (next: HubView) => {
-      if (next === view) return;
+    (next: HubView, scrollTop = false) => {
+      if (next === view) {
+        if (scrollTop) window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       playSound('click_pallo');
+      setSlideDir(EDITION_ORDER.indexOf(next) > EDITION_ORDER.indexOf(view) ? 1 : -1);
       setView(next);
+      if (scrollTop) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
     },
     [view, playSound]
   );
@@ -208,7 +302,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
     else router.push('/daily');
   };
 
-  // Horizontal touch swipe between Front Page ⇄ Arcade & Party (64px threshold, ignores horizontal scrollers, spotlight deck & inputs).
+  // Horizontal touch swipe between editions (64px threshold, ignores horizontal scrollers & inputs).
   const touchRef = useRef<{ x: number; y: number; ignore: boolean } | null>(null);
   const onTouchStart = (e: React.TouchEvent) => {
     const t = e.touches[0];
@@ -228,14 +322,46 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
     const dx = t.clientX - start.x;
     const dy = t.clientY - start.y;
     if (Math.abs(dx) < 64 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-    if (dx < 0 && view === 'front') switchView('arcade');
-    else if (dx > 0 && view === 'arcade') switchView('front');
+    const curIdx = EDITION_ORDER.indexOf(view);
+    if (dx < 0 && curIdx < EDITION_ORDER.length - 1) switchView(EDITION_ORDER[curIdx + 1]);
+    else if (dx > 0 && curIdx > 0) switchView(EDITION_ORDER[curIdx - 1]);
   };
 
   const soloEntry = CATALOG_BY_ID.get('solo')!;
   const multiEntry = CATALOG_BY_ID.get('multiplayer')!;
   const speedEntry = CATALOG_BY_ID.get('speed')!;
-  const dir = view === 'arcade' ? 1 : -1;
+  const rackEntry = CATALOG_BY_ID.get('rack')!;
+  const trailEntry = CATALOG_BY_ID.get('trail')!;
+  const spliceEntry = CATALOG_BY_ID.get('splice')!;
+
+  // Smart quick-jump: only shows games played recently that live in the other editions.
+  const recentOtherEditionGames = useMemo(
+    () =>
+      recentIds
+        .filter((id) => !FRONT_PAGE_GAME_IDS.has(id))
+        .map((id) => CATALOG_BY_ID.get(id))
+        .filter((g): g is CatalogGameEntry => Boolean(g))
+        .slice(0, 3),
+    [recentIds]
+  );
+
+  // Stylized doorway cards for the 3 other editions on the Front Page.
+  const doorwayTabs = useMemo(() => {
+    const counts: Record<CatalogCategory, number> = { arcade: 0, party: 0, world: 0, wordle: 0 };
+    for (const g of GAME_CATALOG) counts[g.category] += 1;
+    const cats = CATALOG_CATEGORIES.filter((c) => c.id !== 'wordle');
+    return buildCategoryTabs(cats, counts);
+  }, []);
+
+  const handleDoorwaySelect = (id: CategoryTabId) => {
+    if (id === 'wordle') switchView('front', true);
+    else switchView(id, true);
+  };
+
+  const handleFloorTabChange = (next: CategoryTabId) => {
+    if (next === 'wordle') switchView('front', true);
+    else switchView(next);
+  };
 
   return (
     <div
@@ -294,7 +420,6 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
 
                 <div className="relative z-10 flex shrink-0 items-center gap-1.5">
                   <nav aria-label="Around WordMates" className="hidden items-center gap-1.5 sm:flex">
-                    <TopLink icon={Gamepad2} label="Arcade" href="/games" accent="tomato" />
                     <TopLink icon={Compass} label="Lobbies" href="/lobbies" accent="kelly" live={Boolean(readers)} />
                     <TopLink icon={MessageCircle} label="Chat" href="/chat" accent="cobalt" badge={unreadChatCount} />
                     <TopLink icon={Trophy} label="Ranks" href="/leaderboard" accent="sun" />
@@ -307,7 +432,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
           </div>
         </div>
 
-        {/* Masthead */}
+        {/* Masthead — flips cleanly with the active newspaper edition */}
         <header className="home-masthead pt-2 text-center lg:pt-0">
           <div className="rule-thick" />
           <div className="flex items-center justify-between gap-3 py-1.5 text-[0.78rem] text-ink-soft">
@@ -318,8 +443,8 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
               {readers != null ? `${readers.toLocaleString()} online` : 'Live'}
             </span>
           </div>
-          <h1 className="masthead py-1 text-[clamp(3rem,14vw,5.6rem)] lg:py-0 lg:text-[4.6rem] short:text-[3.9rem]">
-            {view === 'arcade' ? 'Arcade & Party' : 'WordMates'}
+          <h1 className="masthead py-1 text-[clamp(2.85rem,13vw,5.4rem)] lg:py-0 lg:text-[4.5rem] short:text-[3.8rem]">
+            {EDITION_META[view].masthead}
           </h1>
           <div className="rule-double mt-2 lg:mt-1" />
           <p className="py-1.5 text-[0.78rem] text-ink-soft sm:hidden">{dateline}</p>
@@ -328,19 +453,16 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
         {/* Active match resume strip */}
         <ActiveGameStrip className="mt-3" />
 
-        {/* Sliding 2-view pill switcher: Front Page ⇄ Arcade & Party */}
+        {/* Single Unified Newspaper Edition Bar: 1 tap to Front Page, Arcade, Party, Quizzes, or All */}
         <div className="mt-3.5 flex items-center justify-center sm:mt-4">
           <div
             role="tablist"
-            aria-label="Home sections"
-            className="relative grid w-full max-w-sm grid-cols-2 rounded-full border-2 border-ink bg-card p-1 shadow-print-sm"
+            aria-label="WordMates editions"
+            className="relative grid w-full max-w-2xl grid-cols-5 rounded-2xl border-2 border-ink bg-card p-1 shadow-print-sm"
           >
-            {(
-              [
-                { id: 'front' as const, label: 'Front Page', Icon: Newspaper },
-                { id: 'arcade' as const, label: `Arcade & Party (${GAME_CATALOG.length})`, Icon: Gamepad2 },
-              ] as const
-            ).map(({ id, label, Icon }) => {
+            {EDITION_ORDER.map((id) => {
+              const meta = EDITION_META[id];
+              const Icon = meta.Icon;
               const active = view === id;
               return (
                 <button
@@ -350,34 +472,38 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                   aria-selected={active}
                   onClick={() => switchView(id)}
                   className={cn(
-                    'relative z-10 inline-flex h-9 items-center justify-center gap-1.5 rounded-full px-3 text-xs font-black transition-colors sm:text-[0.8rem]',
-                    active ? 'text-paper' : 'text-ink hover:text-ink/80'
+                    'relative z-10 flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.68rem] font-black leading-none transition-colors sm:h-9 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-[0.8rem]',
+                    active ? meta.activeText : 'text-ink hover:text-ink/75'
                   )}
                 >
                   {active && (
                     <motion.span
                       layoutId="home-hub-pill"
                       transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 460, damping: 34 }}
-                      className="absolute inset-0 -z-10 rounded-full bg-ink"
+                      className={cn(
+                        'absolute inset-0 -z-10 rounded-xl border-[1.5px] border-ink shadow-[2px_2px_0_var(--shadow-ink)]',
+                        meta.activePill
+                      )}
                     />
                   )}
-                  <Icon className="h-3.5 w-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
+                  <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
+                  <span className="truncate sm:hidden">{meta.mobileLabel}</span>
+                  <span className="hidden truncate sm:inline">{meta.label}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Animated sliding views */}
+        {/* Animated sliding edition pages */}
         <AnimatePresence mode="wait" initial={false}>
           {view === 'front' ? (
             <motion.main
               key="front"
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: dir * -28 }}
+              initial={reduced ? { opacity: 1 } : { opacity: 0, x: slideDir * 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, x: -28 }}
-              transition={{ duration: reduced ? 0.05 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, x: slideDir * -24 }}
+              transition={{ duration: reduced ? 0.05 : 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="mt-4 grid gap-6 lg:mt-5 lg:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)] lg:gap-x-8 lg:gap-y-5 short:mt-3 short:gap-y-3"
             >
               {/* Daily Word & live Seasonal Event Gazette flipper */}
@@ -395,8 +521,8 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                 />
               </section>
 
-              {/* Core Wordle 3-pack + Focused Arcade & Party Spotlight Deck */}
-              <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col" aria-label="Play">
+              {/* Pure WordMates Front Page: Classic Wordle + Rack/Trail/Splice + Stylized Edition Doorways */}
+              <section className="min-w-0 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:flex lg:flex-col" aria-label="Word games">
                 <div className="rule-thick" />
                 <WordsTitle
                   className="mx-auto w-full max-w-[26rem] py-3.5 lg:max-w-none lg:gap-3 lg:py-4 short:py-3"
@@ -404,11 +530,11 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                 />
                 <div className="rule" />
 
-                {/* Spacious 3-pack: 1 wide showcase card per row on mobile, 3 balanced visual cards on sm+ */}
-                <ul className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-3 sm:gap-4 lg:mt-5 short:mt-3">
+                {/* Classic Wordle 3-pack */}
+                <ul className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3.5 lg:mt-4 short:mt-3">
                   <CoreModeCard
                     entry={soloEntry}
-                    icon={<User className="h-6 w-6" />}
+                    icon={<User className="h-5 w-5 sm:h-6 sm:w-6" />}
                     tilt={-1.2}
                     idle={0}
                     onClick={() => openMode('solo')}
@@ -419,7 +545,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                   />
                   <CoreModeCard
                     entry={multiEntry}
-                    icon={<Swords className="h-6 w-6" />}
+                    icon={<Swords className="h-5 w-5 sm:h-6 sm:w-6" />}
                     tilt={1}
                     idle={1}
                     onClick={() => openMode('multiplayer')}
@@ -430,7 +556,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                   />
                   <CoreModeCard
                     entry={speedEntry}
-                    icon={<Zap className="h-6 w-6" />}
+                    icon={<Zap className="h-5 w-5 sm:h-6 sm:w-6" />}
                     tilt={-0.9}
                     idle={2}
                     onClick={() => launchGame('speed')}
@@ -441,16 +567,114 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                   />
                 </ul>
 
-                {/* Curated 1-at-a-time Arcade & Party Spotlight Deck */}
-                <ArcadeSpotlightDeck
-                  className="mt-5 flex-1"
-                  onLaunch={launchGame}
-                  onHelp={(id) => {
-                    playSound('pop_tap');
-                    setHelpId(catalogIdToHelpId(id));
-                  }}
-                  onExploreAll={() => switchView('arcade')}
-                />
+                {/* Word Sprints: Rack, Trail & Splice right on the Front Page */}
+                <div className="mt-5">
+                  <div className="mb-2.5 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="kicker text-[0.72rem]">Word Sprints</span>
+                      <span className="hidden text-xs font-semibold text-ink-soft sm:inline">
+                        · Quick solo, bot &amp; 1v1 rounds
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchView('arcade', true)}
+                      className="inline-flex items-center gap-1 text-xs font-extrabold text-ink underline decoration-ink/40 underline-offset-4 transition-colors hover:text-cobalt hover:decoration-cobalt"
+                    >
+                      Crossword &amp; Headlines
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <ul className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-3.5">
+                    <CoreModeCard
+                      entry={rackEntry}
+                      icon={<Shuffle className="h-5 w-5 sm:h-6 sm:w-6" />}
+                      tilt={1.1}
+                      idle={0}
+                      onClick={() => launchGame('rack')}
+                      onHelp={() => {
+                        playSound('pop_tap');
+                        setHelpId(catalogIdToHelpId('rack'));
+                      }}
+                    />
+                    <CoreModeCard
+                      entry={trailEntry}
+                      icon={<Route className="h-5 w-5 sm:h-6 sm:w-6" />}
+                      tilt={-1}
+                      idle={1}
+                      onClick={() => launchGame('trail')}
+                      onHelp={() => {
+                        playSound('pop_tap');
+                        setHelpId(catalogIdToHelpId('trail'));
+                      }}
+                    />
+                    <CoreModeCard
+                      entry={spliceEntry}
+                      icon={<Puzzle className="h-5 w-5 sm:h-6 sm:w-6" />}
+                      tilt={0.9}
+                      idle={2}
+                      onClick={() => launchGame('splice')}
+                      onHelp={() => {
+                        playSound('pop_tap');
+                        setHelpId(catalogIdToHelpId('splice'));
+                      }}
+                    />
+                  </ul>
+                </div>
+
+                {/* Smart personal shortcut: only surfaces recently played games from other editions */}
+                {recentOtherEditionGames.length > 0 && (
+                  <div className="mt-4 flex flex-wrap items-center gap-2">
+                    <span className="kicker text-[0.68rem]">Jump back in</span>
+                    <div className="scrollbar-none flex gap-2 overflow-x-auto pb-0.5">
+                      {recentOtherEditionGames.map((g) => {
+                        const Icon = CATALOG_ICONS[g.id];
+                        return (
+                          <button
+                            key={g.id}
+                            type="button"
+                            onClick={() => launchGame(g.id)}
+                            className="sheet-flat board-paper inline-flex shrink-0 items-center gap-2 rounded-xl border-2 border-ink px-2.5 py-1.5 text-left transition-transform hover:-translate-y-0.5"
+                          >
+                            <span className={cn('grid h-6 w-6 place-items-center rounded-md border-[1.5px] border-ink', ACCENTS[g.accent])}>
+                              <Icon className="h-3.5 w-3.5" />
+                            </span>
+                            <span className="font-display text-xs font-extrabold leading-none">{g.title}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* More Editions: Stylized Print-Press Doorways to Arcade, Party, Quizzes & All Games */}
+                <div className="sheet board-paper mt-5 flex flex-col gap-3 rounded-2xl border-2 border-ink p-4 shadow-print sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="kicker text-[0.7rem]">More Editions</p>
+                      <h2 className="mt-0.5 font-display text-xl font-black leading-tight sm:text-2xl">
+                        Explore the rest of the paper
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => switchView('all', true)}
+                      className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-3 py-1 text-xs font-extrabold text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5"
+                    >
+                      All {GAME_CATALOG.length} games
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+
+                  <CategoryTabGrid
+                    items={doorwayTabs}
+                    activeId={null}
+                    onSelect={handleDoorwaySelect}
+                    variant="doorway"
+                    ariaLabel="More game editions"
+                  />
+                </div>
               </section>
 
               {/* Today's and this month's leaders */}
@@ -466,14 +690,20 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
             </motion.main>
           ) : (
             <motion.main
-              key="arcade"
-              initial={reduced ? { opacity: 1 } : { opacity: 0, x: dir * 28 }}
+              key={view}
+              initial={reduced ? { opacity: 1 } : { opacity: 0, x: slideDir * 24 }}
               animate={{ opacity: 1, x: 0 }}
-              exit={reduced ? { opacity: 0 } : { opacity: 0, x: 28 }}
-              transition={{ duration: reduced ? 0.05 : 0.2, ease: [0.22, 1, 0.36, 1] }}
+              exit={reduced ? { opacity: 0 } : { opacity: 0, x: slideDir * -24 }}
+              transition={{ duration: reduced ? 0.05 : 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="mt-4 sm:mt-5"
             >
-              <ArcadeFloor onLaunch={launchGame} />
+              <ArcadeFloor
+                activeTab={view}
+                onTabChange={handleFloorTabChange}
+                onBackToFront={() => switchView('front', true)}
+                showCategoryGrid={false}
+                onLaunch={launchGame}
+              />
             </motion.main>
           )}
         </AnimatePresence>
@@ -498,218 +728,6 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
   );
 }
 
-/**
- * Front Page Category Deck: 1 page per category (Party · 6, Arcade · 5, World & Quiz · 3)
- * showing all games in that category as animated showcase cards with instant prev/next category flipping.
- */
-function ArcadeSpotlightDeck({
-  onLaunch,
-  onHelp,
-  onExploreAll,
-  className,
-}: {
-  onLaunch: (id: CatalogGameId) => void;
-  onHelp: (id: CatalogGameId) => void;
-  onExploreAll: () => void;
-  className?: string;
-}) {
-  const reduced = useReducedMotion();
-  const { playSound } = useSound();
-  const categories = useMemo(
-    () => CATALOG_CATEGORIES.filter((c): c is (typeof CATALOG_CATEGORIES)[number] & { id: FrontCategoryId } => c.id !== 'wordle'),
-    []
-  );
-  const [catIdx, setCatIdx] = useState(0);
-  const [slideDir, setSlideDir] = useState(1);
-
-  const activeCat = categories[catIdx] ?? categories[0];
-  const prevCat = categories[(catIdx - 1 + categories.length) % categories.length];
-  const nextCat = categories[(catIdx + 1) % categories.length];
-
-  const gamesByCat = useMemo(() => {
-    const map: Record<FrontCategoryId, CatalogGameEntry[]> = { arcade: [], party: [], world: [] };
-    for (const id of ARCADE_AND_PARTY_IDS) {
-      const entry = CATALOG_BY_ID.get(id);
-      if (entry && entry.category !== 'wordle') map[entry.category].push(entry);
-    }
-    return map;
-  }, []);
-
-  const tabItems = useMemo(
-    () =>
-      buildCategoryTabs(categories, {
-        arcade: gamesByCat.arcade.length,
-        party: gamesByCat.party.length,
-        world: gamesByCat.world.length,
-        wordle: 0,
-      }),
-    [categories, gamesByCat]
-  );
-
-  const games = gamesByCat[activeCat.id] ?? [];
-
-  const selectCat = (nextIdx: number) => {
-    const wrapped = (nextIdx + categories.length) % categories.length;
-    if (wrapped === catIdx) return;
-    playSound('click_pallo');
-    setSlideDir(nextIdx > catIdx ? 1 : -1);
-    setCatIdx(wrapped);
-  };
-
-  return (
-    <div
-      data-no-swipe="true"
-      className={cn(
-        'sheet board-paper relative flex flex-col justify-between gap-4 overflow-hidden rounded-2xl border-2 border-ink p-4 shadow-print sm:p-5',
-        className
-      )}
-    >
-      {/* Header: Stylized Category Tile Buttons + Explore all */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <p className="kicker text-[0.7rem]">Pick a Floor</p>
-          <button
-            type="button"
-            onClick={onExploreAll}
-            className="inline-flex items-center gap-1 rounded-full border-2 border-ink bg-card px-2.5 py-1 text-xs font-extrabold text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5"
-          >
-            All {GAME_CATALOG.length} games
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-
-        <CategoryTabGrid
-          items={tabItems}
-          activeId={activeCat.id}
-          onSelect={(id) => {
-            const idx = categories.findIndex((c) => c.id === id);
-            if (idx >= 0) selectCat(idx);
-          }}
-          variant="front-deck"
-          ariaLabel="More games by category"
-        />
-      </div>
-
-      {/* Active Category Blurb */}
-      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b-2 border-dashed border-ink/15 pb-2.5">
-        <div>
-          <h3 className="font-display text-xl font-black leading-none sm:text-2xl">{activeCat.label}</h3>
-          <p className="mt-1 text-xs font-semibold text-ink-soft">{activeCat.blurb}</p>
-        </div>
-        <span className="numeral text-xs font-black text-ink-soft">
-          Page {catIdx + 1} / {categories.length}
-        </span>
-      </div>
-
-      {/* Category Games Grid: all games in this category at once! */}
-      <AnimatePresence mode="wait" initial={false}>
-        <motion.ul
-          key={activeCat.id}
-          initial={reduced ? { opacity: 1 } : { opacity: 0, x: slideDir * 20 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={reduced ? { opacity: 0 } : { opacity: 0, x: slideDir * -20 }}
-          transition={{ duration: reduced ? 0.05 : 0.18, ease: [0.22, 1, 0.36, 1] }}
-          className="grid grid-cols-1 gap-3 sm:grid-cols-2"
-        >
-          {games.map((game, idx) => {
-            const Icon = CATALOG_ICONS[game.id];
-            const tilt = idx % 2 ? 1 : -1;
-            return (
-              <li key={game.id} className="relative">
-                <button
-                  type="button"
-                  onClick={() => onLaunch(game.id)}
-                  className="group relative flex h-full w-full flex-col justify-between gap-2.5 overflow-hidden rounded-xl border-2 border-ink bg-card p-3.5 text-left shadow-print-sm transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_var(--shadow-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
-                  style={{ '--tilt': `${tilt}deg` } as CSSProperties}
-                >
-                  <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', BAR_ACCENTS[game.accent])} />
-
-                  <div className="flex items-start justify-between gap-2 pr-8 pt-0.5">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={cn(
-                          'home-mode-icon gv-icon-alive grid h-11 w-11 shrink-0 place-items-center rounded-lg border-2 border-ink shadow-print-sm transition-transform duration-300 group-hover:rotate-[var(--tilt)] group-hover:scale-110',
-                          ACCENTS[game.accent]
-                        )}
-                        style={{ '--d': `${idx * 550}ms` } as CSSProperties}
-                      >
-                        <Icon className="h-5 w-5" />
-                      </span>
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-display text-lg font-black leading-none tracking-tight">
-                            {game.title}
-                          </span>
-                          {game.badge && <GameBadge label={game.badge} delay={idx * 120} />}
-                        </div>
-                        <span className="mt-1 block truncate text-[0.72rem] font-extrabold text-ink-soft">
-                          {game.hook}
-                        </span>
-                      </div>
-                    </div>
-                  </div>
-
-                  <GameVisual id={game.id} accent={game.accent} size="compact" />
-
-                  <div className="flex items-center justify-between text-[0.7rem] font-extrabold text-ink-soft">
-                    <span>{game.players} · {game.pace}</span>
-                    <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-0.5" />
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onHelp(game.id)}
-                  aria-label={`How to play ${game.title}`}
-                  title={`How to play ${game.title}`}
-                  className="absolute right-2.5 top-3.5 z-20 grid h-7 w-7 place-items-center rounded-full border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none"
-                >
-                  <HelpCircle className="h-3.5 w-3.5" strokeWidth={2.6} />
-                </button>
-              </li>
-            );
-          })}
-        </motion.ul>
-      </AnimatePresence>
-
-      {/* Bottom Category Page Flipper */}
-      <div className="flex items-center justify-between gap-2 border-t-2 border-dashed border-ink/15 pt-3">
-        <button
-          type="button"
-          onClick={() => selectCat(catIdx - 1)}
-          className="btn-press h-9 gap-1.5 bg-card px-3 text-xs font-black text-ink [--press:3px]"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {prevCat.shortLabel}
-        </button>
-
-        <div className="flex items-center gap-1.5" aria-hidden>
-          {categories.map((c, idx) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => selectCat(idx)}
-              aria-label={`Show ${c.label}`}
-              className={cn(
-                'h-2.5 rounded-full border border-ink transition-all',
-                idx === catIdx ? 'w-7 bg-ink' : 'w-2.5 bg-paper hover:bg-ink/30'
-              )}
-            />
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => selectCat(catIdx + 1)}
-          className="btn-press h-9 gap-1.5 bg-ink px-3 text-xs font-black text-paper [--press:3px]"
-        >
-          {nextCat.shortLabel}
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
-      </div>
-    </div>
-  );
-}
-
 function CoreModeCard({
   entry,
   icon,
@@ -730,17 +748,17 @@ function CoreModeCard({
       <button
         type="button"
         onClick={onClick}
-        className="group sheet board-paper home-mode-card relative flex h-full w-full flex-col items-stretch justify-between gap-3 overflow-hidden rounded-xl p-4 text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none"
+        className="group sheet board-paper home-mode-card relative flex h-full w-full flex-col items-stretch justify-between gap-2.5 overflow-hidden rounded-xl p-3.5 text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none sm:gap-3 sm:p-4"
         style={{ '--tilt': `${tilt}deg` } as CSSProperties}
       >
         <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', BAR_ACCENTS[entry.accent])} />
 
         {/* Icon + Title + Hook */}
-        <div className="relative z-10 flex items-start justify-between gap-2.5 pr-8 pt-0.5">
-          <div className="flex min-w-0 items-center gap-3">
+        <div className="relative z-10 flex items-start justify-between gap-2 pr-8 pt-0.5">
+          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
             <span
               className={cn(
-                'home-mode-icon grid h-12 w-12 shrink-0 place-items-center rounded-lg border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
+                'home-mode-icon grid h-11 w-11 shrink-0 place-items-center rounded-lg border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110 sm:h-12 sm:w-12',
                 ACCENTS[entry.accent]
               )}
             >
@@ -750,12 +768,12 @@ function CoreModeCard({
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-display text-xl font-black leading-none tracking-tight">
+                <span className="font-display text-lg font-black leading-none tracking-tight sm:text-xl">
                   {entry.title}
                 </span>
                 {entry.badge && <GameBadge label={entry.badge} />}
               </div>
-              <span className="mt-1 block truncate text-[0.75rem] font-extrabold text-ink-soft">
+              <span className="mt-1 block truncate text-[0.72rem] font-extrabold text-ink-soft sm:text-[0.75rem]">
                 {entry.hook}
               </span>
             </div>
@@ -766,7 +784,7 @@ function CoreModeCard({
         <GameVisual id={entry.id} accent={entry.accent} size="compact" />
 
         {/* Concise metadata line */}
-        <div className="relative z-10 flex items-center justify-between gap-2 text-[0.72rem] font-extrabold text-ink-soft">
+        <div className="relative z-10 flex items-center justify-between gap-2 text-[0.7rem] font-extrabold text-ink-soft sm:text-[0.72rem]">
           <span>{entry.players} · {entry.pace}</span>
           <ArrowRight className="h-3.5 w-3.5 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-1" />
         </div>
@@ -777,7 +795,7 @@ function CoreModeCard({
         onClick={onHelp}
         aria-label={`How to play ${entry.title}`}
         title={`How to play ${entry.title}`}
-        className="absolute right-3 top-4 z-20 grid h-7 w-7 place-items-center rounded-full border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none"
+        className="absolute right-2.5 top-3.5 z-20 grid h-7 w-7 place-items-center rounded-full border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none sm:right-3 sm:top-4"
       >
         <HelpCircle className="h-3.5 w-3.5" strokeWidth={2.6} />
       </button>

@@ -92,7 +92,7 @@ export default function PressDeskPartyPage() {
       helpId: 'spymaster' as const,
       rules: SPYMASTER_RULES,
       leaveLabel: 'Back to Arcade',
-      onLeave: () => router.push('/games'),
+      onLeave: () => router.push('/games?tab=party'),
     }),
     [router],
   );
@@ -226,7 +226,7 @@ export default function PressDeskPartyPage() {
       <GameBanner
         className="px-0"
         title="Press Desk"
-        onBack={() => router.push('/games')}
+        onBack={() => router.push('/games?tab=party')}
         mode={{
           icon: KeyRound,
           label: 'Pass & Play',
@@ -362,7 +362,7 @@ export default function PressDeskPartyPage() {
                   >
                     Change setup
                   </button>
-                  <button type="button" onClick={() => router.push('/games')} className="btn-press h-9 bg-card px-3 text-xs [--press:2px]">
+                  <button type="button" onClick={() => router.push('/games?tab=party')} className="btn-press h-9 bg-card px-3 text-xs [--press:2px]">
                     <Home className="h-3.5 w-3.5" /> Arcade
                   </button>
                 </div>

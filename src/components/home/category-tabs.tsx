@@ -2,6 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import {
+  ArrowRight,
   Gamepad2,
   Globe2,
   Grid3X3,
@@ -55,6 +56,7 @@ export interface CategoryTabItem {
   label: string;
   shortLabel: string;
   subtitle: string;
+  preview?: string;
   count: number;
   accent: CatalogAccent | 'ink';
 }
@@ -69,6 +71,7 @@ export function buildCategoryTabs(
     label: cat.label,
     shortLabel: cat.shortLabel,
     subtitle: cat.subtitle,
+    preview: cat.preview,
     count: counts[cat.id],
     accent: cat.accent,
   }));
@@ -78,7 +81,8 @@ export function buildCategoryTabs(
       id: 'all',
       label: 'All Games',
       shortLabel: 'All',
-      subtitle: 'Full floor',
+      subtitle: 'Full floor & search',
+      preview: 'Search & filter all 17',
       count: totalCount,
       accent: 'ink',
     });
@@ -90,6 +94,7 @@ export function buildCategoryTabs(
  * Stylized chunky print-press category buttons designed for both mobile and desktop.
  * - `arcade-floor`: 2x2 grid on phones + full-width "All Games" strip underneath; 5 equal bold cards on md+.
  * - `front-deck`: 3 equal bold cards across all viewports (Arcade, Party, Quizzes).
+ * - `doorway`: 3 rich print-press edition doorway cards on the Front Page that open each dedicated edition page.
  */
 export function CategoryTabGrid({
   items,
@@ -102,27 +107,79 @@ export function CategoryTabGrid({
   items: readonly CategoryTabItem[];
   activeId: CategoryTabId | null;
   onSelect: (id: CategoryTabId) => void;
-  variant?: 'arcade-floor' | 'front-deck';
+  variant?: 'arcade-floor' | 'front-deck' | 'doorway';
   ariaLabel?: string;
   className?: string;
 }) {
   const isFloor = variant === 'arcade-floor';
+  const isDoorway = variant === 'doorway';
 
   return (
     <div
-      role="tablist"
+      role={isDoorway ? 'navigation' : 'tablist'}
       aria-label={ariaLabel}
       className={cn(
-        'grid gap-2 sm:gap-2.5',
-        isFloor ? 'grid-cols-2 md:grid-cols-5' : 'grid-cols-3',
+        'grid gap-2.5 sm:gap-3',
+        isFloor
+          ? 'grid-cols-2 md:grid-cols-5'
+          : isDoorway
+            ? 'grid-cols-1 sm:grid-cols-3'
+            : 'grid-cols-3',
         className
       )}
     >
       {items.map((item, idx) => {
         const Icon = CATEGORY_ICONS[item.id];
-        const active = activeId === item.id;
+        const active = !isDoorway && activeId === item.id;
         const isAllTile = isFloor && item.id === 'all';
         const tilt = idx % 2 === 0 ? -4 : 4;
+
+        if (isDoorway) {
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => onSelect(item.id)}
+              style={{ '--tilt': `${tilt}deg` } as CSSProperties}
+              className="group relative flex min-w-0 flex-col justify-between gap-2.5 overflow-hidden rounded-2xl border-2 border-ink bg-paper p-3.5 text-left shadow-[3px_3px_0_var(--shadow-ink)] transition-[transform,box-shadow,background-color] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-card hover:shadow-[5px_5px_0_var(--shadow-ink)] active:translate-x-0.5 active:translate-y-0.5 active:shadow-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cobalt focus-visible:ring-offset-2 focus-visible:ring-offset-paper"
+            >
+              <span
+                aria-hidden
+                className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', TOP_STRIPE[item.accent])}
+              />
+              <span
+                aria-hidden
+                className="halftone pointer-events-none absolute -right-6 -top-6 h-20 w-20 rounded-full opacity-15 transition-opacity group-hover:opacity-25"
+              />
+
+              <div className="relative z-10 flex w-full items-center justify-between gap-2 pt-0.5">
+                <span
+                  className={cn(
+                    'grid h-10 w-10 shrink-0 place-items-center rounded-xl border-2 border-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform duration-200 group-hover:rotate-[var(--tilt)] group-hover:scale-105',
+                    ICON_CHIP[item.accent]
+                  )}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={2.4} />
+                </span>
+                <span className="numeral inline-flex h-6 min-w-7 items-center justify-center rounded-lg border-[1.5px] border-ink bg-card px-1.5 text-xs font-black leading-none text-ink">
+                  {item.count}
+                </span>
+              </div>
+
+              <div className="relative z-10 min-w-0">
+                <div className="flex items-center justify-between gap-1.5">
+                  <span className="truncate font-display text-[1.06rem] font-black leading-tight tracking-tight text-ink">
+                    {item.label}
+                  </span>
+                  <ArrowRight className="h-4 w-4 shrink-0 text-ink transition-transform duration-150 group-hover:translate-x-0.5" />
+                </div>
+                <span className="mt-0.5 block truncate text-[0.72rem] font-bold text-ink-soft">
+                  {item.preview ?? item.subtitle}
+                </span>
+              </div>
+            </button>
+          );
+        }
 
         return (
           <button

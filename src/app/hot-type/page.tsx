@@ -130,7 +130,7 @@ export default function HotTypeSoloPage() {
       helpId: 'bomb' as const,
       rules: BOMB_RULES,
       leaveLabel: 'Leave',
-      onLeave: () => router.push('/games'),
+      onLeave: () => router.push('/games?tab=party'),
     }),
     [router],
   );
@@ -251,7 +251,7 @@ export default function HotTypeSoloPage() {
       <GameBanner
         className="px-0"
         title="Hot Type"
-        onBack={() => (phase === 'live' ? setLeaveOpen(true) : router.push('/games'))}
+        onBack={() => (phase === 'live' ? setLeaveOpen(true) : router.push('/games?tab=party'))}
         mode={{ icon: Flame, label: 'Solo Survival', detail: BOMB_PACES[pace].label }}
         extra={
           phase === 'live' ? (
@@ -390,7 +390,7 @@ export default function HotTypeSoloPage() {
               <button type="button" onClick={startRun} className="btn-press h-12 w-full bg-tomato text-on-tomato [--press:4px]">
                 <RotateCcw className="h-4 w-4" /> Run it back
               </button>
-              <button type="button" onClick={() => router.push('/games')} className="btn-press h-11 w-full bg-card [--press:3px]">
+              <button type="button" onClick={() => router.push('/games?tab=party')} className="btn-press h-11 w-full bg-card [--press:3px]">
                 <Home className="h-4 w-4" /> Back to Arcade
               </button>
             </div>
@@ -404,7 +404,7 @@ export default function HotTypeSoloPage() {
         mode="end-solo"
         title="Leave Hot Type?"
         description="Your current survival run will end."
-        onForfeit={() => router.push('/games')}
+        onForfeit={() => router.push('/games?tab=party')}
       />
     </div>
   );

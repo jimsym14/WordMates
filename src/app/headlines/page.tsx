@@ -100,7 +100,7 @@ export default function HeadlinesPage() {
       helpId: 'connections' as const,
       rules: CONNECTIONS_RULES,
       leaveLabel: 'Back to Arcade',
-      onLeave: () => router.push('/games'),
+      onLeave: () => router.push('/games?tab=arcade'),
     }),
     [router],
   );
@@ -222,7 +222,7 @@ export default function HeadlinesPage() {
       <GameBanner
         className="px-0"
         title="Headlines"
-        onBack={() => router.push('/games')}
+        onBack={() => router.push('/games?tab=arcade')}
         mode={{ icon: LayoutGrid, label: tab === 'daily' ? `Daily #${daily.editionNumber}` : 'Archive', detail: activePuzzle.title }}
         extra={
           store.streak > 0 ? (

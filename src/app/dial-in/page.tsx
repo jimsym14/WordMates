@@ -98,7 +98,7 @@ export default function DialInPartyPage() {
       helpId: 'wavelength' as const,
       rules: WAVELENGTH_RULES,
       leaveLabel: 'Back to Arcade',
-      onLeave: () => router.push('/games'),
+      onLeave: () => router.push('/games?tab=party'),
     }),
     [router],
   );
@@ -197,7 +197,7 @@ export default function DialInPartyPage() {
       <GameBanner
         className="px-0"
         title="Dial In"
-        onBack={() => router.push('/games')}
+        onBack={() => router.push('/games?tab=party')}
         mode={{ icon: Radio, label: 'Pass & Play', detail: state.mode === 'coop' ? `Round ${state.round}/7` : `First to ${state.targetScore}` }}
       />
 
@@ -455,7 +455,7 @@ export default function DialInPartyPage() {
             >
               Change setup
             </button>
-            <button type="button" onClick={() => router.push('/games')} className="btn-press h-11 w-full bg-card [--press:3px]">
+            <button type="button" onClick={() => router.push('/games?tab=party')} className="btn-press h-11 w-full bg-card [--press:3px]">
               <Home className="h-4 w-4" /> Back to Arcade
             </button>
           </GameStage>

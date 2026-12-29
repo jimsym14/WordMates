@@ -28,6 +28,7 @@ export interface CatalogCategoryMeta {
   label: string;
   shortLabel: string;
   subtitle: string;
+  preview: string;
   accent: CatalogAccent;
   blurb: string;
 }
@@ -38,32 +39,36 @@ export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
     label: 'Word Arcade',
     shortLabel: 'Arcade',
     subtitle: 'Grids & sprints',
+    preview: 'Crossword · Headlines · Rack · Trail · Splice',
     accent: 'cobalt',
-    blurb: 'Fast puzzles, grids, and wordplay — solo, vs bot, or 1v1.',
+    blurb: 'Puzzles, interlocking grids, and rapid-fire wordplay — solo, vs bot, or 1v1.',
   },
   {
     id: 'party',
-    label: 'Party & Social',
+    label: 'Party Table',
     shortLabel: 'Party',
     subtitle: 'Group laughs',
+    preview: 'Redacted · Dial In · Press Desk · Hot Type · Imposter',
     accent: 'pink',
-    blurb: 'Loud group & couch games — pass one phone or host a live room.',
+    blurb: 'Loud group & couch games — pass one phone around or host a live online room.',
   },
   {
     id: 'world',
-    label: 'World & Quiz',
+    label: 'Quizzes & Atlas',
     shortLabel: 'Quizzes',
-    subtitle: 'Flags & trivia',
+    subtitle: 'Trivia, flags & maps',
+    preview: 'Pop Press · Flag Dash · Borderline',
     accent: 'sun',
-    blurb: 'Crisp world flags, country outlines, and fast modern pop trivia.',
+    blurb: 'Modern pop-culture trivia, crisp national flags, and country outline compass hunts.',
   },
   {
     id: 'wordle',
     label: 'Classic Wordle',
     shortLabel: 'Wordle',
     subtitle: '6-try words',
+    preview: 'Solo · Multiplayer · Speed',
     accent: 'kelly',
-    blurb: 'The signature guessing grid — solo, head-to-head, or timed blitz.',
+    blurb: 'The signature guessing grid — solo, head-to-head, co-op, ranked, or timed blitz.',
   },
 ] as const;
 
@@ -324,21 +329,25 @@ export const CATALOG_BY_ID = new Map<CatalogGameId, CatalogGameEntry>(
   GAME_CATALOG.map((g) => [g.id, g])
 );
 
+export const FRONT_WORDLE_IDS: readonly CatalogGameId[] = ['solo', 'multiplayer', 'speed'] as const;
+export const FRONT_SPRINT_IDS: readonly CatalogGameId[] = ['rack', 'trail', 'splice'] as const;
+export const FRONT_PAGE_GAME_IDS = new Set<CatalogGameId>([...FRONT_WORDLE_IDS, ...FRONT_SPRINT_IDS]);
+
 export const ARCADE_AND_PARTY_IDS: CatalogGameId[] = [
+  'crossword',
+  'connections',
+  'rack',
+  'trail',
+  'splice',
   'taboo',
   'wavelength',
   'spymaster',
   'bomb',
-  'connections',
+  'imposter',
+  'asks',
   'quiz',
   'flags',
   'outline',
-  'imposter',
-  'crossword',
-  'rack',
-  'trail',
-  'splice',
-  'asks',
 ];
 
 export const RECENT_GAMES_KEY = 'wm:recent-games';

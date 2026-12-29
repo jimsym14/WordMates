@@ -15,6 +15,7 @@ import {
   HelpCircle,
   KeyRound,
   LayoutGrid,
+  Newspaper,
   Puzzle,
   Radio,
   Route,
@@ -30,7 +31,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 
-import { CategoryTabGrid, buildCategoryTabs, type CategoryTabId } from '@/components/home/category-tabs';
+import { CATEGORY_ICONS, CategoryTabGrid, buildCategoryTabs, type CategoryTabId } from '@/components/home/category-tabs';
 import { GameBadge } from '@/components/home/game-badge';
 import { GameVisual } from '@/components/home/game-visual';
 import { GameHelpModal } from '@/components/play/game-help-modal';
@@ -94,23 +95,46 @@ const QUICK_FILTERS: { id: CatalogFilterMode; label: string; Icon: LucideIcon }[
   { id: 'timed', label: 'Timed', Icon: Clock },
 ];
 
+/** Display order for Word Arcade so Crossword & Headlines lead ahead of the Front Page sprints. */
+const ARCADE_ORDER: Partial<Record<CatalogGameId, number>> = {
+  crossword: 0,
+  connections: 1,
+  rack: 2,
+  trail: 3,
+  splice: 4,
+};
+
+const EDITION_CYCLE: readonly CategoryTabId[] = ['arcade', 'party', 'world', 'all'] as const;
+
 type FloorTab = CategoryTabId;
 
 export function ArcadeFloor({
   onLaunch,
+  activeTab,
+  onTabChange,
+  onBackToFront,
+  showCategoryGrid = true,
   className,
 }: {
   onLaunch: (id: CatalogGameId) => void;
+  /** When controlled by HomeHub's unified Edition Bar. */
+  activeTab?: FloorTab;
+  onTabChange?: (next: FloorTab) => void;
+  onBackToFront?: () => void;
+  /** Set false when the parent already renders a top Edition Switcher. */
+  showCategoryGrid?: boolean;
   className?: string;
 }) {
   const { playSound } = useSound();
   const topRef = useRef<HTMLElement>(null);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<FloorTab>('arcade');
+  const [internalTab, setInternalTab] = useState<FloorTab>(activeTab ?? 'arcade');
   const [modeFilter, setModeFilter] = useState<CatalogFilterMode | null>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [recent, setRecent] = useState<CatalogGameId[]>([]);
   const [helpId, setHelpId] = useState<HowToId | null>(null);
+
+  const tab = activeTab ?? internalTab;
 
   useEffect(() => {
     const sync = () => setRecent(readRecentGames());
@@ -138,8 +162,8 @@ export function ArcadeFloor({
 
   const visible = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return GAME_CATALOG.filter((g) => {
-      // When typing a search query, search across ALL categories so nothing gets missed!
+    const list = GAME_CATALOG.filter((g) => {
+      // Typing a search query searches across ALL 17 games so nothing gets missed.
       if (!q && tab !== 'all' && g.category !== tab) return false;
       if (modeFilter && !g.filterModes.includes(modeFilter)) return false;
       if (!q) return true;
@@ -152,10 +176,28 @@ export function ArcadeFloor({
         g.tags.some((t) => t.toLowerCase().includes(q))
       );
     });
+    if (!q && tab === 'arcade') {
+      return [...list].sort((a, b) => (ARCADE_ORDER[a.id] ?? 99) - (ARCADE_ORDER[b.id] ?? 99));
+    }
+    return list;
   }, [query, tab, modeFilter]);
 
+  const groupedAll = useMemo(() => {
+    if (tab !== 'all' || isSearchingOrFiltered) return null;
+    const order: CatalogCategory[] = ['wordle', 'arcade', 'party', 'world'];
+    return order.map((catId) => {
+      const meta = CATALOG_CATEGORIES.find((c) => c.id === catId)!;
+      const games = GAME_CATALOG.filter((g) => g.category === catId);
+      const sorted =
+        catId === 'arcade'
+          ? [...games].sort((a, b) => (ARCADE_ORDER[a.id] ?? 99) - (ARCADE_ORDER[b.id] ?? 99))
+          : games;
+      return { meta, games: sorted };
+    });
+  }, [tab, isSearchingOrFiltered]);
+
   const recentGames = useMemo(
-    () => recent.map((id) => CATALOG_BY_ID.get(id)).filter((g): g is CatalogGameEntry => Boolean(g)).slice(0, 3),
+    () => recent.map((id) => CATALOG_BY_ID.get(id)).filter((g): g is CatalogGameEntry => Boolean(g)).slice(0, 4),
     [recent]
   );
 
@@ -167,33 +209,157 @@ export function ArcadeFloor({
     onLaunch(pick.id);
   };
 
-  const catIdx = CATALOG_CATEGORIES.findIndex((c) => c.id === tab);
-  const activeCatMeta = catIdx >= 0 ? CATALOG_CATEGORIES[catIdx] : null;
-  const prevCatMeta =
-    catIdx >= 0 ? CATALOG_CATEGORIES[(catIdx - 1 + CATALOG_CATEGORIES.length) % CATALOG_CATEGORIES.length] : null;
-  const nextCatMeta =
-    catIdx >= 0 ? CATALOG_CATEGORIES[(catIdx + 1) % CATALOG_CATEGORIES.length] : null;
+  const activeCatMeta = CATALOG_CATEGORIES.find((c) => c.id === tab) ?? null;
+  const cycleIdx = EDITION_CYCLE.indexOf(tab);
+  const prevTab = cycleIdx >= 0 ? EDITION_CYCLE[(cycleIdx - 1 + EDITION_CYCLE.length) % EDITION_CYCLE.length] : null;
+  const nextTab = cycleIdx >= 0 ? EDITION_CYCLE[(cycleIdx + 1) % EDITION_CYCLE.length] : null;
+  const labelForTab = (t: FloorTab) =>
+    t === 'all' ? 'All Games' : (CATALOG_CATEGORIES.find((c) => c.id === t)?.shortLabel ?? t);
 
-  const switchCategoryPage = (nextTab: FloorTab, scrollTop = false) => {
+  const switchCategoryPage = (next: FloorTab, scrollTop = false) => {
     playSound('click_pallo');
-    setTab(nextTab);
-    if (scrollTop) topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (onTabChange) onTabChange(next);
+    else setInternalTab(next);
+    if (scrollTop) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const renderGameCard = (g: CatalogGameEntry, idx: number) => {
+    const Icon = CATALOG_ICONS[g.id];
+    const tilt = idx % 2 ? 1.1 : -1.1;
+    return (
+      <li key={g.id} className="relative">
+        <button
+          type="button"
+          onClick={() => {
+            playSound('pop_tap');
+            onLaunch(g.id);
+          }}
+          className="group sheet board-paper home-mode-card relative flex h-full w-full flex-col items-stretch justify-between gap-4 overflow-hidden rounded-2xl p-4 text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none sm:p-5"
+          style={{ '--tilt': `${tilt}deg` } as CSSProperties}
+        >
+          <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-2', BAR_CLS[g.accent])} />
+
+          <div className="relative z-10 flex items-start justify-between gap-3 pr-10 pt-1">
+            <div className="flex min-w-0 items-center gap-3.5">
+              <span
+                className={cn(
+                  'home-mode-icon gv-icon-alive grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
+                  ACCENT_CLS[g.accent]
+                )}
+                style={{ '--d': `${idx * 650}ms` } as CSSProperties}
+              >
+                <Icon className="h-7 w-7" />
+              </span>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-2xl font-black leading-none tracking-tight">
+                    {g.title}
+                  </span>
+                  {g.badge && <GameBadge label={g.badge} delay={idx * 140} />}
+                </div>
+                <span className="mt-1 block font-display text-sm font-extrabold text-ink">
+                  {g.hook}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <GameVisual id={g.id} accent={g.accent} size="card" />
+
+          <p className="home-mode-body relative z-10 text-sm leading-relaxed text-ink-soft">
+            {g.tagline}
+          </p>
+
+          <div className="relative z-10 flex items-center justify-between gap-2 border-t-2 border-dashed border-ink/15 pt-3">
+            <span className="text-xs font-extrabold text-ink-soft">
+              {g.players} · {g.pace}
+            </span>
+
+            <span
+              className={cn(
+                'inline-flex items-center gap-1 rounded-lg border-2 border-ink px-3 py-1 font-display text-xs font-black shadow-[2px_2px_0_var(--shadow-ink)] transition-transform duration-150 group-hover:translate-x-0.5',
+                ACCENT_CLS[g.accent]
+              )}
+            >
+              Play
+              <ArrowRight className="h-3.5 w-3.5" />
+            </span>
+          </div>
+        </button>
+
+        {/* Quick Visual Tutorial Help Button (sibling, never nested inside card button) */}
+        <button
+          type="button"
+          onClick={() => {
+            playSound('pop_tap');
+            setHelpId(catalogIdToHelpId(g.id));
+          }}
+          aria-label={`How to play ${g.title}`}
+          title={`How to play ${g.title}`}
+          className="absolute right-3.5 top-5 z-20 grid h-8 w-8 place-items-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none sm:right-4 sm:top-6"
+        >
+          <HelpCircle className="h-4 w-4" strokeWidth={2.6} />
+        </button>
+      </li>
+    );
   };
 
   return (
-    <section ref={topRef} className={cn('space-y-5 pb-10', className)} aria-label="Arcade and Party games">
-      {/* Stylized Big Category Tabs + Utility Action Row */}
-      <div className="sheet-flat flex flex-col gap-3 rounded-2xl border-2 border-ink bg-card p-3 shadow-print-sm sm:p-4">
-        <CategoryTabGrid
-          items={categoryTabs}
-          activeId={query.trim() ? null : tab}
-          onSelect={(next) => switchCategoryPage(next)}
-          variant="arcade-floor"
-          ariaLabel="Game categories"
-        />
+    <section ref={topRef} className={cn('space-y-5 pb-10', className)} aria-label="Game editions">
+      {/* Edition Header & Utility Bar */}
+      <div className="sheet-flat flex flex-col gap-3 rounded-2xl border-2 border-ink bg-card p-3.5 shadow-print-sm sm:p-4">
+        {showCategoryGrid && (
+          <CategoryTabGrid
+            items={categoryTabs}
+            activeId={query.trim() ? null : tab}
+            onSelect={(next) => switchCategoryPage(next)}
+            variant="arcade-floor"
+            ariaLabel="Game categories"
+          />
+        )}
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-dashed border-ink/15 pt-2.5">
-          <div className="flex min-w-0 items-center gap-2">
+        <div
+          className={cn(
+            'flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between',
+            showCategoryGrid && 'border-t-2 border-dashed border-ink/15 pt-3'
+          )}
+        >
+          {/* Edition title + blurb */}
+          <div className="flex min-w-0 items-center gap-3">
+            {(() => {
+              const Icon = CATEGORY_ICONS[tab];
+              const accent = activeCatMeta?.accent;
+              return (
+                <span
+                  className={cn(
+                    'grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 border-ink shadow-[2px_2px_0_var(--shadow-ink)]',
+                    accent ? ACCENT_CLS[accent] : 'bg-ink text-paper'
+                  )}
+                >
+                  <Icon className="h-5 w-5" strokeWidth={2.4} />
+                </span>
+              );
+            })()}
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-xl font-black leading-none sm:text-2xl">
+                  {activeCatMeta ? activeCatMeta.label : 'All Games'}
+                </h2>
+                <span className="numeral inline-flex h-5 items-center rounded-md border-[1.5px] border-ink bg-paper px-1.5 text-[0.68rem] font-black text-ink">
+                  {visible.length}
+                </span>
+              </div>
+              <p className="mt-1 text-xs font-semibold text-ink-soft sm:text-sm">
+                {activeCatMeta
+                  ? activeCatMeta.blurb
+                  : 'Every WordMates game across Wordle, Arcade, Party, and Quizzes.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={() => {
@@ -209,22 +375,22 @@ export function ArcadeFloor({
               )}
             >
               <SlidersHorizontal className="h-3.5 w-3.5" />
-              <span>Search &amp; Filter</span>
+              <span>Filter</span>
               {isSearchingOrFiltered && <span className="h-1.5 w-1.5 rounded-full bg-current" />}
             </button>
-          </div>
 
-          <button
-            type="button"
-            onClick={surpriseMe}
-            className="btn-press h-9 shrink-0 gap-1.5 bg-sun px-3.5 text-xs font-black text-on-sun [--press:3px]"
-          >
-            <Dices className="h-4 w-4" />
-            Surprise me
-          </button>
+            <button
+              type="button"
+              onClick={surpriseMe}
+              className="btn-press h-9 shrink-0 gap-1.5 bg-sun px-3.5 text-xs font-black text-on-sun [--press:3px]"
+            >
+              <Dices className="h-4 w-4" />
+              Surprise me
+            </button>
+          </div>
         </div>
 
-        {(filtersOpen || isSearchingOrFiltered) && (
+        {(filtersOpen || isSearchingOrFiltered || tab === 'all') && (
           <div className="flex flex-col gap-2.5 border-t border-dashed border-ink/20 pt-2.5 sm:flex-row sm:items-center">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -232,7 +398,7 @@ export function ArcadeFloor({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search all 17 games… (e.g. taboo, flags, fast)"
+                placeholder="Search all 17 games… (e.g. taboo, flags, crossword)"
                 aria-label="Search games"
                 className="h-9 w-full rounded-lg border-2 border-ink bg-paper pl-9 pr-8 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-ink-soft focus-visible:border-cobalt"
               />
@@ -305,168 +471,128 @@ export function ArcadeFloor({
         </div>
       )}
 
-      {/* Category Page Header */}
-      {!query.trim() && activeCatMeta && (
-        <div className="flex flex-wrap items-end justify-between gap-2 px-0.5">
-          <div>
-            <p className="kicker text-[0.7rem]">
-              Page {catIdx + 1} of {CATALOG_CATEGORIES.length}
-            </p>
-            <h2 className="font-display text-2xl font-black leading-tight sm:text-3xl">
-              {activeCatMeta.label}
-            </h2>
-            <p className="mt-0.5 text-sm text-ink-soft">{activeCatMeta.blurb}</p>
-          </div>
-          <span className="numeral text-xs font-black text-ink-soft">
-            {visible.length} {visible.length === 1 ? 'game' : 'games'}
-          </span>
-        </div>
-      )}
-
-      {/* Games Poster Grid: all games in the active category page */}
+      {/* Games Poster Grid */}
       {visible.length === 0 ? (
         <div className="sheet-flat rounded-2xl p-8 text-center">
           <p className="font-display text-xl font-black">No games match that filter</p>
-          <p className="mt-1 text-sm text-ink-soft">Try clearing your search or switching category pages.</p>
+          <p className="mt-1 text-sm text-ink-soft">Try clearing your search or switching editions.</p>
           <button
             type="button"
             onClick={() => {
               setQuery('');
               setModeFilter(null);
-              setTab('all');
+              switchCategoryPage('all');
             }}
             className="btn-press mt-4 h-9 bg-card px-4 text-xs [--press:2px]"
           >
             Reset filters
           </button>
         </div>
-      ) : (
-        <>
-          <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
-            {visible.map((g, idx) => {
-              const Icon = CATALOG_ICONS[g.id];
-              const tilt = idx % 2 ? 1.1 : -1.1;
-              return (
-                <li key={g.id} className="relative">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound('pop_tap');
-                      onLaunch(g.id);
-                    }}
-                    className="group sheet board-paper home-mode-card relative flex h-full w-full flex-col items-stretch justify-between gap-4 overflow-hidden rounded-2xl p-4 text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none sm:p-5"
-                    style={{ '--tilt': `${tilt}deg` } as CSSProperties}
-                  >
-                    <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-2', BAR_CLS[g.accent])} />
-
-                    <div className="relative z-10 flex items-start justify-between gap-3 pr-10 pt-1">
-                      <div className="flex min-w-0 items-center gap-3.5">
-                        <span
-                          className={cn(
-                            'home-mode-icon gv-icon-alive grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
-                            ACCENT_CLS[g.accent]
-                          )}
-                          style={{ '--d': `${idx * 650}ms` } as CSSProperties}
-                        >
-                          <Icon className="h-7 w-7" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-display text-2xl font-black leading-none tracking-tight">
-                              {g.title}
-                            </span>
-                            {g.badge && <GameBadge label={g.badge} delay={idx * 140} />}
-                          </div>
-                          <span className="mt-1 block font-display text-sm font-extrabold text-ink">
-                            {g.hook}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    <GameVisual id={g.id} accent={g.accent} size="card" />
-
-                    <p className="home-mode-body relative z-10 text-sm leading-relaxed text-ink-soft">
-                      {g.tagline}
-                    </p>
-
-                    <div className="relative z-10 flex items-center justify-between gap-2 border-t-2 border-dashed border-ink/15 pt-3">
-                      <span className="text-xs font-extrabold text-ink-soft">
-                        {g.players} · {g.pace}
-                      </span>
-
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-1 rounded-lg border-2 border-ink px-3 py-1 font-display text-xs font-black shadow-[2px_2px_0_var(--shadow-ink)] transition-transform duration-150 group-hover:translate-x-0.5',
-                          ACCENT_CLS[g.accent]
-                        )}
-                      >
-                        Play
-                        <ArrowRight className="h-3.5 w-3.5" />
-                      </span>
-                    </div>
-                  </button>
-
-                  {/* Quick Visual Tutorial Help Button (sibling, never nested inside card button) */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      playSound('pop_tap');
-                      setHelpId(catalogIdToHelpId(g.id));
-                    }}
-                    aria-label={`How to play ${g.title}`}
-                    title={`How to play ${g.title}`}
-                    className="absolute right-3.5 top-5 z-20 grid h-8 w-8 place-items-center rounded-full border-2 border-ink bg-paper text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5 hover:bg-sun hover:text-on-sun active:translate-x-px active:translate-y-px active:shadow-none sm:right-4 sm:top-6"
-                  >
-                    <HelpCircle className="h-4 w-4" strokeWidth={2.6} />
-                  </button>
-                </li>
-              );
-            })}
-          </ul>
-
-          {/* 1-Page-Per-Category Footer Navigator */}
-          {!query.trim() && prevCatMeta && nextCatMeta && (
-            <nav aria-label="Category pages" className="flex flex-wrap items-center justify-between gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => switchCategoryPage(prevCatMeta.id, true)}
-                className="btn-press h-10 gap-1.5 bg-card px-4 text-xs font-black text-ink [--press:3px]"
-              >
-                <ArrowLeft className="h-4 w-4" />
-                {prevCatMeta.shortLabel}
-              </button>
-
-              <div className="flex items-center gap-1.5">
-                {CATALOG_CATEGORIES.map((cat, i) => {
-                  const active = i === catIdx;
-                  return (
-                    <button
-                      key={cat.id}
-                      type="button"
-                      onClick={() => switchCategoryPage(cat.id, true)}
-                      aria-current={active ? 'page' : undefined}
-                      aria-label={cat.label}
+      ) : groupedAll ? (
+        <div className="space-y-8">
+          {groupedAll.map(({ meta, games }) => {
+            const CatIcon = CATEGORY_ICONS[meta.id];
+            return (
+              <div key={meta.id} className="space-y-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b-2 border-ink pb-2">
+                  <div className="flex items-center gap-2.5">
+                    <span
                       className={cn(
-                        'h-2.5 rounded-full border border-ink transition-all',
-                        active ? 'w-8 bg-ink' : 'w-2.5 bg-card hover:bg-ink/30'
+                        'grid h-8 w-8 place-items-center rounded-lg border-2 border-ink shadow-[2px_2px_0_var(--shadow-ink)]',
+                        ACCENT_CLS[meta.accent]
                       )}
-                    />
-                  );
-                })}
+                    >
+                      <CatIcon className="h-4 w-4" strokeWidth={2.4} />
+                    </span>
+                    <div>
+                      <h3 className="font-display text-xl font-black leading-none">{meta.label}</h3>
+                      <p className="mt-0.5 text-xs font-semibold text-ink-soft">{meta.subtitle}</p>
+                    </div>
+                  </div>
+                  {meta.id !== 'wordle' ? (
+                    <button
+                      type="button"
+                      onClick={() => switchCategoryPage(meta.id, true)}
+                      className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-1 text-xs font-extrabold text-ink hover:bg-paper"
+                    >
+                      Open section
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : onBackToFront ? (
+                    <button
+                      type="button"
+                      onClick={onBackToFront}
+                      className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2.5 py-1 text-xs font-extrabold text-ink hover:bg-paper"
+                    >
+                      Front Page
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  ) : null}
+                </div>
+                <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
+                  {games.map((g, idx) => renderGameCard(g, idx))}
+                </ul>
               </div>
+            );
+          })}
+        </div>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 md:gap-5">
+          {visible.map((g, idx) => renderGameCard(g, idx))}
+        </ul>
+      )}
 
-              <button
-                type="button"
-                onClick={() => switchCategoryPage(nextCatMeta.id, true)}
-                className="btn-press h-10 gap-1.5 bg-ink px-4 text-xs font-black text-paper [--press:3px]"
-              >
-                {nextCatMeta.shortLabel}
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            </nav>
+      {/* Edition Footer Navigator */}
+      {!query.trim() && prevTab && nextTab && (
+        <nav aria-label="Switch edition" className="flex flex-wrap items-center justify-between gap-3 border-t-2 border-dashed border-ink/20 pt-4">
+          <button
+            type="button"
+            onClick={() => switchCategoryPage(prevTab, true)}
+            className="btn-press h-10 gap-1.5 bg-card px-4 text-xs font-black text-ink [--press:3px]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            {labelForTab(prevTab)}
+          </button>
+
+          {onBackToFront ? (
+            <button
+              type="button"
+              onClick={onBackToFront}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border-2 border-ink bg-paper px-3.5 text-xs font-extrabold text-ink shadow-[2px_2px_0_var(--shadow-ink)] transition-transform hover:-translate-y-0.5"
+            >
+              <Newspaper className="h-3.5 w-3.5" />
+              Front Page
+            </button>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              {EDITION_CYCLE.map((t) => {
+                const active = t === tab;
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => switchCategoryPage(t, true)}
+                    aria-current={active ? 'page' : undefined}
+                    aria-label={labelForTab(t)}
+                    className={cn(
+                      'h-2.5 rounded-full border border-ink transition-all',
+                      active ? 'w-8 bg-ink' : 'w-2.5 bg-card hover:bg-ink/30'
+                    )}
+                  />
+                );
+              })}
+            </div>
           )}
-        </>
+
+          <button
+            type="button"
+            onClick={() => switchCategoryPage(nextTab, true)}
+            className="btn-press h-10 gap-1.5 bg-ink px-4 text-xs font-black text-paper [--press:3px]"
+          >
+            {labelForTab(nextTab)}
+            <ArrowRight className="h-4 w-4" />
+          </button>
+        </nav>
       )}
 
       <GameHelpModal

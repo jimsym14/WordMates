@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 
 const NAV_PILLS = [
   { href: '/', label: 'Play', match: ['/'] },
-  { href: '/games', label: 'Arcade', match: ['/games'] },
+  { href: '/games', label: 'Games', match: ['/games'] },
   { href: '/lobbies', label: 'Lobbies', match: ['/lobbies'] },
   { href: '/chat', label: 'Chat', match: ['/chat'] },
   { href: '/leaderboard', label: 'Ranks', match: ['/leaderboard', '/statistics'] },
