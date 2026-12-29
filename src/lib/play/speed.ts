@@ -25,12 +25,16 @@ export interface SpeedSetup {
   letters: SpeedLetters;
   /** Difficulty tier that produced `min` for `letters`. Optional for older saved games. */
   difficulty?: SpeedDifficulty;
+  /** When true, solving a word adds NO bonus seconds (strict countdown clock). */
+  noBonus?: boolean;
 }
 
 export const SPEED_TRIES = 6;
+export const SPEED_SKIP_PENALTY_MS = 10_000;
 export const SPEED_RULES = [
   'Same words for both of you, in the same order.',
-  'Each solve adds 5 to 16 seconds to your clock. Fewer tries, more time.',
+  'Each solve adds 5 to 16 seconds to your clock (unless Strict clock is on). Fewer tries, more time.',
+  'Stuck? Skip a word anytime (free on fixed letters, −10s in Mixed 3–6).',
   'Most words solved wins. A tie goes to fewer guesses.',
 ];
 
@@ -66,20 +70,35 @@ export const speedDifficultyFor = (setup: Pick<SpeedSetup, 'min' | 'letters' | '
 export const cleanSpeedSetup = (v: unknown): SpeedSetup => {
   const o = (v ?? {}) as Partial<SpeedSetup>;
   const letters: SpeedLetters = isSpeedLetters(o.letters) ? o.letters : 5;
+  const noBonus = Boolean(o.noBonus);
   if (isSpeedDifficulty(o.difficulty)) {
-    return { min: speedMinutes(letters, o.difficulty), letters, difficulty: o.difficulty };
+    return { min: speedMinutes(letters, o.difficulty), letters, difficulty: o.difficulty, noBonus };
   }
   const byMin = typeof o.min === 'number' ? SPEED_DIFFICULTIES.find((d) => Math.abs(speedMinutes(letters, d.id) - o.min!) < 1e-6) : undefined;
   const difficulty: SpeedDifficulty = byMin?.id ?? 'normal';
-  return { min: speedMinutes(letters, difficulty), letters, difficulty };
+  return { min: speedMinutes(letters, difficulty), letters, difficulty, noBonus };
 };
 
 /** Seconds added for solving in `tries`: 16 for one, down to 5. */
 export const speedBonusMs = (tries: number) => Math.max(5, 16 - (tries - 1) * 2) * 1000;
 
-/** When a player's clock runs out, given their start and their log so far. */
-export const speedDeadline = (startedAt: number, min: number, log: number[]) =>
-  startedAt + Math.round(min * 60_000) + log.reduce((s, t) => s + (t > 0 ? speedBonusMs(t) : 0), 0);
+/**
+ * When a player's clock runs out, given their start and their log so far.
+ * Log entry values: 1..6 = solved in N tries, 0 = missed, -1 = skipped.
+ */
+export const speedDeadline = (
+  startedAt: number,
+  min: number,
+  log: number[],
+  opts?: { noBonus?: boolean; letters?: SpeedLetters }
+) =>
+  startedAt +
+  Math.round(min * 60_000) +
+  log.reduce((s, t) => {
+    if (t > 0) return s + (opts?.noBonus ? 0 : speedBonusMs(t));
+    if (t === -1) return s - (opts?.letters === 'mix' ? SPEED_SKIP_PENALTY_MS : 0);
+    return s;
+  }, 0);
 
 export const speedSolved = (log: number[]) => log.filter((t) => t > 0).length;
 /** Guesses spent on the words you solved: the tie-break. */

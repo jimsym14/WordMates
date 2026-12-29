@@ -31,70 +31,198 @@ export type ChatDockProps = {
   onComposerFocusChange?: (focused: boolean) => void;
 };
 
-type BubblePosition = { edge: "right"; offsetY: number };
+type BubblePosition = { x: number; y: number };
+type StoredBubblePosition = BubblePosition | { edge?: "right"; offsetY?: number };
 
-const BUBBLE_SIZE = 56;
-const EDGE_PADDING = 16;
-const defaultBubblePosition: BubblePosition = { edge: "right", offsetY: 9000 };
+const BUBBLE_SIZE = 54;
+const EDGE_MARGIN_X = 10;
+const MIN_TOP = 68;
+const BOTTOM_MARGIN = 20;
+const DEFAULT_STORED: StoredBubblePosition = { x: 9000, y: 9000 };
 
 const storageKeyFor = (d: ChatContextDescriptor) =>
-  d.scope === "game" ? `game:${d.gameId ?? "unknown"}` : d.scope === "lobby" ? `lobby:${d.lobbyId ?? "unknown"}` : `friend:${d.friendshipId ?? d.friendUserId ?? "unknown"}`;
+  d.scope === "game"
+    ? `game:${d.gameId ?? "unknown"}`
+    : d.scope === "play"
+      ? `play:${d.playId ?? "unknown"}`
+      : d.scope === "lobby"
+        ? `lobby:${d.lobbyId ?? "unknown"}`
+        : `friend:${d.friendshipId ?? d.friendUserId ?? "unknown"}`;
+
+function normalizeBubblePos(raw: StoredBubblePosition | null | undefined, vw: number, vh: number): BubblePosition {
+  const maxX = Math.max(EDGE_MARGIN_X, vw - BUBBLE_SIZE - EDGE_MARGIN_X);
+  const maxY = Math.max(MIN_TOP, vh - BUBBLE_SIZE - BOTTOM_MARGIN);
+  const defaultX = Math.max(EDGE_MARGIN_X, vw - BUBBLE_SIZE - 14);
+  const defaultY = Math.max(MIN_TOP, Math.min(maxY, vh - BUBBLE_SIZE - 140));
+  if (!raw || typeof raw !== "object") return { x: defaultX, y: defaultY };
+  if ("x" in raw && "y" in raw && typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y)) {
+    const x = raw.x >= 8000 ? defaultX : raw.x;
+    const y = raw.y >= 8000 ? defaultY : raw.y;
+    return {
+      x: Math.min(maxX, Math.max(EDGE_MARGIN_X, x)),
+      y: Math.min(maxY, Math.max(MIN_TOP, y)),
+    };
+  }
+  // Legacy migration from `{ edge: "right", offsetY }`
+  if ("offsetY" in raw && typeof raw.offsetY === "number" && Number.isFinite(raw.offsetY)) {
+    const y = raw.offsetY >= 8000 ? defaultY : raw.offsetY;
+    return {
+      x: defaultX,
+      y: Math.min(maxY, Math.max(MIN_TOP, y)),
+    };
+  }
+  return { x: defaultX, y: defaultY };
+}
+
+function clampXY(x: number, y: number, vw: number, vh: number): BubblePosition {
+  const maxX = Math.max(EDGE_MARGIN_X, vw - BUBBLE_SIZE - EDGE_MARGIN_X);
+  const maxY = Math.max(MIN_TOP, vh - BUBBLE_SIZE - BOTTOM_MARGIN);
+  return {
+    x: Math.min(maxX, Math.max(EDGE_MARGIN_X, x)),
+    y: Math.min(maxY, Math.max(MIN_TOP, y)),
+  };
+}
 
 /**
- * Table talk during a game: a bubble you can drag up and down the right edge.
+ * Table talk during any game: a fluid, free-floating bubble you can drag and toss
+ * anywhere inside the screen at 60/120fps with smooth momentum glide.
  * Tap it and the conversation opens:
  *  - phones: edge to edge over the *visible* screen, so the keyboard pushes
  *    nothing off and the composer sits right on top of it
- *  - wider screens: a card next to the bubble, leaving the board in view
+ *  - wider screens: a card anchored cleanly next to the bubble on the open side
  */
 export function ChatDock({ context, availability, participantCount, participants, unreadCount = 0, onComposerFocusChange }: ChatDockProps) {
   const { userId } = useFirebase();
   const [open, setOpen] = useState(false);
   const [isPhone, setIsPhone] = useState(false);
+  const [vp, setVp] = useState({ w: 1200, h: 800 });
   const { keyboardOpen } = useVisualViewport();
   useScrollLock(open && isPhone);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 639px), (pointer: coarse) and (max-height: 520px)");
-    const check = () => setIsPhone(mq.matches);
+    const check = () => {
+      setIsPhone(mq.matches);
+      setVp({ w: window.innerWidth, h: window.innerHeight });
+    };
     check();
     mq.addEventListener("change", check);
-    return () => mq.removeEventListener("change", check);
+    window.addEventListener("resize", check);
+    return () => {
+      mq.removeEventListener("change", check);
+      window.removeEventListener("resize", check);
+    };
   }, []);
 
-  /* ── bubble position, persisted per room ── */
-  const [stored, setStored] = useLocalStorage<BubblePosition>(`chatdock:${storageKeyFor(context)}`, defaultBubblePosition);
-  const [dragPos, setDragPos] = useState<BubblePosition | null>(null);
-  const drag = useRef<{ id: number; y0: number; moved: boolean } | null>(null);
+  /* ── free 2D bubble position with 60/120fps direct DOM drag & momentum glide ── */
+  const [stored, setStored] = useLocalStorage<StoredBubblePosition>(`chatdock:${storageKeyFor(context)}`, DEFAULT_STORED);
+  const [dragging, setDragging] = useState(false);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const suppressClick = useRef(false);
-  const clamp = useCallback((p: BubblePosition): BubblePosition => {
-    if (typeof window === "undefined") return p;
-    return { edge: "right", offsetY: Math.min(window.innerHeight - BUBBLE_SIZE - EDGE_PADDING - 72, Math.max(EDGE_PADDING + 64, p.offsetY)) };
-  }, []);
-  const pos = clamp(dragPos ?? stored);
+  const pos = useMemo(() => normalizeBubblePos(stored, vp.w, vp.h), [stored, vp.w, vp.h]);
+
+  const dragRef = useRef<{
+    id: number;
+    startClientX: number;
+    startClientY: number;
+    originX: number;
+    originY: number;
+    curX: number;
+    curY: number;
+    lastX: number;
+    lastY: number;
+    lastT: number;
+    vx: number;
+    vy: number;
+    moved: boolean;
+  } | null>(null);
 
   const onDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
     if (e.pointerType === "mouse" && e.button !== 0) return;
-    drag.current = { id: e.pointerId, y0: e.clientY, moved: false };
-    e.currentTarget.setPointerCapture?.(e.pointerId);
-  };
-  const onMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    if (!d.moved && Math.abs(e.clientY - d.y0) < 6) return;
-    d.moved = true;
-    setDragPos(clamp({ edge: "right", offsetY: e.clientY - BUBBLE_SIZE / 2 }));
-  };
-  const onUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    drag.current = null;
-    if (d.moved && dragPos) {
-      setStored(dragPos);
-      suppressClick.current = true;
-      window.setTimeout(() => (suppressClick.current = false), 120);
+    const now = performance.now();
+    dragRef.current = {
+      id: e.pointerId,
+      startClientX: e.clientX,
+      startClientY: e.clientY,
+      originX: pos.x,
+      originY: pos.y,
+      curX: pos.x,
+      curY: pos.y,
+      lastX: e.clientX,
+      lastY: e.clientY,
+      lastT: now,
+      vx: 0,
+      vy: 0,
+      moved: false,
+    };
+    if (btnRef.current) {
+      btnRef.current.style.transition = "none";
     }
-    setDragPos(null);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+
+  const onMove = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    const dx = e.clientX - d.startClientX;
+    const dy = e.clientY - d.startClientY;
+    if (!d.moved && Math.hypot(dx, dy) < 5) return;
+    if (!d.moved) {
+      d.moved = true;
+      setDragging(true);
+    }
+    const now = performance.now();
+    const dt = Math.max(1, now - d.lastT);
+    const ivx = (e.clientX - d.lastX) / dt;
+    const ivy = (e.clientY - d.lastY) / dt;
+    d.vx = d.vx * 0.55 + ivx * 0.45;
+    d.vy = d.vy * 0.55 + ivy * 0.45;
+    d.lastX = e.clientX;
+    d.lastY = e.clientY;
+    d.lastT = now;
+
+    const next = clampXY(d.originX + dx, d.originY + dy, window.innerWidth, window.innerHeight);
+    d.curX = next.x;
+    d.curY = next.y;
+    if (btnRef.current) {
+      btnRef.current.style.transform = `translate3d(${next.x}px, ${next.y}px, 0) scale(1.08)`;
+    }
+  };
+
+  const onUp = (e: ReactPointerEvent<HTMLButtonElement>) => {
+    const d = dragRef.current;
+    if (!d || d.id !== e.pointerId) return;
+    dragRef.current = null;
+    try {
+      e.currentTarget.releasePointerCapture?.(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+    if (!d.moved) {
+      setDragging(false);
+      return;
+    }
+    // Smooth momentum projection clamped inside the viewport
+    const projected = clampXY(
+      d.curX + d.vx * 110,
+      d.curY + d.vy * 110,
+      window.innerWidth,
+      window.innerHeight
+    );
+    if (btnRef.current) {
+      btnRef.current.style.transition = "transform 280ms cubic-bezier(0.22, 1.12, 0.36, 1)";
+      btnRef.current.style.transform = `translate3d(${projected.x}px, ${projected.y}px, 0) scale(1)`;
+    }
+    setStored(projected);
+    setDragging(false);
+    suppressClick.current = true;
+    window.setTimeout(() => {
+      suppressClick.current = false;
+    }, 130);
   };
 
   /* ── room ── */
@@ -152,11 +280,16 @@ export function ChatDock({ context, availability, participantCount, participants
   if (!readyToChat) return null;
 
   const phoneStyle: CSSProperties = { top: "var(--app-top, 0px)", height: "var(--app-h, 100dvh)" };
-  const vh = typeof window !== "undefined" ? window.innerHeight : 800;
-  const aboveBubble = pos.offsetY > vh / 2;
-  const deskStyle: CSSProperties = aboveBubble
-    ? { right: EDGE_PADDING, bottom: `calc(100dvh - ${pos.offsetY}px + 12px)`, maxHeight: Math.max(240, pos.offsetY - EDGE_PADDING - 12) }
-    : { right: EDGE_PADDING, top: pos.offsetY + BUBBLE_SIZE + 12, maxHeight: Math.max(240, vh - (pos.offsetY + BUBBLE_SIZE + 12) - EDGE_PADDING) };
+  const onRightSide = pos.x + BUBBLE_SIZE / 2 >= vp.w / 2;
+  const aboveBubble = pos.y + BUBBLE_SIZE / 2 > vp.h / 2;
+  const deskStyle: CSSProperties = {
+    ...(onRightSide
+      ? { right: Math.max(12, vp.w - pos.x - BUBBLE_SIZE) }
+      : { left: Math.max(12, pos.x) }),
+    ...(aboveBubble
+      ? { bottom: Math.max(12, vp.h - pos.y + 10), maxHeight: Math.max(240, pos.y - 24) }
+      : { top: pos.y + BUBBLE_SIZE + 10, maxHeight: Math.max(240, vp.h - (pos.y + BUBBLE_SIZE + 24)) }),
+  };
 
   return (
     <>
@@ -170,7 +303,18 @@ export function ChatDock({ context, availability, participantCount, participants
             transition={{ type: "spring", stiffness: 420, damping: 34 }}
             className={cn(
               "fixed z-[70] overflow-hidden bg-paper",
-              isPhone ? "inset-x-0" : "h-[min(72dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] origin-bottom-right rounded-xl border-2 border-ink shadow-print"
+              isPhone
+                ? "inset-x-0"
+                : cn(
+                    "h-[min(72dvh,34rem)] w-[min(24rem,calc(100vw-2rem))] rounded-xl border-2 border-ink shadow-print",
+                    onRightSide
+                      ? aboveBubble
+                        ? "origin-bottom-right"
+                        : "origin-top-right"
+                      : aboveBubble
+                        ? "origin-bottom-left"
+                        : "origin-top-left"
+                  )
             )}
             style={isPhone ? phoneStyle : deskStyle}
             onFocusCapture={(e) => (e.target as HTMLElement).tagName === "TEXTAREA" && notify(true)}
@@ -210,9 +354,10 @@ export function ChatDock({ context, availability, participantCount, participants
         )}
       </AnimatePresence>
 
-      {/* The bubble. Hidden on phones while the chat covers the screen. */}
+      {/* Free-floating 2D chat bubble. Hidden on phones while the chat covers the screen or keyboard is out. */}
       {!(isPhone && open) && !(keyboardOpen && !open) && (
-        <motion.button
+        <button
+          ref={btnRef}
           type="button"
           aria-label={open ? "Close chat" : unread ? `Open chat, ${unread} new` : "Open chat"}
           aria-expanded={open}
@@ -221,22 +366,25 @@ export function ChatDock({ context, availability, participantCount, participants
           onPointerMove={onMove}
           onPointerUp={onUp}
           onPointerCancel={onUp}
-          initial={{ scale: 0.6, opacity: 0 }}
-          animate={unread ? { scale: [1, 1.12, 1], rotate: [0, -10, 10, 0], opacity: 1 } : { scale: 1, rotate: 0, opacity: 1 }}
-          whileTap={{ scale: 0.88 }}
-          transition={{ type: "spring", stiffness: 400, damping: 20 }}
           className={cn(
-            "fixed z-[71] grid touch-none place-items-center rounded-full border-2 border-ink shadow-print [-webkit-touch-callout:none]",
+            "fixed left-0 top-0 z-[71] grid touch-none select-none place-items-center rounded-full border-2 border-ink shadow-print will-change-transform [-webkit-touch-callout:none]",
             open ? "bg-ink text-paper" : "bg-sun text-on-sun",
-            dragPos && "cursor-grabbing"
+            dragging ? "cursor-grabbing" : "cursor-grab transition-transform duration-200 ease-[cubic-bezier(0.22,1.12,0.36,1)]",
+            !open && unread > 0 && !dragging && "animate-bounce"
           )}
-          style={{ width: BUBBLE_SIZE, height: BUBBLE_SIZE, right: EDGE_PADDING, top: pos.offsetY }}
+          style={{
+            width: BUBBLE_SIZE,
+            height: BUBBLE_SIZE,
+            transform: `translate3d(${pos.x}px, ${pos.y}px, 0) scale(1)`,
+          }}
         >
           {open ? <X className="h-6 w-6" /> : <MessageCircle className="h-6 w-6" />}
           {!open && unread > 0 && (
-            <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-xs font-black text-on-pink">{unread > 9 ? "9+" : unread}</span>
+            <span className="absolute -right-1 -top-1 grid h-6 min-w-6 place-items-center rounded-full border-2 border-ink bg-pink px-1 text-xs font-black text-on-pink">
+              {unread > 9 ? "9+" : unread}
+            </span>
           )}
-        </motion.button>
+        </button>
       )}
     </>
   );

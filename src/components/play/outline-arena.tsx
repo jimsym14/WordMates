@@ -4,13 +4,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Check, Flag, Globe2, Lightbulb, Search, X } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import { searchCountries, type CountryEntry } from '@/lib/play/geo';
 import {
   COUNTRY_OUTLINES,
   OUTLINE_MAX_TRIES,
   type OutlineGuess,
 } from '@/lib/play/outline';
-import { cn } from '@/lib/utils';
+import { cn, NO_AUTOFILL } from '@/lib/utils';
 
 /**
  * Reusable Borderline cartographic arena:
@@ -56,9 +57,11 @@ export function OutlineArena({
   fit?: boolean;
 }) {
   const { playSound, triggerHaptic } = useSound();
+  const { keyboardOpen } = useVisualViewport();
   const [query, setQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const compactKb = fit && keyboardOpen;
 
   useEffect(() => {
     setQuery('');
@@ -119,8 +122,8 @@ export function OutlineArena({
       </div>
 
       {/* Riso Cartographer Atlas Plate */}
-      <div className={cn('sheet board-paper game-stage flex flex-col overflow-hidden rounded-2xl border-2 border-ink bg-card !p-0 shadow-print', fit && 'min-h-[6.5rem] flex-1')}>
-        <div className={cn('relative flex flex-col bg-paper', fit ? 'min-h-0 flex-1 p-2' : 'p-3')}>
+      <div className={cn('sheet board-paper game-stage flex flex-col overflow-hidden rounded-2xl border-2 border-ink bg-card !p-0 shadow-print', fit && (compactKb ? 'min-h-[5.25rem] flex-1' : 'min-h-[6.5rem] flex-1'))}>
+        <div className={cn('relative flex flex-col bg-paper', fit ? (compactKb ? 'min-h-0 flex-1 p-1.5' : 'min-h-0 flex-1 p-2') : 'p-3')}>
           <svg
             viewBox="0 0 240 200"
             className={cn('mx-auto w-full max-w-[20rem]', fit ? 'min-h-0 flex-1' : 'h-44 sm:h-48')}
@@ -163,6 +166,7 @@ export function OutlineArena({
                   <img
                     src={`/flags/${country.code.toLowerCase()}.svg`}
                     alt=""
+                    draggable={false}
                     className="h-3 w-4.5 rounded-[1px] border border-ink/20 object-cover"
                   />
                   {done ? country.code : 'Flag clue'}
@@ -181,6 +185,7 @@ export function OutlineArena({
                 <img
                   src={`/flags/${country.code.toLowerCase()}.svg`}
                   alt={country.name}
+                  draggable={false}
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -239,7 +244,28 @@ export function OutlineArena({
 
       {/* Autocomplete Search Input */}
       {!done && (
-        <div className="relative shrink-0">
+        <div className={cn('relative shrink-0', compactKb && 'space-y-1.5')}>
+          {compactKb && suggestions.length > 0 && (
+            <div className="scrollbar-none flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Country suggestions">
+              {suggestions.map((c, idx) => (
+                <button
+                  key={c.code}
+                  type="button"
+                  onPointerDown={(e) => {
+                    e.preventDefault();
+                    submit(c.name);
+                  }}
+                  className={cn(
+                    'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-2 border-ink px-3 text-xs font-extrabold shadow-print-sm transition-colors',
+                    idx === highlightIdx ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'
+                  )}
+                >
+                  <span>{c.name}</span>
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -250,8 +276,11 @@ export function OutlineArena({
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="Type a country name…"
+                name="wm-country-guess"
+                inputMode="search"
+                enterKeyHint="go"
+                {...NO_AUTOFILL}
                 className={cn('w-full rounded-xl border-2 border-ink bg-card pl-9 pr-3 text-base font-bold outline-none placeholder:font-normal placeholder:text-ink-soft focus-visible:border-kelly disabled:opacity-60', fit ? 'h-11' : 'h-12')}
-                autoComplete="off"
                 aria-label="Guess country outline"
               />
             </div>
@@ -265,7 +294,7 @@ export function OutlineArena({
             </button>
           </div>
 
-          {suggestions.length > 0 && (
+          {!compactKb && suggestions.length > 0 && (
             <ul className="absolute inset-x-0 bottom-full z-30 mb-1.5 overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
               {suggestions.map((c, idx) => (
                 <li key={c.code}>
@@ -287,10 +316,12 @@ export function OutlineArena({
         </div>
       )}
 
-      {/* 6-slot Compass Radar History Table */}
+      {/* 6-slot Compass Radar History Table (shows only last 2 guesses while keyboard is open) */}
       <div className={cn('shrink-0', fit ? 'space-y-1' : 'space-y-1.5')} aria-label="Guess radar history">
-        {Array.from({ length: OUTLINE_MAX_TRIES }, (_, i) => {
-          const g = guesses[i];
+        {(compactKb
+          ? guesses.slice(-2).map((g, offset) => ({ g, i: Math.max(0, guesses.length - 2) + offset }))
+          : Array.from({ length: OUTLINE_MAX_TRIES }, (_, i) => ({ g: guesses[i], i }))
+        ).map(({ g, i }) => {
           if (!g) {
             return (
               <div

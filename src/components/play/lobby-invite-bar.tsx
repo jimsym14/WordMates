@@ -6,10 +6,13 @@ import { Check, Copy, Globe, Lock } from 'lucide-react';
 import { useSound } from '@/components/sound-provider';
 import { cn } from '@/lib/utils';
 
+import { InviteFriendButton, type InviteTarget } from './invite-friend-button';
+
 export function LobbyInviteBar({
   code,
   url,
   isPrivate,
+  inviteTarget,
   className,
 }: {
   /** Short lobby code (or passcode for private classic lobbies). */
@@ -18,6 +21,8 @@ export function LobbyInviteBar({
   url: string;
   /** Whether the lobby is private / invite-only or public / open. */
   isPrivate: boolean;
+  /** Optional target enabling an inline "Invite friend" button beside Copy link. */
+  inviteTarget?: InviteTarget;
   className?: string;
 }) {
   const { playSound } = useSound();
@@ -93,14 +98,17 @@ export function LobbyInviteBar({
         </button>
       </div>
 
-      <button
-        type="button"
-        onClick={handleCopyLink}
-        className="btn-press h-8 shrink-0 bg-cobalt px-2.5 text-xs font-bold text-on-cobalt [--press:2px]"
-      >
-        {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-        {copiedLink ? 'Copied' : 'Copy link'}
-      </button>
+      <div className="flex shrink-0 items-center gap-1.5">
+        {inviteTarget && <InviteFriendButton target={inviteTarget} compact />}
+        <button
+          type="button"
+          onClick={handleCopyLink}
+          className="btn-press h-8 shrink-0 bg-cobalt px-2.5 text-xs font-bold text-on-cobalt [--press:2px]"
+        >
+          {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+          {copiedLink ? 'Copied' : 'Copy link'}
+        </button>
+      </div>
     </div>
   );
 }

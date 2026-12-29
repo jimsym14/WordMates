@@ -142,7 +142,7 @@ export function RivalryStrip({ otherName, hidden }: { otherName: string; hidden?
 }
 
 /** The full head-to-head: pick a span, see the total and a tug of war per game. */
-export function RivalryBoard({ pair, me, other, otherName, initial = 'all' }: { pair: PairDoc | null | undefined; me: string; other: string; otherName: string; initial?: Span }) {
+export function RivalryBoard({ pair, me, other, otherName, initial = 'all', compact = false }: { pair: PairDoc | null | undefined; me: string; other: string; otherName: string; initial?: Span; compact?: boolean }) {
   const { playSound } = useSound();
   const [span, setSpan] = useState<Span>(initial);
   const lines = pairLines(pair, me, other, span);
@@ -160,54 +160,82 @@ export function RivalryBoard({ pair, me, other, otherName, initial = 'all' }: { 
               playSound('click_pallo');
               setSpan(s.id);
             }}
-            className={cn('h-8 rounded-full text-xs font-bold transition-colors', span === s.id ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink')}
+            className={cn(compact ? 'h-7' : 'h-8', 'rounded-full text-xs font-bold transition-colors', span === s.id ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink')}
           >
             {s.label}
           </button>
         ))}
       </div>
       {lines.length === 0 ? (
-        <p className="py-6 text-center text-sm text-ink-soft">{span === 'session' ? 'No games this sitting yet.' : span === 'day' ? 'No games today yet.' : 'No games together yet.'}</p>
+        <p className={cn(compact ? 'py-4' : 'py-6', 'text-center text-sm text-ink-soft')}>{span === 'session' ? 'No games this sitting yet.' : span === 'day' ? 'No games today yet.' : 'No games together yet.'}</p>
       ) : (
         <>
-          <div className="mt-3 flex items-end justify-between px-1">
+          <div className={cn(compact ? 'mt-2' : 'mt-3', 'flex items-end justify-between px-1')}>
             <span>
-              <span className="numeral block text-4xl font-black leading-none">{t.me}</span>
-              <span className="text-xs font-bold text-ink-soft">You</span>
+              <span className={cn('numeral block font-black leading-none', compact ? 'text-3xl' : 'text-4xl')}>{t.me}</span>
+              <span className="text-[0.7rem] font-bold text-ink-soft">You</span>
             </span>
-            <span className="pb-1 text-center text-xs font-bold text-ink-soft">
+            <span className="pb-1 text-center text-[0.7rem] font-bold text-ink-soft">
               {t.draws ? `${t.draws} drawn` : ''}
               {t.together ? <span className="block">{t.together} together</span> : null}
             </span>
             <span className="text-right">
-              <span className="numeral block text-4xl font-black leading-none">{t.them}</span>
-              <span className="block max-w-[8rem] truncate text-xs font-bold text-ink-soft">{otherName}</span>
+              <span className={cn('numeral block font-black leading-none', compact ? 'text-3xl' : 'text-4xl')}>{t.them}</span>
+              <span className="block max-w-[8rem] truncate text-[0.7rem] font-bold text-ink-soft">{otherName}</span>
             </span>
           </div>
-          <ul className="mt-2 space-y-1.5">
-            {lines.map((l) => {
-              const m = modeMeta(l.mode);
-              return (
-                <li key={`${l.mode}-${l.kind}`} className="flex items-center gap-2">
-                  <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-md border-2 border-ink', m.band)}>
-                    {l.kind === 'coop' ? <Handshake className="h-3.5 w-3.5" /> : <m.Icon className="h-3.5 w-3.5" />}
-                  </span>
-                  <span className="w-[4.6rem] shrink-0 truncate text-xs font-bold">{m.name}</span>
-                  {l.kind === 'pvp' ? (
-                    <>
-                      <span className="numeral w-5 shrink-0 text-right text-sm font-black">{l.me}</span>
-                      <Tug me={l.me} them={l.them} />
-                      <span className="numeral w-5 shrink-0 text-sm font-black">{l.them}</span>
-                    </>
-                  ) : (
-                    <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">
-                      {l.games} together, best {l.best}
+          {compact ? (
+            <ul className="mt-2 grid grid-cols-2 gap-1.5">
+              {lines.map((l) => {
+                const m = modeMeta(l.mode);
+                return (
+                  <li key={`${l.mode}-${l.kind}`} className="flex min-w-0 items-center gap-1.5 rounded-lg border-[1.5px] border-ink/20 bg-paper px-1.5 py-1">
+                    <span className={cn('grid h-6 w-6 shrink-0 place-items-center rounded border-[1.5px] border-ink', m.band)}>
+                      {l.kind === 'coop' ? <Handshake className="h-3 w-3" /> : <m.Icon className="h-3 w-3" />}
                     </span>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1 text-[0.66rem] leading-none">
+                        <span className="truncate font-bold">{m.name}</span>
+                        <span className="numeral shrink-0 font-black">
+                          {l.kind === 'pvp' ? `${l.me}–${l.them}` : `${l.games}`}
+                        </span>
+                      </div>
+                      {l.kind === 'pvp' ? (
+                        <Tug me={l.me} them={l.them} slim />
+                      ) : (
+                        <span className="block truncate text-[0.6rem] text-ink-soft">best {l.best}</span>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <ul className="mt-2 space-y-1.5">
+              {lines.map((l) => {
+                const m = modeMeta(l.mode);
+                return (
+                  <li key={`${l.mode}-${l.kind}`} className="flex items-center gap-2">
+                    <span className={cn('grid h-7 w-7 shrink-0 place-items-center rounded-md border-2 border-ink', m.band)}>
+                      {l.kind === 'coop' ? <Handshake className="h-3.5 w-3.5" /> : <m.Icon className="h-3.5 w-3.5" />}
+                    </span>
+                    <span className="w-[4.6rem] shrink-0 truncate text-xs font-bold">{m.name}</span>
+                    {l.kind === 'pvp' ? (
+                      <>
+                        <span className="numeral w-5 shrink-0 text-right text-sm font-black">{l.me}</span>
+                        <Tug me={l.me} them={l.them} />
+                        <span className="numeral w-5 shrink-0 text-sm font-black">{l.them}</span>
+                      </>
+                    ) : (
+                      <span className="min-w-0 flex-1 truncate text-xs text-ink-soft">
+                        {l.games} together, best {l.best}
+                      </span>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </>
       )}
     </div>
@@ -215,13 +243,13 @@ export function RivalryBoard({ pair, me, other, otherName, initial = 'all' }: { 
 }
 
 /** A rope pulled from both ends: your share in pink, theirs in cobalt, a knot at the middle mark. */
-function Tug({ me, them }: { me: number; them: number }) {
+function Tug({ me, them, slim = false }: { me: number; them: number; slim?: boolean }) {
   const n = me + them;
   const share = n ? me / n : 0.5;
   return (
-    <span className="relative h-3 min-w-0 flex-1 overflow-hidden rounded-full border-2 border-ink bg-cobalt" aria-hidden>
+    <span className={cn('relative block min-w-0 overflow-hidden rounded-full border border-ink bg-cobalt', slim ? 'mt-1 h-2 w-full' : 'h-3 flex-1 border-2')} aria-hidden>
       <span className="absolute inset-y-0 left-0 bg-pink transition-[width] duration-500" style={{ width: `${share * 100}%` }} />
-      <span className="absolute inset-y-0 left-1/2 w-[2px] -translate-x-1/2 bg-ink/50" />
+      <span className="absolute inset-y-0 left-1/2 w-[1.5px] -translate-x-1/2 bg-ink/50" />
     </span>
   );
 }

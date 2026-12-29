@@ -355,6 +355,36 @@ export const openGameChat = (gameId: string, requesterId: string) => {
   return ensureScopedGameChat('game', gameId, requesterId);
 };
 
+export const openPlayChat = async (playId: string, requesterId: string) => {
+  const snapshot = await adminDb.collection('plays').doc(playId).get();
+  if (!snapshot.exists) {
+    throw new ApiError(404, 'Game not found', { code: 'game_not_found' });
+  }
+  const data = snapshot.data() ?? {};
+  const players = Array.isArray(data.players) ? (data.players as string[]) : [];
+  const memberIds = uniqueIds(players);
+  if (!memberIds.includes(requesterId)) {
+    throw new ApiError(403, 'You are not part of this game', { code: 'not_in_room' });
+  }
+  if (memberIds.length < 2) {
+    throw new ApiError(409, 'Chat unlocks once another player joins', { code: 'waiting_for_players' });
+  }
+  const chatType: ChatType = 'temporary';
+  const scope: ChatScope = 'play';
+  const chatId = `play_${playId}`;
+  await upsertChatDoc(chatId, {
+    type: chatType,
+    scope,
+    memberIds,
+    guestAllowed: true,
+    createdBy: requesterId,
+    lobbyId: null,
+    gameId: playId,
+  });
+  await Promise.all(memberIds.map((memberId) => ensureChatMembership(chatId, memberId, true)));
+  return { chatId, type: chatType, scope, guestAllowed: true };
+};
+
 export const openFriendChatRoom = async (
   friendshipId: string,
   memberIds: [string, string],

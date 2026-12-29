@@ -1138,7 +1138,7 @@ export default function GamePage() {
         <GameBanner
           title="WordMates"
           onBack={handleBackArrow}
-          mode={{ icon: ModeIcon, label: modeLabel, detail: `${game.wordLength} letters` }}
+          mode={{ icon: ModeIcon, label: modeLabel, detail: null }}
           round={isMultiRound ? { current: currentRound, total: roundsSetting } : null}
           clock={clock.round}
           extra={

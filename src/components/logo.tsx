@@ -17,6 +17,7 @@ export function Logo({ className }: { className?: string }) {
         alt="WordMates Logo"
         width={400}
         height={200}
+        draggable={false}
         className={cn('relative z-10', className)}
       />
     </div>

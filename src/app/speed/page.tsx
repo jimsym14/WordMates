@@ -15,7 +15,7 @@ import { useSound } from '@/components/sound-provider';
 import { getAnswers } from '@/lib/words/answers';
 import { isValidGuess } from '@/lib/words/lexicon';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
-import { SPEED_RULES } from '@/lib/play/speed';
+import { SPEED_RULES, SPEED_SKIP_PENALTY_MS } from '@/lib/play/speed';
 import { cn } from '@/lib/utils';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { DemoGuess, ModeInfoPanel } from '@/components/play/mode-kit';
@@ -78,7 +78,8 @@ export default function SpeedPage() {
   const [unfinishedWord, setUnfinishedWord] = useState<string | null>(null);
   const [openDef, setOpenDef] = useState<{ word: string; won: boolean } | null>(null);
   const [left, setLeft] = useState(0);
-  const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
+  const [bonus, setBonus] = useState<{ id: number; s: number; neg?: boolean } | null>(null);
+  const [skipFlash, setSkipFlash] = useState<{ id: number; word: string; penalized: boolean } | null>(null);
   const [locked, setLocked] = useState(false);
   // Settings are fixed for a run once it starts.
   const [run, setRun] = useState(settings);
@@ -266,13 +267,13 @@ export default function SpeedPage() {
         const wait = revealDuration(word.length) + (won ? 420 : 200);
         if (won) {
           const s = streak + 1;
-          const add = bonusMs(next.length);
+          const add = runRef.current.noBonus ? 0 : bonusMs(next.length);
           deadline.current += add;
           window.setTimeout(() => {
             setStreak(s);
             setBestStreak((b) => Math.max(b, s));
             setSolved((list) => [...list, { word, tries: next.length }]);
-            setBonus({ id: Date.now(), s: add / 1000 });
+            if (add > 0) setBonus({ id: Date.now(), s: add / 1000 });
             if (s >= 2) void fx.fire({ kind: 'combo', level: s - 1, label: `${s} in a row` });
             else playCue({ kind: 'roundWin', mode: 'speed', intensity: 0 });
             nextWord();
@@ -293,6 +294,32 @@ export default function SpeedPage() {
     },
     [fx, guesses, locked, nextWord, phase, playCue, streak, word]
   );
+
+  const skipWord = useCallback(() => {
+    if (phase !== 'running' || locked || !word) return;
+    const penalized = runRef.current.letters === 'mix';
+    playSound('cancel');
+    setStreak(0);
+    setMissed((m) => [...m, word]);
+    setSkipFlash({ id: Date.now(), word, penalized });
+    if (penalized) {
+      deadline.current -= SPEED_SKIP_PENALTY_MS;
+      setBonus({ id: Date.now(), s: SPEED_SKIP_PENALTY_MS / 1000, neg: true });
+      const msLeft = deadline.current - performance.now();
+      setLeft(msLeft);
+      if (msLeft <= 0) {
+        endRun();
+        return;
+      }
+    }
+    nextWord();
+  }, [phase, locked, word, playSound, nextWord, endRun]);
+
+  useEffect(() => {
+    if (!skipFlash) return;
+    const t = window.setTimeout(() => setSkipFlash(null), 1400);
+    return () => window.clearTimeout(t);
+  }, [skipFlash]);
 
   useEffect(() => {
     if (!bonus) return;
@@ -342,7 +369,13 @@ export default function SpeedPage() {
           }
           router.push('/');
         }}
-        mode={{ icon: User, label: 'Solo', detail: speedLettersLabel(active.letters) }}
+        mode={{
+          icon: User,
+          label: 'Solo',
+          detail: [active.letters === 'mix' ? 'Mixed 3–6' : null, active.noBonus ? 'Strict clock' : null]
+            .filter(Boolean)
+            .join(' · ') || null,
+        }}
         extra={phase === 'running' ? <GiveUpButton onGiveUp={endRun} /> : null}
       >
         {live && (
@@ -373,14 +406,22 @@ export default function SpeedPage() {
                 />
               ))}
               {bonus && (
-                <span key={bonus.id} className="ml-2 font-display text-sm font-black text-kelly animate-stamp-in">
-                  +{bonus.s}s
+                <span key={bonus.id} className={cn('ml-2 font-display text-sm font-black animate-stamp-in', bonus.neg ? 'text-tomato' : 'text-kelly')}>
+                  {bonus.neg ? `−${bonus.s}s` : `+${bonus.s}s`}
                 </span>
               )}
             </div>
           </>
         )}
       </GameBanner>
+
+      {skipFlash && (
+        <div className="pointer-events-none absolute inset-x-0 top-[34%] z-20 flex justify-center px-4" aria-live="polite">
+          <p key={skipFlash.id} className="animate-stamp-in rounded-md border-2 border-ink bg-sun px-3.5 py-1 font-display text-sm font-black text-on-sun shadow-print-sm">
+            Skipped · {skipFlash.word.toUpperCase()}{skipFlash.penalized ? ' (−10s)' : ''}
+          </p>
+        </div>
+      )}
 
       {phase === 'running' && word ? (
         <PlayArea
@@ -393,7 +434,24 @@ export default function SpeedPage() {
           onSubmit={onSubmit}
           fxMode="speed"
           intensity={heat * 2}
-          status={<span className="numeral text-base">{TRIES - guesses.length} left</span>}
+          status={
+            <div className="flex items-center gap-2">
+              <span className="numeral text-base">{TRIES - guesses.length} left</span>
+              <button
+                type="button"
+                disabled={locked || left <= 0}
+                onClick={skipWord}
+                className={cn(
+                  'inline-flex h-7 items-center rounded-full border-[1.5px] px-2.5 text-[0.7rem] font-black transition-colors disabled:opacity-40',
+                  active.letters === 'mix'
+                    ? 'border-tomato/70 bg-tomato/15 text-tomato hover:bg-tomato hover:text-on-tomato'
+                    : 'border-ink/40 bg-card text-ink hover:border-ink hover:bg-ink/[0.06]'
+                )}
+              >
+                {active.letters === 'mix' ? 'Skip −10s' : 'Skip'}
+              </button>
+            </div>
+          }
         />
       ) : phase === 'countdown' ? (
         <div className="flex flex-1 items-center justify-center">
@@ -476,6 +534,36 @@ export default function SpeedPage() {
                       <DemoGuess size={40} />
                     </div>
                     <SpeedStats best={best} settings={settings} onChange={phase === 'ready' ? setSettings : undefined} className="mt-5" />
+                    {phase === 'ready' && (
+                      <div className="mt-3 grid grid-cols-2 gap-1.5 rounded-xl border-2 border-ink bg-paper p-1">
+                        {(
+                          [
+                            { v: false, label: '+Bonus time' },
+                            { v: true, label: 'No bonus (strict)' },
+                          ] as const
+                        ).map((opt) => {
+                          const on = settings.noBonus === opt.v;
+                          return (
+                            <button
+                              key={String(opt.v)}
+                              type="button"
+                              onClick={() => {
+                                playSound('click_pallo');
+                                setSettings({ noBonus: opt.v });
+                              }}
+                              className={cn(
+                                'rounded-lg border-[1.5px] px-2 py-1.5 text-xs font-extrabold transition-colors',
+                                on
+                                  ? 'border-ink bg-tomato text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                                  : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
+                              )}
+                            >
+                              {opt.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
                     {phase === 'ready' && <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} className="mt-4" />}
                   </div>
                 </div>

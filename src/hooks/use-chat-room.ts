@@ -27,6 +27,9 @@ const buildContextKey = (context: ChatContextDescriptor) => {
     if (context.scope === 'game') {
         return `game:${context.gameId} `;
     }
+    if (context.scope === 'play') {
+        return `play:${context.playId} `;
+    }
     return 'unknown';
 };
 
@@ -105,6 +108,12 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
             return {
                 endpoint: '/api/chats/open',
                 body: { context: 'game', gameId: context.gameId },
+            } as const;
+        }
+        if (context.scope === 'play') {
+            return {
+                endpoint: '/api/chats/open',
+                body: { context: 'play', playId: context.playId },
             } as const;
         }
         return null;

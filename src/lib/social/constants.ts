@@ -16,7 +16,7 @@ export type FriendRequestStatus = (typeof FRIEND_REQUEST_STATUSES)[number];
 export const CHAT_TYPES = ['persistent', 'temporary'] as const;
 export type ChatType = (typeof CHAT_TYPES)[number];
 
-export const CHAT_SCOPES = ['friend', 'lobby', 'game'] as const;
+export const CHAT_SCOPES = ['friend', 'lobby', 'game', 'play'] as const;
 export type ChatScope = (typeof CHAT_SCOPES)[number];
 
 export const MAX_FRIEND_REQUEST_MESSAGE_LENGTH = 280;

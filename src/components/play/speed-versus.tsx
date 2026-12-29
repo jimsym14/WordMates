@@ -20,7 +20,7 @@ import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { socialPost } from '@/lib/social-client';
 import { isValidGuess } from '@/lib/words/lexicon';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
-import { SPEED_TRIES, formatSpeedClock, speedBonusMs, speedDeadline, speedSolved, speedTries, speedWords } from '@/lib/play/speed';
+import { SPEED_SKIP_PENALTY_MS, SPEED_TRIES, formatSpeedClock, speedBonusMs, speedDeadline, speedSolved, speedTries, speedWords } from '@/lib/play/speed';
 import { ProfileFrame } from '@/components/profile-frame';
 import { cn } from '@/lib/utils';
 
@@ -28,6 +28,7 @@ import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { DemoGuess, ModeInfoPanel } from './mode-kit';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { RivalStartedBanner } from './invite-friend-button';
 import { PairRecord } from './pair-record';
 import { speedClockLabel, speedLettersLabel } from './speed-kit';
 import type { usePlay, PlayView } from './use-play';
@@ -94,7 +95,13 @@ export function SpeedVersus({
   const other = view.players.find((p) => p !== me) ?? null;
   const live = useLiveProgress(view.id, isPlayer ? other : null);
   const running = isPlayer && view.status !== 'done' && Boolean(view.startedAt[me]) && !view.finishedAt[me];
-  const detail = `${formatSpeedClock(view.speed.min)}, ${speedLettersLabel(view.speed.letters)}`;
+  const detail = [
+    formatSpeedClock(view.speed.min),
+    view.speed.letters === 'mix' ? 'Mixed 3–6' : null,
+    view.speed.noBonus ? 'Strict clock' : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
 
   if (running)
     return (
@@ -125,12 +132,14 @@ export function SpeedVersus({
   return (
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
       <GameBanner className="px-0" title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail }} players={players}>
-        <MatchStatusBar
-          connected={connected}
-          peerName={other && view.status !== 'done' ? (view.names[other] ?? 'Opponent') : null}
-          peerHere={other ? Boolean(here[other]) : undefined}
-          peerFocused={other ? Boolean(focused[other]) : undefined}
-        />
+        {view.status !== 'done' && (
+          <MatchStatusBar
+            connected={connected}
+            peerName={other ? (view.names[other] ?? 'Opponent') : null}
+            peerHere={other ? Boolean(here[other]) : undefined}
+            peerFocused={other ? Boolean(focused[other]) : undefined}
+          />
+        )}
       </GameBanner>
       {body}
     </div>
@@ -202,7 +211,14 @@ function Notice({ title, body }: { title: string; body: string }) {
 
 function InvitePanel({ view }: { view: SpeedView }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
-  return <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />;
+  return (
+    <LobbyInviteBar
+      code={view.id}
+      url={url}
+      isPrivate={Boolean(view.invitee)}
+      inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Speed', url }}
+    />
+  );
 }
 
 /** The race card: clock, letters, and the rules in one line each. */
@@ -236,7 +252,7 @@ function RaceCard({ view, onInfo }: { view: SpeedView; onInfo: () => void }) {
           {[
             ['Clock', formatSpeedClock(view.speed.min), 'bg-sun text-on-sun -rotate-1'],
             ['Letters', view.speed.letters === 'mix' ? '3–6' : String(view.speed.letters), 'bg-card rotate-1'],
-            ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
+            ['Per solve', view.speed.noBonus ? '+0s' : '+5–16s', view.speed.noBonus ? 'bg-card -rotate-1' : 'bg-kelly text-on-kelly -rotate-1'],
           ].map(([k, v, tone]) => (
             <div key={k} className={cn('rounded-lg border-2 border-ink px-1 py-2.5 shadow-print-sm', tone)}>
               <dd className="numeral text-xl font-black leading-none">{v}</dd>
@@ -333,6 +349,13 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
   return (
     <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
       {view.status === 'open' && <InvitePanel view={view} />}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
       <RaceCard
         view={view}
@@ -419,13 +442,13 @@ function Running({
   }, [view.id, view.status, cur, guesses]);
   const [locked, setLocked] = useState(false);
   const [streak, setStreak] = useState(0);
-  const [bonus, setBonus] = useState<{ id: number; s: number } | null>(null);
-  const [missed, setMissed] = useState<{ id: number; word: string } | null>(null);
+  const [bonus, setBonus] = useState<{ id: number; s: number; neg?: boolean } | null>(null);
+  const [missed, setMissed] = useState<{ id: number; word: string; skipped?: boolean; penalized?: boolean } | null>(null);
   const [skew] = useState(() => readSkew(view.id));
   const now = useNow(100) + skew;
 
   const word = useMemo(() => speedWords(seed, letters, cur + 1)[cur], [seed, letters, cur]);
-  const deadline = speedDeadline(started, min, log);
+  const deadline = speedDeadline(started, min, log, { noBonus: view.speed.noBonus, letters });
   const left = Math.max(0, deadline - now);
   const solved = speedSolved(log);
   const urgent = left <= 10_000;
@@ -486,7 +509,7 @@ function Running({
         if (won) {
           const s = streak + 1;
           setStreak(s);
-          setBonus({ id: Date.now(), s: speedBonusMs(tries) / 1000 });
+          if (!view.speed.noBonus) setBonus({ id: Date.now(), s: speedBonusMs(tries) / 1000 });
           if (s >= 2) void fx.fire({ kind: 'combo', level: s - 1, label: `${s} in a row` });
           else playCue({ kind: 'roundWin', mode: 'speed', intensity: 0 });
         } else {
@@ -508,6 +531,25 @@ function Running({
     },
     [locked, left, word, guesses, me, cur, view.id, send, streak, fx, playCue]
   );
+
+  const skipWord = useCallback(() => {
+    if (locked || left <= 0 || !word) return;
+    const index = cur;
+    const penalized = letters === 'mix';
+    playCue({ kind: 'roundLoss', mode: 'speed' });
+    setStreak(0);
+    setLog((l) => [...l, -1]);
+    setMissed({ id: Date.now(), word, skipped: true, penalized });
+    if (penalized) setBonus({ id: Date.now(), s: SPEED_SKIP_PENALTY_MS / 1000, neg: true });
+    send(index, -1);
+    try {
+      window.sessionStorage.removeItem(wordDraftKey(view.id, index));
+    } catch {
+      /* storage blocked */
+    }
+    setGuesses([]);
+    setCur(index + 1);
+  }, [locked, left, word, cur, letters, playCue, send, view.id]);
 
   useEffect(() => {
     if (!bonus) return;
@@ -540,7 +582,17 @@ function Running({
           background: `radial-gradient(120% 70% at 50% 0%, hsl(var(--sun) / ${0.35 + heat * 0.05}), hsl(var(--tomato) / ${0.15 + heat * 0.04}) 45%, transparent 75%)`,
         }}
       />
-      <GameBanner title="Speed" onBack={onLeave} mode={{ icon: Swords, label: 'Vs friend', detail: speedLettersLabel(letters) }}>
+      <GameBanner
+        title="Speed"
+        onBack={onLeave}
+        mode={{
+          icon: Swords,
+          label: 'Vs friend',
+          detail: [letters === 'mix' ? 'Mixed 3–6' : null, view.speed.noBonus ? 'Strict clock' : null]
+            .filter(Boolean)
+            .join(' · ') || null,
+        }}
+      >
         <MatchStatusBar connected={connected} className="mb-1" />
         {/* My clock and count */}
         <div className="flex items-center gap-3 py-2">
@@ -588,8 +640,8 @@ function Running({
             <span className="text-ink-soft">No rival yet. Your score waits for them.</span>
           )}
           {bonus && (
-            <span key={bonus.id} className="shrink-0 animate-stamp-in font-display text-sm font-black text-kelly">
-              +{bonus.s}s
+            <span key={bonus.id} className={cn('shrink-0 animate-stamp-in font-display text-sm font-black', bonus.neg ? 'text-tomato' : 'text-kelly')}>
+              {bonus.neg ? `−${bonus.s}s` : `+${bonus.s}s`}
             </span>
           )}
         </div>
@@ -597,8 +649,14 @@ function Running({
 
       {missed && (
         <div className="pointer-events-none absolute inset-x-0 top-[38%] z-20 flex justify-center px-4" aria-live="polite">
-          <p key={missed.id} className="animate-stamp-in rounded-md border-2 border-ink bg-tomato px-4 py-1.5 font-display text-lg font-black text-on-tomato shadow-print">
-            It was {missed.word.toUpperCase()}
+          <p
+            key={missed.id}
+            className={cn(
+              'animate-stamp-in rounded-md border-2 border-ink px-4 py-1.5 font-display text-lg font-black shadow-print',
+              missed.skipped ? 'bg-sun text-on-sun' : 'bg-tomato text-on-tomato'
+            )}
+          >
+            {missed.skipped ? `Skipped · ${missed.word.toUpperCase()}${missed.penalized ? ' (−10s)' : ''}` : `It was ${missed.word.toUpperCase()}`}
           </p>
         </div>
       )}
@@ -614,7 +672,24 @@ function Running({
           onSubmit={onSubmit}
           fxMode="speed"
           intensity={heat * 2}
-          status={<span className="numeral text-base">{SPEED_TRIES - guesses.length} left</span>}
+          status={
+            <div className="flex items-center gap-2">
+              <span className="numeral text-base">{SPEED_TRIES - guesses.length} left</span>
+              <button
+                type="button"
+                disabled={locked || left <= 0}
+                onClick={skipWord}
+                className={cn(
+                  'inline-flex h-7 items-center rounded-full border-[1.5px] px-2.5 text-[0.7rem] font-black transition-colors disabled:opacity-40',
+                  letters === 'mix'
+                    ? 'border-tomato/70 bg-tomato/15 text-tomato hover:bg-tomato hover:text-on-tomato'
+                    : 'border-ink/40 bg-card text-ink hover:border-ink hover:bg-ink/[0.06]'
+                )}
+              >
+                {letters === 'mix' ? 'Skip −10s' : 'Skip'}
+              </button>
+            </div>
+          }
         />
       )}
     </div>
@@ -776,6 +851,8 @@ function RunColumns({ view, left, right }: { view: SpeedView; left: string; righ
       <span className="text-ink-soft">·</span>
     ) : t > 0 ? (
       <span className="numeral rounded border-2 border-ink bg-kelly px-1.5 text-xs font-black text-on-kelly">{t}/{SPEED_TRIES}</span>
+    ) : t === -1 ? (
+      <span className="rounded border-2 border-ink/40 bg-sun/30 px-1.5 text-xs font-bold text-ink">skipped</span>
     ) : (
       <span className="rounded border-2 border-dashed border-ink/40 px-1.5 text-xs font-bold text-ink-soft">missed</span>
     );

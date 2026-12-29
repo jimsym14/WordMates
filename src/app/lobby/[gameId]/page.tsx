@@ -9,6 +9,7 @@ import { arrayRemove, arrayUnion, deleteDoc, doc, onSnapshot, runTransaction, up
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
+import { notifyLobbyJoinedAction } from '@/lib/actions/notifications';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -119,7 +120,7 @@ export default function LobbyPage() {
   const params = useParams();
   const router = useRouter();
   const { db, userId, user, profile } = useFirebase();
-  const { playSound } = useSound();
+  const { playSound, playCue } = useSound();
   const { resolvedTheme } = useTheme();
   const { toast } = useToast();
   const gameId = params?.gameId as string;
@@ -141,6 +142,7 @@ export default function LobbyPage() {
   const [rememberedPasscode, setRememberedPasscode] = useState<string | null>(null);
   const lobbyCloseAlertedRef = useRef(false);
   const inactivityAlertedRef = useRef(false);
+  const closingSoonWarnedRef = useRef(false);
 
   const isDarkTheme = resolvedTheme === 'dark';
   const guest = profile ? isGuestProfile(profile) : false;
@@ -314,6 +316,12 @@ export default function LobbyPage() {
               inactivityClosesAt:
                 nextCount < 2 ? addMinutesIso(nowIso, WAITING_FOR_PLAYER_MINUTES) : null,
             });
+            if (user && nextGameData.creatorId && nextGameData.creatorId !== userId) {
+              void user
+                .getIdToken()
+                .then((token) => notifyLobbyJoinedAction(gameId, token))
+                .catch(() => undefined);
+            }
           } catch (error) {
             console.error('Failed to auto-join lobby', error);
           }
@@ -590,6 +598,45 @@ export default function LobbyPage() {
     }
   }, [urlPasscode, game?.passcodeHash, cachedAccessHash, verifyPasscode]);
 
+  // Warn the player (audio + toast + background Notification) when the lobby is under 60s from closing.
+  useEffect(() => {
+    if (!game || !isLobbyPlayer || game.status !== 'waiting' || (game.players?.length ?? 0) >= 2) {
+      closingSoonWarnedRef.current = false;
+      return;
+    }
+    const targets = [game.inactivityClosesAt, game.lobbyClosesAt]
+      .filter((x): x is string => Boolean(x))
+      .map((x) => new Date(x).getTime())
+      .filter((t) => Number.isFinite(t));
+    if (!targets.length) return;
+    const earliest = Math.min(...targets);
+    const remaining = earliest - now;
+    if (remaining > 0 && remaining <= 60_000 && !closingSoonWarnedRef.current) {
+      closingSoonWarnedRef.current = true;
+      playCue({ kind: 'clockWarn' });
+      toast({
+        title: 'Lobby closing soon!',
+        description: 'Your lobby will close in under 1 minute if nobody joins.',
+      });
+      if (
+        typeof document !== 'undefined' &&
+        document.visibilityState === 'hidden' &&
+        typeof Notification !== 'undefined' &&
+        Notification.permission === 'granted'
+      ) {
+        try {
+          new Notification('WordMates lobby closing soon', {
+            body: 'Your lobby closes in under 1 minute if nobody joins.',
+          });
+        } catch {
+          /* ignore */
+        }
+      }
+    } else if (remaining > 65_000) {
+      closingSoonWarnedRef.current = false;
+    }
+  }, [game, isLobbyPlayer, now, playCue, toast]);
+
   const trackedPlayerIds = game?.players ?? [];
   const { getPlayerName } = usePlayerNames({ db, playerIds: trackedPlayerIds });
 
@@ -725,7 +772,7 @@ export default function LobbyPage() {
         <div className="rule-double" />
         <MatchStatusBar connected={presenceConnected} className="mt-2" />
 
-        <section className="mt-6">
+        <section className="mt-3">
           <div className="flex flex-wrap items-center gap-2">
             <span className={cn('stamp text-base', game.ranked ? 'fight-stamp' : game.multiplayerMode === 'co-op' ? 'text-kelly' : 'text-cobalt')}>
               <mode.Icon className="h-4 w-4" /> {mode.label}
@@ -735,20 +782,39 @@ export default function LobbyPage() {
               {isPrivateLobby ? 'Invite only' : 'Open to anyone'}
             </span>
           </div>
-          <h1 className="mt-4 font-display text-[clamp(2rem,8vw,3rem)] font-extrabold leading-[1.05]">{statusText}</h1>
-          <p className="mt-2 text-sm text-ink-soft">
+          <h1 className="mt-2.5 font-display text-[clamp(1.75rem,7vw,2.65rem)] font-extrabold leading-[1.05]">{statusText}</h1>
+          <p className="mt-1 text-sm text-ink-soft">
             Signed in as <span className="font-semibold text-ink">{currentUserDisplayName}</span>
           </p>
         </section>
 
+        {waitingForPlayers && totalPlayers < 2 && (() => {
+          const targets = [game.inactivityClosesAt, game.lobbyClosesAt]
+            .filter((x): x is string => Boolean(x))
+            .map((x) => new Date(x).getTime())
+            .filter((t) => Number.isFinite(t));
+          const earliest = targets.length ? Math.min(...targets) : null;
+          const remaining = earliest ? earliest - now : null;
+          if (remaining !== null && remaining > 0 && remaining <= 60_000) {
+            const label = formatDuration(new Date(earliest!).toISOString(), now) ?? 'soon';
+            return (
+              <div role="alert" className="sheet-flat mt-3 flex animate-pulse items-center gap-2.5 border-2 border-tomato bg-tomato/15 px-3.5 py-2 text-xs font-extrabold text-tomato">
+                <WifiOff className="h-4 w-4 shrink-0" />
+                <span>Lobby closes in {label} if nobody joins!</span>
+              </div>
+            );
+          }
+          return null;
+        })()}
+
         {lobbyCountdown && noActivePlayers && (
-          <div className="sheet-flat mt-5 flex items-center gap-3 border-sun bg-sun/20 px-4 py-3 text-sm">
+          <div className="sheet-flat mt-3 flex items-center gap-3 border-sun bg-sun/20 px-4 py-2 text-sm">
             <WifiOff className="h-4 w-4 shrink-0" />
             <span>Everyone left. Closing in {lobbyCountdown}.</span>
           </div>
         )}
 
-        <div className="mt-6 grid gap-6 md:grid-cols-[1.1fr_1fr]">
+        <div className="mt-4 grid gap-4 md:grid-cols-[1.1fr_1fr] md:gap-6">
           <section aria-labelledby="seats-heading" className="min-w-0">
             <div className="flex min-w-0 items-baseline justify-between gap-2">
               <h2 id="seats-heading" className="min-w-0 truncate font-display text-xl font-bold italic">
@@ -818,24 +884,30 @@ export default function LobbyPage() {
             </ul>
           </section>
 
-          <section className="min-w-0 space-y-4">
+          <section className="min-w-0 space-y-3">
             <LobbyInviteBar
               code={passcodeDisplayValue || gameId}
               url={inviteLink}
               isPrivate={isPrivateLobby}
+              inviteTarget={{
+                kind: 'classic',
+                lobbyId: gameId,
+                passcode: passcodeDisplayValue,
+                url: inviteLink,
+              }}
             />
 
             <div>
-              <h2 className="font-display text-xl font-bold italic">Rules</h2>
-              <dl className="mt-2 divide-y divide-ink/15 border-y-2 border-ink">
+              <h2 className="font-display text-lg font-bold italic">Rules</h2>
+              <dl className="mt-1.5 divide-y divide-ink/15 border-y-2 border-ink">
                 {rules.map((r) => (
-                  <div key={r.label} className="flex min-w-0 items-baseline justify-between gap-3 py-2">
+                  <div key={r.label} className="flex min-w-0 items-baseline justify-between gap-3 py-1.5">
                     <dt className="min-w-0 truncate text-sm text-ink-soft">{r.label}</dt>
-                    <dd className="numeral shrink-0 text-lg font-bold">{r.value}</dd>
+                    <dd className="numeral shrink-0 text-base font-bold">{r.value}</dd>
                   </div>
                 ))}
               </dl>
-              <p className="mt-3 text-xs leading-relaxed text-ink-soft">
+              <p className="mt-2 text-xs leading-relaxed text-ink-soft">
                 {inactivityCountdown ? `Closes in ${inactivityCountdown} if nobody joins.` : `Closes after ${WAITING_FOR_PLAYER_MINUTES} idle minutes.`}
               </p>
             </div>

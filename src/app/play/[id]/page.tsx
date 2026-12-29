@@ -17,7 +17,7 @@ import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
 import { AnythingRoom } from '@/components/play/duel/anything-room';
 import { CrosswordBoard } from '@/components/play/crossword-board';
-import { CrosswordChatControl } from '@/components/play/crossword-chat';
+import { ChatDock } from '@/components/chat-dock';
 import { ImposterRoom } from '@/components/play/imposter-room';
 import { TabooRoom } from '@/components/play/taboo-room';
 import { FlagPlayRoom } from '@/components/play/flag-play-room';
@@ -32,6 +32,7 @@ import { GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dial
 import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
+import { RivalStartedBanner } from '@/components/play/invite-friend-button';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
@@ -231,6 +232,33 @@ export default function PlayPage() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [isWaitingOrDone]);
 
+  // Unified fluid free-floating ChatDock for ALL 1v1 & Co-op /play/[id] games (except Anything duel, which IS a chat).
+  const playChatDock = useMemo(() => {
+    if (
+      !view ||
+      !userId ||
+      !view.players.includes(userId) ||
+      view.players.length < 2 ||
+      (view.style !== 'pvp' && view.style !== 'coop') ||
+      view.duel
+    ) {
+      return null;
+    }
+    const participants = view.players.map((pid) => ({
+      id: pid,
+      displayName: view.names[pid] ?? 'Player',
+      isSelf: pid === userId,
+    }));
+    return (
+      <ChatDock
+        context={{ scope: 'play', playId: view.id, gameName: playGameName(view.game) }}
+        availability="temporary"
+        participantCount={participants.length}
+        participants={participants}
+      />
+    );
+  }, [view, userId]);
+
   // Imposter party table: full-viewport room with live clues, dossier peek, ballot, and table talk.
   if (view?.game === 'imposter' && view.imposter && userId) {
     return <ImposterRoom view={view} me={userId} act={act} here={here} focused={focused} connected={connected} onLeave={leave} />;
@@ -279,6 +307,7 @@ export default function PlayPage() {
           onStepAway={stepAway}
           onForfeit={forfeitAndLeave}
         />
+        {playChatDock}
       </>
     );
   }
@@ -311,6 +340,7 @@ export default function PlayPage() {
           onStepAway={stepAway}
           onForfeit={forfeitAndLeave}
         />
+        {playChatDock}
       </>
     );
   }
@@ -348,6 +378,7 @@ export default function PlayPage() {
           onStepAway={stepAway}
           onForfeit={forfeitAndLeave}
         />
+        {playChatDock}
       </>
     );
   }
@@ -402,6 +433,7 @@ export default function PlayPage() {
           onStepAway={stepAway}
           onForfeit={forfeitAndLeave}
         />
+        {playChatDock}
       </>
     );
   }
@@ -435,6 +467,7 @@ export default function PlayPage() {
           onStepAway={stepAway}
           onForfeit={forfeitAndLeave}
         />
+        {playChatDock}
       </>
     );
   }
@@ -493,25 +526,14 @@ export default function PlayPage() {
         mode={view ? { icon: STYLE_ICON[view.style], label: STYLE_LABEL[view.style], detail: modeDetail(view, def?.seconds) } : undefined}
         players={view && userId ? bannerPlayers(view, userId, here, focused) : undefined}
         together={view?.style === 'coop'}
-        extra={
-          isSoloOrBot && isSeatedLive ? (
-            <GiveUpButton onGiveUp={giveUpInPlace} />
-          ) : view?.game === 'crossword' && (view.style === 'pvp' || view.style === 'coop') && userId && view.players.includes(userId) ? (
-            <CrosswordChatControl
-              messages={view.cwChat ?? []}
-              me={userId}
-              names={view.names}
-              onSend={sendCrosswordChat}
-            />
-          ) : null
-        }
+        extra={isSoloOrBot && isSeatedLive ? <GiveUpButton onGiveUp={giveUpInPlace} /> : null}
       >
-        {view && userId && (() => {
+        {view && view.status !== 'done' && userId && (() => {
           const otherUid = view.players.find((p) => p !== userId) ?? null;
           return (
             <MatchStatusBar
               connected={connected}
-              peerName={otherUid && view.status !== 'done' && view.style !== 'solo' && view.style !== 'bot' ? (view.names[otherUid] ?? 'Opponent') : null}
+              peerName={otherUid && view.style !== 'solo' && view.style !== 'bot' ? (view.names[otherUid] ?? 'Opponent') : null}
               peerHere={otherUid ? Boolean(here[otherUid]) : undefined}
               peerFocused={otherUid ? Boolean(focused[otherUid]) : undefined}
             />
@@ -538,6 +560,7 @@ export default function PlayPage() {
         busy={leaving}
         hasClock={Boolean(def?.seconds)}
       />
+      {playChatDock}
     </div>
   );
 }
@@ -558,9 +581,35 @@ const STYLE_ICON = { solo: User, bot: Bot, pvp: Swords, coop: Handshake, party: 
 /** Who is seated: me first, then the other seat (a friend, the bot, or an empty seat). Solo games show nobody. */
 function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>, focused: Record<string, boolean> = {}): BannerPlayer[] | undefined {
   if (view.style === 'solo') return undefined;
+  const seatSubtitle = (p: string): string | null => {
+    if (view.status === 'done' || !view.startedAt[p]) return null;
+    if (view.game === 'rack' || view.game === 'trail' || view.game === 'splice' || view.game === 'crossword') {
+      const wordCount = view.counts[p] ?? 0;
+      return `${wordCount} ${wordCount === 1 ? 'word' : 'words'}`;
+    }
+    if (view.game === 'connections' && view.connections) {
+      const solved = p === me ? view.connections.solvedGroups.length : (view.connections.rivalProgress?.solved ?? 0);
+      return `${solved}/4 groups`;
+    }
+    if (view.game === 'outline' && view.outline) {
+      const done =
+        view.outline.completedCounts?.[p] ??
+        (view.outline.rounds?.[p]?.filter((r) => r.solved || r.guesses.length >= 6).length ?? 0);
+      return `${done}/${view.outline.count}`;
+    }
+    if (view.game === 'flags' && view.flags) {
+      const done = view.flags.answerCounts?.[p] ?? (view.flags.answers?.[p]?.length ?? 0);
+      return `${done}/${view.flags.count}`;
+    }
+    if (view.game === 'quiz' && view.quiz) {
+      const answered =
+        p === me ? (view.quiz.myRun?.answers.length ?? 0) : (view.quiz.rivalProgress?.answered ?? 0);
+      return `${answered}/${view.quiz.deck.length}`;
+    }
+    return null;
+  };
   const seat = (p: string): BannerPlayer => {
     const name = view.names[p] ?? 'Player';
-    const wordCount = view.counts[p] ?? 0;
     return {
       id: p,
       uid: p,
@@ -568,8 +617,7 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
       name: <PlayerName uid={p} name={name} className="decoration-1" />,
       here: p === me ? true : Boolean(here[p]),
       focused: p === me ? true : Boolean(focused[p]),
-      // Word games in progress: how many each has found, right on their seat.
-      clock: view.game !== 'asks' && view.status !== 'done' && view.startedAt[p] ? `${wordCount} ${wordCount === 1 ? 'word' : 'words'}` : null,
+      clock: seatSubtitle(p),
     };
   };
   const seated = view.players.includes(me) ? [me, ...view.players.filter((p) => p !== me)] : view.players;
@@ -682,7 +730,16 @@ function shareUrl(id: string) {
 }
 
 function InvitePanel({ view }: { view: PlayView }) {
-  return <LobbyInviteBar code={view.id} url={shareUrl(view.id)} isPrivate={Boolean(view.invitee)} className="w-full" />;
+  const url = shareUrl(view.id);
+  return (
+    <LobbyInviteBar
+      code={view.id}
+      url={url}
+      isPrivate={Boolean(view.invitee)}
+      inviteTarget={{ kind: 'play', playId: view.id, gameTitle: playGameName(view.game), url }}
+      className="w-full"
+    />
+  );
 }
 
 function JoinCard({ view, act }: { view: PlayView; act: ReturnType<typeof usePlay>['act'] }) {
@@ -831,6 +888,13 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
         </div>
       )}
       {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} />}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
       {other && (view.style === 'pvp' || view.style === 'coop') && (
         <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
       )}

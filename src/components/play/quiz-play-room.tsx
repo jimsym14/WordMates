@@ -51,6 +51,7 @@ import { cn, NO_AUTOFILL } from '@/lib/utils';
 import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { RivalStartedBanner } from './invite-friend-button';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import { QuizArena, type QuizRevealInfo } from './quiz-arena';
@@ -197,7 +198,12 @@ function QuizSoloRoom({
   }
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
+    <div
+      className={cn(
+        'mx-auto flex w-full max-w-2xl flex-col px-4 pb-safe',
+        running ? 'h-[var(--app-h,100dvh)] overflow-hidden' : 'min-h-[100dvh]'
+      )}
+    >
       <GameBanner
         className="px-0"
         title="Pop Press"
@@ -209,13 +215,15 @@ function QuizSoloRoom({
         }}
         players={players}
       >
-        <MatchStatusBar
-          connected={connected}
-          peerName={other && social && view.status !== 'done' ? (view.names[other] ?? 'Opponent') : null}
-          peerHere={other ? Boolean(here[other]) : undefined}
-          peerFocused={other ? Boolean(focused[other]) : undefined}
-          className="mb-1"
-        />
+        {view.status !== 'done' && (
+          <MatchStatusBar
+            connected={connected}
+            peerName={other && social ? (view.names[other] ?? 'Opponent') : null}
+            peerHere={other ? Boolean(here[other]) : undefined}
+            peerFocused={other ? Boolean(focused[other]) : undefined}
+            className="mb-1"
+          />
+        )}
       </GameBanner>
       {body}
     </div>
@@ -302,7 +310,21 @@ function QuizReady({
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />}
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={Boolean(view.invitee)}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Pop Press', url }}
+        />
+      )}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="quiz" kind="pvp" />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-pink px-5 py-4 text-on-pink">
@@ -527,7 +549,7 @@ function QuizRunning({
   const rivalScore = view.style === 'bot' ? botScore : (live?.score ?? view.quiz.rivalProgress?.score ?? null);
 
   return (
-    <div className="mt-3">
+    <div className="mt-1 flex min-h-0 flex-1 flex-col overflow-y-auto">
       <QuizArena
         question={question}
         index={index}
@@ -544,13 +566,14 @@ function QuizRunning({
         pickedIndex={picked}
         locked={busy}
         reveal={reveal}
+        fit
         onPick={(choice, ms) => void submitAnswer(choice, ms)}
         onTimeout={() => void submitAnswer(-1, view.quiz.setup.secondsPerQ * 1000)}
         onNext={handleNext}
         nextLabel={isFinal ? 'See results' : 'Next'}
         topSlot={
           rivalName && (view.style === 'pvp' || view.style === 'bot') ? (
-            <div className="flex items-center justify-between rounded-xl border-[1.5px] border-ink/25 bg-card/90 px-3 py-1.5 text-xs font-extrabold">
+            <div className="flex items-center justify-between rounded-xl border-[1.5px] border-ink/25 bg-card/90 px-3 py-1 text-xs font-extrabold">
               <span className="truncate text-pink">{rivalName}</span>
               <span className="numeral text-ink-soft">
                 {rivalCount}/{deck.length}
@@ -645,10 +668,16 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
   };
 
   const myRun: QuizRunRecord | null = spectator ? null : view.quiz.myRun;
-  const recapAnswers = myRun?.answers ?? [];
+  const rivalRun: QuizRunRecord | null = view.style === 'bot' ? view.quiz.botRun : view.quiz.rivalRun;
+  const rightAnswerByQ = useMemo(() => {
+    const map = new Map<string, QuizAnswerLog>();
+    for (const a of rivalRun?.answers ?? []) map.set(a.questionId, a);
+    return map;
+  }, [rivalRun]);
+  const recapAnswers = myRun?.answers ?? rivalRun?.answers ?? [];
 
   return (
-    <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">
+    <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
       <div className="text-center">
         {outcome && (
           <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
@@ -677,10 +706,65 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
       {recapAnswers.length > 0 && (
         <div className="sheet-flat rounded-xl border-2 border-ink bg-card p-3.5 shadow-print-sm">
           <p className="kicker mb-2.5 text-xs">Edition recap</p>
-          <ul className="space-y-2">
+          <ul className="space-y-2.5">
             {recapAnswers.map((a, i) => {
               const q = quizQuestionById(a.questionId);
               if (!q) return null;
+              const mine = myRun ? a : null;
+              const theirs = right ? (rightAnswerByQ.get(a.questionId) ?? rivalRun?.answers[i] ?? null) : null;
+              const renderPickPill = (label: string, log: QuizAnswerLog | null, tone: 'left' | 'right') => {
+                if (!log) return null;
+                const chosen = log.choiceIndex >= 0 && log.choiceIndex <= 3 ? q.options[log.choiceIndex] : 'Timed out';
+                return (
+                  <div
+                    className={cn(
+                      'flex min-w-0 items-start gap-1.5 rounded-lg border-[1.5px] px-2 py-1.5 text-[0.7rem]',
+                      log.correct ? 'border-kelly/50 bg-kelly/10' : 'border-tomato/45 bg-tomato/10'
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        'mt-0.5 grid h-4 w-4 shrink-0 place-items-center rounded-full border border-ink',
+                        log.correct ? 'bg-kelly text-on-kelly' : 'bg-tomato text-on-tomato'
+                      )}
+                    >
+                      {log.correct ? <Check className="h-2.5 w-2.5" strokeWidth={3.5} /> : <X className="h-2.5 w-2.5" strokeWidth={3.5} />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1">
+                        <span className={cn('truncate font-black', tone === 'left' ? 'text-pink' : 'text-cobalt')}>
+                          {label}
+                        </span>
+                        <span className={cn('numeral shrink-0 font-black', log.points > 0 ? 'text-kelly' : log.points < 0 ? 'text-tomato' : 'text-ink-soft')}>
+                          {log.points > 0 ? `+${log.points}` : log.points}
+                        </span>
+                      </div>
+                      <p className="truncate font-semibold text-ink-soft">
+                        {chosen}
+                        {log.doubled && <span className="ml-1 rounded bg-sun px-1 py-0.5 text-[0.58rem] font-black text-on-sun">2×</span>}
+                      </p>
+                    </div>
+                  </div>
+                );
+              };
+
+              if (right && (mine || theirs)) {
+                return (
+                  <li key={`${a.questionId}-${i}`} className="space-y-2 rounded-xl border-2 border-ink/20 bg-paper p-2.5 text-xs">
+                    <div>
+                      <p className="font-bold leading-snug text-ink">{q.prompt}</p>
+                      <p className="mt-0.5 text-[0.7rem] text-ink-soft">
+                        Answer: <strong className="text-ink">{q.options[q.answerIndex]}</strong>
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5">
+                      {renderPickPill(spectator ? nameOf(left) : 'You', mine, 'left')}
+                      {renderPickPill(nameOf(right), theirs, 'right')}
+                    </div>
+                  </li>
+                );
+              }
+
               return (
                 <li
                   key={`${a.questionId}-${i}`}

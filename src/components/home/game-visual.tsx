@@ -110,7 +110,7 @@ function FlagScene() {
         style={{ '--r': '-2deg' } as CSSProperties}
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={item.src} alt="" className="block h-[4.2rem] w-[6.3rem] object-cover" />
+        <img src={item.src} alt="" className="block h-[4.2rem] w-[6.3rem] object-cover" draggable={false} />
       </div>
       <StampChip
         className="gv-stamp-pop bg-kelly px-2.5 py-1 text-on-kelly"

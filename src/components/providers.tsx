@@ -12,6 +12,7 @@ import { FxProvider } from '@/components/fx/fx-provider';
 import { SeasonalAmbient } from '@/components/fx/seasonal-ambient';
 import { DesertBackdrop } from '@/components/fx/desert-backdrop';
 import { RewardsProvider } from '@/components/rewards-provider';
+import { InteractionGuard } from '@/components/interaction-guard';
 import { DockProvider } from '@/components/dock/corner-dock';
 import { PlayLauncherProvider } from '@/components/play/play-launcher';
 import { ProfileCardProvider } from '@/components/profile/profile-card';
@@ -26,6 +27,7 @@ export function Providers({ children }: { children: ReactNode }) {
               <SoundProvider>
                 <FxProvider>
                   <RewardsProvider>
+                    <InteractionGuard />
                     <DesertBackdrop />
                     <SeasonalAmbient />
                     <PlayLauncherProvider>

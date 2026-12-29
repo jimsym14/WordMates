@@ -17,14 +17,16 @@ interface CellGeom {
   h: number;
 }
 
+const TILE_CENTRE = (i: number): [number, number] => [((i % 4) + 0.5) * 25, (Math.floor(i / 4) + 0.5) * 25];
+
 /**
- * Trail:
- * - Colors: neutral grey (`absent`) for selected letters, green (`correct`) when valid or completed,
- *   warm orange (`present`) for already-found words.
- * - Mobile: true per-tile DOM center hitboxes + angle-aware diagonal corridor + coalesced 5px interpolation.
- * - Desktop: fully revamped 3-way system — type letters directly on the keyboard (live validated board path),
- *   click-to-chain adjacent tiles (click last tile again or press Enter/Space to score, right-click/Backspace to undo),
- *   OR hold-and-drag seamlessly.
+ * Trail — ultra-responsive sliding word grid:
+ * - Zero per-pixel React re-renders: live rubber-band SVG line updates directly via DOM refs.
+ * - Anti-stick guarantees: tracks `activePointerIdRef`, cancels cleanly on window blur / visibilitychange,
+ *   and always releases pointer capture safely on up/cancel.
+ * - Instant color output (no slow background-color transition):
+ *   Cobalt while building → Kelly Green the instant a valid new word forms (+ haptic pulse!) → Sun/Amber if already found.
+ * - Desktop supports direct keyboard typing, click-to-chain, and hold-and-drag seamlessly.
  */
 export function TrailBoard({ board, found, team, dict, disabled, onWord }: BoardProps<TrailBoardT>) {
   const { playCue, playSound, triggerHaptic } = useSound();
@@ -33,7 +35,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const [path, setPath] = useState<number[]>([]);
   const [typed, setTyped] = useState('');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
-  const [pointerTip, setPointerTip] = useState<[number, number] | null>(null);
   const [pillShake, setPillShake] = useState(false);
   const [flash, setFlash] = useState<{ cells: number[]; tone: 'good' | 'repeat' | 'bad'; id: number } | null>(null);
 
@@ -41,15 +42,19 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const cellElsRef = useRef<(HTMLDivElement | null)[]>([]);
   const cellGeomsRef = useRef<(CellGeom | null)[]>([]);
   const gridRectRef = useRef<DOMRect | null>(null);
+  const lineShadowRef = useRef<SVGPolylineElement>(null);
+  const lineMainRef = useRef<SVGPolylineElement>(null);
 
   const pathRef = useRef<number[]>([]);
   const typedRef = useRef('');
   const draggingRef = useRef(false);
+  const activePointerIdRef = useRef<number | null>(null);
   const dragPointerTypeRef = useRef<string>('touch');
   const startCellRef = useRef<number | null>(null);
   const startPtRef = useRef<[number, number] | null>(null);
   const draggedMultiRef = useRef(false);
   const lastPtRef = useRef<[number, number] | null>(null);
+  const lastValidWordRef = useRef<string>('');
   const flashTimerRef = useRef<number | null>(null);
   const shakeTimerRef = useRef<number | null>(null);
 
@@ -62,9 +67,69 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const alreadyFound = known && (foundSet.has(word) || teamSet.has(word));
   const isNew = known && !alreadyFound;
 
-  // Set of tiles that can legally extend the current desktop chain (subtle visual cue on hover)
   const headIdx = shown.length > 0 ? shown[shown.length - 1] : null;
   const isClickChaining = !draggingRef.current && (path.length > 0 || typed.length > 0);
+
+  // Instant vibrant color language: Cobalt (building) → Green (valid new) → Amber (already found)
+  const strokeColorFor = useCallback(
+    (cells: number[]): string => {
+      if (cells.length < 3 || !dict) return 'hsl(var(--cobalt))';
+      const w = cells.map((i) => board.grid[i]).join('');
+      if (!dict.has(w)) return 'hsl(var(--cobalt))';
+      if (foundSet.has(w) || teamSet.has(w)) return 'hsl(var(--sun))';
+      return 'hsl(var(--kelly))';
+    },
+    [board.grid, dict, foundSet, teamSet]
+  );
+
+  const writeSvgLine = useCallback(
+    (cells: number[], tip: [number, number] | null) => {
+      const sh = lineShadowRef.current;
+      const mn = lineMainRef.current;
+      if (!sh || !mn) return;
+      if (cells.length === 0 || (cells.length === 1 && !tip)) {
+        sh.setAttribute('points', '');
+        mn.setAttribute('points', '');
+        return;
+      }
+      const pts = cells.map(TILE_CENTRE);
+      if (tip && draggingRef.current) {
+        const last = pts[pts.length - 1];
+        const dx = tip[0] - last[0];
+        const dy = tip[1] - last[1];
+        const d = Math.hypot(dx, dy);
+        if (d > 3) {
+          const cap = Math.min(d, 17);
+          pts.push([last[0] + (dx / d) * cap, last[1] + (dy / d) * cap]);
+        }
+      }
+      const str = pts.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' ');
+      sh.setAttribute('points', str);
+      mn.setAttribute('points', str);
+      mn.setAttribute('stroke', strokeColorFor(cells));
+    },
+    [strokeColorFor]
+  );
+
+  // Keep SVG line synchronized whenever `shown` or status changes (e.g. click-to-chain / keyboard typing).
+  useEffect(() => {
+    if (!draggingRef.current) {
+      writeSvgLine(shown, null);
+    } else {
+      const mn = lineMainRef.current;
+      if (mn) mn.setAttribute('stroke', strokeColorFor(shown));
+    }
+  }, [shown, writeSvgLine, strokeColorFor]);
+
+  // Subtle celebratory haptic pop the very moment a traced path becomes a brand-new valid word!
+  useEffect(() => {
+    if (isNew && word !== lastValidWordRef.current) {
+      lastValidWordRef.current = word;
+      if (draggingRef.current) triggerHaptic('light');
+    } else if (!isNew) {
+      lastValidWordRef.current = '';
+    }
+  }, [isNew, word, triggerHaptic]);
 
   useEffect(() => {
     return () => {
@@ -95,10 +160,9 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const triggerFlash = useCallback((cells: number[], tone: 'good' | 'repeat' | 'bad') => {
     if (flashTimerRef.current) window.clearTimeout(flashTimerRef.current);
     setFlash({ cells, tone, id: Date.now() });
-    flashTimerRef.current = window.setTimeout(() => setFlash(null), tone === 'good' ? 380 : 280);
+    flashTimerRef.current = window.setTimeout(() => setFlash(null), tone === 'good' ? 360 : 250);
   }, []);
 
-  /** Measure real rendered tile centers once at drag start so gap/padding never offset hit zones. */
   const measureGrid = useCallback(() => {
     gridRectRef.current = gridRef.current?.getBoundingClientRect() ?? null;
     cellGeomsRef.current = Array.from({ length: 16 }, (_, i) => {
@@ -109,14 +173,13 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     });
   }, []);
 
-  /** Find which tile was initially pressed (zero dead-zone inside tile bounds). */
   const hitStartCell = useCallback((x: number, y: number): number | null => {
     let best: number | null = null;
     let bestDist = Infinity;
     for (let i = 0; i < 16; i++) {
       const g = cellGeomsRef.current[i];
       if (!g) continue;
-      if (Math.abs(x - g.cx) <= g.w * 0.56 && Math.abs(y - g.cy) <= g.h * 0.56) {
+      if (Math.abs(x - g.cx) <= g.w * 0.58 && Math.abs(y - g.cy) <= g.h * 0.58) {
         const d = Math.hypot(x - g.cx, y - g.cy);
         if (d < bestDist) {
           bestDist = d;
@@ -127,11 +190,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     return best;
   }, []);
 
-  /**
-   * Angle-aware neighbor hit test during touch/mouse drags:
-   * - Moving diagonally tightens orthogonal side-tile hit radii so swipes glide cleanly past corners
-   * - Backtracking onto the previous tile is crisp and forgiving
-   */
   const hitDragNeighbor = useCallback((x: number, y: number, prevCell: number): number | null => {
     const prevGeom = cellGeomsRef.current[prevCell];
     if (!prevGeom || prevGeom.w <= 0) return null;
@@ -141,12 +199,10 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     const vx = x - prevGeom.cx;
     const vy = y - prevGeom.cy;
     const vLen = Math.hypot(vx, vy);
-    // Still well inside the current tile center
-    if (vLen < prevGeom.w * 0.34) return null;
+    if (vLen < prevGeom.w * 0.28) return null;
 
-    // Detect whether user is steering along a diagonal (~26°..64° from axes)
     const angleRatio = vLen > 0 ? Math.min(Math.abs(vx), Math.abs(vy)) / Math.max(Math.abs(vx), Math.abs(vy), 0.001) : 0;
-    const steeringDiagonal = angleRatio > 0.48;
+    const steeringDiagonal = angleRatio > 0.44;
 
     let best: number | null = null;
     let bestNorm = Infinity;
@@ -163,7 +219,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
       const norm = d / g.w;
 
       if (isBacktrack) {
-        if (norm <= 0.43 && norm < bestNorm) {
+        if (norm <= 0.45 && norm < bestNorm) {
           bestNorm = norm;
           best = i;
         }
@@ -171,7 +227,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
       }
 
       const isDiag = Math.floor(prevCell / 4) !== Math.floor(i / 4) && (prevCell % 4) !== (i % 4);
-      const limit = isDiag ? 0.42 : steeringDiagonal ? 0.35 : 0.49;
+      const limit = isDiag ? 0.45 : steeringDiagonal ? 0.37 : 0.50;
       if (norm <= limit && norm < bestNorm) {
         bestNorm = norm;
         best = i;
@@ -203,7 +259,8 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
 
       draggedMultiRef.current = true;
       if (cur.length >= 2 && cur[cur.length - 2] === idx) {
-        syncPath(cur.slice(0, -1));
+        const next = cur.slice(0, -1);
+        syncPath(next);
         playCue({ kind: 'erase' });
         triggerHaptic('light');
         return;
@@ -225,8 +282,8 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         const dx = x - prev[0];
         const dy = y - prev[1];
         const len = Math.hypot(dx, dy);
-        if (len > 5) {
-          const steps = Math.min(28, Math.ceil(len / 5));
+        if (len > 4) {
+          const steps = Math.min(36, Math.ceil(len / 4));
           for (let s = 1; s < steps; s++) {
             const t = s / steps;
             stepPoint(prev[0] + dx * t, prev[1] + dy * t);
@@ -247,7 +304,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         triggerFlash(cells, 'bad');
         return;
       }
-      // Optimistic flash for instant feel
       const optimisticGood = Boolean(dict?.has(w)) && !foundSet.has(w) && !teamSet.has(w);
       if (optimisticGood) triggerFlash(cells, 'good');
       const v = await onWord(w);
@@ -265,6 +321,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
       const p = trailPath(board.grid, w);
       syncTyped('');
       syncPath([]);
+      writeSvgLine([], null);
       if (!p) {
         show(w, 'not_word');
       } else {
@@ -274,24 +331,23 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     }
     const committed = pathRef.current;
     syncPath([]);
-    setPointerTip(null);
+    writeSvgLine([], null);
     if (!committed.length) return;
     const w = committed.map((i) => board.grid[i]).join('');
     void finish(w, committed);
-  }, [board.grid, finish, show, syncPath, syncTyped]);
+  }, [board.grid, finish, show, syncPath, syncTyped, writeSvgLine]);
 
   const clear = useCallback(() => {
     if (!pathRef.current.length && !typedRef.current) return;
     playCue({ kind: 'erase' });
     syncPath([]);
     syncTyped('');
-    setPointerTip(null);
-  }, [playCue, syncPath, syncTyped]);
+    writeSvgLine([], null);
+  }, [playCue, syncPath, syncTyped, writeSvgLine]);
 
   const undoOne = useCallback(() => {
     if (typedRef.current) {
       playCue({ kind: 'erase' });
-      // Strip 'qu' as one unit if the tile was 'qu'
       const cur = typedRef.current;
       syncTyped(cur.endsWith('qu') ? cur.slice(0, -2) : cur.slice(0, -1));
       return;
@@ -302,7 +358,33 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     }
   }, [playCue, syncPath, syncTyped]);
 
-  /** Desktop Click-to-Chain handler (triggered when a mouse pointer clicks without dragging). */
+  const resetActiveDrag = useCallback(() => {
+    draggingRef.current = false;
+    activePointerIdRef.current = null;
+    startCellRef.current = null;
+    startPtRef.current = null;
+    lastPtRef.current = null;
+    draggedMultiRef.current = false;
+    syncPath([]);
+    writeSvgLine([], null);
+  }, [syncPath, writeSvgLine]);
+
+  // Anti-stick safety: cleanly release any active drag if iOS interrupts with a notification/tab switch.
+  useEffect(() => {
+    const onBlur = () => {
+      if (draggingRef.current) resetActiveDrag();
+    };
+    const onVis = () => {
+      if (document.visibilityState === 'hidden' && draggingRef.current) resetActiveDrag();
+    };
+    window.addEventListener('blur', onBlur);
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('blur', onBlur);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [resetActiveDrag]);
+
   const handleDesktopTileClick = useCallback(
     (cell: number) => {
       if (typedRef.current) {
@@ -317,7 +399,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         return;
       }
       const last = cur[cur.length - 1];
-      // Clicking the head tile again submits the chain if ≥ 3 letters, or deselects if single tile
       if (cell === last) {
         if (cur.length >= 3) {
           submitCurrent();
@@ -330,20 +411,17 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         }
         return;
       }
-      // Clicking the immediately previous tile steps back 1 letter
       if (cur.length >= 2 && cur[cur.length - 2] === cell) {
         syncPath(cur.slice(0, -1));
         playCue({ kind: 'erase' });
         return;
       }
-      // Clicking an adjacent unused tile extends the chain
       if (!cur.includes(cell) && trailAdjacent(last, cell)) {
         const next = [...cur, cell];
         syncPath(next);
         playCue({ kind: 'type', index: next.length - 1 });
         return;
       }
-      // Clicking any other tile starts a crisp fresh chain from that tile
       syncPath([cell]);
       playCue({ kind: 'type', index: 0 });
     },
@@ -352,11 +430,13 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
 
   const onDown = (e: React.PointerEvent) => {
     if (disabled || e.button === 2) return;
+    if (activePointerIdRef.current !== null && activePointerIdRef.current !== e.pointerId) return;
     e.preventDefault();
     measureGrid();
     const c = hitStartCell(e.clientX, e.clientY);
     if (c === null) return;
 
+    activePointerIdRef.current = e.pointerId;
     dragPointerTypeRef.current = e.pointerType;
     startCellRef.current = c;
     startPtRef.current = [e.clientX, e.clientY];
@@ -371,29 +451,27 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     }
 
     if (e.pointerType === 'mouse') {
-      // On desktop mouse, don't wipe an active Click-to-Chain until we know whether user is dragging!
       draggingRef.current = true;
       return;
     }
 
-    // Touch / pen: instant 0ms drag start
+    // Touch / pen: instant 0ms drag start + immediate live line draw
     syncTyped('');
     draggingRef.current = true;
     syncPath([c]);
-    setPointerTip(toSvgCoord(e.clientX, e.clientY));
+    writeSvgLine([c], toSvgCoord(e.clientX, e.clientY));
     playCue({ kind: 'type', index: 0 });
     triggerHaptic('light');
   };
 
   const onMove = (e: React.PointerEvent) => {
-    if (!draggingRef.current) return;
+    if (!draggingRef.current || e.pointerId !== activePointerIdRef.current) return;
     e.preventDefault();
 
-    // On mouse: promote from pending click to live drag once moved > 10px from start point
     if (dragPointerTypeRef.current === 'mouse' && !draggedMultiRef.current) {
       const sp = startPtRef.current;
       const sc = startCellRef.current;
-      if (sp && sc !== null && Math.hypot(e.clientX - sp[0], e.clientY - sp[1]) >= 10) {
+      if (sp && sc !== null && Math.hypot(e.clientX - sp[0], e.clientY - sp[1]) >= 9) {
         draggedMultiRef.current = true;
         syncTyped('');
         syncPath([sc]);
@@ -409,19 +487,26 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     } else {
       traceSegment(e.clientX, e.clientY);
     }
-    setPointerTip(toSvgCoord(e.clientX, e.clientY));
+    // Zero-re-render direct DOM SVG rubber band update
+    writeSvgLine(pathRef.current, toSvgCoord(e.clientX, e.clientY));
   };
 
-  const onUp = () => {
-    if (!draggingRef.current) return;
+  const onUp = (e: React.PointerEvent) => {
+    if (!draggingRef.current || e.pointerId !== activePointerIdRef.current) return;
+    try {
+      (e.currentTarget as HTMLElement).releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     draggingRef.current = false;
+    activePointerIdRef.current = null;
     const isMouse = dragPointerTypeRef.current === 'mouse';
     const sc = startCellRef.current;
     const wasDrag = draggedMultiRef.current;
     startCellRef.current = null;
     startPtRef.current = null;
     lastPtRef.current = null;
-    setPointerTip(null);
+    writeSvgLine([], null);
 
     if (isMouse && !wasDrag && sc !== null) {
       handleDesktopTileClick(sc);
@@ -437,7 +522,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     }
   };
 
-  // Full desktop keyboard typing with live validated connected-path highlighting!
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (disabled || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -458,9 +542,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         clear();
       } else if (/^[a-z]$/i.test(e.key)) {
         const ch = e.key.toLowerCase();
-        // If user had a click-chain active, convert it seamlessly into typed prefix so keyboard continues it!
         const base = typedRef.current || pathRef.current.map((i) => board.grid[i]).join('');
-        // Try exact letter first; if 'q' fails, also allow matching a 'qu' tile on the board automatically!
         const direct = (base + ch).slice(0, 14);
         const withQu = ch === 'q' ? (base + 'qu').slice(0, 14) : null;
         if (trailPath(board.grid, direct)) {
@@ -481,7 +563,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     return () => window.removeEventListener('keydown', onKey);
   }, [disabled, board.grid, submitCurrent, undoOne, clear, syncPath, syncTyped, playCue, playSound, triggerPillShake]);
 
-  // Cancel desktop click-chain when clicking outside the board
   useEffect(() => {
     const onDocDown = (e: PointerEvent) => {
       if (e.pointerType !== 'mouse' || (!pathRef.current.length && !typedRef.current)) return;
@@ -494,32 +575,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     return () => document.removeEventListener('pointerdown', onDocDown);
   }, [syncPath, syncTyped]);
 
-  const centre = (i: number): [number, number] => [((i % 4) + 0.5) * 25, (Math.floor(i / 4) + 0.5) * 25];
-
-  // Requested color language: Grey while tracing, Green for valid/completed, Orange for already found!
-  const trailStroke = isNew
-    ? 'hsl(var(--tile-correct))'
-    : alreadyFound
-      ? 'hsl(var(--tile-present))'
-      : 'hsl(var(--tile-absent))';
-
-  const svgPoints = useMemo(() => {
-    if (shown.length === 0) return '';
-    const pts = shown.map(centre);
-    if (pointerTip && !typed && draggingRef.current) {
-      const last = pts[pts.length - 1];
-      const dx = pointerTip[0] - last[0];
-      const dy = pointerTip[1] - last[1];
-      const d = Math.hypot(dx, dy);
-      if (d > 4) {
-        const cap = Math.min(d, 18);
-        pts.push([last[0] + (dx / d) * cap, last[1] + (dy / d) * cap]);
-      }
-    }
-    return pts.map((p) => p.join(',')).join(' ');
-  }, [shown, pointerTip, typed]);
-
-  // Hover preview line on desktop click-chain
   const hoverLine = useMemo(() => {
     if (
       draggingRef.current ||
@@ -530,8 +585,8 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     ) {
       return null;
     }
-    const a = centre(headIdx);
-    const b = centre(hoverIdx);
+    const a = TILE_CENTRE(headIdx);
+    const b = TILE_CENTRE(hoverIdx);
     return `${a[0]},${a[1]} ${b[0]},${b[1]}`;
   }, [headIdx, hoverIdx, shown]);
 
@@ -539,18 +594,18 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     <div className="flex flex-col items-center gap-3">
       <VerdictChip chip={chip} />
 
-      {/* Live word pill: neutral grey while building, green when valid, orange when already found */}
+      {/* Live word pill: instant cobalt while building, vivid green on valid new, amber on already found */}
       <div
         className={cn(
-          'flex h-11 min-w-[11rem] items-center justify-center gap-2 rounded-2xl border-2 px-3.5 transition-all duration-150',
+          'flex h-11 min-w-[11rem] items-center justify-center gap-2 rounded-2xl border-2 px-3.5 transition-transform duration-100',
           pillShake && 'row-shake',
           !word
             ? 'border-transparent bg-transparent'
             : isNew
-              ? 'scale-[1.03] border-ink bg-kelly text-on-kelly shadow-print-sm'
+              ? 'scale-[1.04] border-ink bg-kelly text-on-kelly shadow-print-sm'
               : alreadyFound
                 ? 'border-ink bg-sun text-on-sun shadow-print-sm'
-                : 'border-ink/50 bg-[hsl(var(--tile-absent))] text-[hsl(var(--tile-absent-ink))] shadow-print-sm'
+                : 'border-ink bg-cobalt text-on-cobalt shadow-print-sm'
         )}
         aria-live="polite"
       >
@@ -584,7 +639,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
 
       <div
         ref={gridRef}
-        className="board-paper relative grid aspect-square w-[min(88vw,23.5rem)] touch-none select-none grid-cols-4 gap-2 rounded-2xl border-2 border-ink bg-paper-sunk p-2 shadow-print [-webkit-touch-callout:none]"
+        className="board-paper relative grid aspect-square w-[min(88vw,23.5rem)] touch-none select-none grid-cols-4 gap-2.5 rounded-2xl border-2 border-ink bg-paper-sunk p-2 shadow-print [-webkit-touch-callout:none]"
         onPointerDown={onDown}
         onPointerMove={onMove}
         onPointerUp={onUp}
@@ -599,49 +654,45 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         role="grid"
         aria-label="Letter grid. Slide on mobile, or type, click adjacent tiles, or drag on desktop."
       >
-        {/* Trail connector line */}
-        {(svgPoints || hoverLine) && (
-          <svg
-            className="pointer-events-none absolute inset-2 z-10 overflow-visible"
-            viewBox="0 0 100 100"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            {hoverLine && (
-              <polyline
-                points={hoverLine}
-                fill="none"
-                stroke="hsl(var(--tile-absent) / 0.55)"
-                strokeDasharray="3 3"
-                strokeLinecap="round"
-                vectorEffect="non-scaling-stroke"
-                style={{ strokeWidth: 5 }}
-              />
-            )}
-            {svgPoints && (shown.length > 1 || (pointerTip && draggingRef.current)) && (
-              <>
-                <polyline
-                  points={svgPoints}
-                  fill="none"
-                  stroke="hsl(var(--ink) / 0.25)"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                  style={{ strokeWidth: 13 }}
-                />
-                <polyline
-                  points={svgPoints}
-                  fill="none"
-                  stroke={trailStroke}
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  vectorEffect="non-scaling-stroke"
-                  style={{ strokeWidth: 8, opacity: 0.92 }}
-                />
-              </>
-            )}
-          </svg>
-        )}
+        {/* Trail connector SVG (updated directly via refs for silky zero-jank dragging) */}
+        <svg
+          className="pointer-events-none absolute inset-2 z-[15] overflow-visible"
+          viewBox="0 0 100 100"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          {hoverLine && (
+            <polyline
+              points={hoverLine}
+              fill="none"
+              stroke="hsl(var(--cobalt) / 0.45)"
+              strokeDasharray="3 3"
+              strokeLinecap="round"
+              vectorEffect="non-scaling-stroke"
+              style={{ strokeWidth: 5 }}
+            />
+          )}
+          <polyline
+            ref={lineShadowRef}
+            points=""
+            fill="none"
+            stroke="hsl(var(--ink) / 0.25)"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            style={{ strokeWidth: 14 }}
+          />
+          <polyline
+            ref={lineMainRef}
+            points=""
+            fill="none"
+            stroke="hsl(var(--cobalt))"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            vectorEffect="non-scaling-stroke"
+            style={{ strokeWidth: 9, opacity: 0.95 }}
+          />
+        </svg>
 
         {board.grid.map((ch, i) => {
           const orderIdx = shown.indexOf(i);
@@ -652,17 +703,20 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
           const isFlashed = Boolean(!on && flash?.cells.includes(i));
           const flashTone = isFlashed ? flash?.tone : null;
 
-          const tileState = on
+          // Instant color feedback — zero lag!
+          const colorCls = on
             ? isNew
-              ? 'correct'
+              ? '!border-ink !bg-kelly !text-on-kelly'
               : alreadyFound
-                ? 'present'
-                : 'absent'
+                ? '!border-ink !bg-sun !text-on-sun'
+                : '!border-ink !bg-cobalt !text-on-cobalt'
             : flashTone === 'good'
-              ? 'correct'
+              ? '!border-ink !bg-kelly !text-on-kelly'
               : flashTone === 'repeat'
-                ? 'present'
-                : undefined;
+                ? '!border-ink !bg-sun !text-on-sun'
+                : flashTone === 'bad'
+                  ? 'row-shake !border-tomato !bg-tomato/25'
+                  : '';
 
           return (
             <div
@@ -675,19 +729,18 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
               }}
               role="gridcell"
               data-filled="true"
-              data-state={tileState}
               className={cn(
-                'tile relative z-20 h-full w-full cursor-pointer rounded-xl text-[clamp(1.8rem,9vw,2.6rem)] transition-[transform,background-color,border-color,box-shadow] duration-100',
+                'tile relative z-20 h-full w-full cursor-pointer rounded-xl text-[clamp(1.8rem,9vw,2.6rem)] transition-transform duration-75',
+                colorCls,
                 on && !isHead && 'scale-[0.94]',
-                isHead && 'scale-[1.04] ring-2 ring-ink shadow-print-sm',
-                isReachable && hoverIdx === i && '-translate-y-0.5 ring-2 ring-ink/40',
-                flashTone === 'good' && 'scale-[1.05]',
-                flashTone === 'bad' && 'row-shake !border-tomato !bg-tomato/25'
+                isHead && 'scale-[1.05] ring-2 ring-ink shadow-print-sm',
+                isReachable && hoverIdx === i && '-translate-y-0.5 ring-2 ring-cobalt/50',
+                flashTone === 'good' && 'scale-[1.05]'
               )}
             >
               {ch === 'qu' ? 'Qu' : ch}
               {on && (
-                <span className="numeral pointer-events-none absolute right-1.5 top-0.5 text-[0.62rem] font-black opacity-80">
+                <span className="numeral pointer-events-none absolute right-1.5 top-0.5 text-[0.62rem] font-black opacity-85">
                   {orderIdx + 1}
                 </span>
               )}
@@ -696,7 +749,6 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         })}
       </div>
 
-      {/* Desktop/tap chain controls whenever a word is built via click-to-chain or keyboard */}
       {isClickChaining && (
         <div className="grid w-full max-w-[23.5rem] grid-cols-[1fr_1fr_1.6fr] gap-2">
           <button
@@ -727,7 +779,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
                 ? 'bg-kelly text-on-kelly'
                 : alreadyFound
                   ? 'bg-sun text-on-sun'
-                  : 'bg-ink text-paper'
+                  : 'bg-cobalt text-on-cobalt'
             )}
           >
             <CornerDownLeft className="h-4 w-4" />

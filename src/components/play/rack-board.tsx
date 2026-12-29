@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 import { CornerDownLeft, Delete, RotateCcw, Shuffle } from 'lucide-react';
 
@@ -30,8 +30,6 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
   const shakeTimerRef = useRef<number | null>(null);
   const [popSlot, setPopSlot] = useState<number | null>(null);
   const popTimerRef = useRef<number | null>(null);
-  const [burst, setBurst] = useState<{ id: number; word: string } | null>(null);
-  const burstTimerRef = useRef<number | null>(null);
   const holdTimeoutRef = useRef<number | null>(null);
   const holdIntervalRef = useRef<number | null>(null);
 
@@ -55,7 +53,6 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
 
   useEffect(() => {
     return () => {
-      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
       if (shakeTimerRef.current) window.clearTimeout(shakeTimerRef.current);
       if (popTimerRef.current) window.clearTimeout(popTimerRef.current);
       stopHoldDelete();
@@ -186,14 +183,11 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
       triggerShake();
       return;
     }
-    // Check dict ONLY after submission so valid words still clear in 0ms without spoiling beforehand.
+    // Clear slots immediately on valid words — focus celebration purely on the crisp label banner above!
     const willAccept = Boolean(dict?.has(w));
     if (willAccept) {
       fullRejectRef.current = false;
       setPickedSync([]);
-      if (burstTimerRef.current) window.clearTimeout(burstTimerRef.current);
-      setBurst({ id: Date.now(), word: w });
-      burstTimerRef.current = window.setTimeout(() => setBurst(null), 500);
     }
     const v = await onWord(w);
     show(w, v);
@@ -262,24 +256,8 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
     <div className="flex flex-col items-center gap-3.5">
       <VerdictChip chip={chip} />
 
-      {/* Word slots: clean neutral while building, orange ONLY if already written */}
+      {/* Word slots: clean empty slots immediately on submit, never refilled with the completed word */}
       <div className="relative">
-        {burst && !picked.length && (
-          <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center gap-1.5">
-            {burst.word.split('').map((ch, i) => (
-              <span
-                key={`${burst.id}-${i}`}
-                className="tile w-[clamp(2.6rem,12vw,3.4rem)] animate-[tile-flip_400ms_ease-out_both] rounded-xl text-[clamp(1.4rem,6vw,1.9rem)]"
-                style={{ animationDelay: `${i * 35}ms` } as CSSProperties}
-                data-filled="true"
-                data-state="correct"
-              >
-                {ch}
-              </span>
-            ))}
-          </div>
-        )}
-
         <div
           className={cn(
             'flex gap-1.5 rounded-2xl p-1 transition-colors duration-150',

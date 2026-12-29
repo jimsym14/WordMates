@@ -275,13 +275,15 @@ export function AnythingRoom({
             )}
           </div>
         )}
-        <MatchStatusBar
-          connected={connected}
-          peerName={other && !done ? them : null}
-          peerHere={other ? Boolean(here[other]) : undefined}
-          peerFocused={other ? Boolean(focused[other]) : undefined}
-          className="mb-1.5"
-        />
+        {view.status !== 'done' && (
+          <MatchStatusBar
+            connected={connected}
+            peerName={other ? them : null}
+            peerHere={other ? Boolean(here[other]) : undefined}
+            peerFocused={other ? Boolean(focused[other]) : undefined}
+            className="mb-1.5"
+          />
+        )}
         <p className="sr-only" aria-live="polite">
           {phaseLine(view, me, name)}
         </p>
@@ -1038,7 +1040,12 @@ function LobbyStage({ view, me, ink, looks, onLeave }: { view: PlayView; me: str
           <span className="text-sm font-bold text-ink-soft">{view.invitee ? 'Invited' : 'Empty seat'}</span>
         </span>
       </div>
-      <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />
+      <LobbyInviteBar
+        code={view.id}
+        url={url}
+        isPrivate={Boolean(view.invitee)}
+        inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Twenty-One (Anything)', url }}
+      />
       <HowStrip />
       <button
         type="button"

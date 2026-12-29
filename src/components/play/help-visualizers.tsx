@@ -1310,7 +1310,7 @@ function VisFlagChoices() {
     <div className="flex items-center gap-4">
       <div className="overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={cur.src} alt="" className="block h-16 w-24 object-cover" />
+        <img src={cur.src} alt="" className="block h-16 w-24 object-cover" draggable={false} />
       </div>
       <div className="flex flex-col gap-1.5">
         <PillTag className={hit ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'}>

@@ -65,6 +65,7 @@ export function QuizArena({
   nextLabel = 'Next',
   topSlot,
   bottomSlot,
+  fit = false,
 }: {
   question: QuizArenaQuestion;
   index: number;
@@ -90,6 +91,8 @@ export function QuizArena({
   nextLabel?: string;
   topSlot?: React.ReactNode;
   bottomSlot?: React.ReactNode;
+  /** Tighten vertical spacing so the full question + 4 choices fit in one phone viewport without scrolling. */
+  fit?: boolean;
 }) {
   const { playSound, triggerHaptic } = useSound();
   const shownAtRef = useRef<number>(Date.now());
@@ -177,11 +180,11 @@ export function QuizArena({
     : 0;
 
   return (
-    <div className="mx-auto flex w-full max-w-lg flex-col gap-3.5 pb-6">
-      {topSlot}
+    <div className={cn('mx-auto flex w-full max-w-lg flex-col', fit ? 'min-h-0 flex-1 gap-2 pb-2' : 'gap-3.5 pb-6')}>
+      {topSlot && <div className="shrink-0">{topSlot}</div>}
 
       {/* Header Telemetry Strip */}
-      <div className="flex items-center justify-between gap-2 text-xs font-extrabold">
+      <div className="flex shrink-0 items-center justify-between gap-2 text-xs font-extrabold">
         <div className="flex items-center gap-1.5">
           <span className="numeral inline-flex items-center rounded-full border-[1.5px] border-ink bg-card px-2.5 py-0.5 font-black">
             {index + 1}/{total}
@@ -206,8 +209,8 @@ export function QuizArena({
       </div>
 
       {/* Press Clock Bar */}
-      <div className="flex items-center gap-2.5">
-        <div className="relative h-3 flex-1 overflow-hidden rounded-full border-2 border-ink bg-paper-sunk">
+      <div className="flex shrink-0 items-center gap-2.5">
+        <div className={cn('relative flex-1 overflow-hidden rounded-full border-2 border-ink bg-paper-sunk', fit ? 'h-2.5' : 'h-3')}>
           <div
             className={cn(
               'h-full transition-[width,background-color] duration-100 ease-linear',
@@ -229,7 +232,10 @@ export function QuizArena({
       {/* Question Card */}
       <div
         key={`${question.id}-${index}`}
-        className="sheet board-paper game-stage animate-press-in relative overflow-hidden rounded-2xl border-2 border-ink bg-card p-4 shadow-print sm:p-5"
+        className={cn(
+          'sheet board-paper game-stage animate-press-in relative shrink-0 overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print',
+          fit ? 'p-3 sm:p-4' : 'p-4 sm:p-5'
+        )}
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center rounded-full border-[1.5px] border-ink/30 bg-paper px-2.5 py-0.5 text-[0.7rem] font-extrabold text-ink">
@@ -240,13 +246,18 @@ export function QuizArena({
           </span>
         </div>
 
-        <h2 className="mt-3 font-display text-xl font-extrabold leading-snug tracking-[-0.01em] text-ink sm:text-[1.45rem]">
+        <h2
+          className={cn(
+            'font-display font-extrabold leading-snug tracking-[-0.01em] text-ink',
+            fit ? 'mt-2 text-[1.12rem] sm:text-[1.35rem]' : 'mt-3 text-xl sm:text-[1.45rem]'
+          )}
+        >
           {question.prompt}
         </h2>
 
         {/* Power-ups row: 50/50 Ink Blot & Final Edition 2× Double Down */}
         {!reveal && (
-          <div className="mt-3.5 flex flex-wrap items-center gap-2 border-t border-dashed border-ink/20 pt-3">
+          <div className={cn('flex flex-wrap items-center gap-2 border-t border-dashed border-ink/20', fit ? 'mt-2.5 pt-2' : 'mt-3.5 pt-3')}>
             <button
               type="button"
               disabled={!fiftyAvailable || locked || redactedIndices.length > 0}
@@ -299,7 +310,7 @@ export function QuizArena({
       </div>
 
       {/* 4 Answer Choices */}
-      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+      <div className={cn('grid shrink-0 grid-cols-1 sm:grid-cols-2', fit ? 'gap-2' : 'gap-2.5')}>
         {question.options.map((opt, idx) => {
           const isRedacted = redactedIndices.includes(idx);
           const isPicked = pickedIndex === idx;
@@ -315,7 +326,8 @@ export function QuizArena({
               disabled={paused || locked || Boolean(reveal) || isRedacted}
               onClick={() => pickOption(idx)}
               className={cn(
-                'btn-press relative flex min-h-[3.5rem] w-full items-center justify-between gap-2.5 overflow-hidden px-4 py-3 text-left transition-colors [--press:3px]',
+                'btn-press relative flex w-full items-center justify-between gap-2.5 overflow-hidden text-left transition-colors [--press:3px]',
+                fit ? 'min-h-[2.95rem] px-3 py-2' : 'min-h-[3.5rem] px-4 py-3',
                 !reveal && !isPicked && !isRedacted && 'bg-card text-ink hover:bg-pink/15',
                 !reveal && isPicked && 'bg-ink text-paper',
                 isRedacted && !reveal && 'border-ink bg-paper-sunk text-ink-soft/40 opacity-80',

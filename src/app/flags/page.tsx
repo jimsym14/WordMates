@@ -366,7 +366,7 @@ export default function FlagsEndlessPage() {
                     >
                       <div className="aspect-[3/2] overflow-hidden rounded-[2px] border border-ink/20">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={`/flags/${h.country.code.toLowerCase()}.svg`} alt={h.country.name} className="h-full w-full object-cover" />
+                        <img src={`/flags/${h.country.code.toLowerCase()}.svg`} alt={h.country.name} className="h-full w-full object-cover" draggable={false} />
                       </div>
                       <p className="mt-0.5 truncate text-[0.58rem] font-extrabold">{h.country.name}</p>
                     </li>

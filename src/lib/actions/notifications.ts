@@ -65,3 +65,24 @@ export async function sendGameInviteAction(friendId: string, lobbyId: string, pa
         },
     });
 }
+
+export async function notifyLobbyJoinedAction(lobbyId: string, authToken: string) {
+    const user = await requireUser(authToken);
+    const snap = await adminDb.collection('games').doc(lobbyId).get();
+    if (!snap.exists) return;
+    const g = snap.data() as { creatorId?: string; ranked?: boolean; multiplayerMode?: string } | undefined;
+    const creatorId = g?.creatorId;
+    if (!creatorId || creatorId === user.uid) return;
+    const label = g?.ranked ? 'ranked' : g?.multiplayerMode === 'co-op' ? 'co-op' : '1v1';
+    await enqueueNotification({
+        userId: creatorId,
+        type: 'match-update',
+        payload: {
+            from: user.uid,
+            fromDisplayName: user.displayName || 'A player',
+            lobbyId,
+            title: 'Opponent joined!',
+            summary: `${user.displayName || 'A player'} joined your ${label} lobby!`,
+        },
+    });
+}

@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Check } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
@@ -38,8 +38,19 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
   const trayRef = useRef<HTMLDivElement>(null);
   const rectRef = useRef<DOMRect | null>(null);
   const pieceElsRef = useRef<Map<number, HTMLButtonElement>>(new Map());
-  const dragRef = useRef<{ id: number; dx: number; dy: number; sx: number; sy: number; moved: boolean } | null>(null);
+  const dragRef = useRef<{
+    id: number;
+    dx: number;
+    dy: number;
+    sx: number;
+    sy: number;
+    lastOx: number;
+    lastOy: number;
+    moved: boolean;
+  } | null>(null);
   const ghostRef = useRef<GhostState | null>(null);
+  const justDroppedRef = useRef<{ id: number; resX: number; resY: number } | null>(null);
+  const dropCleanupTimerRef = useRef<number | null>(null);
   const sentRef = useRef(new Set<string>());
   const freshTimersRef = useRef<Map<string, number>>(new Map());
 
@@ -52,8 +63,34 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
 
   useEffect(() => {
     const timers = freshTimersRef.current;
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      if (dropCleanupTimerRef.current) window.clearTimeout(dropCleanupTimerRef.current);
+    };
   }, []);
+
+  // FLIP settle animation after a valid drop: start at the exact release position and glide smoothly into the snapped cell!
+  useLayoutEffect(() => {
+    const jd = justDroppedRef.current;
+    if (!jd) return;
+    justDroppedRef.current = null;
+    const el = pieceElsRef.current.get(jd.id);
+    if (!el) return;
+    el.style.transition = 'none';
+    el.style.transform = `translate3d(${jd.resX}px, ${jd.resY}px, 0) scale(1.06) rotate(-1deg)`;
+    // Force reflow so the browser registers the starting frame before transitioning to rest.
+    el.getBoundingClientRect();
+    el.style.transition = 'transform 190ms cubic-bezier(0.22, 1.22, 0.36, 1)';
+    el.style.transform = 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)';
+    if (dropCleanupTimerRef.current) window.clearTimeout(dropCleanupTimerRef.current);
+    dropCleanupTimerRef.current = window.setTimeout(() => {
+      const target = pieceElsRef.current.get(jd.id);
+      if (target) {
+        target.style.transition = '';
+        target.style.transform = '';
+      }
+    }, 220);
+  }, [pieces]);
 
   const flashFreshWord = useCallback((w: string) => {
     setFreshWords((prev) => {
@@ -217,9 +254,19 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
       /* pointer already gone */
     }
     const c = cellFromPoint(e.clientX, e.clientY);
-    dragRef.current = { id: p.id, dx: c.x - p.x, dy: c.y - p.y, sx: e.clientX, sy: e.clientY, moved: false };
+    dragRef.current = {
+      id: p.id,
+      dx: c.x - p.x,
+      dy: c.y - p.y,
+      sx: e.clientX,
+      sy: e.clientY,
+      lastOx: 0,
+      lastOy: 0,
+      moved: false,
+    };
     ghostRef.current = null;
     setHeldId(p.id);
+    e.currentTarget.style.transition = 'none';
     e.currentTarget.style.transform = 'translate3d(0px, -6px, 0) scale(1.08) rotate(-1.5deg)';
     playCue({ kind: 'cursor' });
     triggerHaptic('light');
@@ -231,6 +278,8 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
     e.preventDefault();
     const ox = e.clientX - d.sx;
     const oy = e.clientY - d.sy;
+    d.lastOx = ox;
+    d.lastOy = oy;
     const el = pieceElsRef.current.get(d.id);
     if (el) {
       el.style.transform = `translate3d(${ox}px, ${oy - 6}px, 0) scale(1.08) rotate(-1.5deg)`;
@@ -254,17 +303,56 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
     setGhost(nextGhost);
   };
 
-  const onPieceUp = () => {
+  const onPieceUp = (e: React.PointerEvent<HTMLButtonElement>) => {
     const d = dragRef.current;
     const g = ghostRef.current;
     dragRef.current = null;
     ghostRef.current = null;
-    if (d) resetElTransform(d.id);
+    try {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     setHeldId(null);
     setGhost(null);
     if (!d) return;
-    if (d.moved && g?.ok) {
+
+    const oldPiece = piecesRef.current.find((q) => q.id === d.id);
+    const rect = rectRef.current ?? trayRef.current?.getBoundingClientRect() ?? null;
+
+    // Valid drop: compute exact residual pixel offset and let useLayoutEffect smoothly settle the block from release point into the destination!
+    if (d.moved && g?.ok && oldPiece && rect && (g.x !== oldPiece.x || g.y !== oldPiece.y)) {
+      const cellW = rect.width / board.cols;
+      const cellH = rect.height / board.rows;
+      justDroppedRef.current = {
+        id: d.id,
+        resX: d.lastOx - (g.x - oldPiece.x) * cellW,
+        resY: d.lastOy - 6 - (g.y - oldPiece.y) * cellH,
+      };
       commitMove(d.id, g.x, g.y);
+      return;
+    }
+
+    // Invalid drop or tap in place: smoothly glide back from wherever the finger let go to its home slot!
+    const el = pieceElsRef.current.get(d.id);
+    if (el) {
+      el.style.transition = 'transform 220ms cubic-bezier(0.22, 1.12, 0.36, 1)';
+      window.requestAnimationFrame(() => {
+        el.style.transform = 'translate3d(0px, 0px, 0) scale(1) rotate(0deg)';
+      });
+      if (dropCleanupTimerRef.current) window.clearTimeout(dropCleanupTimerRef.current);
+      dropCleanupTimerRef.current = window.setTimeout(() => {
+        const target = pieceElsRef.current.get(d.id);
+        if (target) {
+          target.style.transition = '';
+          target.style.transform = '';
+        }
+      }, 240);
+    } else {
+      resetElTransform(d.id);
+    }
+    if (d.moved && !g?.ok) {
+      playCue({ kind: 'invalid' });
     }
   };
 
@@ -359,9 +447,7 @@ export function SpliceBoard({ board, found, team, dict, disabled, onWord }: Boar
               className={cn(
                 'absolute flex touch-none p-[2px] focus-visible:z-10',
                 h === 2 ? 'flex-col' : 'flex-row',
-                isHeld
-                  ? 'z-30 cursor-grabbing will-change-transform'
-                  : 'z-20 cursor-grab transition-[left,top,transform] duration-150 ease-[cubic-bezier(.22,1.28,.36,1)]'
+                isHeld ? 'z-30 cursor-grabbing will-change-transform' : 'z-20 cursor-grab'
               )}
               style={{
                 left: pct(p.x, board.cols),

@@ -1,7 +1,7 @@
 'use client';
 
 import { useLayoutEffect, useRef, type ComponentType, type ReactNode } from 'react';
-import { ArrowLeft, Bot, Eye, Handshake, Swords } from 'lucide-react';
+import { ArrowLeft, Bot, Clock, Eye, Handshake, Swords } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
 import { InlineDock } from '@/components/dock/corner-dock';
@@ -50,6 +50,7 @@ export function GameBanner({
   clockUrgent,
   players,
   together = false,
+  compact = false,
   watching = 0,
   extra,
   children,
@@ -66,6 +67,8 @@ export function GameBanner({
   players?: BannerPlayer[];
   /** Co-op: a handshake between the two seats instead of swords. */
   together?: boolean;
+  /** Collapse the face-off seat strip (e.g. while the phone keyboard is open). */
+  compact?: boolean;
   /** People watching who are not seated. */
   watching?: number;
   /** Right side of the meta line, after the clock (e.g. a copy-link button). */
@@ -79,16 +82,13 @@ export function GameBanner({
   const duel = seats.length === 2;
   const ModeIcon = mode?.icon;
   const showLabel = Boolean(mode && !duel);
-  const bits: ReactNode[] = [];
-  if (mode?.detail) bits.push(mode.detail);
-  if (round && round.total > 1) bits.push(`Round ${round.current} of ${round.total}`);
-  if (watching > 0)
-    bits.push(
-      <span className="inline-flex items-center gap-1" title="Watching">
-        <Eye className="h-3.5 w-3.5" /> {watching}
-      </span>
-    );
-  const showMeta = showLabel || bits.length > 0 || Boolean(clock || extra);
+  const detailChips = mode?.detail
+    ? mode.detail
+        .split(/\s*[·,]\s*/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : [];
+  const showMeta = showLabel || detailChips.length > 0 || Boolean(round && round.total > 1) || watching > 0 || Boolean(clock || extra);
 
   return (
     <header
@@ -118,28 +118,51 @@ export function GameBanner({
       <div className="rule-double" />
 
       {showMeta && (
-        <div className="flex min-h-[2rem] items-center gap-2 pl-1 pt-1.5 text-[0.85rem] text-ink-soft">
-          <p className="flex min-w-0 flex-1 items-center gap-1.5 truncate">
+        <div className="flex min-h-[2.15rem] items-center gap-2 pl-0.5 pt-1.5 pb-0.5">
+          <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
             {showLabel && (
-              <span className="inline-flex shrink-0 items-center gap-1 font-display font-bold text-pink">
+              <span
+                className={cn(
+                  'inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 py-0.5 font-display text-[0.74rem] font-black leading-tight shadow-[1.5px_1.5px_0_var(--shadow-ink)]',
+                  together
+                    ? 'border-ink bg-kelly/20 text-kelly'
+                    : 'border-ink bg-pink/15 text-pink'
+                )}
+              >
                 {ModeIcon && <ModeIcon className="h-3.5 w-3.5" />}
                 {mode!.label}
               </span>
             )}
-            {bits.map((b, i) => (
-              <span key={i} className="inline-flex min-w-0 shrink-0 items-center gap-1.5">
-                {(i > 0 || showLabel) && <span aria-hidden className="text-ink/30">·</span>}
-                <span className="truncate font-semibold">{b}</span>
+            {round && round.total > 1 && (
+              <span className="numeral inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink bg-sun px-2.5 py-0.5 text-[0.72rem] font-black leading-tight text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
+                Rd {round.current}/{round.total}
+              </span>
+            )}
+            {detailChips.map((chip, i) => (
+              <span
+                key={`${chip}-${i}`}
+                className="inline-flex shrink-0 items-center rounded-md border-[1.5px] border-ink/25 bg-card px-2 py-0.5 text-[0.72rem] font-extrabold leading-tight text-ink"
+              >
+                {chip}
               </span>
             ))}
-          </p>
+            {watching > 0 && (
+              <span
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border-[1.5px] border-ink/25 bg-card px-2 py-0.5 text-[0.72rem] font-extrabold leading-tight text-ink-soft"
+                title="Watching"
+              >
+                <Eye className="h-3 w-3" /> {watching}
+              </span>
+            )}
+          </div>
           {clock && (
             <span
               className={cn(
-                'numeral shrink-0 rounded px-1.5 py-0.5 text-sm tabular-nums',
+                'numeral inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink px-2.5 py-0.5 text-xs font-black tabular-nums shadow-[1.5px_1.5px_0_var(--shadow-ink)]',
                 clockUrgent ? 'bg-tomato text-on-tomato animate-bump' : 'bg-ink text-paper'
               )}
             >
+              <Clock className="h-3 w-3" />
               {clock}
             </span>
           )}
@@ -147,7 +170,7 @@ export function GameBanner({
         </div>
       )}
 
-      {duel ? (
+      {!compact && (duel ? (
         <FaceOff a={seats[0]} b={seats[1]} together={together} />
       ) : (
         seats.length > 0 && (
@@ -187,8 +210,8 @@ export function GameBanner({
             ))}
           </div>
         )
-      )}
-      {!duel && seats.length === 0 && showMeta && <div className="h-1.5" />}
+      ))}
+      {(compact || (!duel && seats.length === 0)) && showMeta && <div className="h-1" />}
 
       {children}
     </header>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 
 import { useSound } from '@/components/sound-provider';
 import { wordPoints } from '@/lib/play/modes';
@@ -26,13 +27,11 @@ const MESSAGES: Record<Exclude<WordVerdict, 'ok'>, string> = {
   short: 'Three letters at least',
 };
 
-type Chip = { id: number; text: string; good: boolean };
+type Chip = { id: number; text: string; good: boolean; tone: 'good' | 'repeat' | 'bad'; combo?: number };
 
 /**
- * The little stamps that answer each submitted word, plus their sounds.
- * Words that land close together each get their own stamp (stacked, newest
- * first) and their sounds play one after another instead of on top of each other.
- * A burst of two or more good words in a row adds a combo stamp.
+ * Clean, unclipped stamp banner for submitted words, plus staggered audio cues.
+ * Displays the latest verdict cleanly with an inline Combo pill instead of overlapping stacked stamps.
  */
 export function useVerdict() {
   const { playCue, triggerHaptic } = useSound();
@@ -51,9 +50,9 @@ export function useVerdict() {
   }, []);
 
   const push = useCallback(
-    (chip: Omit<Chip, 'id'>, life = 1400) => {
+    (chip: Omit<Chip, 'id'>, life = 1500) => {
       const id = ++seq.current;
-      setChips((c) => [{ ...chip, id }, ...c].slice(0, 3));
+      setChips([{ ...chip, id }]);
       later(() => setChips((c) => c.filter((x) => x.id !== id)), life);
     },
     [later]
@@ -62,6 +61,7 @@ export function useVerdict() {
   const show = useCallback(
     (word: string, v: WordVerdict) => {
       const good = v === 'ok';
+      const tone: Chip['tone'] = good ? 'good' : v === 'repeat' || v === 'teammate' ? 'repeat' : 'bad';
       const now = performance.now();
       // Space sounds out so a burst of words reads as a run, not one smeared noise.
       const wait = Math.max(0, nextSoundAt.current - now);
@@ -77,14 +77,20 @@ export function useVerdict() {
         }
       }, wait);
 
-      push({ text: good ? `${word.toUpperCase()} +${wordPoints(word.length)}` : MESSAGES[v], good });
-
+      let combo: number | undefined;
       if (good) {
         const b = burst.current;
-        b.n = now - b.at < 2500 ? b.n + 1 : 1;
+        b.n = now - b.at < 2600 ? b.n + 1 : 1;
         b.at = now;
-        if (b.n >= 2) push({ text: `Combo ×${b.n}`, good: true }, 1100);
+        if (b.n >= 2) combo = b.n;
       }
+
+      push({
+        text: good ? `${word.toUpperCase()} +${wordPoints(word.length)}` : MESSAGES[v],
+        good,
+        tone,
+        combo,
+      });
     },
     [later, playCue, push, triggerHaptic]
   );
@@ -97,24 +103,39 @@ export function useVerdict() {
 }
 
 export function VerdictChip({ chip }: { chip: Chip[] }) {
+  const latest = chip[0] ?? null;
   return (
-    <div className="relative flex h-9 w-full items-center justify-center" aria-live="polite">
-      {chip.map((c, k) => (
-        <span
-          key={c.id}
-          className="absolute transition-[transform,opacity] duration-200"
-          style={{ transform: `translateY(${k * -11}px) scale(${1 - k * 0.1})`, opacity: 1 - k * 0.35, zIndex: 3 - k }}
-        >
-          <span
-            className={cn(
-              'block animate-stamp-in whitespace-nowrap rounded-md border-2 border-ink px-3 py-1 font-display text-base font-black',
-              c.text.startsWith('Combo') ? 'bg-sun text-on-sun' : c.good ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'
-            )}
+    <div className="relative flex min-h-[3.1rem] w-full items-center justify-center overflow-visible py-1" aria-live="polite">
+      <AnimatePresence mode="wait">
+        {latest && (
+          <motion.div
+            key={latest.id}
+            initial={{ scale: 0.82, opacity: 0, y: 6 }}
+            animate={{ scale: 1, opacity: 1, y: 0 }}
+            exit={{ scale: 0.9, opacity: 0, y: -4 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 28 }}
+            className="flex flex-wrap items-center justify-center gap-1.5"
           >
-            {c.text}
-          </span>
-        </span>
-      ))}
+            <span
+              className={cn(
+                'inline-flex items-center whitespace-nowrap rounded-xl border-2 border-ink px-3.5 py-1 font-display text-base font-black leading-tight shadow-print-sm',
+                latest.tone === 'good'
+                  ? 'bg-kelly text-on-kelly'
+                  : latest.tone === 'repeat'
+                    ? 'bg-sun text-on-sun'
+                    : 'bg-tomato text-on-tomato'
+              )}
+            >
+              {latest.text}
+            </span>
+            {latest.combo && latest.combo >= 2 && (
+              <span className="numeral inline-flex items-center rounded-xl border-2 border-ink bg-sun px-2.5 py-1 font-display text-sm font-black leading-tight text-on-sun shadow-print-sm">
+                Combo ×{latest.combo}
+              </span>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

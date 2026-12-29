@@ -167,7 +167,7 @@ export function CrosswordChatControl({
                           className={cn(
                             'mt-0.5 max-w-[85%] whitespace-pre-wrap break-words rounded-2xl border-2 border-ink px-3 py-1.5 text-sm font-semibold leading-snug [overflow-wrap:anywhere]',
                             mine ? 'rounded-br-sm bg-cobalt text-on-cobalt' : 'rounded-bl-sm bg-card text-ink',
-                            m.kind === 'quip' && 'border-dashed font-display font-black'
+                            m.kind === 'quip' ? 'border-dashed font-display font-black' : 'select-text'
                           )}
                         >
                           {m.text}

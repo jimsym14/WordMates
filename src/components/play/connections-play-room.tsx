@@ -29,6 +29,7 @@ import { GamePanel } from './game-surface';
 import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { RivalStartedBanner } from './invite-friend-button';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import type { PlayView } from './use-play';
@@ -132,13 +133,15 @@ export function ConnectionsPlayRoom({
         }}
         players={players}
       >
-        <MatchStatusBar
-          connected={connected}
-          peerName={other && social && view.status !== 'done' ? (view.names[other] ?? 'Opponent') : null}
-          peerHere={other ? Boolean(here[other]) : undefined}
-          peerFocused={other ? Boolean(focused[other]) : undefined}
-          className="mb-1"
-        />
+        {view.status !== 'done' && (
+          <MatchStatusBar
+            connected={connected}
+            peerName={other && social ? (view.names[other] ?? 'Opponent') : null}
+            peerHere={other ? Boolean(here[other]) : undefined}
+            peerFocused={other ? Boolean(focused[other]) : undefined}
+            className="mb-1"
+          />
+        )}
       </GameBanner>
       {body}
     </div>
@@ -220,7 +223,21 @@ function ConnectionsReady({
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />}
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={Boolean(view.invitee)}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Headlines', url }}
+        />
+      )}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="connections" kind="pvp" />}
       <div className="sheet board-paper overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-cobalt px-5 py-4 text-on-cobalt">
@@ -536,7 +553,7 @@ function ConnectionsResults({
   };
 
   return (
-    <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">
+    <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
       <div className="text-center">
         {outcome && (
           <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>

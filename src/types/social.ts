@@ -70,7 +70,7 @@ export type NotificationItem = {
   read?: boolean;
 };
 
-export type ChatScope = 'lobby' | 'game' | 'friend';
+export type ChatScope = 'lobby' | 'game' | 'play' | 'friend';
 
 export type LobbyChatContext = {
   scope: 'lobby';
@@ -84,6 +84,12 @@ export type GameChatContext = {
   gameName?: string | null;
 };
 
+export type PlayChatContext = {
+  scope: 'play';
+  playId: string;
+  gameName?: string | null;
+};
+
 export type FriendChatContext = {
   scope: 'friend';
   friendshipId: string;
@@ -91,7 +97,7 @@ export type FriendChatContext = {
   friendDisplayName?: string | null;
 };
 
-export type ChatContextDescriptor = LobbyChatContext | GameChatContext | FriendChatContext;
+export type ChatContextDescriptor = LobbyChatContext | GameChatContext | PlayChatContext | FriendChatContext;
 
 export type ChatAvailability = 'guest-blocked' | 'temporary' | 'persistent';
 

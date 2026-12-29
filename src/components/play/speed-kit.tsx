@@ -53,11 +53,13 @@ export interface SpeedSettings {
   letters: SpeedLetters;
   /** Starting clock in minutes, derived from `letters` and `difficulty`. */
   min: number;
+  /** When true, solving a word adds NO bonus seconds (strict countdown clock). */
+  noBonus: boolean;
 }
 
 const SETTINGS_KEY = 'wm-speed-settings';
 const SETTINGS_EVENT = 'wm-speed-settings';
-const DEFAULT_SETTINGS = '{"difficulty":"normal","letters":5}';
+const DEFAULT_SETTINGS = '{"difficulty":"normal","letters":5,"noBonus":false}';
 
 const subscribeSettings = (cb: () => void) => {
   window.addEventListener('storage', cb);
@@ -77,9 +79,9 @@ function parseSettings(raw: string): SpeedSettings {
       : typeof v.min === 'number' && v.min in LEGACY_MIN_TO_DIFFICULTY
         ? LEGACY_MIN_TO_DIFFICULTY[v.min]
         : 'normal';
-    return { difficulty, letters, min: speedMinutes(letters, difficulty) };
+    return { difficulty, letters, min: speedMinutes(letters, difficulty), noBonus: Boolean(v.noBonus) };
   } catch {
-    return { difficulty: 'normal', letters: 5, min: speedMinutes(5, 'normal') };
+    return { difficulty: 'normal', letters: 5, min: speedMinutes(5, 'normal'), noBonus: false };
   }
 }
 
@@ -93,15 +95,16 @@ function readSettingsRaw(): string {
 }
 
 /** The difficulty and letters picked last, shared by the front-page popup and the Speed page. */
-export function useSpeedSettings(): [SpeedSettings, (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters'>>) => void] {
+export function useSpeedSettings(): [SpeedSettings, (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters' | 'noBonus'>>) => void] {
   const raw = useSyncExternalStore(subscribeSettings, readSettingsRaw, () => DEFAULT_SETTINGS);
   const settings = useMemo(() => parseSettings(raw), [raw]);
   const set = useCallback(
-    (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters'>>) => {
+    (next: Partial<Pick<SpeedSettings, 'difficulty' | 'letters' | 'noBonus'>>) => {
       const difficulty = next.difficulty ?? settings.difficulty;
       const letters = next.letters ?? settings.letters;
+      const noBonus = next.noBonus ?? settings.noBonus;
       try {
-        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty, letters }));
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify({ difficulty, letters, noBonus }));
         window.dispatchEvent(new Event(SETTINGS_EVENT));
       } catch {
         /* storage blocked */
@@ -207,7 +210,7 @@ export function SpeedStats({
         {onChange && <Wind dir={1} onClick={() => step(1)} disabled={i >= SPEED_DIFFICULTIES.length - 1} />}
       </div>
       {[
-        ['Per solve', '+5–16s', 'bg-kelly text-on-kelly -rotate-1'],
+        ['Per solve', settings.noBonus ? '+0s' : '+5–16s', settings.noBonus ? 'bg-card -rotate-1' : 'bg-kelly text-on-kelly -rotate-1'],
         ...(hideBest ? [['Words for both', 'Same', 'bg-pink text-on-pink rotate-1']] : [['Your best', String(best), 'bg-pink text-on-pink rotate-1']]),
       ].map(([k, v, tone]) => (
         <div key={k} className={cn(tile, 'flex flex-col justify-center', tone)}>
@@ -407,7 +410,7 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
       const { id } = await socialPost<{ id: string }>('/api/play', {
         game: 'speed',
         style: 'pvp',
-        speed: { min: settings.min, letters: settings.letters, difficulty: settings.difficulty },
+        speed: { min: settings.min, letters: settings.letters, difficulty: settings.difficulty, noBonus: settings.noBonus },
         invitee: effHow === 'friend' ? effFriend?.uid : undefined,
       });
       if (effHow === 'friend' && effFriend) {
@@ -531,6 +534,38 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
               <div className="space-y-3.5 pt-0.5">
                 <SpeedLengthPreview letters={settings.letters} />
                 <SpeedStats best={best} settings={settings} onChange={setSettings} hideBest={versus} />
+                <div className="space-y-1.5">
+                  <span className="text-sm font-bold">Clock mode</span>
+                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-ink bg-paper p-1">
+                    {(
+                      [
+                        { v: false, label: '+Bonus time', sub: 'Earn +5–16s/solve' },
+                        { v: true, label: 'No bonus', sub: 'Strict clock' },
+                      ] as const
+                    ).map((opt) => {
+                      const on = settings.noBonus === opt.v;
+                      return (
+                        <button
+                          key={String(opt.v)}
+                          type="button"
+                          onClick={() => {
+                            playSound('click_pallo');
+                            setSettings({ noBonus: opt.v });
+                          }}
+                          className={cn(
+                            'rounded-lg border-[1.5px] px-2 py-1.5 text-center transition-colors',
+                            on
+                              ? 'border-ink bg-tomato text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                              : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
+                          )}
+                        >
+                          <span className="block font-display text-xs font-black leading-tight">{opt.label}</span>
+                          <span className="block text-[0.65rem] font-semibold opacity-85">{opt.sub}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} />
                 <BubbleCta
                   accent="tomato"

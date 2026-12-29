@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { requireRequestUser } from '@/lib/social/auth';
 import { ApiError, handleApiError } from '@/lib/social/errors';
 import { getFriendshipRecord } from '@/lib/social/friends';
-import { openFriendChatRoom, openGameChat, openLobbyChat } from '@/lib/social/chats';
+import { openFriendChatRoom, openGameChat, openLobbyChat, openPlayChat } from '@/lib/social/chats';
 
 export const dynamic = 'force-dynamic';
 
@@ -53,6 +53,15 @@ export async function POST(request: NextRequest) {
         throw new ApiError(400, 'Missing gameId', { code: 'invalid_request' });
       }
       const chat = await openGameChat(gameId, user.uid);
+      return NextResponse.json({ chat });
+    }
+
+    if (context === 'play') {
+      const playId = typeof body.playId === 'string' ? body.playId : '';
+      if (!playId) {
+        throw new ApiError(400, 'Missing playId', { code: 'invalid_request' });
+      }
+      const chat = await openPlayChat(playId, user.uid);
       return NextResponse.json({ chat });
     }
 

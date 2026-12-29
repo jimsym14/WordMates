@@ -180,6 +180,7 @@ import {
   type SpyTeam,
 } from './spymaster';
 import { cleanSpeedSetup, SPEED_TRIES, speedDeadline, speedSolved, speedTries, speedWord, type SpeedSetup } from './speed';
+import { playGameName } from './modes';
 import { fiveLetterWords, playDictionary } from './dictionary.server';
 import { recordPair } from './pairs.server';
 
@@ -734,7 +735,7 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       patch.pendingSecret = null;
     }
     tx.update(ref, patch);
-    if (d.createdBy !== user.uid && !(d.activePlayers ?? []).includes(d.createdBy)) {
+    if (d.createdBy !== user.uid) {
       joinedNotify = { to: d.createdBy, game: d.game };
     }
   });
@@ -749,7 +750,7 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
         playId: id,
         game,
         title: 'Opponent joined!',
-        summary: `${nameOf(user)} sat down at your ${game === 'asks' ? 'Twenty-One' : game} table.`,
+        summary: `${nameOf(user)} joined your ${playGameName(game)} lobby.`,
       },
     }).catch(() => undefined);
   }
@@ -1162,11 +1163,48 @@ const mustPlay = (d: PlayDoc, uid: string) => {
   if (!d.players.includes(uid)) throw new ApiError(403, 'Join the game first', { code: 'not_player' });
 };
 
+export async function inviteToPlay(user: RequestUser, id: string, rawFriendId: unknown) {
+  const friendId = typeof rawFriendId === 'string' ? rawFriendId.trim() : '';
+  if (!friendId) throw new ApiError(400, 'Missing friend to invite');
+  const { d } = await load(id);
+  mustPlay(d, user.uid);
+  if (d.status === 'done') throw new ApiError(409, 'This match is already over');
+  if (d.players.includes(friendId)) throw new ApiError(409, 'They are already in this lobby');
+  await enqueueNotification({
+    userId: friendId,
+    type: 'game-invite',
+    payload: {
+      from: user.uid,
+      fromDisplayName: nameOf(user),
+      playId: id,
+      game: d.game,
+      style: d.style,
+    },
+  });
+}
+
 export async function startPlay(user: RequestUser, id: string) {
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
   if (d.startedAt[user.uid]) return;
   await ref.update({ [`startedAt.${user.uid}`]: Date.now() });
+  if (d.style === 'pvp' || d.style === 'coop') {
+    const other = d.players.find((p) => p !== user.uid);
+    if (other && !d.finishedAt[other]) {
+      await enqueueNotification({
+        userId: other,
+        type: 'match-update',
+        payload: {
+          from: user.uid,
+          fromDisplayName: nameOf(user),
+          playId: id,
+          game: d.game,
+          title: `${nameOf(user)} started playing!`,
+          summary: `${playGameName(d.game)} is live — jump in now.`,
+        },
+      }).catch(() => undefined);
+    }
+  }
 }
 
 export async function submitWord(user: RequestUser, id: string, raw: string) {
@@ -3089,17 +3127,23 @@ export async function speedStep(user: RequestUser, id: string, index: number, tr
     if (index < log.length) return { ok: true as const, log };
     if (index !== log.length) throw new ApiError(409, 'Out of order', { code: 'order' });
     const t = Math.round(Number(tries));
-    if (!Number.isFinite(t) || t < 0 || t > SPEED_TRIES) throw new ApiError(400, 'Bad move');
+    if (!Number.isFinite(t) || t < -1 || t > SPEED_TRIES) throw new ApiError(400, 'Bad move');
     const word = speedWord(d.seed, d.speed.letters, index);
     if (t > 0 && String(guess ?? '').toLowerCase().trim() !== word) throw new ApiError(400, 'That’s not the word', { code: 'not_word' });
-    if (Date.now() > speedDeadline(started, d.speed.min, log) + GRACE_MS) {
-      tx.update(ref, { [`finishedAt.${user.uid}`]: speedDeadline(started, d.speed.min, log) });
+    const opts = { noBonus: d.speed.noBonus, letters: d.speed.letters };
+    if (Date.now() > speedDeadline(started, d.speed.min, log, opts) + GRACE_MS) {
+      tx.update(ref, { [`finishedAt.${user.uid}`]: speedDeadline(started, d.speed.min, log, opts) });
       over = true;
       return { ok: false as const, reason: 'time', log };
     }
     const next = [...log, t];
     const patch: Patch = { [`speed.log.${user.uid}`]: next };
     if (t > 0) patch[`words.${user.uid}`] = [...(d.words[user.uid] ?? []), word];
+    const nextEnd = speedDeadline(started, d.speed.min, next, opts);
+    if (t === -1 && Date.now() > nextEnd) {
+      patch[`finishedAt.${user.uid}`] = nextEnd;
+      over = true;
+    }
     tx.update(ref, patch);
     return { ok: true as const, log: next };
   });
@@ -4502,7 +4546,9 @@ async function sweepClocks(id: string, d: PlayDoc) {
   for (const p of d.players) {
     const s = d.startedAt[p];
     if (!s || d.finishedAt[p]) continue;
-    const end = speed ? speedDeadline(s, speed.min, speed.log[p] ?? []) : s + secs! * 1000;
+    const end = speed
+      ? speedDeadline(s, speed.min, speed.log[p] ?? [], { noBonus: speed.noBonus, letters: speed.letters })
+      : s + secs! * 1000;
     if (Date.now() > end + GRACE_MS) patch[`finishedAt.${p}`] = end;
   }
   if (!Object.keys(patch).length) return false;

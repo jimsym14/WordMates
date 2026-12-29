@@ -168,33 +168,22 @@ function DockControls({
 
   return (
     <nav aria-label="Quick controls" className={cn('flex items-center gap-1.5', className)} style={style}>
-      {game?.helpId && (
+      {!settingsOnly && !game && (
         <DockButton
-          label="How to play"
+          label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
+          pressed={!isMuted}
           compact={compact}
-          accent
           onClick={() => {
-            playSound('pop_tap');
-            ctx?.openGameHelp();
+            const next = !isMuted;
+            setIsMuted(next);
+            if (!next) playSound('pop_tap');
           }}
         >
-          <HelpCircle className="h-[1.1rem] w-[1.1rem]" strokeWidth={2.5} />
+          {isMuted ? <VolumeX className="h-[1.05rem] w-[1.05rem]" /> : <Volume2 className="h-[1.05rem] w-[1.05rem]" />}
         </DockButton>
       )}
       {!settingsOnly && (
         <>
-          <DockButton
-            label={isMuted ? 'Sound off. Turn sound on' : 'Sound on. Turn sound off'}
-            pressed={!isMuted}
-            compact={compact}
-            onClick={() => {
-              const next = !isMuted;
-              setIsMuted(next);
-              if (!next) playSound('pop_tap');
-            }}
-          >
-            {isMuted ? <VolumeX className="h-[1.05rem] w-[1.05rem]" /> : <Volume2 className="h-[1.05rem] w-[1.05rem]" />}
-          </DockButton>
           <DockButton
             label={unread ? `Friends and chats, ${unread} unread` : 'Friends and chats'}
             compact={compact}
@@ -289,34 +278,6 @@ function GameSheet({
         <div className="mx-5 rule-thick" />
 
         <PrintScroll contentClassName="space-y-6 px-5 py-5">
-          {onOpenHelp && (
-            <button
-              type="button"
-              onClick={() => {
-                playSound('pop_tap');
-                onOpenHelp();
-              }}
-              className="btn-press h-12 w-full gap-2 bg-sun text-sm font-black text-on-sun [--press:3px]"
-            >
-              <BookOpen className="h-4 w-4" strokeWidth={2.5} />
-              Visual Tutorial &amp; How to Play
-            </button>
-          )}
-
-          {game.rules && game.rules.length > 0 && (
-            <section>
-              <h3 className="font-display text-lg font-bold">How it works</h3>
-              <ul className="mt-2 space-y-1.5 text-[0.95rem]">
-                {game.rules.map((r) => (
-                  <li key={r} className="flex gap-2">
-                    <span className="mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
-                    {r}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          )}
-
           {game.controls}
 
           <section className="space-y-4">
@@ -387,6 +348,38 @@ function GameSheet({
               </div>
             </div>
           </section>
+
+          {(onOpenHelp || (game.rules && game.rules.length > 0)) && (
+            <section className="space-y-3 border-t-2 border-dashed border-ink/20 pt-5">
+              <h3 className="flex items-center gap-1.5 font-display text-lg font-bold">
+                <HelpCircle className="h-4 w-4 text-ink-soft" />
+                Help &amp; tutorial
+              </h3>
+              {onOpenHelp && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    onOpenHelp();
+                  }}
+                  className="btn-press h-12 w-full gap-2 bg-sun text-sm font-black text-on-sun [--press:3px]"
+                >
+                  <BookOpen className="h-4 w-4" strokeWidth={2.5} />
+                  Visual Tutorial &amp; How to Play
+                </button>
+              )}
+              {game.rules && game.rules.length > 0 && (
+                <ul className="space-y-1.5 text-[0.92rem]">
+                  {game.rules.map((r) => (
+                    <li key={r} className="flex gap-2">
+                      <span className="mt-[0.55rem] h-1.5 w-1.5 shrink-0 rounded-full bg-ink" aria-hidden />
+                      {r}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          )}
         </PrintScroll>
 
         <div className="space-y-2 border-t-2 border-ink px-5 py-4 pb-safe">

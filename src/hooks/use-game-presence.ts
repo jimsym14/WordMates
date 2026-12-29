@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ref, onValue, set, onDisconnect, serverTimestamp, remove } from 'firebase/database';
 import { useFirebase } from '@/components/firebase-provider';
 
@@ -16,6 +16,7 @@ export function useGamePresence(gameId: string | null) {
     const [activePlayers, setActivePlayers] = useState<GamePresenceUser[]>([]);
     const [connected, setConnected] = useState(true);
     const [loading, setLoading] = useState(true);
+    const hasConnectedOnceRef = useRef(false);
 
     useEffect(() => {
         if (!rtdb || !gameId || !user) {
@@ -45,13 +46,17 @@ export function useGamePresence(gameId: string | null) {
         };
 
         // Re-arm onDisconnect & presence whenever RTDB connects or reconnects after a drop.
+        // Never emit disconnected before the very first connect unless the browser itself is offline.
         const unsubConn = onValue(
             connectedRef,
             (snap) => {
                 const isUp = Boolean(snap.val());
-                setConnected(isUp);
                 if (isUp) {
+                    hasConnectedOnceRef.current = true;
+                    setConnected(true);
                     writePresence(document.visibilityState === 'visible');
+                } else if (hasConnectedOnceRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+                    setConnected(false);
                 }
             },
             () => {}

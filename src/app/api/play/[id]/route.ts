@@ -32,6 +32,7 @@ import {
   imposterTallyNow,
   imposterUpdateConfig,
   imposterVote,
+  inviteToPlay,
   joinPlay,
   leavePlay,
   markPlayPresence,
@@ -123,6 +124,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         return NextResponse.json(await markPlayPresence(user, id, false));
       case 'join':
         await joinPlay(user, id, wordForThem, passcode);
+        break;
+      case 'invite':
+        await inviteToPlay(user, id, body.friendId);
         break;
       case 'start':
         await startPlay(user, id);

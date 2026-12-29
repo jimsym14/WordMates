@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { MessageCircle, Swords, UserPlus } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { PrintScroll } from '@/components/print-scroll';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useFriendsModal } from '@/components/friends-modal-provider';
 import { useSound } from '@/components/sound-provider';
@@ -152,35 +153,35 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
         close();
       }}
     >
-      <DialogContent overlayClassName="z-[85]" className="z-[85] w-[calc(100vw-1.5rem)] max-w-sm gap-0 overflow-hidden p-0">
-        <Banner banner={p?.banner} colors={p?.bannerColors} className="h-24 border-b-2 border-ink" />
-        <div className="-mt-12 flex flex-col items-center px-5 pb-5 text-center">
-          <div className="animate-[tile-boing_620ms_cubic-bezier(.3,1.5,.5,1)_both] rounded-full bg-paper">
-            <ProfileFrame name={name} src={p?.photoURL} frame={p?.frame} colors={p?.frameColors} size={96} />
+      <DialogContent overlayClassName="z-[85]" className="z-[85] flex max-h-[90dvh] w-[calc(100vw-1.5rem)] max-w-sm flex-col gap-0 overflow-hidden p-0">
+        <Banner banner={p?.banner} colors={p?.bannerColors} className="h-16 shrink-0 border-b-2 border-ink" />
+        <PrintScroll contentClassName="flex flex-col items-center px-4 pb-4 text-center">
+          <div className="-mt-9 animate-[tile-boing_620ms_cubic-bezier(.3,1.5,.5,1)_both] rounded-full bg-paper p-0.5 shadow-print-sm">
+            <ProfileFrame name={name} src={p?.photoURL} frame={p?.frame} colors={p?.frameColors} size={72} />
           </div>
-          <DialogHeader className="mt-2 space-y-0">
-            <DialogTitle className="font-display text-2xl font-extrabold">
+          <DialogHeader className="mt-1.5 space-y-0">
+            <DialogTitle className="font-display text-xl font-extrabold leading-tight">
               <NameInk ink={p?.ink}>{name}</NameInk>
             </DialogTitle>
-            <TitleLine title={p?.title} className="text-sm" />
-            <DialogDescription className="text-sm text-ink-soft">
+            <TitleLine title={p?.title} className="text-xs" />
+            <DialogDescription className="text-xs text-ink-soft">
               {p ? `Level ${p.level ?? 1}${typeof p.rating?.elo === 'number' ? `, rated ${p.rating.elo} (${ratingBand(p.rating.elo)})` : ''}` : err ?? 'Loading…'}
             </DialogDescription>
           </DialogHeader>
 
           {typeof p?.rating?.elo === 'number' && (
-            <p className="mt-1 text-xs text-ink-soft">
+            <p className="mt-0.5 text-[0.7rem] text-ink-soft">
               {p.rating.wins ?? 0} ranked wins in {p.rating.games ?? 0} games
             </p>
           )}
 
           {p && achievements.length > 0 && (
-            <ul className="mt-3 flex flex-wrap justify-center gap-1.5" aria-label="Achievements">
+            <ul className="mt-2 flex flex-wrap justify-center gap-1" aria-label="Achievements">
               {achievements.map((id) => {
                 const a = ACHIEVEMENT_BY_ID.get(id);
                 if (!a) return null;
                 return (
-                  <li key={id} className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2 py-0.5 text-xs font-semibold" title={a.body}>
+                  <li key={id} className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink bg-card px-2 py-0.5 text-[0.68rem] font-semibold" title={a.body}>
                     <span className="text-cobalt" aria-hidden>
                       ★
                     </span>
@@ -192,16 +193,16 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
           )}
 
           {p?.pair && !p.isMe && userId && otherUid && (
-            <div className="mt-4 w-full rounded-xl border-2 border-ink bg-card p-3 text-left shadow-print-sm">
-              <p className="mb-2 flex items-center gap-1.5 font-display text-base font-extrabold">
-                <Swords className="h-4 w-4" /> You and {name}
+            <div className="mt-3 w-full rounded-xl border-2 border-ink bg-card p-2.5 text-left shadow-print-sm">
+              <p className="mb-1.5 flex items-center gap-1.5 font-display text-sm font-extrabold">
+                <Swords className="h-3.5 w-3.5" /> You and {name}
               </p>
-              <RivalryBoard pair={p.pair} me={userId} other={otherUid} otherName={name} initial="all" />
+              <RivalryBoard pair={p.pair} me={userId} other={otherUid} otherName={name} initial="all" compact />
             </div>
           )}
 
           {p && !p.isMe && (
-            <div className="mt-5 grid w-full grid-cols-2 gap-2">
+            <div className="mt-3 grid w-full grid-cols-2 gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -209,7 +210,7 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
                   close();
                   launcher.openClassic('multiplayer', { invitee: { uid, name } });
                 }}
-                className="btn-press h-11 bg-pink text-on-pink [--press:3px]"
+                className="btn-press h-10 bg-pink text-sm text-on-pink [--press:3px]"
                 disabled={p.guest}
               >
                 <Swords className="h-4 w-4" /> Challenge
@@ -221,17 +222,17 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
                     close();
                     openFriendsModal();
                   }}
-                  className="btn-press h-11 bg-card [--press:3px]"
+                  className="btn-press h-10 bg-card text-sm [--press:3px]"
                 >
                   <MessageCircle className="h-4 w-4" /> Message
                 </button>
               ) : (
-                <button type="button" onClick={() => void addFriend()} disabled={requested || p.guest} className="btn-press h-11 bg-card [--press:3px]">
+                <button type="button" onClick={() => void addFriend()} disabled={requested || p.guest} className="btn-press h-10 bg-card text-sm [--press:3px]">
                   <UserPlus className="h-4 w-4" /> {requested ? 'Requested' : 'Add friend'}
                 </button>
               )}
               {!p.guest && (
-                <div className="col-span-2 mt-1 flex flex-wrap justify-center gap-1.5">
+                <div className="col-span-2 flex flex-wrap justify-center gap-1">
                   {WORD_GAMES.map((g) => (
                     <button
                       key={g.id}
@@ -241,7 +242,7 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
                         close();
                         launcher.openWordGame(g.id, { invitee: { uid, name }, style: 'pvp' });
                       }}
-                      className="rounded-md border-[1.5px] border-ink/40 px-2.5 py-1 text-sm font-semibold hover:border-ink hover:bg-ink/[0.04]"
+                      className="rounded-md border-[1.5px] border-ink/40 px-2 py-0.5 text-xs font-semibold hover:border-ink hover:bg-ink/[0.04]"
                     >
                       {g.name}
                     </button>
@@ -257,12 +258,12 @@ function ProfileDialog({ target, onClose }: { target: { uid: string; name?: stri
                 close();
                 router.push('/settings');
               }}
-              className="btn-press mt-5 h-11 w-full bg-card [--press:3px]"
+              className="btn-press mt-4 h-10 w-full bg-card text-sm [--press:3px]"
             >
               Edit profile
             </button>
           )}
-        </div>
+        </PrintScroll>
       </DialogContent>
     </Dialog>
   );

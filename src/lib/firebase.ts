@@ -24,14 +24,21 @@ function cleanEnvValue(value?: string): string | undefined {
   return normalized || undefined;
 }
 
+const projectId = cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID);
+const databaseURL =
+  cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL) ??
+  (projectId === 'studio-8860177791-a9a9b'
+    ? 'https://studio-8860177791-a9a9b-default-rtdb.europe-west1.firebasedatabase.app'
+    : undefined);
+
 const firebaseConfig: FirebaseOptions = {
   apiKey: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_API_KEY),
   authDomain: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN),
-  projectId: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID),
+  projectId,
   storageBucket: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET),
   messagingSenderId: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID),
   appId: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_APP_ID),
-  databaseURL: cleanEnvValue(process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL),
+  databaseURL,
 };
 
 const shouldUseEmulators = process.env.NEXT_PUBLIC_FIREBASE_USE_EMULATORS === 'true';

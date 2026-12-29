@@ -44,11 +44,13 @@ export function MatchStatusBar({
 
   useEffect(() => {
     if (!isUp) {
+      // Wait 2.5s when browser is truly offline, 6s when RTDB socket sleeps on mobile Safari while online.
+      const delayMs = !browserOnline ? 2500 : 6000;
       const t = window.setTimeout(() => {
         wasOfflineRef.current = true;
         setShowOffline(true);
         setShowBack(false);
-      }, 2500);
+      }, delayMs);
       return () => window.clearTimeout(t);
     }
 
@@ -59,7 +61,7 @@ export function MatchStatusBar({
       const t = window.setTimeout(() => setShowBack(false), 1800);
       return () => window.clearTimeout(t);
     }
-  }, [isUp]);
+  }, [isUp, browserOnline]);
 
   if (showOffline) {
     return (
@@ -67,12 +69,12 @@ export function MatchStatusBar({
         role="status"
         aria-live="polite"
         className={cn(
-          'mx-auto mt-1.5 flex w-fit items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3 py-0.5 text-[0.72rem] font-extrabold text-on-sun shadow-print-sm animate-press-in',
+          'mx-auto my-1 flex w-fit items-center gap-1.5 rounded-full border-2 border-ink bg-sun px-3 py-0.5 text-[0.72rem] font-extrabold text-on-sun shadow-print-sm animate-press-in',
           className
         )}
       >
         <WifiOff className="h-3.5 w-3.5 shrink-0" />
-        <span>Reconnecting… your progress is safe</span>
+        <span>{browserOnline ? 'Reconnecting… your progress is safe' : 'Offline — reconnecting…'}</span>
       </div>
     );
   }
@@ -83,7 +85,7 @@ export function MatchStatusBar({
         role="status"
         aria-live="polite"
         className={cn(
-          'mx-auto mt-1.5 flex w-fit items-center gap-1.5 rounded-full border-2 border-ink bg-kelly px-3 py-0.5 text-[0.72rem] font-extrabold text-on-kelly shadow-print-sm animate-press-in',
+          'mx-auto my-1 flex w-fit items-center gap-1.5 rounded-full border-2 border-ink bg-kelly px-3 py-0.5 text-[0.72rem] font-extrabold text-on-kelly shadow-print-sm animate-press-in',
           className
         )}
       >

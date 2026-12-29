@@ -283,7 +283,7 @@ export function DictionaryDefinition({ word, isWinState }: DictionaryDefinitionP
     const definitionsToShow = primaryMeaning?.definitions.slice(0, 2) || [];
 
     return (
-        <div className="text-left">
+        <div className="select-text text-left">
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h4 className={cn('font-display text-2xl font-extrabold lowercase leading-none', isWinState ? 'text-kelly' : 'text-tomato')}>{word}</h4>
                 {displayPhonetic && <span className="text-sm text-ink-soft">{displayPhonetic}</span>}

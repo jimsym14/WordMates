@@ -14,6 +14,7 @@ import { useSound } from '@/components/sound-provider';
 import { PlayerName } from '@/components/profile/player-name';
 import { ProfileFrame } from '@/components/profile-frame';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
+import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import { socialPost } from '@/lib/social-client';
 import { COUNTRY_BY_CODE } from '@/lib/play/geo';
 import {
@@ -29,6 +30,7 @@ import { cn } from '@/lib/utils';
 import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { RivalStartedBanner } from './invite-friend-button';
 import { ModeInfoPanel } from './mode-kit';
 import { OutlineArena } from './outline-arena';
 import { PairRecord } from './pair-record';
@@ -97,6 +99,7 @@ export function OutlinePlayRoom({
   const other = view.players.find((p) => p !== me) ?? null;
   const social = view.style === 'pvp';
   const live = useOutlineLive(view.id, social && isPlayer ? other : null);
+  const { keyboardOpen } = useVisualViewport();
   const started = Boolean(view.startedAt[me]) || view.style !== 'pvp';
   const running = isPlayer && view.status !== 'done' && started && !view.finishedAt[me];
   const detail = `${view.outline.region} · ${view.outline.count} outlines`;
@@ -117,21 +120,29 @@ export function OutlinePlayRoom({
   }
 
   return (
-    <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
+    <div
+      className={cn(
+        'mx-auto flex w-full max-w-2xl flex-col px-4 pb-safe',
+        running ? 'h-[var(--app-h,100dvh)] overflow-hidden' : 'min-h-[100dvh]'
+      )}
+    >
       <GameBanner
         className="px-0"
         title="Borderline"
         onBack={onLeave}
+        compact={running && keyboardOpen}
         mode={{ icon: view.style === 'pvp' ? Swords : view.style === 'bot' ? Bot : User, label: view.style === 'pvp' ? '1v1 Duel' : view.style === 'bot' ? 'Vs bot' : 'Expedition', detail }}
         players={players}
       >
-        <MatchStatusBar
-          connected={connected}
-          peerName={other && social && view.status !== 'done' ? (view.names[other] ?? 'Opponent') : null}
-          peerHere={other ? Boolean(here[other]) : undefined}
-          peerFocused={other ? Boolean(focused[other]) : undefined}
-          className="mb-1"
-        />
+        {view.status !== 'done' && (
+          <MatchStatusBar
+            connected={connected}
+            peerName={other && social ? (view.names[other] ?? 'Opponent') : null}
+            peerHere={other ? Boolean(here[other]) : undefined}
+            peerFocused={other ? Boolean(focused[other]) : undefined}
+            className="mb-1"
+          />
+        )}
       </GameBanner>
       {body}
     </div>
@@ -207,7 +218,21 @@ function OutlineReady({
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />}
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={Boolean(view.invitee)}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Borderline', url }}
+        />
+      )}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="outline" kind="pvp" />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-kelly px-5 py-4 text-on-kelly">
@@ -393,9 +418,9 @@ function OutlineRunning({
   if (!country) return null;
 
   return (
-    <div className="mt-3 space-y-2">
+    <div className="mt-1 flex min-h-0 flex-1 flex-col gap-1.5 pb-1">
       {err && (
-        <p className="mx-auto max-w-md rounded-lg border-2 border-tomato bg-tomato/15 px-3 py-1.5 text-center text-xs font-bold text-tomato">
+        <p className="mx-auto w-full max-w-md shrink-0 rounded-lg border-2 border-tomato bg-tomato/15 px-3 py-1 text-center text-xs font-bold text-tomato">
           {err}
         </p>
       )}
@@ -410,13 +435,14 @@ function OutlineRunning({
         solved={Boolean(curLog?.solved)}
         pointsEarned={curLog?.points ?? 0}
         busy={busy}
+        fit
         onGuess={(g) => void handleGuess(g)}
         onUnlockHint={() => void handleHint()}
         onNext={handleNext}
         nextLabel={index + 1 >= deck.length ? 'Finish' : 'Next'}
         topSlot={
           rivalName && (view.style === 'pvp' || view.style === 'bot') ? (
-            <div className="flex items-center justify-between rounded-xl border-[1.5px] border-ink/25 bg-card/90 px-3 py-1.5 text-xs font-extrabold">
+            <div className="flex items-center justify-between rounded-xl border-[1.5px] border-ink/25 bg-card/90 px-3 py-1 text-xs font-extrabold">
               <span className="truncate text-kelly">{rivalName}</span>
               <span className="numeral text-ink-soft">
                 {rivalDone}/{deck.length}
@@ -516,7 +542,7 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
   const myRounds = view.outline.rounds[left] ?? [];
 
   return (
-    <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">
+    <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
       <div className="text-center">
         {outcome && (
           <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>

@@ -29,6 +29,7 @@ export function usePlayLive(playId: string | null, onRemoteChange?: () => void) 
   const [here, setHere] = useState<Record<string, boolean>>({});
   const [focused, setFocused] = useState<Record<string, boolean>>({});
   const [connected, setConnected] = useState(true);
+  const hasConnectedOnceRef = useRef(false);
   // Who is holding the dice right now (Anything duel), so the other side sees them shake.
   const [shaking, setShakingMap] = useState<Record<string, boolean>>({});
   const remoteRef = useRef(onRemoteChange);
@@ -62,9 +63,12 @@ export function usePlayLive(playId: string | null, onRemoteChange?: () => void) 
       connectedRef,
       (snap) => {
         const isUp = Boolean(snap.val());
-        setConnected(isUp);
         if (isUp) {
+          hasConnectedOnceRef.current = true;
+          setConnected(true);
           writePresence(document.visibilityState === 'visible');
+        } else if (hasConnectedOnceRef.current || (typeof navigator !== 'undefined' && !navigator.onLine)) {
+          setConnected(false);
         }
       },
       () => {}

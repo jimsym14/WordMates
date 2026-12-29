@@ -30,6 +30,7 @@ import { FlagArena, type FlagFeedback } from './flag-arena';
 import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { RivalStartedBanner } from './invite-friend-button';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import type { PlayView } from './use-play';
@@ -126,13 +127,15 @@ export function FlagPlayRoom({
         mode={{ icon: view.style === 'pvp' ? Swords : view.style === 'bot' ? Bot : User, label: view.style === 'pvp' ? '1v1 Duel' : view.style === 'bot' ? 'Vs bot' : 'Sprint', detail }}
         players={players}
       >
-        <MatchStatusBar
-          connected={connected}
-          peerName={other && social && view.status !== 'done' ? (view.names[other] ?? 'Opponent') : null}
-          peerHere={other ? Boolean(here[other]) : undefined}
-          peerFocused={other ? Boolean(focused[other]) : undefined}
-          className="mb-1"
-        />
+        {view.status !== 'done' && (
+          <MatchStatusBar
+            connected={connected}
+            peerName={other && social ? (view.names[other] ?? 'Opponent') : null}
+            peerHere={other ? Boolean(here[other]) : undefined}
+            peerFocused={other ? Boolean(focused[other]) : undefined}
+            className="mb-1"
+          />
+        )}
       </GameBanner>
       {body}
     </div>
@@ -208,7 +211,21 @@ function FlagReady({
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && <LobbyInviteBar code={view.id} url={url} isPrivate={Boolean(view.invitee)} />}
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={Boolean(view.invitee)}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Flag Dash', url }}
+        />
+      )}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="flags" kind="pvp" />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-cobalt px-5 py-4 text-on-cobalt">
@@ -548,7 +565,7 @@ function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spec
               >
                 <div className="aspect-[3/2] overflow-hidden rounded border border-ink/25 bg-paper-sunk">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={`/flags/${a.code.toLowerCase()}.svg`} alt={c?.name ?? a.code} className="h-full w-full object-cover" />
+                  <img src={`/flags/${a.code.toLowerCase()}.svg`} alt={c?.name ?? a.code} className="h-full w-full object-cover" draggable={false} />
                 </div>
                 <p className="mt-1 truncate text-[0.65rem] font-extrabold">{c?.name ?? a.code}</p>
                 <p className={cn('numeral text-[0.62rem] font-black', a.correct ? 'text-kelly' : 'text-tomato')}>
