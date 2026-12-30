@@ -78,7 +78,7 @@ export function FriendPicker({
           </label>
         )}
       </div>
-      <ul className="-mx-1 flex snap-x gap-1 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-2 scrollbar-none touch-pan-x" role="radiogroup" aria-label="Friend">
+      <ul className="-mx-1 flex snap-x gap-1 overflow-x-auto overflow-y-hidden px-1 pb-2 pt-2 scrollbar-none touch-pan-x" role="radiogroup" aria-label="Friend">
         {rows.map(({ f, on }) => {
           const name = f.username ?? f.displayName ?? 'Friend';
           const sel = value?.uid === f.userId;
@@ -207,7 +207,7 @@ export function MultiFriendPicker({
       </div>
 
       {!rows.length && <p className="py-2 text-sm text-ink-soft">No friends match that name.</p>}
-      <ul className="-mx-1 flex snap-x gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-1.5 scrollbar-none touch-pan-x" aria-label="Invite friends">
+      <ul className="-mx-1 flex snap-x gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-2 pt-2 scrollbar-none touch-pan-x" aria-label="Invite friends">
         {rows.map(({ f, on }) => {
           const name = f.username ?? f.displayName ?? 'Friend';
           const isSent = sentSet.has(f.userId);

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowRight, BookOpen, ChevronLeft, ChevronRight, Compass, Loader2, Sparkles, X } from 'lucide-react';
+import { BookOpen, ChevronLeft, ChevronRight, Compass, Loader2, Sparkles, X } from 'lucide-react';
 
 import { useScrollLock } from '@/hooks/use-scroll-lock';
 import { useSound } from '@/components/sound-provider';
@@ -34,12 +34,26 @@ export function fetchWordInfo(word: string): Promise<WordInfoPayload> {
   return p;
 }
 
-const HOP_COLORS = [
-  'bg-sun text-on-sun',
-  'bg-pink text-on-pink',
-  'bg-cobalt text-on-cobalt',
-  'bg-kelly text-on-kelly',
-];
+function LineageStepArrow() {
+  return (
+    <svg
+      width="10"
+      height="7"
+      viewBox="0 0 10 7"
+      fill="none"
+      aria-hidden
+      className="-mt-0.5 shrink-0 text-ink/45"
+    >
+      <path
+        d="M1.5 1.25L5 5.25L8.5 1.25"
+        stroke="currentColor"
+        strokeWidth="1.6"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
 
 export function WordInfoTabs({
   word,
@@ -81,9 +95,13 @@ export function WordInfoTabs({
   }, [wordKey]);
 
   return (
-    <div className={cn('space-y-3', className)}>
-      {/* Segmented Definition / Etymology switcher */}
-      <div className="inline-flex rounded-full border-2 border-ink bg-paper-sunk p-0.5 shadow-print-sm" role="tablist" aria-label="Word details">
+    <div className={cn('space-y-4', className)}>
+      {/* Balanced full-width segmented Definition / Etymology switcher */}
+      <div
+        className="grid w-full grid-cols-2 rounded-2xl border-2 border-ink bg-paper-sunk p-1 shadow-print-sm"
+        role="tablist"
+        aria-label="Word details"
+      >
         <button
           type="button"
           role="tab"
@@ -93,8 +111,10 @@ export function WordInfoTabs({
             setTab('def');
           }}
           className={cn(
-            'inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition-all',
-            tab === 'def' ? 'bg-cobalt text-on-cobalt shadow-[1px_1px_0_var(--shadow-ink)]' : 'text-ink-soft hover:text-ink'
+            'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-black tracking-wide transition-all',
+            tab === 'def'
+              ? 'border-[1.5px] border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+              : 'text-ink-soft hover:text-ink'
           )}
         >
           <BookOpen className="h-3.5 w-3.5" />
@@ -109,8 +129,10 @@ export function WordInfoTabs({
             setTab('etym');
           }}
           className={cn(
-            'inline-flex min-h-10 items-center gap-1 rounded-full px-2.5 text-xs font-extrabold transition-all',
-            tab === 'etym' ? 'bg-pink text-on-pink shadow-[1px_1px_0_var(--shadow-ink)]' : 'text-ink-soft hover:text-ink'
+            'inline-flex h-10 items-center justify-center gap-1.5 rounded-xl px-3 text-xs font-black tracking-wide transition-all',
+            tab === 'etym'
+              ? 'border-[1.5px] border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+              : 'text-ink-soft hover:text-ink'
           )}
         >
           <Compass className="h-3.5 w-3.5" />
@@ -126,7 +148,7 @@ export function WordInfoTabs({
           </span>
         </div>
       ) : error || !data ? (
-        <p className="rounded-xl border-2 border-dashed border-ink/25 bg-paper px-3 py-4 text-center font-display text-sm italic text-ink-soft">
+        <p className="rounded-2xl border-2 border-dashed border-ink/25 bg-card px-4 py-5 text-center font-display text-sm italic text-ink-soft">
           No entry on file for “{word}”.
         </p>
       ) : (
@@ -141,27 +163,30 @@ export function WordInfoTabs({
               className="select-text space-y-3 text-left"
             >
               {data.meanings.length === 0 ? (
-                <p className="font-display text-sm italic text-ink-soft">
+                <p className="rounded-2xl border-2 border-dashed border-ink/25 bg-card px-4 py-5 text-center font-display text-sm italic text-ink-soft">
                   No definition listed for “{word}”.
                 </p>
               ) : (
                 data.meanings.map((m, mi) => (
-                  <div key={`${m.partOfSpeech}-${mi}`} className="space-y-1.5">
+                  <div
+                    key={`${m.partOfSpeech}-${mi}`}
+                    className="space-y-2.5 rounded-2xl border-2 border-ink/20 bg-card px-4 py-3.5"
+                  >
                     {m.partOfSpeech && (
                       <span className="inline-block rounded-md border-[1.5px] border-ink bg-sun/35 px-2 py-0.5 font-display text-[0.7rem] font-black italic text-ink">
                         {m.partOfSpeech}
                       </span>
                     )}
-                    <ol className="space-y-1.5">
+                    <ol className="space-y-2">
                       {m.definitions.map((d, di) => (
-                        <li key={di} className="flex gap-2">
-                          <span className="numeral shrink-0 font-bold text-ink-soft">{di + 1}.</span>
+                        <li key={di} className="flex gap-2.5">
+                          <span className="numeral shrink-0 pt-0.5 text-xs font-black text-ink-soft">{di + 1}.</span>
                           <div className="min-w-0">
-                            <p className={cn('font-display leading-snug', compact ? 'text-[0.94rem]' : 'text-base')}>
+                            <p className={cn('font-display leading-snug text-ink', compact ? 'text-[0.94rem]' : 'text-[0.98rem]')}>
                               {d.definition}
                             </p>
                             {d.example && (
-                              <p className="mt-0.5 font-display text-xs italic text-ink-soft">“{d.example}”</p>
+                              <p className="mt-1 font-display text-xs italic text-ink-soft">“{d.example}”</p>
                             )}
                           </div>
                         </li>
@@ -178,10 +203,10 @@ export function WordInfoTabs({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.16 }}
-              className="select-text space-y-3 text-left"
+              className="select-text space-y-3.5 text-left"
             >
               {!data.etymology ? (
-                <div className="rounded-xl border-2 border-dashed border-ink/30 bg-paper px-4 py-4 text-center">
+                <div className="rounded-2xl border-2 border-dashed border-ink/30 bg-card px-4 py-5 text-center">
                   <Sparkles className="mx-auto mb-1.5 h-5 w-5 text-ink-soft" />
                   <p className="font-display text-sm font-bold text-ink">Origin story still buried</p>
                   <p className="mt-0.5 text-xs text-ink-soft">
@@ -190,44 +215,88 @@ export function WordInfoTabs({
                 </div>
               ) : (
                 <>
-                  {/* Chronological origin lineage pills */}
+                  {/* Curated vertical editorial lineage stemma (oldest ancestor → modern English) */}
                   {data.etymology.lineage.length > 0 && (
-                    <div className="rounded-xl border-2 border-ink/20 bg-paper p-2.5">
-                      <div className="mb-1.5 flex items-center justify-between gap-2">
-                        <span className="text-[0.65rem] font-black uppercase tracking-wider text-ink-soft">
-                          Origin trail
+                    <div className="rounded-2xl border-2 border-ink bg-card px-4 py-3.5 shadow-print-sm">
+                      <div className="mb-3 flex items-center justify-between gap-2 border-b border-dashed border-ink/20 pb-2">
+                        <span className="text-[0.66rem] font-black uppercase tracking-[0.14em] text-ink-soft">
+                          Word lineage
                         </span>
                         {data.etymology.era && (
-                          <span className="rounded-full border border-ink/30 bg-sun/40 px-2 py-0.5 text-[0.62rem] font-black text-ink">
+                          <span className="rounded-full border-[1.5px] border-ink/35 bg-sun/35 px-2.5 py-0.5 text-[0.65rem] font-black text-ink">
                             {data.etymology.era}
                           </span>
                         )}
                       </div>
-                      <div className="flex flex-wrap items-center gap-1.5">
+                      <ol className="space-y-0">
                         {data.etymology.lineage.map((hop, idx) => {
+                          const isFirst = idx === 0;
                           const isLast = idx === data.etymology!.lineage.length - 1;
+                          const displayTerm = hop.term ?? (isLast ? (data.word || word) : undefined);
                           return (
-                            <span key={`${hop.language}-${idx}`} className="inline-flex items-center gap-1">
-                              <span
+                            <li key={`${hop.language}-${idx}`} className="flex items-stretch gap-3">
+                              {/* Vertical ink rail with refined chevron connector */}
+                              <div className="flex w-4 shrink-0 flex-col items-center">
+                                <span
+                                  aria-hidden
+                                  className={cn(
+                                    'mt-1.5 shrink-0 rounded-full border-2 border-ink',
+                                    isFirst
+                                      ? 'h-3 w-3 bg-sun shadow-[1px_1px_0_var(--shadow-ink)]'
+                                      : isLast
+                                        ? 'h-3 w-3 bg-pink shadow-[1px_1px_0_var(--shadow-ink)]'
+                                        : 'h-2.5 w-2.5 bg-paper'
+                                  )}
+                                />
+                                {!isLast && (
+                                  <div className="my-0.5 flex flex-1 flex-col items-center justify-end">
+                                    <span className="min-h-[0.85rem] w-[1.5px] flex-1 bg-ink/25" aria-hidden />
+                                    <LineageStepArrow />
+                                  </div>
+                                )}
+                              </div>
+
+                              {/* Language & ancestral term aligned cleanly */}
+                              <div
                                 className={cn(
-                                  'inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink px-2 py-0.5 text-[0.68rem] font-extrabold shadow-[1px_1px_0_var(--shadow-ink)]',
-                                  HOP_COLORS[idx % HOP_COLORS.length]
+                                  'flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1',
+                                  !isLast && 'pb-3'
                                 )}
                               >
-                                <span>{hop.language}</span>
-                                {hop.term && <span className="font-display italic opacity-90">“{hop.term}”</span>}
-                              </span>
-                              {!isLast && <ArrowRight className="h-3 w-3 shrink-0 text-ink-soft" aria-hidden />}
-                            </span>
+                                <span
+                                  className={cn(
+                                    'text-xs font-extrabold tracking-tight',
+                                    isLast ? 'text-pink' : isFirst ? 'text-ink' : 'text-ink-soft'
+                                  )}
+                                >
+                                  {hop.language}
+                                </span>
+                                {displayTerm && (
+                                  <span
+                                    className={cn(
+                                      'max-w-full rounded-md px-2 py-0.5 leading-snug',
+                                      isLast
+                                        ? 'border-[1.5px] border-ink bg-pink/15 font-display text-xs font-black uppercase tracking-wider text-pink'
+                                        : 'border border-ink/15 bg-paper font-display text-[0.94rem] font-bold italic text-ink'
+                                    )}
+                                  >
+                                    {displayTerm}
+                                  </span>
+                                )}
+                              </div>
+                            </li>
                           );
                         })}
-                      </div>
+                      </ol>
                     </div>
                   )}
 
-                  {/* Editorial etymology story card */}
-                  <div className="daily-paper rounded-xl border-2 border-ink bg-card px-3.5 py-3">
-                    <p className="font-display text-[0.95rem] leading-relaxed text-ink">
+                  {/* Editorial etymology note card */}
+                  <div className="daily-paper rounded-2xl border-2 border-ink bg-card px-4 py-3.5 shadow-print-sm">
+                    <p className="mb-1.5 text-[0.65rem] font-black uppercase tracking-[0.14em] text-ink-soft">
+                      Origin note
+                    </p>
+                    <p className="font-display text-[0.95rem] leading-[1.6] text-ink">
                       {data.etymology.summary}
                     </p>
                   </div>
@@ -344,9 +413,9 @@ export function WordInspectorModal({
             </div>
 
             {/* Body */}
-            <div ref={bodyRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-4 [overflow-wrap:anywhere]">
+            <div ref={bodyRef} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-5 py-4 [overflow-wrap:anywhere]">
               {trailGrid && word && trailPath(trailGrid, word.toLowerCase()) && (
-                <div className="flex justify-center rounded-2xl border-2 border-ink/20 bg-paper p-3">
+                <div className="flex justify-center rounded-2xl border-2 border-ink/20 bg-card p-3.5">
                   <TrailPathPreview grid={trailGrid} word={word} compact />
                 </div>
               )}

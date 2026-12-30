@@ -36,6 +36,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const [typed, setTyped] = useState('');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [pillShake, setPillShake] = useState(false);
+  const [isDragging, setIsDragging] = useState(false);
   const [flash, setFlash] = useState<{ cells: number[]; tone: 'good' | 'repeat' | 'bad'; id: number } | null>(null);
 
   const gridRef = useRef<HTMLDivElement>(null);
@@ -68,7 +69,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
   const isNew = known && !alreadyFound;
 
   const headIdx = shown.length > 0 ? shown[shown.length - 1] : null;
-  const isClickChaining = !draggingRef.current && (path.length > 0 || typed.length > 0);
+  const isClickChaining = !isDragging && (path.length > 0 || typed.length > 0);
 
   // Instant vibrant color language: Cobalt (building) → Green (valid new) → Amber (already found)
   const strokeColorFor = useCallback(
@@ -360,6 +361,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
 
   const resetActiveDrag = useCallback(() => {
     draggingRef.current = false;
+    setIsDragging(false);
     activePointerIdRef.current = null;
     startCellRef.current = null;
     startPtRef.current = null;
@@ -452,12 +454,14 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
 
     if (e.pointerType === 'mouse') {
       draggingRef.current = true;
+      setIsDragging(true);
       return;
     }
 
     // Touch / pen: instant 0ms drag start + immediate live line draw
     syncTyped('');
     draggingRef.current = true;
+    setIsDragging(true);
     syncPath([c]);
     writeSvgLine([c], toSvgCoord(e.clientX, e.clientY));
     playCue({ kind: 'type', index: 0 });
@@ -499,6 +503,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
       /* ignore */
     }
     draggingRef.current = false;
+    setIsDragging(false);
     activePointerIdRef.current = null;
     const isMouse = dragPointerTypeRef.current === 'mouse';
     const sc = startCellRef.current;
@@ -577,7 +582,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
 
   const hoverLine = useMemo(() => {
     if (
-      draggingRef.current ||
+      isDragging ||
       headIdx === null ||
       hoverIdx === null ||
       shown.includes(hoverIdx) ||
@@ -588,7 +593,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
     const a = TILE_CENTRE(headIdx);
     const b = TILE_CENTRE(hoverIdx);
     return `${a[0]},${a[1]} ${b[0]},${b[1]}`;
-  }, [headIdx, hoverIdx, shown]);
+  }, [isDragging, headIdx, hoverIdx, shown]);
 
   return (
     <div className="flex flex-col items-center gap-3">
@@ -788,7 +793,7 @@ export function TrailBoard({ board, found, team, dict, disabled, onWord }: Board
         </div>
       )}
 
-      <FoundList words={found} team={team} className="mt-1 max-w-md" />
+      <FoundList words={found} team={team} className="mt-2.5" />
     </div>
   );
 }

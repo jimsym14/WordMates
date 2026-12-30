@@ -137,17 +137,26 @@ function decodeEntities(s: string): string {
     .replace(/&#x([0-9a-f]+);/gi, (_, h) => String.fromCharCode(parseInt(h, 16)));
 }
 
-function stripHtml(html: string): string {
-  return decodeEntities(
-    html
-      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-      .replace(/<sup[\s\S]*?<\/sup>/gi, '')
-      .replace(/<[^>]+>/g, ' ')
-  )
-    .replace(/\[\d+\]/g, '')
+function cleanTypography(s: string): string {
+  return s
     .replace(/\s+/g, ' ')
+    .replace(/\s+([,.;:!?])/g, '$1')
+    .replace(/([(\[“‘])\s+/g, '$1')
+    .replace(/\s+([)\]”’])/g, '$1')
+    .replace(/,\s*,+/g, ',')
     .trim();
+}
+
+function stripHtml(html: string): string {
+  return cleanTypography(
+    decodeEntities(
+      html
+        .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+        .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+        .replace(/<sup[\s\S]*?<\/sup>/gi, '')
+        .replace(/<[^>]+>/g, ' ')
+    ).replace(/\[\d+\]/g, '')
+  );
 }
 
 function extractBaseWord(html: string): string | null {

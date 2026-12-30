@@ -1,8 +1,8 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useState, type CSSProperties } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Clock, Sparkles } from 'lucide-react';
+import { ArrowRight, Check, Clock, Sparkles } from 'lucide-react';
 
 import { Banner } from '@/components/cosmetics/looks';
 import { StreakLine, WeekStrip } from '@/components/home/podium';
@@ -74,12 +74,25 @@ export interface DailyCardProps {
   onOpenDaily: () => void;
 }
 
+function formatMidnightCountdown(now: Date): string {
+  const next = new Date(now);
+  next.setHours(24, 0, 0, 0);
+  const totalMins = Math.max(1, Math.floor((next.getTime() - now.getTime()) / 60_000));
+  const hrs = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hrs > 0 ? `${hrs}h ${String(mins).padStart(2, '0')}m left` : `${mins}m left`;
+}
+
+function formatShortEditionDate(dailyDate: string): string {
+  const d = new Date(`${dailyDate}T12:00:00Z`);
+  if (Number.isNaN(d.getTime())) return dailyDate;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' }).toUpperCase();
+}
+
 /**
- * Top-right front-page Gazette card. Renders The Daily Word newspaper card,
- * and whenever a seasonal holiday event is live, adds crisp left/right arrow
- * controls to flip between The Daily Word and event-branded quest cards.
- * Automatically prioritizes whichever card isn't completed yet, and gently
- * cycles between active unfinished cards every few seconds when idle.
+ * Top-right front-page Gazette card. Renders The Daily Word as a curated,
+ * limited once-a-day broadsheet edition, with subtle bookmark tabs when
+ * seasonal holiday events are live (never auto-flipping away mid-read).
  */
 export function FrontPageDeck({
   edition,
@@ -117,67 +130,39 @@ export function FrontPageDeck({
     [activeEvents, state?.eventProgress, state?.isDev, state?.owned]
   );
 
-  // Slides that still have unfinished goals: Daily (0) and any active Event (1..N)
-  const unfinishedSlides = useMemo(() => {
-    const out: number[] = [];
-    if (!dailyDone) out.push(0);
-    eventCompletions.forEach((ec, i) => {
-      if (!ec.complete) out.push(i + 1);
-    });
-    return out;
-  }, [dailyDone, eventCompletions]);
+  // Always keep The Daily Word front-and-center as the primary curated print;
+  // players can switch to seasonal event tabs cleanly with a single tap.
+  const [selectedSlide, setSelectedSlide] = useState(0);
+  const derivedSlide = selectedSlide < totalSlides ? selectedSlide : 0;
 
-  const [manualSlide, setManualSlide] = useState<number | null>(null);
-  const [autoTick, setAutoTick] = useState(0);
-  const pausedInteractionRef = useRef(false);
-  const manualUntilRef = useRef(0);
-
-  // Derive the active slide cleanly without synchronous setState in effects.
-  const derivedSlide = useMemo(() => {
-    if (totalSlides <= 1) return 0;
-    if (manualSlide !== null && manualSlide < totalSlides) return manualSlide;
-    if (unfinishedSlides.length === 1) return unfinishedSlides[0];
-    const pool = unfinishedSlides.length >= 2 ? unfinishedSlides : Array.from({ length: totalSlides }, (_, i) => i);
-    return pool[autoTick % pool.length] ?? 0;
-  }, [autoTick, manualSlide, totalSlides, unfinishedSlides]);
-
-  // Gently auto-switch between cards when both Daily and Event are active (or both complete),
-  // pausing on hover/focus or right after a manual tap.
+  const [countdown, setCountdown] = useState<string>('');
   useEffect(() => {
-    if (totalSlides <= 1) return;
-    if (unfinishedSlides.length === 1) return; // Stay focused on the single unfinished card
-    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    const update = () => setCountdown(formatMidnightCountdown(new Date()));
+    const raf = window.requestAnimationFrame(update);
+    const id = window.setInterval(update, 30_000);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.clearInterval(id);
+    };
+  }, []);
 
-    const intervalMs = unfinishedSlides.length >= 2 ? 9000 : 11000;
-    const id = window.setInterval(() => {
-      if (pausedInteractionRef.current) return;
-      if (Date.now() < manualUntilRef.current) return;
-      setManualSlide(null);
-      setAutoTick((t) => t + 1);
-    }, intervalMs);
-    return () => window.clearInterval(id);
-  }, [totalSlides, unfinishedSlides.length]);
+  const shortDate = useMemo(() => formatShortEditionDate(dailyDate), [dailyDate]);
 
   const activeEventIndex = derivedSlide > 0 ? derivedSlide - 1 : -1;
   const activeEventEntry = activeEventIndex >= 0 ? activeEvents[activeEventIndex] ?? null : null;
 
   const chooseSlide = (next: number) => {
+    if (next === derivedSlide) return;
     playSound('click_pallo');
     triggerHaptic('light');
-    manualUntilRef.current = Date.now() + 25_000;
-    setManualSlide(next);
-  };
-
-  const stepSlide = (delta: number) => {
-    if (totalSlides <= 1) return;
-    chooseSlide((derivedSlide + delta + totalSlides) % totalSlides);
+    setSelectedSlide(next);
   };
 
   const lead = today
     ? today.result === 'won'
-      ? { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See today’s recap' }
-      : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See the answer' }
-    : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'Play today’s word' };
+      ? { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'Open printed ticket' }
+      : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See today’s answer' }
+    : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: `Unseal No. ${edition}` };
 
   const eventPaperClass = activeEventEntry ? `paper-swatch-${activeEventEntry.event.id}` : null;
   const eventStyle = activeEventEntry
@@ -188,18 +173,6 @@ export function FrontPageDeck({
 
   return (
     <div
-      onMouseEnter={() => {
-        pausedInteractionRef.current = true;
-      }}
-      onMouseLeave={() => {
-        pausedInteractionRef.current = false;
-      }}
-      onFocusCapture={() => {
-        pausedInteractionRef.current = true;
-      }}
-      onBlurCapture={() => {
-        pausedInteractionRef.current = false;
-      }}
       className={cn(
         'sheet home-daily relative overflow-hidden p-5 transition-[background-color,box-shadow] duration-300 short:p-4',
         activeEventEntry ? eventPaperClass : 'daily-paper'
@@ -207,7 +180,7 @@ export function FrontPageDeck({
       style={eventStyle}
     >
       {/* Festive event top trim bar & subtle readability scrim when showing an Event card */}
-      {activeEventEntry ? (
+      {activeEventEntry && (
         <>
           <span
             aria-hidden
@@ -219,154 +192,157 @@ export function FrontPageDeck({
             className="pointer-events-none absolute inset-0 bg-gradient-to-b from-paper/35 via-paper/55 to-paper/75"
           />
         </>
-      ) : (
-        <span
-          className="halftone idle-drift pointer-events-none absolute -right-7 -top-7 h-28 w-28 rounded-full opacity-55"
-          aria-hidden
-        />
       )}
 
-      {/* Card flipper bar when one or more seasonal holiday events are live */}
+      {/* Curated editorial bookmark tabs when seasonal holiday events are live */}
       {totalSlides > 1 && (
         <div
+          role="tablist"
+          aria-label="Front page editions"
           className={cn(
-            'relative z-10 mb-2.5 flex flex-col gap-1.5 pb-2',
-            activeEventEntry
-              ? 'mt-1 rounded-lg border-[1.5px] border-ink/25 bg-paper/92 px-2 py-1.5 backdrop-blur-[2px]'
-              : 'border-b border-ink/15'
+            'relative z-10 mb-3 flex items-center gap-1.5 border-b border-ink/15 pb-2.5',
+            activeEventEntry && 'mt-1 rounded-xl border border-ink/25 bg-paper/92 p-1.5 backdrop-blur-[2px]'
           )}
         >
-          <div className="flex items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() => stepSlide(-1)}
-              aria-label="Previous newspaper card"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-md border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={derivedSlide === 0}
+            onClick={() => chooseSlide(0)}
+            className={cn(
+              'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] px-2.5 text-[0.7rem] font-extrabold transition-all',
+              derivedSlide === 0
+                ? 'border-ink bg-ink text-paper shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                : 'border-ink/20 bg-paper/80 text-ink-soft hover:border-ink/50 hover:text-ink'
+            )}
+          >
+            {dailyDone ? (
+              <Check className="h-3 w-3 shrink-0 stroke-[3]" aria-hidden />
+            ) : (
+              <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-pink" aria-hidden />
+            )}
+            <span>Daily</span>
+          </button>
 
-            {/* Centered active slide label — never overflows or collides with the arrows */}
-            <div className="flex min-w-0 flex-1 items-center justify-center">
-              {derivedSlide === 0 || !activeEventEntry ? (
-                <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] border-ink bg-ink px-3 py-0.5 text-[0.72rem] font-extrabold text-paper shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
-                  {dailyDone && <Check className="h-3 w-3 shrink-0 stroke-[3]" aria-hidden />}
-                  <span className="truncate">The Daily Word</span>
-                  <span className="numeral shrink-0 opacity-75">
-                    1/{totalSlides}
-                  </span>
-                </span>
-              ) : (
-                <span
-                  style={{
-                    backgroundColor: activeEventEntry.event.accent[0],
-                    color: contrastInkForHex(activeEventEntry.event.accent[0]),
-                  }}
-                  className="inline-flex max-w-full items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 py-0.5 text-[0.72rem] font-extrabold shadow-[1.5px_1.5px_0_var(--shadow-ink)]"
-                >
-                  {eventCompletions[activeEventIndex]?.complete ? (
-                    <Check className="h-3 w-3 shrink-0 stroke-[3]" aria-hidden />
-                  ) : (
-                    <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-current opacity-90" aria-hidden />
-                  )}
-                  <span className="truncate">{activeEventEntry.event.name}</span>
-                  <span className="numeral shrink-0 opacity-80">
-                    {derivedSlide + 1}/{totalSlides}
-                  </span>
-                </span>
-              )}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => stepSlide(1)}
-              aria-label="Next newspaper card"
-              className="grid h-7 w-7 shrink-0 place-items-center rounded-md border-[1.5px] border-ink bg-paper text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)] transition-transform hover:-translate-y-px active:translate-y-px active:shadow-none"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* Interactive pill indicators for every active card (Daily + all live seasonal events) */}
-          <div className="flex items-center justify-center gap-1.5" role="tablist" aria-label="Front page cards">
-            <button
-              type="button"
-              role="tab"
-              aria-selected={derivedSlide === 0}
-              aria-label="The Daily Word"
-              title="The Daily Word"
-              onClick={() => {
-                if (derivedSlide !== 0) chooseSlide(0);
-              }}
-              className={cn(
-                'h-2 rounded-full border border-ink/70 transition-all duration-200',
-                derivedSlide === 0 ? 'w-6 bg-ink' : 'w-2 bg-ink/25 hover:bg-ink/50'
-              )}
-            />
-            {activeEvents.map(({ event }, i) => {
-              const idx = i + 1;
-              const on = derivedSlide === idx;
-              return (
-                <button
-                  key={event.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={on}
-                  aria-label={event.name}
-                  title={event.name}
-                  onClick={() => {
-                    if (!on) chooseSlide(idx);
-                  }}
-                  style={{ backgroundColor: event.accent[0], opacity: on ? 1 : 0.45 }}
-                  className={cn(
-                    'h-2 rounded-full border border-ink/70 transition-all duration-200 hover:opacity-100',
-                    on ? 'w-6' : 'w-2'
-                  )}
-                />
-              );
-            })}
-          </div>
+          {activeEvents.map(({ event }, i) => {
+            const idx = i + 1;
+            const on = derivedSlide === idx;
+            const ec = eventCompletions[i];
+            const compactName = event.name.split(/\s+/).slice(0, 2).join(' ');
+            return (
+              <button
+                key={event.id}
+                type="button"
+                role="tab"
+                aria-selected={on}
+                onClick={() => chooseSlide(idx)}
+                style={
+                  on
+                    ? {
+                        backgroundColor: event.accent[0],
+                        color: contrastInkForHex(event.accent[0]),
+                      }
+                    : undefined
+                }
+                className={cn(
+                  'inline-flex h-7 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full border-[1.5px] px-2 text-[0.7rem] font-extrabold transition-all',
+                  on
+                    ? 'border-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                    : 'border-ink/20 bg-paper/80 text-ink-soft hover:border-ink/50 hover:text-ink'
+                )}
+              >
+                {ec?.complete ? (
+                  <Check className="h-3 w-3 shrink-0 stroke-[3]" aria-hidden />
+                ) : (
+                  <span
+                    className="h-1.5 w-1.5 shrink-0 rounded-full"
+                    style={{ backgroundColor: on ? 'currentColor' : event.accent[0] }}
+                    aria-hidden
+                  />
+                )}
+                <span className="truncate">{compactName}</span>
+              </button>
+            );
+          })}
         </div>
       )}
 
       {derivedSlide === 0 || !activeEventEntry ? (
         <div key="daily-card" className="relative z-10 animate-press-in">
-          {/* Printed edition folio bar */}
-          <div className="relative flex items-center justify-between gap-2 pb-2">
-            <span className="flex flex-col gap-0.5">
-              <span className="kicker text-[0.98rem] leading-none">{lead.kicker}</span>
-              <span className="text-[0.62rem] font-semibold uppercase tracking-[0.14em] text-ink-soft/80 leading-none">
-                Daily Edition
-              </span>
+          {/* Curated broadsheet folio bar */}
+          <div className="daily-rule" aria-hidden />
+          <div className="flex items-center justify-between gap-2 py-1.5 text-[0.66rem] font-extrabold uppercase tracking-[0.12em] text-ink-soft">
+            <span className="numeral font-display font-black italic tracking-normal text-ink">
+              {lead.kicker}
             </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-paper/90 px-2 py-0.5 text-[0.6rem] font-black tracking-[0.1em] text-pink">
+              <Clock className="h-2.5 w-2.5 shrink-0" aria-hidden />
+              {countdown || 'Today only'}
+            </span>
+            <span className="numeral font-bold">{shortDate}</span>
+          </div>
+          <div className="border-t border-ink/25" aria-hidden />
+
+          {/* Broadsheet masthead + limited-edition deck */}
+          <div className="relative mt-2.5 text-center short:mt-2">
+            <h2
+              id="daily-heading"
+              className="masthead font-masthead text-[clamp(2rem,7vw,2.55rem)] font-normal leading-[1.06] text-ink lg:text-[2.25rem]"
+            >
+              {lead.headline}
+            </h2>
+            <p className="mt-1 font-display text-xs italic text-ink-soft">
+              {today
+                ? 'Today’s limited print is archived · next edition at midnight'
+                : 'One shared five-letter word · disappears at midnight'}
+            </p>
             {today && (
-              <span
-                className={cn(
-                  'stamp daily-stamp flex-col gap-0.5 text-center leading-none',
-                  today.result === 'won' ? 'text-kelly' : 'text-tomato'
-                )}
-              >
-                <span className="text-[0.72rem] font-black uppercase tracking-[0.06em]">
-                  {today.result === 'won' ? 'Solved' : 'Missed'}
+              <div className="mt-2 flex justify-center">
+                <span
+                  className={cn(
+                    'stamp daily-stamp inline-flex items-center gap-1.5 text-[0.7rem] font-black uppercase tracking-[0.08em]',
+                    today.result === 'won' ? 'text-kelly' : 'text-tomato'
+                  )}
+                >
+                  <span>{today.result === 'won' ? 'Solved' : 'Missed'}</span>
+                  {today.result === 'won' && today.guesses != null && (
+                    <span className="numeral border-l border-current/35 pl-1.5 italic">
+                      {today.guesses}/6
+                    </span>
+                  )}
                 </span>
-                {today.result === 'won' && today.guesses != null && (
-                  <span className="numeral w-full border-t border-current/35 pt-0.5 text-[0.66rem] font-extrabold italic">
-                    in {today.guesses}
-                  </span>
-                )}
-              </span>
+              </div>
             )}
           </div>
-          <div className="daily-rule relative" aria-hidden />
 
-          <h2
-            id="daily-heading"
-            className="relative mt-2.5 font-display text-[clamp(1.9rem,6vw,2.45rem)] font-extrabold leading-[1.02] tracking-[-0.015em] [font-variation-settings:'SOFT'_50,'opsz'_144] lg:text-[2.15rem] short:mt-2 short:text-[1.85rem]"
-          >
-            {lead.headline}
-          </h2>
+          {/* Unplayed collector's 5-letter sealed press strip */}
+          {!today && (
+            <div className="mt-3 flex flex-col items-center gap-1.5 short:mt-2.5" aria-hidden>
+              <div className="flex items-center justify-center gap-1.5">
+                {['✦', '·', '?', '·', '✦'].map((glyph, idx) => (
+                  <span
+                    key={idx}
+                    className={cn(
+                      'grid h-8 w-8 place-items-center rounded-md border-[1.5px] font-display text-sm font-black shadow-[1.5px_1.5px_0_var(--shadow-ink)]',
+                      idx === 2
+                        ? 'border-ink bg-sun text-on-sun'
+                        : 'border-ink/45 bg-paper text-ink-soft/75'
+                    )}
+                  >
+                    {glyph}
+                  </span>
+                ))}
+              </div>
+              <span className="text-[0.6rem] font-extrabold uppercase tracking-[0.16em] text-ink-soft">
+                5 letters · 6 tries · 1 press per day
+              </span>
+            </div>
+          )}
 
-          <WeekStrip history={history} todayKey={dailyDate} className="relative mt-3.5 short:mt-2.5" />
+          {/* 7-day printed archive bay */}
+          <div className="mt-3 border-t border-dashed border-ink/20 pt-2.5 short:mt-2.5 short:pt-2">
+            <WeekStrip history={history} todayKey={dailyDate} className="relative" />
+          </div>
 
           <div className="relative mt-3 border-t border-dashed border-ink/20 pt-2.5 short:mt-2.5 short:pt-2">
             <StreakLine
@@ -406,11 +382,6 @@ export function FrontPageDeck({
               </span>
             )}
           </button>
-          {today && (
-            <p className="relative mt-2 text-center text-[0.7rem] font-semibold text-ink-soft">
-              Done for today · next edition at midnight
-            </p>
-          )}
         </div>
       ) : (
         <LiveEventCard

@@ -279,8 +279,11 @@ export function DailyNewspaperModal({
           <div className="paper-under" style={{ clipPath: TORN }} aria-hidden />
           <div ref={paperRef} className="paper-vintage relative px-5 pb-6 pt-6 sm:px-6" style={{ clipPath: TORN }}>
             <div className="rule-thick" />
-            <div className="flex items-center gap-3 py-1 pr-11 text-[0.72rem] text-ink-soft">
-              <span className="font-display italic">No. {edition}</span>
+            <div className="flex items-center justify-between gap-2 py-1.5 pr-11 text-[0.7rem] font-bold uppercase tracking-[0.1em] text-ink-soft">
+              <span className="font-display text-xs font-black italic normal-case tracking-normal text-ink">No. {edition}</span>
+              <span className="rounded-full border border-ink/30 bg-sun/45 px-2 py-0.5 text-[0.58rem] font-black tracking-[0.12em] text-ink">
+                Today only
+              </span>
               <span>{dateline}</span>
             </div>
             <DialogTitle className="masthead ink-bleed text-center font-masthead text-[clamp(2.6rem,12vw,3.4rem)] font-normal">
@@ -382,31 +385,46 @@ export function DailyNewspaperModal({
                 <p className="mt-4 text-center text-[0.7rem] text-ink-soft">WordMates, @{profile?.username || user?.displayName || 'reader'}</p>
               </>
             ) : (
-              <>
+              <div className="text-center">
+                <p className="mt-4 text-[0.65rem] font-black uppercase tracking-[0.18em] text-pink">
+                  {inProgress ? 'Edition in progress' : 'Limited Daily Print'}
+                </p>
                 <h2
-                  className="ink-bleed mt-5 font-display text-[2.2rem] font-extrabold leading-[1.02] animate-press-in"
+                  className="ink-bleed mt-1.5 font-display text-[2.05rem] font-extrabold leading-[1.04] animate-press-in"
                   style={{ '--d': '620ms' } as CSSProperties}
                 >
-                  {inProgress ? `${savedGuesses!.length} of 6 used` : 'Not played yet'}
+                  {inProgress ? `${savedGuesses!.length} of 6 tries used` : 'Today’s Word Awaits'}
                 </h2>
-                <DialogDescription className="mt-2 text-[0.95rem] text-ink-soft">
-                  {streak > 0 ? `${streak}-day streak` : 'No streak yet'}
+                <DialogDescription className="mx-auto mt-1.5 max-w-[19rem] font-display text-[0.9rem] italic text-ink-soft">
+                  {streak > 0
+                    ? `${streak}-day print streak on the line · shared worldwide`
+                    : 'One shared five-letter word for every reader — disappears at midnight.'}
                 </DialogDescription>
-                <div className="mt-6 flex justify-center gap-1.5" aria-hidden>
-                  {dailyWord.split('').map((_, i) => (
+                <div className="mt-5 flex justify-center gap-2" aria-hidden>
+                  {['✦', '·', '?', '·', '✦'].map((glyph, i) => (
                     <div
                       key={i}
                       className="ink-stamp"
-                      style={{ '--d': `${800 + i * 110}ms`, transform: 'none' } as CSSProperties}
+                      style={{ '--d': `${780 + i * 95}ms`, transform: 'none' } as CSSProperties}
                     >
-                      <div className="tile w-12 rotate-[10deg] text-2xl" data-filled="true">
-                        {i === 2 ? '?' : ''}
+                      <div
+                        className={cn(
+                          'tile w-11 text-xl',
+                          i === 2
+                            ? '!border-ink !bg-sun !text-on-sun shadow-[2px_2px_0_var(--shadow-ink)]'
+                            : 'opacity-90'
+                        )}
+                        data-filled="true"
+                      >
+                        {glyph}
                       </div>
                     </div>
                   ))}
                 </div>
-                <div className="h-2" />
-              </>
+                <p className="mt-4 border-t border-dashed border-ink/25 pt-2.5 text-[0.66rem] font-extrabold uppercase tracking-[0.14em] text-ink-soft">
+                  5 letters · 6 tries · 1 edition per day
+                </p>
+              </div>
             )}
           </div>
 
@@ -423,7 +441,7 @@ export function DailyNewspaperModal({
               </button>
             ) : (
               <button type="button" onClick={play} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
-                {inProgress ? 'Continue' : 'Play'} <ArrowRight className="h-4 w-4" />
+                {inProgress ? 'Continue edition' : `Unseal No. ${edition}`} <ArrowRight className="h-4 w-4" />
               </button>
             )}
             <div className="flex items-center justify-between gap-3 text-sm">

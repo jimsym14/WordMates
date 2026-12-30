@@ -471,4 +471,23 @@ function countSvgCommands(d: string): number {
   console.log(`PASS Word Search: ${WORD_SEARCH_THEMES.length} themes, deterministic quick/classic/mega + daily + 8-way snap`);
 }
 
-console.log('\nALL 7 VERIFICATION SUITES PASSED!');
+// ── 8. PLAY DICTIONARY (3–8 letter Trail/Rack/Splice/Hot Type) ─────────────
+{
+  const fs = require('fs') as typeof import('fs');
+  const path = require('path') as typeof import('path');
+  const dictPath = path.join(process.cwd(), 'public', 'words', 'play.txt');
+  const words = new Set(fs.readFileSync(dictPath, 'utf8').split('\n').filter(Boolean));
+  const mustHave = [
+    'sweeter', 'sweetest', 'fastest', 'tallest', 'smallest', 'brighter', 'smarter', 'stronger',
+    'dropped', 'planned', 'skipped', 'grabbed', 'hitting', 'planning', 'funnier', 'heavier', 'prettier',
+  ];
+  for (const w of mustHave) {
+    assert.ok(words.has(w), `Expected everyday inflection "${w}" in public/words/play.txt`);
+  }
+  for (const bad of ['chairest', 'bookest', 'thusest', 'tableest']) {
+    assert.ok(!words.has(bad), `Unexpected bogus inflection "${bad}" in public/words/play.txt`);
+  }
+  console.log(`PASS Play Dictionary: ${words.size} words, comparatives/superlatives & CVC inflections verified`);
+}
+
+console.log('\nALL 8 VERIFICATION SUITES PASSED!');

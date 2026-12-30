@@ -469,7 +469,7 @@ export function ArcadeFloor({
       {recentGames.length > 0 && !isSearchingOrFiltered && (
         <div className="flex flex-wrap items-center gap-2">
           <span className="kicker text-[0.7rem]">Jump back in</span>
-          <div className="scrollbar-none flex gap-2 overflow-x-auto pb-0.5">
+          <div className="scrollbar-none -my-1 flex gap-2 overflow-x-auto px-0.5 py-1.5">
             {recentGames.map((g) => {
               const Icon = CATALOG_ICONS[g.id];
               return (

@@ -483,7 +483,7 @@ function Styles() {
       )}
 
       {room === 'market' && slot !== 'events' && (
-        <div className="-mx-4 mt-3 flex touch-pan-x flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-4 scrollbar-none sm:mx-0 sm:px-0" role="radiogroup" aria-label="Show">
+        <div className="-mx-4 mt-2.5 flex touch-pan-x flex-nowrap gap-1.5 overflow-x-auto overflow-y-hidden px-4 py-1.5 scrollbar-none sm:mx-0 sm:px-0" role="radiogroup" aria-label="Show">
           {FILTERS.map((f) => (
             <button
               key={f.id}

@@ -1691,7 +1691,7 @@ export default function LobbyBrowserPage() {
               aria-label="Search by host"
             />
           </div>
-          <div className="-mx-4 flex flex-1 touch-pan-x gap-1 overflow-x-auto overflow-y-hidden px-4 scrollbar-none sm:mx-0 sm:justify-end sm:px-0">
+          <div className="-mx-4 -my-1 flex flex-1 touch-pan-x gap-1 overflow-x-auto overflow-y-hidden px-4 py-1.5 scrollbar-none sm:mx-0 sm:justify-end sm:px-0">
             {chip('All', 'multiplayer' as typeof modeFilter, modeFilter, setModeFilter)}
             {chip('Versus', 'pvp' as typeof modeFilter, modeFilter, setModeFilter)}
             {chip('Co-op', 'co-op' as typeof modeFilter, modeFilter, setModeFilter)}

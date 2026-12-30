@@ -484,7 +484,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                   aria-selected={active}
                   onClick={() => switchView(id)}
                   className={cn(
-                    'relative z-10 flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.68rem] font-black leading-none transition-colors sm:h-9 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-[0.8rem]',
+                    'relative z-10 flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl px-1 text-[0.62rem] font-black leading-none tracking-tight transition-colors sm:h-9 sm:flex-row sm:gap-1.5 sm:px-3 sm:text-[0.8rem] sm:tracking-normal',
                     active ? meta.activeText : 'text-ink hover:text-ink/75'
                   )}
                 >
@@ -639,7 +639,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                 {recentOtherEditionGames.length > 0 && (
                   <div className="mt-4 flex flex-wrap items-center gap-2">
                     <span className="kicker text-[0.68rem]">Jump back in</span>
-                    <div className="scrollbar-none flex gap-2 overflow-x-auto pb-0.5">
+                    <div className="scrollbar-none -my-1 flex gap-2 overflow-x-auto px-0.5 py-1.5">
                       {recentOtherEditionGames.map((g) => {
                         const Icon = CATALOG_ICONS[g.id];
                         return (

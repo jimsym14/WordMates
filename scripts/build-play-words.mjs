@@ -5,6 +5,7 @@
  * Run: node scripts/build-play-words.mjs
  */
 import fs from 'fs';
+import { execFileSync } from 'child_process';
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
 
@@ -43,6 +44,74 @@ for (const w of web) {
   add(plural(w));
   if (w.length <= 6) { add(ing(w)); add(ed(w)); }
 }
+
+// Recover missing regular comparatives (-er/-ier), superlatives (-est/-iest),
+// and CVC-doubled inflections (-er/-est/-ed/-ing, e.g. sweeter, sweetest, fastest,
+// dropped, planned, grabbed, hitting, funnier, prettiest) verified via macOS NSSpellChecker
+// so zero non-words slip in.
+const CVC_DOUBLE = /^[bcdfghjklmnpqrstvwxz]{1,3}[aeiou][bdgklmnprtz]$/;
+const inflectCandidates = new Set();
+const candidateBases = new Set([...v[4], ...v[5], ...v[6]]);
+for (const w of web) if (w.length >= 3 && w.length <= 6) candidateBases.add(w);
+
+for (const w of candidateBases) {
+  if (w.length < 3 || w.length > 6) continue;
+  const forms = [];
+  if (w.endsWith('e')) {
+    forms.push(w + 'r', w + 'st');
+  } else if (/[^aeiou]y$/.test(w)) {
+    const stem = w.slice(0, -1);
+    forms.push(stem + 'ier', stem + 'iest');
+  } else {
+    forms.push(w + 'er', w + 'est');
+    if (w.length <= 5 && CVC_DOUBLE.test(w)) {
+      const doubled = w + w[w.length - 1];
+      forms.push(doubled + 'er', doubled + 'est', doubled + 'ed', doubled + 'ing');
+    }
+  }
+  for (const f of forms) {
+    if (f.length >= 4 && f.length <= 8 && !out.has(f)) inflectCandidates.add(f);
+  }
+}
+
+if (process.platform === 'darwin' && inflectCandidates.size > 0) {
+  const list = [...inflectCandidates];
+  const jxa = `
+ObjC.import("AppKit");
+ObjC.import("Foundation");
+const checker = $.NSSpellChecker.sharedSpellChecker;
+const lang = $("en_US");
+const stdin = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
+const raw = ObjC.unwrap($.NSString.alloc.initWithDataEncoding(stdin, $.NSUTF8StringEncoding));
+const words = raw.split("\\n").filter(Boolean);
+const ok = [];
+for (let i = 0; i < words.length; i++) {
+  const w = words[i];
+  const r = checker.checkSpellingOfStringStartingAtLanguageWrapInSpellDocumentWithTagWordCount($(w), 0, lang, false, 0, null);
+  if (r.location > 100000) ok.push(w);
+}
+ok.join("\\n");
+`;
+  let addedInflections = 0;
+  const CHUNK = 8000;
+  for (let i = 0; i < list.length; i += CHUNK) {
+    const slice = list.slice(i, i + CHUNK).join('\n');
+    const verified = execFileSync('osascript', ['-l', 'JavaScript', '-e', jxa], {
+      input: slice,
+      encoding: 'utf8',
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    for (const w of verified.split('\n')) {
+      const t = w.trim();
+      if (t.length >= 4 && t.length <= 8 && /^[a-z]+$/.test(t)) {
+        out.add(t);
+        addedInflections++;
+      }
+    }
+  }
+  console.log(`NSSpellChecker verified ${addedInflections} / ${list.length} candidate inflections`);
+}
+
 const words = [...out].filter((w) => w.length >= 3 && w.length <= 8).sort();
 fs.writeFileSync(new URL('../public/words/play.txt', import.meta.url), words.join('\n'));
 const by = {};

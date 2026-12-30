@@ -141,26 +141,40 @@ export function VerdictChip({ chip }: { chip: Chip[] }) {
   );
 }
 
-/** Words found so far, longest first, with a count per length. */
+/** Words found so far, longest first, with clean print-chip alignment & tier accents. */
 export function FoundList({ words, team, className }: { words: string[]; team?: string[]; className?: string }) {
   const all = [...words.map((w) => ({ w, mine: true })), ...(team ?? []).filter((w) => !words.includes(w)).map((w) => ({ w, mine: false }))];
   all.sort((a, b) => b.w.length - a.w.length || a.w.localeCompare(b.w));
   if (!all.length) return <p className={cn('text-center text-sm text-ink-soft', className)}>No words yet</p>;
   return (
-    <ul className={cn('flex flex-wrap justify-center gap-1.5', className)} aria-label="Words found">
-      {all.map(({ w, mine }) => (
-        <li
-          key={w}
-          className={cn(
-            'rounded border-[1.5px] px-1.5 py-0.5 text-[0.8rem] font-bold uppercase tracking-wide animate-press-in',
-            mine ? 'border-ink bg-card' : 'border-dashed border-cobalt text-cobalt'
-          )}
-          title={mine ? undefined : 'Found by your partner'}
-        >
-          {w}
-        </li>
-      ))}
-    </ul>
+    <div className={cn('w-full max-w-[23.5rem] rounded-2xl border-[1.5px] border-ink/15 bg-card/70 px-3 py-2.5', className)}>
+      <div className="mb-2 flex items-center justify-between gap-2 text-[0.66rem] font-black uppercase tracking-[0.12em] text-ink-soft">
+        <span>Words found</span>
+        <span className="numeral rounded-full border border-ink/20 bg-paper px-2 py-0.5 text-[0.65rem] font-black text-ink">
+          {all.length}
+        </span>
+      </div>
+      <ul className="flex flex-wrap gap-1.5" aria-label="Words found">
+        {all.map(({ w, mine }) => (
+          <li
+            key={w}
+            className={cn(
+              'rounded-lg border-[1.5px] px-2.5 py-1 text-xs font-extrabold uppercase tracking-wider animate-press-in',
+              mine
+                ? w.length >= 6
+                  ? 'border-ink bg-sun/35 text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                  : w.length === 5
+                    ? 'border-ink bg-kelly/20 text-ink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                    : 'border-ink/80 bg-paper text-ink shadow-[1px_1px_0_var(--shadow-ink)]'
+                : 'border-dashed border-cobalt bg-cobalt/10 text-cobalt'
+            )}
+            title={mine ? undefined : 'Found by your partner'}
+          >
+            {w}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

@@ -58,16 +58,22 @@ export function WordSearchBoard({
   topSlot?: React.ReactNode;
 }) {
   const { playCue, playSound, triggerHaptic } = useSound();
-  const gridRef = useRef<HTMLDivElement>(null);
+  const innerGridRef = useRef<HTMLDivElement>(null);
   const activePointerRef = useRef<number | null>(null);
   const startCellRef = useRef<number | null>(null);
   const didDragRef = useRef(false);
+  const selectedRef = useRef<number[]>([]);
 
   const [selected, setSelected] = useState<number[]>([]);
   const [tapAnchor, setTapAnchor] = useState<number | null>(null);
   const [hintCell, setHintCell] = useState<number | null>(null);
   const [pulseWord, setPulseWord] = useState<string | null>(null);
   const [flashMsg, setFlashMsg] = useState<{ text: string; tone: 'good' | 'miss' } | null>(null);
+
+  const syncSelected = useCallback((next: number[]) => {
+    selectedRef.current = next;
+    setSelected(next);
+  }, []);
 
   const foundSet = useMemo(() => new Set(foundWords), [foundWords]);
   const partnerSet = useMemo(() => new Set(partnerWords), [partnerWords]);
@@ -90,15 +96,69 @@ export function WordSearchBoard({
 
   const cellAtPoint = useCallback(
     (x: number, y: number): number | null => {
-      const rect = gridRef.current?.getBoundingClientRect();
-      if (!rect) return null;
-      const pad = 6;
-      const relX = (x - rect.left - pad) / (rect.width - pad * 2);
-      const relY = (y - rect.top - pad) / (rect.height - pad * 2);
-      if (relX < -0.02 || relX > 1.02 || relY < -0.02 || relY > 1.02) return null;
+      const rect = innerGridRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+      const relX = (x - rect.left) / rect.width;
+      const relY = (y - rect.top) / rect.height;
+      if (relX < -0.06 || relX > 1.06 || relY < -0.06 || relY > 1.06) return null;
       const c = Math.max(0, Math.min(puzzle.cols - 1, Math.floor(relX * puzzle.cols)));
       const r = Math.max(0, Math.min(puzzle.rows - 1, Math.floor(relY * puzzle.rows)));
       return r * puzzle.cols + c;
+    },
+    [puzzle.cols, puzzle.rows]
+  );
+
+  /**
+   * Continuous pixel-angle 8-way ray projection from `startIdx` center toward `(x, y)`.
+   * Snaps smoothly to the nearest 45° octant and projects distance along that exact
+   * direction vector so diagonal and straight drags never jitter or skip the last letter.
+   */
+  const rayFromPoint = useCallback(
+    (startIdx: number, x: number, y: number): number[] => {
+      const rect = innerGridRef.current?.getBoundingClientRect();
+      if (!rect || rect.width <= 0 || rect.height <= 0) return [startIdx];
+
+      const cellW = rect.width / puzzle.cols;
+      const cellH = rect.height / puzzle.rows;
+      const sr = Math.floor(startIdx / puzzle.cols);
+      const sc = startIdx % puzzle.cols;
+      const sx = rect.left + (sc + 0.5) * cellW;
+      const sy = rect.top + (sr + 0.5) * cellH;
+
+      const dx = x - sx;
+      const dy = y - sy;
+      const dist = Math.hypot(dx, dy);
+      if (dist < Math.min(cellW, cellH) * 0.35) return [startIdx];
+
+      // Snap angle to the closest of the 8 compass directions (45° octants)
+      const octant = ((Math.round(Math.atan2(dy, dx) / (Math.PI / 4)) % 8) + 8) % 8;
+      const OCTANT_DIRS: readonly [number, number][] = [
+        [0, 1],   // E
+        [1, 1],   // SE
+        [1, 0],   // S
+        [1, -1],  // SW
+        [0, -1],  // W
+        [-1, -1], // NW
+        [-1, 0],  // N
+        [-1, 1],  // NE
+      ];
+      const [dr, dc] = OCTANT_DIRS[octant];
+
+      // Unit pixel vector along the chosen grid step (dc * cellW, dr * cellH)
+      const stepPxX = dc * cellW;
+      const stepPxY = dr * cellH;
+      const stepLenSq = stepPxX * stepPxX + stepPxY * stepPxY;
+      const projected = (dx * stepPxX + dy * stepPxY) / stepLenSq;
+      const steps = Math.max(0, Math.round(projected));
+
+      const cells: number[] = [];
+      for (let k = 0; k <= steps; k++) {
+        const r = sr + dr * k;
+        const c = sc + dc * k;
+        if (r < 0 || r >= puzzle.rows || c < 0 || c >= puzzle.cols) break;
+        cells.push(r * puzzle.cols + c);
+      }
+      return cells.length ? cells : [startIdx];
     },
     [puzzle.cols, puzzle.rows]
   );
@@ -138,7 +198,7 @@ export function WordSearchBoard({
       activePointerRef.current = null;
       startCellRef.current = null;
       didDragRef.current = false;
-      setSelected([]);
+      syncSelected([]);
     };
     const onVis = () => {
       if (document.visibilityState === 'hidden') cancelDrag();
@@ -149,7 +209,7 @@ export function WordSearchBoard({
       window.removeEventListener('blur', cancelDrag);
       document.removeEventListener('visibilitychange', onVis);
     };
-  }, []);
+  }, [syncSelected]);
 
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button === 2) return;
@@ -164,20 +224,20 @@ export function WordSearchBoard({
     activePointerRef.current = e.pointerId;
     startCellRef.current = cell;
     didDragRef.current = false;
-    setSelected([cell]);
+    syncSelected([cell]);
     playCue({ kind: 'type', index: 0 });
   };
 
   const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (activePointerRef.current !== e.pointerId || startCellRef.current === null) return;
-    const cell = cellAtPoint(e.clientX, e.clientY);
-    if (cell === null) return;
-    if (cell !== startCellRef.current) didDragRef.current = true;
-    const ray = snapLineCells(puzzle.cols, puzzle.rows, startCellRef.current, cell);
-    setSelected((prev) => {
+    e.preventDefault();
+    const ray = rayFromPoint(startCellRef.current, e.clientX, e.clientY);
+    if (ray.length >= 2) didDragRef.current = true;
+    const prev = selectedRef.current;
+    if (prev.length !== ray.length || prev[prev.length - 1] !== ray[ray.length - 1]) {
       if (prev.length !== ray.length) triggerHaptic('light');
-      return ray;
-    });
+      syncSelected(ray);
+    }
   };
 
   const onPointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -188,16 +248,24 @@ export function WordSearchBoard({
       /* ignore */
     }
     const start = startCellRef.current;
-    const wasDrag = didDragRef.current;
-    const ray = selected;
+    const finalRay =
+      start !== null && e.type !== 'pointercancel'
+        ? rayFromPoint(start, e.clientX, e.clientY)
+        : selectedRef.current;
+    const wasDrag = didDragRef.current || finalRay.length >= 2;
     activePointerRef.current = null;
     startCellRef.current = null;
     didDragRef.current = false;
 
-    if (wasDrag && ray.length >= 2) {
+    if (e.type === 'pointercancel') {
+      syncSelected([]);
+      return;
+    }
+
+    if (wasDrag && finalRay.length >= 2) {
       setTapAnchor(null);
-      setSelected([]);
-      commitCells(ray);
+      syncSelected([]);
+      commitCells(finalRay);
       return;
     }
 
@@ -205,18 +273,18 @@ export function WordSearchBoard({
     if (start !== null) {
       if (tapAnchor === null) {
         setTapAnchor(start);
-        setSelected([start]);
+        syncSelected([start]);
       } else if (tapAnchor === start) {
         setTapAnchor(null);
-        setSelected([]);
+        syncSelected([]);
       } else {
         const line = snapLineCells(puzzle.cols, puzzle.rows, tapAnchor, start);
         setTapAnchor(null);
-        setSelected([]);
+        syncSelected([]);
         commitCells(line);
       }
     } else {
-      setSelected([]);
+      syncSelected([]);
     }
   };
 
@@ -235,7 +303,7 @@ export function WordSearchBoard({
 
   const previewText = selected.map((i) => puzzle.grid[i] ?? '').join('');
   const allComplete = allFoundSet.size >= puzzle.words.length;
-  const strokeUnit = puzzle.cols >= 12 ? 6.6 : puzzle.cols >= 10 ? 7.8 : 9.4;
+  const strokeUnit = puzzle.cols >= 12 ? 6.2 : puzzle.cols >= 10 ? 7.2 : 8.6;
 
   const dragCoords =
     selected.length >= 1
@@ -246,13 +314,13 @@ export function WordSearchBoard({
       : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3 lg:flex-row lg:items-start lg:justify-center lg:gap-5">
+    <div className="mx-auto flex w-full max-w-4xl flex-col gap-3.5 lg:flex-row lg:items-start lg:justify-center lg:gap-5">
       {/* Left / Top: Grid */}
-      <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+      <div className="flex min-w-0 flex-1 flex-col items-center gap-2.5">
         {topSlot}
 
         {/* Live selection preview pill */}
-        <div className="flex h-9 w-full max-w-[26rem] items-center justify-between gap-2">
+        <div className="flex h-9 w-full max-w-[27rem] items-center justify-between gap-2">
           <div className="min-w-0 flex-1">
             {flashMsg ? (
               <span
@@ -265,7 +333,7 @@ export function WordSearchBoard({
                 {flashMsg.text}
               </span>
             ) : previewText ? (
-              <span className="inline-flex items-center rounded-full border-2 border-ink bg-cobalt px-3 py-0.5 font-display text-sm font-black uppercase tracking-widest text-on-cobalt shadow-print-sm">
+              <span className="inline-flex items-center rounded-full border-2 border-ink bg-cobalt px-3 py-0.5 font-sans text-sm font-black uppercase tracking-[0.14em] text-on-cobalt shadow-print-sm">
                 {previewText}
               </span>
             ) : (
@@ -290,92 +358,110 @@ export function WordSearchBoard({
 
         {/* The Magazine Word Search Grid */}
         <div
-          ref={gridRef}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
           onPointerCancel={onPointerUp}
-          className="board-paper relative aspect-square w-full max-w-[min(92vw,26rem)] touch-none select-none overflow-hidden rounded-2xl border-2 border-ink bg-paper p-1.5 shadow-print [-webkit-touch-callout:none]"
+          className="board-paper relative aspect-square w-full max-w-[min(92vw,27rem)] touch-none select-none overflow-hidden rounded-2xl border-2 border-ink bg-paper p-3 shadow-print sm:p-4 [-webkit-touch-callout:none]"
           role="grid"
           aria-label={`Word search grid: ${puzzle.themeTitle}`}
         >
-          {/* SVG Highlighter Capsule Layer */}
-          <svg
-            viewBox="0 0 100 100"
-            className="pointer-events-none absolute inset-1.5 h-[calc(100%-0.75rem)] w-[calc(100%-0.75rem)]"
-            preserveAspectRatio="none"
-            aria-hidden
-          >
-            {/* Found word permanent Riso highlighter marks */}
-            {puzzle.words.map((word, wIdx) => {
-              const p = placementByWord.get(word);
-              if (!p) return null;
-              const isMine = foundSet.has(word);
-              const isPartner = !isMine && partnerSet.has(word);
-              if (!isMine && !isPartner) return null;
-              const a = cellCenter(p.cells[0]);
-              const b = cellCenter(p.cells[p.cells.length - 1]);
-              const pulsing = pulseWord === word;
-              return (
-                <line
-                  key={word}
-                  x1={a[0]}
-                  y1={a[1]}
-                  x2={b[0]}
-                  y2={b[1]}
-                  stroke={isPartner ? 'hsl(var(--cobalt) / 0.44)' : HIGHLIGHT_COLORS[wIdx % HIGHLIGHT_COLORS.length]}
-                  strokeWidth={pulsing ? strokeUnit * 1.25 : strokeUnit}
-                  strokeLinecap="round"
-                  className={cn(pulsing && 'animate-pulse')}
-                />
-              );
-            })}
+          {/* Inner measured grid stage: SVG highlighters & letter grid share exact 0..100 coordinates */}
+          <div ref={innerGridRef} className="relative h-full w-full">
+            {/* SVG Highlighter Capsule Layer */}
+            <svg
+              viewBox="0 0 100 100"
+              className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+              preserveAspectRatio="none"
+              aria-hidden
+            >
+              {/* Found word permanent Riso highlighter marks */}
+              {puzzle.words.map((word, wIdx) => {
+                const p = placementByWord.get(word);
+                if (!p) return null;
+                const isMine = foundSet.has(word);
+                const isPartner = !isMine && partnerSet.has(word);
+                if (!isMine && !isPartner) return null;
+                const a = cellCenter(p.cells[0]);
+                const b = cellCenter(p.cells[p.cells.length - 1]);
+                const pulsing = pulseWord === word;
+                return (
+                  <line
+                    key={word}
+                    x1={a[0]}
+                    y1={a[1]}
+                    x2={b[0]}
+                    y2={b[1]}
+                    stroke={isPartner ? 'hsl(var(--cobalt) / 0.44)' : HIGHLIGHT_COLORS[wIdx % HIGHLIGHT_COLORS.length]}
+                    strokeWidth={pulsing ? strokeUnit * 1.24 : strokeUnit}
+                    strokeLinecap="round"
+                    className={cn(pulsing && 'animate-pulse')}
+                  />
+                );
+              })}
 
-            {/* Neutral Cobalt live drag beam (zero spoiler before release!) */}
-            {dragCoords && (
-              <line
-                x1={dragCoords.a[0]}
-                y1={dragCoords.a[1]}
-                x2={dragCoords.b[0]}
-                y2={dragCoords.b[1]}
-                stroke="hsl(var(--cobalt) / 0.42)"
-                strokeWidth={strokeUnit * 1.05}
-                strokeLinecap="round"
-              />
-            )}
-          </svg>
+              {/* Crisp double-layered Riso live drag beam (neutral cobalt, zero spoilers before release) */}
+              {dragCoords && (
+                <>
+                  <line
+                    x1={dragCoords.a[0]}
+                    y1={dragCoords.a[1]}
+                    x2={dragCoords.b[0]}
+                    y2={dragCoords.b[1]}
+                    stroke="hsl(var(--ink) / 0.22)"
+                    strokeWidth={strokeUnit * 1.18}
+                    strokeLinecap="round"
+                  />
+                  <line
+                    x1={dragCoords.a[0]}
+                    y1={dragCoords.a[1]}
+                    x2={dragCoords.b[0]}
+                    y2={dragCoords.b[1]}
+                    stroke="hsl(var(--cobalt) / 0.48)"
+                    strokeWidth={strokeUnit * 1.02}
+                    strokeLinecap="round"
+                  />
+                </>
+              )}
+            </svg>
 
-          {/* Crisp uppercase letter cells */}
-          <div
-            className="relative z-10 grid h-full w-full"
-            style={{
-              gridTemplateColumns: `repeat(${puzzle.cols}, minmax(0, 1fr))`,
-              gridTemplateRows: `repeat(${puzzle.rows}, minmax(0, 1fr))`,
-            }}
-          >
-            {puzzle.grid.map((ch, idx) => {
-              const isHint = hintCell === idx;
-              const isSel = selected.includes(idx);
-              const isAnchor = tapAnchor === idx;
-              return (
-                <div
-                  key={idx}
-                  role="gridcell"
-                  className={cn(
-                    'grid place-items-center font-display font-black uppercase leading-none text-ink',
-                    puzzle.cols >= 12
-                      ? 'text-[clamp(0.78rem,3.3vw,1.1rem)]'
-                      : puzzle.cols >= 10
-                        ? 'text-[clamp(0.95rem,4vw,1.28rem)]'
-                        : 'text-[clamp(1.1rem,4.8vw,1.45rem)]',
-                    isHint && 'rounded-full ring-2 ring-sun ring-offset-1 ring-offset-paper bg-sun/35 animate-pulse',
-                    (isSel || isAnchor) && 'scale-105'
-                  )}
-                >
-                  {ch}
-                </div>
-              );
-            })}
+            {/* Uniform-width geometric uppercase letter cells with clean optical spacing */}
+            <div
+              className="relative z-10 grid h-full w-full"
+              style={{
+                gridTemplateColumns: `repeat(${puzzle.cols}, minmax(0, 1fr))`,
+                gridTemplateRows: `repeat(${puzzle.rows}, minmax(0, 1fr))`,
+              }}
+            >
+              {puzzle.grid.map((ch, idx) => {
+                const isHint = hintCell === idx;
+                const isSel = selected.includes(idx);
+                const isAnchor = tapAnchor === idx;
+                return (
+                  <div
+                    key={idx}
+                    role="gridcell"
+                    className="grid place-items-center p-[2px]"
+                  >
+                    <span
+                      className={cn(
+                        'grid h-full w-full place-items-center rounded-full font-sans font-extrabold uppercase leading-none text-ink transition-transform duration-75',
+                        puzzle.cols >= 12
+                          ? 'text-[clamp(0.76rem,3.05vw,1.02rem)]'
+                          : puzzle.cols >= 10
+                            ? 'text-[clamp(0.92rem,3.75vw,1.22rem)]'
+                            : 'text-[clamp(1.08rem,4.5vw,1.42rem)]',
+                        isHint && 'bg-sun/45 ring-2 ring-sun animate-pulse',
+                        isAnchor && 'bg-cobalt/20 ring-2 ring-cobalt',
+                        (isSel || isAnchor) && 'scale-110 font-black'
+                      )}
+                    >
+                      {ch}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
         </div>
       </div>

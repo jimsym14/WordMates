@@ -95,12 +95,12 @@ export function GameBanner({
       className={cn(
         // Pinned to the top while the page scrolls, painted edge to edge behind
         // the padded column so nothing shows through at the sides.
-        'sticky top-0 z-30 shrink-0 bg-paper/95 px-3 pt-[max(env(safe-area-inset-top),0.6rem)] backdrop-blur-md',
+        'sticky top-0 z-30 shrink-0 bg-paper/95 px-3 pt-[max(env(safe-area-inset-top),0.85rem)] pb-1 backdrop-blur-md',
         'shadow-[0_0_0_100vmax_hsl(var(--paper)/0.95)] [clip-path:inset(0_-100vmax)]',
         className
       )}
     >
-      <div className="flex h-10 items-center gap-1.5">
+      <div className="flex h-11 items-center gap-1.5">
         <button
           type="button"
           onClick={onBack}
@@ -118,8 +118,8 @@ export function GameBanner({
       <div className="rule-double" />
 
       {showMeta && (
-        <div className="flex min-h-[2.15rem] items-center gap-2 pl-0.5 pt-1.5 pb-0.5">
-          <div className="scrollbar-none flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
+        <div className="flex min-h-[2.4rem] items-center gap-2 pt-1 pb-0.5">
+          <div className="scrollbar-none -mx-1 flex min-w-0 flex-1 items-center gap-2 overflow-x-auto px-1 py-1.5">
             {showLabel && (
               <span
                 className={cn(
@@ -141,14 +141,14 @@ export function GameBanner({
             {detailChips.map((chip, i) => (
               <span
                 key={`${chip}-${i}`}
-                className="inline-flex shrink-0 items-center rounded-md border-[1.5px] border-ink/25 bg-card px-2 py-0.5 text-[0.72rem] font-extrabold leading-tight text-ink"
+                className="inline-flex shrink-0 items-center rounded-full border-[1.5px] border-ink/30 bg-card px-2.5 py-0.5 text-[0.72rem] font-extrabold leading-tight text-ink"
               >
                 {chip}
               </span>
             ))}
             {watching > 0 && (
               <span
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border-[1.5px] border-ink/25 bg-card px-2 py-0.5 text-[0.72rem] font-extrabold leading-tight text-ink-soft"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink/30 bg-card px-2.5 py-0.5 text-[0.72rem] font-extrabold leading-tight text-ink-soft"
                 title="Watching"
               >
                 <Eye className="h-3 w-3" /> {watching}
@@ -174,7 +174,7 @@ export function GameBanner({
         <FaceOff a={seats[0]} b={seats[1]} together={together} />
       ) : (
         seats.length > 0 && (
-          <div className="scrollbar-none flex items-center gap-1.5 overflow-x-auto pb-2 pt-1">
+          <div className="scrollbar-none -mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-2.5 pt-1.5">
             {seats.map((p) => (
               <span
                 key={p.id}

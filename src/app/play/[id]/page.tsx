@@ -2138,20 +2138,15 @@ function Results({
 
       {!isAsks && view.game !== 'crossword' && (
         <div className="space-y-4">
-          <div className="flex justify-center">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-card px-3 py-1 text-[0.7rem] font-bold text-ink-soft">
-              <BookOpen className="h-3 w-3 text-cobalt" />
-              Tap any word for definition &amp; etymology
-            </span>
-          </div>
           <WordColumns
             left={{ name: view.style === 'coop' ? 'You' : nameOf(left), words: mine }}
             right={right ? { name: nameOf(right), words: theirs } : null}
+            solo={view.style === 'solo'}
             pointsFor={(w) => wordPoints(w.length)}
             onInspect={setInspectWord}
           />
           {missed.length > 0 && (
-            <div className="space-y-3 rounded-2xl border-2 border-ink bg-card/95 p-3.5 shadow-print-sm backdrop-blur-sm">
+            <div className="space-y-3 rounded-2xl border-2 border-ink bg-card/95 p-4 shadow-print-sm backdrop-blur-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="font-display text-lg font-black">Nobody found</p>
                 {board.kind === 'trail' && activePreviewWord && (
@@ -2267,48 +2262,172 @@ function askLine(view: PlayView, p: string | null) {
 function WordColumns({
   left,
   right,
+  solo = false,
   pointsFor = (w) => wordPoints(w.length),
   onInspect,
 }: {
   left: { name: string; words: string[] };
   right: { name: string; words: string[] } | null;
+  solo?: boolean;
   pointsFor?: (w: string) => number;
   onInspect?: (w: string) => void;
 }) {
   const both = new Set(left.words.filter((w) => right?.words.includes(w)));
-  const col = (c: { name: string; words: string[] }) => (
-    <div className="min-w-0">
-      <p className="truncate border-b-2 border-ink pb-1 font-display font-bold">{c.name}</p>
-      <ul className="mt-1.5 space-y-0.5">
-        {[...c.words]
-          .sort((a, b) => b.length - a.length || a.localeCompare(b))
-          .map((w) => (
-            <li key={w} className="flex items-center justify-between gap-1 text-sm">
-              {onInspect ? (
-                <button
-                  type="button"
-                  onClick={() => onInspect(w)}
-                  className={cn(
-                    'inline-flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-left font-bold uppercase transition-colors hover:bg-sun/30',
-                    both.has(w) && 'text-ink-soft line-through decoration-ink/30'
+  const sortWords = (list: string[]) => [...list].sort((a, b) => b.length - a.length || a.localeCompare(b));
+  const tierCls = (pts: number) =>
+    pts >= 1200
+      ? 'border-ink/40 bg-pink/15 text-pink'
+      : pts >= 800
+        ? 'border-ink/35 bg-sun/40 text-ink'
+        : pts >= 400
+          ? 'border-ink/25 bg-kelly/20 text-ink'
+          : 'border-ink/15 bg-paper-sunk text-ink-soft';
+
+  // Solo / single-column ledger: crisp framed card + balanced 2-col tile grid so words align cleanly.
+  if (!right) {
+    const sorted = sortWords(left.words);
+    return (
+      <div className="space-y-3 rounded-2xl border-2 border-ink bg-card/95 p-4 shadow-print-sm backdrop-blur-sm">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-dashed border-ink/20 pb-2.5">
+          <div className="flex min-w-0 items-center gap-2">
+            <h3 className="truncate font-display text-lg font-black leading-none">
+              {solo ? 'Words found' : left.name}
+            </h3>
+            <span className="numeral inline-flex h-5 min-w-5 items-center justify-center rounded-full border border-ink/25 bg-paper px-1.5 text-[0.68rem] font-black text-ink">
+              {sorted.length}
+            </span>
+          </div>
+          {onInspect && sorted.length > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full border border-ink/20 bg-paper px-2.5 py-0.5 text-[0.66rem] font-extrabold text-ink-soft">
+              <BookOpen className="h-3 w-3 text-cobalt" />
+              Tap any word
+            </span>
+          )}
+        </div>
+        {sorted.length === 0 ? (
+          <p className="py-3 text-center text-sm font-semibold text-ink-soft">No words found this round.</p>
+        ) : (
+          <ul className="grid grid-cols-2 gap-2">
+            {sorted.map((w) => {
+              const pts = pointsFor(w);
+              const content = (
+                <>
+                  <span className="truncate font-display text-[0.9rem] font-black uppercase tracking-wide text-ink">
+                    {w}
+                  </span>
+                  <span
+                    className={cn(
+                      'numeral shrink-0 rounded-full border px-1.5 py-0.5 text-[0.66rem] font-black leading-none',
+                      tierCls(pts)
+                    )}
+                  >
+                    +{pts}
+                  </span>
+                </>
+              );
+              return (
+                <li key={w} className="min-w-0">
+                  {onInspect ? (
+                    <button
+                      type="button"
+                      onClick={() => onInspect(w)}
+                      className="flex w-full items-center justify-between gap-2 rounded-xl border-[1.5px] border-ink/20 bg-paper px-3 py-2 text-left transition-all hover:-translate-y-px hover:border-ink hover:bg-sun/20 hover:shadow-[1.5px_1.5px_0_var(--shadow-ink)]"
+                    >
+                      {content}
+                    </button>
+                  ) : (
+                    <div className="flex w-full items-center justify-between gap-2 rounded-xl border-[1.5px] border-ink/15 bg-paper px-3 py-2">
+                      {content}
+                    </div>
                   )}
-                >
-                  <span className="truncate">{w}</span>
-                  <BookOpen className="h-2.5 w-2.5 shrink-0 opacity-45" />
-                </button>
-              ) : (
-                <span className={cn('font-bold uppercase', both.has(w) && 'text-ink-soft line-through decoration-ink/30')}>{w}</span>
-              )}
-              <span className="numeral shrink-0 text-xs text-ink-soft">{pointsFor(w)}</span>
-            </li>
-          ))}
-      </ul>
-    </div>
-  );
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    );
+  }
+
+  // Two-player / Bot split inside one crisp editorial card.
+  const col = (c: { name: string; words: string[] }, accent: 'pink' | 'cobalt') => {
+    const sorted = sortWords(c.words);
+    return (
+      <div className="min-w-0 space-y-2">
+        <div className="flex items-center justify-between gap-1.5 border-b-2 border-ink/80 pb-1.5">
+          <p className={cn('truncate font-display text-sm font-black', accent === 'pink' ? 'text-pink' : 'text-cobalt')}>
+            {c.name}
+          </p>
+          <span className="numeral shrink-0 rounded-full border border-ink/20 bg-paper px-1.5 py-0.5 text-[0.64rem] font-black text-ink">
+            {sorted.length}
+          </span>
+        </div>
+        {sorted.length === 0 ? (
+          <p className="py-2 text-xs font-semibold text-ink-soft">None</p>
+        ) : (
+          <ul className="space-y-1.5">
+            {sorted.map((w) => {
+              const dup = both.has(w);
+              const pts = pointsFor(w);
+              const inner = (
+                <>
+                  <span
+                    className={cn(
+                      'truncate font-display text-[0.82rem] font-black uppercase tracking-wide',
+                      dup ? 'text-ink-soft line-through decoration-ink/35' : 'text-ink'
+                    )}
+                  >
+                    {w}
+                  </span>
+                  <span
+                    className={cn(
+                      'numeral shrink-0 rounded-full border px-1.5 py-0.5 text-[0.62rem] font-black leading-none',
+                      dup ? 'border-ink/10 bg-paper-sunk text-ink-soft opacity-60' : tierCls(pts)
+                    )}
+                  >
+                    {pts}
+                  </span>
+                </>
+              );
+              return (
+                <li key={w} className="min-w-0">
+                  {onInspect ? (
+                    <button
+                      type="button"
+                      onClick={() => onInspect(w)}
+                      className="flex w-full items-center justify-between gap-1.5 rounded-lg border-[1.5px] border-ink/15 bg-paper px-2.5 py-1.5 text-left transition-colors hover:border-ink hover:bg-sun/20"
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div className="flex w-full items-center justify-between gap-1.5 rounded-lg border-[1.5px] border-ink/15 bg-paper px-2.5 py-1.5">
+                      {inner}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    );
+  };
+
   return (
-    <div className={cn('grid gap-5', right ? 'grid-cols-2' : 'grid-cols-1')}>
-      {col(left)}
-      {right && col(right)}
+    <div className="space-y-3 rounded-2xl border-2 border-ink bg-card/95 p-4 shadow-print-sm backdrop-blur-sm">
+      {onInspect && (left.words.length > 0 || right.words.length > 0) && (
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-display text-base font-black leading-none">Words found</h3>
+          <span className="inline-flex items-center gap-1 rounded-full border border-ink/20 bg-paper px-2.5 py-0.5 text-[0.65rem] font-extrabold text-ink-soft">
+            <BookOpen className="h-3 w-3 text-cobalt" />
+            Tap any word
+          </span>
+        </div>
+      )}
+      <div className="grid grid-cols-2 gap-3.5">
+        {col(left, 'pink')}
+        {col(right, 'cobalt')}
+      </div>
     </div>
   );
 }

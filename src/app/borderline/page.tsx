@@ -412,7 +412,7 @@ export default function BorderlinePage() {
           </div>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col gap-2">
-            <div className="scrollbar-none -mx-1 flex w-full max-w-md shrink-0 items-center gap-1.5 self-center overflow-x-auto px-1 pb-1 pt-0.5">
+            <div className="scrollbar-none -mx-1 flex w-full max-w-md shrink-0 items-center gap-1.5 self-center overflow-x-auto px-1.5 py-1.5">
               {OUTLINE_DIFFICULTIES.map((d) => (
                 <button
                   key={d.id}
