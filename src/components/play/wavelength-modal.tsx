@@ -98,8 +98,22 @@ export function WavelengthModal({ open, onClose }: { open: boolean; onClose: () 
     step === 'config' ? [{ label: 'Online Party', accent: 'sun', onClick: () => go('style', -1) }] : [];
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="sun"
           icon={<Radio className="h-6 w-6" />}
@@ -263,11 +277,7 @@ export function WavelengthModal({ open, onClose }: { open: boolean; onClose: () 
           </WizardFrame>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="sun" title="Dial In" steps={howToSteps('wavelength')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="sun" title="Dial In" steps={howToSteps('wavelength')} />
       </DialogContent>
     </Dialog>
   );

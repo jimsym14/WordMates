@@ -77,6 +77,7 @@ import {
   submitQuizAnswer,
   submitWord,
   switchPlayToBot,
+  switchPlayToSolo,
   tabooBeginTurn,
   tabooClaimHost,
   tabooEndTurn,
@@ -144,6 +145,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         break;
       case 'switch_to_bot':
         await switchPlayToBot(user, id, body.bot);
+        break;
+      case 'switch_to_solo':
+        await switchPlayToSolo(user, id);
         break;
       case 'start':
         await startPlay(user, id);

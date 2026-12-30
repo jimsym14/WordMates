@@ -931,6 +931,12 @@ function InvitePanel({
       view.players.length === 1 &&
       view.variant !== 'open'
   );
+  const canSolo = Boolean(
+    canToggle &&
+      (view.style === 'pvp' || view.style === 'coop') &&
+      view.players.length === 1 &&
+      view.variant !== 'open'
+  );
   return (
     <LobbyInviteBar
       code={view.id}
@@ -939,6 +945,7 @@ function InvitePanel({
       canToggleVisibility={canToggle}
       onToggleVisibility={canToggle ? (nextPublic) => act!('visibility', { isPublic: nextPublic }) : undefined}
       onPlayBot={canBot ? (bot) => act!('switch_to_bot', { bot }) : undefined}
+      onPlaySolo={canSolo ? () => act!('switch_to_solo') : undefined}
       botSettled={settled}
       initialInvitedUids={view.invitedUids ?? []}
       inviteTarget={{ kind: 'play', playId: view.id, gameTitle: playGameName(view.game), url }}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Handshake, Play, Search, Swords, User } from 'lucide-react';
+import { Handshake, Play, Search, Swords } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -36,7 +36,7 @@ export function WordSearchModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
+  const [style, setStyle] = useState<PlayStyle>('pvp');
   const [size, setSize] = useState<WordSearchSizeId>('classic');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -44,22 +44,15 @@ export function WordSearchModal({
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
+    setStyle('pvp');
     setErr(null);
     setInfo(false);
     setBusy(false);
     router.prefetch('/word-search');
-  }, [open, invitee, router]);
+  }, [open, router]);
 
   const launch = async () => {
-    if (busy) return;
-    if (style === 'solo') {
-      playSound('ready');
-      onClose();
-      router.push(`/word-search?tab=endless&size=${size}`);
-      return;
-    }
-    if (!userId) return;
+    if (busy || !userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
@@ -80,15 +73,28 @@ export function WordSearchModal({
     }
   };
 
-  const modes: { id: PlayStyle; label: string; Icon: typeof User }[] = [
-    { id: 'solo', label: 'Solo', Icon: User },
+  const modes: { id: PlayStyle; label: string; Icon: typeof Swords }[] = [
     { id: 'pvp', label: '1v1', Icon: Swords },
     { id: 'coop', label: 'Co-op', Icon: Handshake },
   ];
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="pink"
           icon={<Search className="h-6 w-6" />}
@@ -116,7 +122,7 @@ export function WordSearchModal({
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {modes.map(({ id, label, Icon }) => {
                 const active = style === id;
                 return (
@@ -128,7 +134,7 @@ export function WordSearchModal({
                       setStyle(id);
                     }}
                     className={cn(
-                      'flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] text-[0.68rem] font-black transition-colors',
+                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
                       active
                         ? 'border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
                         : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
@@ -177,23 +183,15 @@ export function WordSearchModal({
           <BubbleCta
             accent="pink"
             loading={busy}
-            disabled={style !== 'solo' && !userId}
+            disabled={!userId}
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launch()}
           >
-            {style === 'solo'
-              ? 'Play Word Search'
-              : style === 'coop'
-                ? 'Open Co-op Grid'
-                : 'Create 1v1 Race'}
+            {style === 'coop' ? 'Open Co-op Grid' : invitee ? `Challenge ${invitee.name}` : 'Open Word Search Lobby'}
           </BubbleCta>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="pink" title="Word Search" steps={howToSteps('wordsearch')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="pink" title="Word Search" steps={howToSteps('wordsearch')} />
       </DialogContent>
     </Dialog>
   );

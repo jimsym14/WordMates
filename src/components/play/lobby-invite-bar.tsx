@@ -25,6 +25,7 @@ export function LobbyInviteBar({
   onToggleVisibility,
   initialInvitedUids = [],
   onPlayBot,
+  onPlaySolo,
   botSettled = false,
   compact = false,
   className,
@@ -45,6 +46,8 @@ export function LobbyInviteBar({
   initialInvitedUids?: string[];
   /** Optional fallback allowing a solo host in an open lobby to close it and start vs a bot. */
   onPlayBot?: (bot: BotLevel) => Promise<unknown>;
+  /** Optional fallback allowing a solo host in an open lobby to close it and play Solo right away. */
+  onPlaySolo?: () => Promise<unknown> | void;
   /** True when the host already finished their run and converting immediately scores vs the bot. */
   botSettled?: boolean;
   /** Compact strip mode (hides the inline friend avatar row). */
@@ -293,7 +296,9 @@ export function LobbyInviteBar({
         </div>
       )}
 
-      {onPlayBot && <LobbyBotSwitch onConfirm={onPlayBot} variant="embedded" settled={botSettled} />}
+      {(onPlayBot || onPlaySolo) && (
+        <LobbyBotSwitch onConfirm={onPlayBot} onSolo={onPlaySolo} variant="embedded" settled={botSettled} />
+      )}
     </div>
   );
 }

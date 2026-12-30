@@ -129,7 +129,11 @@ export function GameHelpModal({
         'inset-0 flex flex-col justify-end bg-ink/45 backdrop-blur-[3px] animate-in fade-in-0 sm:items-center sm:justify-center sm:p-4',
         fixed ? 'fixed z-[70] sm:bg-ink/55' : 'absolute z-30'
       )}
-      onClick={onClose}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       <div
         role="dialog"
@@ -141,6 +145,7 @@ export function GameHelpModal({
           'max-sm:rounded-t-2xl max-sm:border-t-2 max-sm:shadow-[0_-4px_0_var(--shadow-ink)] max-sm:slide-in-from-bottom-8',
           'sm:max-w-[30rem] sm:rounded-2xl sm:border-2 sm:shadow-print sm:zoom-in-95 sm:fade-in-0'
         )}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}

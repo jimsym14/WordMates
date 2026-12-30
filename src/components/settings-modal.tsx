@@ -207,9 +207,29 @@ export function SettingsModal({
       ? 'Turn clock off'
       : `${turnTime}s per guess`;
 
+  const topOverlayOpen = Boolean(picker || info);
+  const closeTopOverlay = () => {
+    if (picker) setPicker(null);
+    else if (info) setInfo(false);
+  };
+
   return (
-    <Dialog open={isOpen} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={isOpen}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (topOverlayOpen) {
+          closeTopOverlay();
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={topOverlayOpen}
+        onCloseTopLayer={closeTopOverlay}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           key={night ? 'fight' : 'plain'}
           accent={accent}

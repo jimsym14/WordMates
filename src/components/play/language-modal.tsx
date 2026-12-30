@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileText, Headphones, Languages, Play, Swords, User } from 'lucide-react';
+import { FileText, Headphones, Languages, Play } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -11,7 +11,6 @@ import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import type { LanguagePresentation } from '@/lib/play/language';
 import { LANGUAGE_TIERS, type LanguageTierId } from '@/lib/play/options';
-import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -37,7 +36,6 @@ export function LanguageModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
   const [tier, setTier] = useState<LanguageTierId>('global');
   const [presentation, setPresentation] = useState<LanguagePresentation>('radio');
   const [format, setFormat] = useState<'sentences' | 'words'>('sentences');
@@ -48,30 +46,22 @@ export function LanguageModal({
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
     setErr(null);
     setInfo(false);
     setBusy(false);
     router.prefetch('/foreign-press');
-  }, [open, invitee, router]);
+  }, [open, router]);
 
   const launchPlay = async () => {
-    if (busy) return;
-    if (style === 'solo') {
-      playSound('ready');
-      onClose();
-      router.push(`/foreign-press?tab=endless&tier=${tier}&format=${format}&mode=${presentation}`);
-      return;
-    }
-    if (!userId) return;
+    if (busy || !userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'language',
-        style,
-        invitee: style === 'pvp' ? invitee?.uid : undefined,
+        style: 'pvp',
+        invitee: invitee?.uid,
         language: { tier, format, presentation, inputMode: 'type', count },
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
@@ -85,8 +75,22 @@ export function LanguageModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="pink"
           icon={<Languages className="h-6 w-6" />}
@@ -112,39 +116,6 @@ export function LanguageModal({
             }}
           />
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {(
-                [
-                  { id: 'solo', label: 'Solo', Icon: User },
-                  { id: 'pvp', label: '1v1', Icon: Swords },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                      active
-                        ? 'border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {/* Radio (Audio-First) vs Print (Casual / Muted) */}
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Desk Format</span>
@@ -165,14 +136,14 @@ export function LanguageModal({
                       setPresentation(id);
                     }}
                     className={cn(
-                      'flex items-center gap-2.5 rounded-xl border-2 border-ink px-3 py-2 text-left transition-colors',
+                      'flex min-w-0 items-center gap-2.5 overflow-hidden rounded-xl border-2 border-ink px-3 py-2 text-left transition-colors',
                       active ? 'bg-pink text-on-pink shadow-print-sm' : 'bg-card text-ink hover:bg-paper'
                     )}
                   >
                     <Icon className="h-4 w-4 shrink-0" />
                     <span className="min-w-0 leading-tight">
-                      <span className="block text-xs font-black">{label}</span>
-                      <span className="block text-[0.62rem] font-semibold opacity-80">{sub}</span>
+                      <span className="block truncate text-xs font-black">{label}</span>
+                      <span className="block truncate text-[0.62rem] font-semibold opacity-80">{sub}</span>
                     </span>
                   </button>
                 );
@@ -195,57 +166,53 @@ export function LanguageModal({
                       setTier(t.id);
                     }}
                     className={cn(
-                      'flex flex-col items-start rounded-xl border-2 border-ink px-2.5 py-2 text-left leading-tight transition-colors',
-                      active
-                        ? 'bg-pink text-on-pink shadow-print-sm'
-                        : 'bg-card text-ink hover:bg-paper'
+                      'flex min-w-0 flex-col items-start overflow-hidden rounded-xl border-2 border-ink px-2.5 py-2 text-left leading-tight transition-colors',
+                      active ? 'bg-pink text-on-pink shadow-print-sm' : 'bg-card text-ink hover:bg-paper'
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-1">
-                      <span className="text-xs font-black">{t.label}</span>
+                      <span className="truncate text-xs font-black">{t.label}</span>
                       <span
                         className={cn(
-                          'rounded-full border border-ink px-1.5 py-0.2 text-[0.55rem] font-black uppercase',
-                          active
-                            ? 'bg-paper text-ink'
-                            : isHard
-                              ? 'bg-sun text-on-sun'
-                              : 'bg-paper text-ink-soft'
+                          'shrink-0 rounded-full border border-ink px-1.5 py-0.2 text-[0.55rem] font-black uppercase',
+                          active ? 'bg-paper text-ink' : isHard ? 'bg-sun text-on-sun' : 'bg-paper text-ink-soft'
                         )}
                       >
                         {t.badge}
                       </span>
                     </span>
-                    <span className="mt-0.5 text-[0.6rem] font-semibold opacity-80">{t.blurb}</span>
+                    <span className="mt-0.5 truncate text-[0.6rem] font-semibold opacity-80">{t.blurb}</span>
                   </button>
                 );
               })}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-ink bg-paper p-1">
-            {(['sentences', 'words'] as const).map((fmt) => (
-              <button
-                key={fmt}
-                type="button"
-                onClick={() => {
-                  playSound('click_pallo');
-                  setFormat(fmt);
-                }}
-                className={cn(
-                  'h-8 rounded-lg text-xs font-black',
-                  format === fmt ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink'
-                )}
-              >
-                {fmt === 'sentences' ? 'Full Phrases' : 'Word Trios'}
-              </button>
-            ))}
-          </div>
-
-          {style !== 'solo' && (
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-2">
             <div>
-              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Length</p>
-              <div className="mt-1 flex gap-1.5">
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Content</p>
+              <div className="mt-1 grid grid-cols-2 gap-1 rounded-xl border-2 border-ink bg-paper p-0.5">
+                {(['sentences', 'words'] as const).map((fmt) => (
+                  <button
+                    key={fmt}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setFormat(fmt);
+                    }}
+                    className={cn(
+                      'h-8 rounded-lg px-2 text-xs font-black',
+                      format === fmt ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink'
+                    )}
+                  >
+                    {fmt === 'sentences' ? 'Phrases' : 'Trios'}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Cards</p>
+              <div className="mt-1 flex gap-1">
                 {([5, 10] as const).map((n) => (
                   <button
                     key={n}
@@ -255,7 +222,7 @@ export function LanguageModal({
                       setCount(n);
                     }}
                     className={cn(
-                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                      'h-9 w-11 rounded-xl border-2 border-ink text-xs font-black',
                       count === n ? 'bg-pink text-on-pink' : 'bg-card'
                     )}
                   >
@@ -264,26 +231,22 @@ export function LanguageModal({
                 ))}
               </div>
             </div>
-          )}
+          </div>
 
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
             accent="pink"
             loading={busy}
-            disabled={style !== 'solo' && !userId}
+            disabled={!userId}
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'solo' ? 'Play Endless 3-Hearts' : 'Create Language Duel'}
+            {invitee ? `Challenge ${invitee.name}` : 'Open Foreign Press Lobby'}
           </BubbleCta>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="pink" title="Foreign Press" steps={howToSteps('language')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="pink" title="Foreign Press" steps={howToSteps('language')} />
       </DialogContent>
     </Dialog>
   );

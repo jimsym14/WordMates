@@ -2,14 +2,13 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LayoutGrid, Play, Swords, User } from 'lucide-react';
+import { BookOpen, LayoutGrid, Play } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
-import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -35,37 +34,28 @@ export function ConnectionsModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
     setErr(null);
     setInfo(false);
     setBusy(false);
     router.prefetch('/headlines');
-  }, [open, invitee, router]);
+  }, [open, router]);
 
   const launch = async () => {
-    if (busy) return;
-    if (style === 'solo') {
-      playSound('ready');
-      onClose();
-      router.push('/headlines?tab=archive');
-      return;
-    }
-    if (!userId) return;
+    if (busy || !userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'connections',
-        style,
-        invitee: style === 'pvp' ? invitee?.uid : undefined,
+        style: 'pvp',
+        invitee: invitee?.uid,
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
@@ -78,8 +68,22 @@ export function ConnectionsModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="cobalt"
           icon={<LayoutGrid className="h-6 w-6" />}
@@ -105,57 +109,33 @@ export function ConnectionsModal({
             }}
           />
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {(
-                [
-                  { id: 'solo', label: 'Archive', Icon: User },
-                  { id: 'pvp', label: '1v1', Icon: Swords },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                      active
-                        ? 'border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
             accent="cobalt"
             loading={busy}
-            disabled={style !== 'solo' && !userId}
+            disabled={!userId}
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launch()}
           >
-            {style === 'solo' ? 'Browse 40-Puzzle Archive' : 'Create 1v1 Duel'}
+            {invitee ? `Challenge ${invitee.name}` : 'Open Headlines Lobby'}
           </BubbleCta>
+
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click_pallo');
+              onClose();
+              router.push('/headlines?tab=archive');
+            }}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-ink/25 bg-paper text-xs font-black text-ink-soft transition-colors hover:border-ink hover:text-ink"
+          >
+            <BookOpen className="h-3.5 w-3.5" />
+            Browse 40-Puzzle Archive
+          </button>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="cobalt" title="Headlines" steps={howToSteps('connections')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="cobalt" title="Headlines" steps={howToSteps('connections')} />
       </DialogContent>
     </Dialog>
   );

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Flag, Heart, Play, Swords, User } from 'lucide-react';
+import { Flag, Heart, Play } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -10,7 +10,6 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import { FLAG_REGIONS, type FlagRegionFilter } from '@/lib/play/options';
-import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -35,7 +34,6 @@ export function FlagModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
   const [region, setRegion] = useState<FlagRegionFilter>('World');
   const [inputMode, setInputMode] = useState<'choices' | 'type'>('choices');
   const [count, setCount] = useState<5 | 10 | 15>(10);
@@ -45,30 +43,22 @@ export function FlagModal({
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
     setErr(null);
     setInfo(false);
     setBusy(false);
     router.prefetch('/flags');
-  }, [open, invitee, router]);
+  }, [open, router]);
 
   const launchPlay = async () => {
-    if (busy) return;
-    if (style === 'party') {
-      playSound('ready');
-      onClose();
-      router.push('/flags');
-      return;
-    }
-    if (!userId) return;
+    if (busy || !userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'flags',
-        style,
-        invitee: style === 'pvp' ? invitee?.uid : undefined,
+        style: 'pvp',
+        invitee: invitee?.uid,
         flags: { region, inputMode, count },
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
@@ -82,8 +72,22 @@ export function FlagModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="cobalt"
           icon={<Flag className="h-6 w-6" />}
@@ -98,138 +102,101 @@ export function FlagModal({
         />
 
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {(
-                [
-                  { id: 'solo', label: 'Sprint', Icon: User },
-                  { id: 'party', label: 'Endless', Icon: Heart },
-                  { id: 'pvp', label: '1v1', Icon: Swords },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] text-[0.68rem] font-black transition-colors',
-                      active
-                        ? 'border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Region</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {FLAG_REGIONS.map((reg) => (
+                <button
+                  key={reg}
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setRegion(reg);
+                  }}
+                  className={cn(
+                    'btn-bubble h-8 rounded-full px-3 text-xs font-extrabold',
+                    region === reg ? 'bg-cobalt text-on-cobalt' : 'bg-card text-ink'
+                  )}
+                >
+                  {reg}
+                </button>
+              ))}
             </div>
           </div>
 
-          {style !== 'party' ? (
-            <>
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Region</p>
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {FLAG_REGIONS.map((reg) => (
-                    <button
-                      key={reg}
-                      type="button"
-                      onClick={() => {
-                        playSound('click_pallo');
-                        setRegion(reg);
-                      }}
-                      className={cn(
-                        'btn-bubble h-8 rounded-full px-3 text-xs font-extrabold',
-                        region === reg ? 'bg-cobalt text-on-cobalt' : 'bg-card text-ink'
-                      )}
-                    >
-                      {reg}
-                    </button>
-                  ))}
-                </div>
-              </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                { id: 'choices', label: '4 Choices' },
+                { id: 'type', label: 'Type It (+50)' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => {
+                  playSound('click_pallo');
+                  setInputMode(opt.id);
+                }}
+                className={cn(
+                  'h-9 rounded-xl border-2 border-ink text-xs font-black',
+                  inputMode === opt.id ? 'bg-ink text-paper' : 'bg-card'
+                )}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                {(
-                  [
-                    { id: 'choices', label: '4 Choices' },
-                    { id: 'type', label: 'Type It (+50)' },
-                  ] as const
-                ).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setInputMode(opt.id);
-                    }}
-                    className={cn(
-                      'h-9 rounded-xl border-2 border-ink text-xs font-black',
-                      inputMode === opt.id ? 'bg-ink text-paper' : 'bg-card'
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Flags</p>
-                <div className="mt-1 flex gap-1.5">
-                  {([5, 10, 15] as const).map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => {
-                        playSound('click_pallo');
-                        setCount(n);
-                      }}
-                      className={cn(
-                        'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
-                        count === n ? 'bg-cobalt text-on-cobalt' : 'bg-card'
-                      )}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </>
-          ) : (
-            <p className="rounded-xl border-2 border-dashed border-ink/25 bg-paper px-3 py-3 text-center text-xs font-bold text-ink-soft">
-              Endless 3-Hearts survival! Pick your region & mode directly on the Flag Dash floor.
-            </p>
-          )}
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Flags</p>
+            <div className="mt-1 flex gap-1.5">
+              {([5, 10, 15] as const).map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setCount(n);
+                  }}
+                  className={cn(
+                    'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                    count === n ? 'bg-cobalt text-on-cobalt' : 'bg-card'
+                  )}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+          </div>
 
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
             accent="cobalt"
             loading={busy}
-            disabled={style !== 'party' && !userId}
+            disabled={!userId}
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'party'
-              ? 'Play Endless 3-Hearts'
-              : style === 'pvp'
-                ? 'Create Flag Duel'
-                : 'Start Flag Dash'}
+            {invitee ? `Challenge ${invitee.name}` : 'Open Flag Lobby'}
           </BubbleCta>
+
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click_pallo');
+              onClose();
+              router.push('/flags');
+            }}
+            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-2xl border-2 border-ink/25 bg-paper text-xs font-black text-ink-soft transition-colors hover:border-ink hover:text-ink"
+          >
+            <Heart className="h-3.5 w-3.5 text-tomato" />
+            Play Endless 3-Hearts
+          </button>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="cobalt" title="Flag Dash" steps={howToSteps('flags')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="cobalt" title="Flag Dash" steps={howToSteps('flags')} />
       </DialogContent>
     </Dialog>
   );

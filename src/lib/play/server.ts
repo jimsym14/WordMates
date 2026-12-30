@@ -1387,6 +1387,67 @@ export async function switchPlayToBot(user: RequestUser, id: string, rawBot?: un
   }
 }
 
+export async function switchPlayToSolo(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let alreadyFinished = false;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can switch to solo');
+    if (d.players.length > 1) throw new ApiError(409, 'Another player already joined this lobby');
+    if (d.status !== 'open') throw new ApiError(409, 'This lobby is no longer open');
+
+    const canSolo =
+      (d.style === 'pvp' || d.style === 'coop' || d.style === 'party') &&
+      (d.game === 'rack' ||
+        d.game === 'trail' ||
+        d.game === 'splice' ||
+        d.game === 'crossword' ||
+        d.game === 'flags' ||
+        d.game === 'outline' ||
+        d.game === 'atlas' ||
+        d.game === 'etymology' ||
+        d.game === 'language' ||
+        d.game === 'wordsearch' ||
+        d.game === 'connections' ||
+        (d.game === 'quiz' && Boolean(d.quiz)) ||
+        (d.game === 'asks' && d.variant !== 'open'));
+
+    if (!canSolo) {
+      throw new ApiError(400, 'Solo mode is not available for this lobby');
+    }
+
+    const now = Date.now();
+    const basePatch: Patch = {
+      style: 'solo',
+      bot: null,
+      status: 'live',
+      invitee: null,
+      invitedUids: [],
+      isPublic: false,
+      absentClosesAt: null,
+    };
+
+    if (d.game === 'asks') {
+      basePatch[`secrets.${user.uid}`] = asksSecretFor(d.seed);
+      basePatch.pendingSecret = null;
+    } else if (!d.startedAt[user.uid]) {
+      basePatch[`startedAt.${user.uid}`] = now;
+    }
+
+    if (d.finishedAt[user.uid]) {
+      alreadyFinished = true;
+    }
+
+    tx.update(ref, basePatch);
+  });
+
+  if (alreadyFinished) {
+    await maybeFinalize(id);
+  }
+}
+
 export async function startPlay(user: RequestUser, id: string) {
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);

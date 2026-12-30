@@ -214,6 +214,7 @@ function Notice({ title, body }: { title: string; body: string }) {
 function InvitePanel({ view, me, act }: { view: SpeedView; me?: string; act?: Play['act'] }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   const canToggle = Boolean(me && act && view.createdBy === me && view.status === 'open');
+  const canSolo = Boolean(canToggle && view.players.length === 1);
   return (
     <LobbyInviteBar
       code={view.id}
@@ -221,6 +222,27 @@ function InvitePanel({ view, me, act }: { view: SpeedView; me?: string; act?: Pl
       isPrivate={!view.isPublic}
       canToggleVisibility={canToggle}
       onToggleVisibility={canToggle ? (nextPublic) => act!('visibility', { isPublic: nextPublic }) : undefined}
+      onPlaySolo={
+        canSolo
+          ? () => {
+              try {
+                if (view.speed) {
+                  window.localStorage.setItem(
+                    'wm-speed-settings',
+                    JSON.stringify({
+                      difficulty: view.speed.difficulty ?? 'normal',
+                      letters: view.speed.letters ?? 5,
+                      noBonus: Boolean(view.speed.noBonus),
+                    })
+                  );
+                }
+              } catch {
+                /* ignore storage errors */
+              }
+              window.location.assign('/speed?go=1');
+            }
+          : undefined
+      }
       initialInvitedUids={view.invitedUids ?? []}
       inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Speed', url }}
     />

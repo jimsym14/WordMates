@@ -272,6 +272,13 @@ function BombLobby({
             ? (bot) => act('switch_to_bot', { bot })
             : undefined
         }
+        onPlaySolo={
+          isHost && view.status === 'open' && view.players.length === 1
+            ? () => {
+                window.location.assign('/hot-type');
+              }
+            : undefined
+        }
       />
 
       <GamePanel className="p-4">

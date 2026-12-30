@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Globe2, Play, Swords, User } from 'lucide-react';
+import { Globe2, Play } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -16,7 +16,6 @@ import {
   type OutlineDifficulty,
   type OutlineRegionFilter,
 } from '@/lib/play/options';
-import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -42,7 +41,6 @@ export function OutlineModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
   const [region, setRegion] = useState<OutlineRegionFilter>('World');
   const [difficulty, setDifficulty] = useState<OutlineDifficulty>('standard');
   const [requestedCount, setCount] = useState<3 | 5 | 8>(5);
@@ -54,30 +52,22 @@ export function OutlineModal({
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
     setErr(null);
     setInfo(false);
     setBusy(false);
     router.prefetch('/borderline');
-  }, [open, invitee, router]);
+  }, [open, router]);
 
   const launchPlay = async () => {
-    if (busy) return;
-    if (style === 'solo') {
-      playSound('ready');
-      onClose();
-      router.push(`/borderline?tab=endless&region=${encodeURIComponent(region)}&difficulty=${difficulty}`);
-      return;
-    }
-    if (!userId) return;
+    if (busy || !userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'outline',
-        style,
-        invitee: style === 'pvp' ? invitee?.uid : undefined,
+        style: 'pvp',
+        invitee: invitee?.uid,
         outline: { region, count, difficulty },
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
@@ -91,8 +81,22 @@ export function OutlineModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="kelly"
           icon={<Globe2 className="h-6 w-6" />}
@@ -117,39 +121,6 @@ export function OutlineModal({
               router.push('/borderline?tab=daily');
             }}
           />
-
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {(
-                [
-                  { id: 'solo', label: 'Solo', Icon: User },
-                  { id: 'pvp', label: '1v1', Icon: Swords },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                      active
-                        ? 'border-ink bg-kelly text-on-kelly shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
 
           <div>
             <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Region</p>
@@ -193,49 +164,43 @@ export function OutlineModal({
             ))}
           </div>
 
-          {style !== 'solo' && (
-            <div>
-              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Outlines</p>
-              <div className="mt-1 flex gap-1.5">
-                {([3, 5, 8] as const).map((n) => (
-                  <button
-                    key={n}
-                    disabled={n > available}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setCount(n);
-                    }}
-                    className={cn(
-                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black disabled:opacity-40',
-                      count === n ? 'bg-kelly text-on-kelly' : 'bg-card'
-                    )}
-                  >
-                    {n}
-                  </button>
-                ))}
-              </div>
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Outlines</p>
+            <div className="mt-1 flex gap-1.5">
+              {([3, 5, 8] as const).map((n) => (
+                <button
+                  key={n}
+                  disabled={n > available}
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setCount(n);
+                  }}
+                  className={cn(
+                    'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black disabled:opacity-40',
+                    count === n ? 'bg-kelly text-on-kelly' : 'bg-card'
+                  )}
+                >
+                  {n}
+                </button>
+              ))}
             </div>
-          )}
+          </div>
 
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
             accent="kelly"
             loading={busy}
-            disabled={style !== 'solo' && !userId}
+            disabled={!userId}
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'solo' ? 'Play Endless Atlas' : 'Create Outline Duel'}
+            {invitee ? `Challenge ${invitee.name}` : 'Open Outline Lobby'}
           </BubbleCta>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="kelly" title="Borderline" steps={howToSteps('outline')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="kelly" title="Borderline" steps={howToSteps('outline')} />
       </DialogContent>
     </Dialog>
   );

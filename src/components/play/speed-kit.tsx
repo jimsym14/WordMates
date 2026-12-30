@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
-import { Link2, Minus, Plus, Shuffle, Swords, User, UserPlus, Zap } from 'lucide-react';
+import { Link2, Minus, Plus, Shuffle, UserPlus, Zap } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { SettingsSegmentedControl } from '@/components/settings-segmented-control';
@@ -368,28 +368,18 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
   const [settings, setSettings] = useSpeedSettings();
   const best = useSpeedBest(settings);
   const seed = useQuipSeed(open);
-  const [style, setStyle] = useState<'solo' | 'pvp'>('solo');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
     setPicker(null);
     setErr(null);
     setBusy(false);
     router.prefetch('/speed');
-  }, [open, invitee, router]);
-
-  const versus = style === 'pvp';
+  }, [open, router]);
 
   const start = async () => {
-    if (!versus) {
-      playSound('ready');
-      onClose();
-      router.push('/speed?go=1');
-      return;
-    }
     if (!userId || busy) return;
     setBusy(true);
     setErr(null);
@@ -421,72 +411,53 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
     }
   };
 
+  const topOverlayOpen = Boolean(picker || info);
+  const closeTopOverlay = () => {
+    if (picker) setPicker(null);
+    else if (info) setInfo(false);
+  };
+
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         if (o) return;
+        if (topOverlayOpen) {
+          closeTopOverlay();
+          return;
+        }
         setInfo(false);
         setPicker(null);
         onClose();
       }}
     >
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+      <DialogContent
+        topLayerOpen={topOverlayOpen}
+        onCloseTopLayer={closeTopOverlay}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="tomato"
           icon={<Zap className="h-6 w-6 fill-current" />}
           title="Speed"
-          blurb={pickQuip(versus ? 'style-pvp' : 'style-solo', seed)}
+          blurb={pickQuip('style-pvp', seed)}
           onInfo={() => {
             playSound('pop_tap');
             setInfo(true);
           }}
           titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
           descSlot={(c, cls) => (
-            <DialogDescription key={style} className={cn(cls, 'animate-press-in text-current')}>
+            <DialogDescription className={cn(cls, 'animate-press-in text-current')}>
               {c}
             </DialogDescription>
           )}
         />
         <PrintScroll contentClassName="space-y-4 px-5 py-4">
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {(
-                [
-                  { id: 'solo', label: 'Solo rush', Icon: User },
-                  { id: 'pvp', label: '1v1 Friend', Icon: Swords },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                      active
-                        ? 'border-ink bg-tomato text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    {label}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
           <div className="grid grid-cols-2 gap-3">
             <SettingCard
               label="Letters"
               value={settings.letters === 'mix' ? 'Mix 3–6' : `${settings.letters} letters`}
-              sub={versus ? 'Same words' : `Best: ${best}`}
+              sub={`Best: ${best}`}
               visual={<LettersVisual length={settings.letters} compact />}
               accent="tomato"
               onClick={() => setPicker('letters')}
@@ -506,11 +477,11 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
           <BubbleCta
             accent="tomato"
             loading={busy}
-            disabled={versus && !userId}
+            disabled={!userId}
             icon={<Zap className="h-4 w-4 fill-current" />}
             onClick={() => void start()}
           >
-            {!versus ? 'Start rush' : invitee ? `Race ${invitee.name}` : 'Open 1v1 lobby'}
+            {invitee ? `Race ${invitee.name}` : 'Open Speed Lobby'}
           </BubbleCta>
         </PrintScroll>
 

@@ -48,7 +48,7 @@ export function WordGameModal({
   const def = game ? WORD_GAME_BY_ID.get(game) : null;
   const seed = useQuipSeed(game);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
+  const [style, setStyle] = useState<PlayStyle>('pvp');
   const [word, setWord] = useState('');
   const [variant, setVariant] = useState<AsksVariant>('letters');
   const [cwVariant, setCwVariant] = useState<CrosswordVariant>('clues');
@@ -58,8 +58,8 @@ export function WordGameModal({
 
   useEffect(() => {
     if (!game) return;
-    const nextInitial = initialStyle === 'bot' ? 'pvp' : initialStyle;
-    setStyle(nextInitial ?? (invitee ? 'pvp' : 'solo'));
+    const nextInitial = initialStyle === 'coop' && game !== 'asks' ? 'coop' : 'pvp';
+    setStyle(nextInitial);
     setWord('');
     setVariant('letters');
     setCwVariant('clues');
@@ -119,15 +119,31 @@ export function WordGameModal({
     }
   };
 
-  const modeButtons: { id: PlayStyle; label: string; Icon: LucideIcon }[] = [
-    { id: 'solo', label: 'Solo', Icon: User },
-    { id: 'pvp', label: '1v1', Icon: Swords },
-    ...(game !== 'asks' ? [{ id: 'coop' as const, label: 'Co-op', Icon: Handshake }] : []),
-  ];
+  const modeButtons: { id: PlayStyle; label: string; Icon: LucideIcon }[] =
+    game === 'asks'
+      ? []
+      : [
+          { id: 'pvp', label: '1v1', Icon: Swords },
+          { id: 'coop', label: 'Co-op', Icon: Handshake },
+        ];
 
   return (
-    <Dialog open={Boolean(game)} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={Boolean(game)}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,46rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         {def && (
           <ModeHeader
             accent={accent}
@@ -164,11 +180,11 @@ export function WordGameModal({
                         setCwVariant(opt.id);
                       }}
                       className={cn(
-                        'flex flex-col items-center gap-1.5 rounded-2xl border-2 border-ink p-2.5 text-center transition-transform hover:-translate-y-0.5',
+                        'flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-2xl border-2 border-ink p-2.5 text-center transition-transform hover:-translate-y-0.5',
                         active ? 'bg-cobalt text-on-cobalt shadow-print-sm' : 'bg-card text-ink'
                       )}
                     >
-                      <span className="inline-flex h-9 items-center justify-center rounded-lg border border-ink/20 bg-paper px-2 text-ink">
+                      <span className="inline-flex h-9 max-w-full items-center justify-center overflow-hidden rounded-lg border border-ink/20 bg-paper px-2 text-ink">
                         {opt.visual}
                       </span>
                       <span className="flex items-center gap-1 font-display text-sm font-black leading-none">
@@ -221,15 +237,10 @@ export function WordGameModal({
             </div>
           )}
 
-          {!open && (
+          {!open && modeButtons.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-              <div
-                className={cn(
-                  'grid gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1',
-                  modeButtons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
-                )}
-              >
+              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
                 {modeButtons.map(({ id, label, Icon }) => {
                   const active = style === id;
                   return (
@@ -241,7 +252,7 @@ export function WordGameModal({
                         setStyle(id);
                       }}
                       className={cn(
-                        'flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] text-[0.68rem] font-black transition-colors',
+                        'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
                         active
                           ? 'border-ink bg-ink text-paper shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
                           : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
@@ -295,14 +306,23 @@ export function WordGameModal({
                 ? invitee
                   ? `Challenge ${invitee.name}`
                   : 'Open Anything Table'
-                : effStyle === 'solo'
-                  ? `Play ${def?.name ?? ''}`
-                  : effStyle === 'coop'
-                    ? 'Open Co-op Table'
-                    : invitee
-                      ? `Challenge ${invitee.name}`
-                      : 'Open 1v1 Lobby'}
+                : effStyle === 'coop'
+                  ? 'Open Co-op Table'
+                  : invitee
+                    ? `Challenge ${invitee.name}`
+                    : 'Open Lobby'}
           </BubbleCta>
+
+          {needsWord && (
+            <button
+              type="button"
+              disabled={!userId || busy}
+              onClick={() => void launch('solo')}
+              className="mx-auto block text-xs font-extrabold text-ink-soft underline underline-offset-4 hover:text-ink disabled:opacity-50"
+            >
+              Skip secret word &amp; play Solo instead
+            </button>
+          )}
         </PrintScroll>
 
         {def && (

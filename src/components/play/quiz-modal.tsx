@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Compass, Lock, Play, Sparkles, Swords, User, Users } from 'lucide-react';
+import { Compass, Lock, Play, Sparkles, Swords, Users } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -45,7 +45,7 @@ export function QuizModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('solo');
+  const [style, setStyle] = useState<PlayStyle>('pvp');
   const [category, setCategory] = useState<QuizCategory>('All mixed');
   const [count, setCount] = useState<QuizCount>(10);
   const [secondsPerQ, setSecondsPerQ] = useState<QuizTimerSeconds>(15);
@@ -58,7 +58,7 @@ export function QuizModal({
 
   useEffect(() => {
     if (!open) return;
-    setStyle(invitee ? 'pvp' : 'solo');
+    setStyle('pvp');
     setErr(null);
     setInfo(false);
     setBusy(false);
@@ -100,8 +100,22 @@ export function QuizModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink">
+    <Dialog
+      open={open}
+      onOpenChange={(o) => {
+        if (o) return;
+        if (info) {
+          setInfo(false);
+          return;
+        }
+        onClose();
+      }}
+    >
+      <DialogContent
+        topLayerOpen={info}
+        onCloseTopLayer={() => setInfo(false)}
+        className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+      >
         <ModeHeader
           accent="pink"
           icon={<Sparkles className="h-6 w-6" />}
@@ -130,10 +144,9 @@ export function QuizModal({
                 <Compass className="h-3 w-3" /> Join live room
               </button>
             </div>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
-                  { id: 'solo', label: 'Solo', Icon: User },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                   { id: 'party', label: 'Party', Icon: Users },
                 ] as const
@@ -148,7 +161,7 @@ export function QuizModal({
                       setStyle(id);
                     }}
                     className={cn(
-                      'flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] text-[0.68rem] font-black transition-colors',
+                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
                       active
                         ? 'border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
                         : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
@@ -301,15 +314,11 @@ export function QuizModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'party' ? 'Open Party Room' : style === 'pvp' ? 'Create 1v1 Duel' : 'Start Pop Press'}
+            {style === 'party' ? 'Open Party Room' : invitee ? `Challenge ${invitee.name}` : 'Open Pop Press Lobby'}
           </BubbleCta>
         </PrintScroll>
 
-        {info && (
-          <div className="fixed inset-0 z-50">
-            <ModeInfoPanel open onClose={() => setInfo(false)} accent="pink" title="Pop Press" steps={howToSteps('quiz')} />
-          </div>
-        )}
+        <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="pink" title="Pop Press" steps={howToSteps('quiz')} />
       </DialogContent>
     </Dialog>
   );

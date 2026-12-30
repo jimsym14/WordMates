@@ -132,7 +132,11 @@ export function ModeInfoPanel({
         'inset-0 flex flex-col justify-end bg-ink/40 backdrop-blur-[2px] animate-in fade-in-0 sm:items-center sm:justify-center sm:p-4',
         fixed ? 'fixed z-50 sm:bg-ink/50' : 'absolute z-30'
       )}
-      onClick={onClose}
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => {
+        e.stopPropagation();
+        onClose();
+      }}
     >
       <div
         role="dialog"
@@ -142,6 +146,7 @@ export function ModeInfoPanel({
           'max-sm:rounded-t-xl max-sm:border-t-2 max-sm:shadow-[0_-4px_0_var(--shadow-ink)] max-sm:slide-in-from-bottom-8',
           'sm:w-full sm:max-w-md sm:rounded-xl sm:border-2 sm:shadow-print sm:zoom-in-95 sm:fade-in-0'
         )}
+        onPointerDown={(e) => e.stopPropagation()}
         onClick={(e) => e.stopPropagation()}
       >
         <PrintScroll contentClassName="px-4 pb-5 pt-4 sm:px-5">

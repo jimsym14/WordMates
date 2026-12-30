@@ -49,22 +49,22 @@ export function SettingCard({
         onClick();
       }}
       className={cn(
-        'group relative flex h-full w-full flex-col items-center justify-between gap-2 overflow-hidden rounded-2xl border-2 border-ink bg-card p-3 text-center shadow-print-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:bg-paper-raised hover:shadow-[4px_4px_0_var(--shadow-ink)] active:translate-y-0.5 active:shadow-none',
+        'group relative flex h-full w-full min-w-0 flex-col items-center justify-between gap-2 overflow-hidden rounded-2xl border-2 border-ink bg-card p-3 text-center shadow-print-sm transition-[transform,box-shadow] hover:-translate-y-0.5 hover:bg-paper-raised hover:shadow-[4px_4px_0_var(--shadow-ink)] active:translate-y-0.5 active:shadow-none',
         className
       )}
     >
       <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', a.bg)} />
 
-      <div className="flex w-full items-center justify-between gap-1 pt-0.5">
-        <span className="text-[0.65rem] font-black uppercase tracking-wider text-ink-soft">
+      <div className="flex w-full min-w-0 items-center justify-between gap-1 pt-0.5">
+        <span className="truncate text-[0.65rem] font-black uppercase tracking-wider text-ink-soft">
           {label}
         </span>
-        <span className="inline-flex items-center gap-0.5 rounded-full border border-ink/25 bg-paper px-1.5 py-0.5 text-[0.58rem] font-extrabold text-ink-soft group-hover:border-ink group-hover:text-ink">
+        <span className="inline-flex shrink-0 items-center gap-0.5 rounded-full border border-ink/25 bg-paper px-1.5 py-0.5 text-[0.58rem] font-extrabold text-ink-soft group-hover:border-ink group-hover:text-ink">
           Edit <ChevronRight className="h-2.5 w-2.5" />
         </span>
       </div>
 
-      <div className="flex min-h-[2.6rem] w-full items-center justify-center">{visual}</div>
+      <div className="flex min-h-[2.6rem] w-full min-w-0 items-center justify-center overflow-hidden px-0.5">{visual}</div>
 
       <div className="space-y-0.5">
         <span className="numeral block font-display text-base font-black leading-none text-ink">
@@ -119,6 +119,7 @@ export function SubPickerModal({
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
           transition={{ duration: 0.14 }}
+          onPointerDown={(e) => e.stopPropagation()}
           onClick={(e) => {
             e.stopPropagation();
             onClose();
@@ -130,6 +131,7 @@ export function SubPickerModal({
             animate={{ y: 0, opacity: 1, scale: 1 }}
             exit={{ y: 20, opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+            onPointerDown={(e) => e.stopPropagation()}
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-label={title}
@@ -160,19 +162,23 @@ export function SubPickerModal({
   );
 }
 
-/** Mini colored Wordle tiles visual preview for any letter count or Mix. */
+/** Mini colored Wordle tiles visual preview for any letter count or Mix. Fits fluidly inside any container width. */
 export function LettersVisual({ length, compact = false }: { length: SpeedLetters; compact?: boolean }) {
   if (length === 'mix') {
     return (
-      <span className="flex items-center gap-1" aria-hidden>
-        <Shuffle className={cn(compact ? 'h-4 w-4' : 'h-5 w-5', 'text-tomato')} strokeWidth={2.8} />
+      <span className="inline-flex max-w-full items-center justify-center gap-1 overflow-hidden" aria-hidden>
+        <Shuffle className={cn(compact ? 'h-3.5 w-3.5' : 'h-4 w-4', 'shrink-0 text-tomato')} strokeWidth={2.8} />
         <span className="flex items-end gap-[2px]">
           {[3, 4, 5, 6].map((n, i) => (
             <span
               key={n}
               className={cn(
-                'grid place-items-center rounded-[3px] border-[1.5px] border-ink font-display font-black leading-none',
-                i === 0 ? 'h-4 w-4 bg-kelly text-[0.55rem] text-on-kelly' : i === 2 ? 'h-5 w-5 bg-sun text-[0.6rem] text-on-sun' : 'h-4 w-4 bg-paper text-[0.55rem] text-ink'
+                'grid shrink-0 place-items-center rounded-[3px] border-[1.5px] border-ink font-display font-black leading-none',
+                i === 0
+                  ? 'h-4 w-4 bg-kelly text-[0.55rem] text-on-kelly'
+                  : i === 2
+                    ? 'h-[1.15rem] w-[1.15rem] bg-sun text-[0.58rem] text-on-sun'
+                    : 'h-4 w-4 bg-paper text-[0.55rem] text-ink'
               )}
             >
               {n}
@@ -183,20 +189,28 @@ export function LettersVisual({ length, compact = false }: { length: SpeedLetter
     );
   }
   const sample = { 3: 'CAT', 4: 'WORD', 5: 'SLATE', 6: 'PLANET' }[length] ?? 'SLATE';
+  const tileSizeCls = compact
+    ? length >= 6
+      ? 'max-w-[1.05rem] text-[0.5rem]'
+      : length === 5
+        ? 'max-w-[1.18rem] text-[0.56rem]'
+        : 'max-w-[1.35rem] text-[0.62rem]'
+    : length >= 6
+      ? 'max-w-[1.18rem] text-[0.56rem]'
+      : length === 5
+        ? 'max-w-[1.36rem] text-[0.64rem]'
+        : length === 4
+          ? 'max-w-[1.52rem] text-[0.7rem]'
+          : 'max-w-[1.68rem] text-[0.75rem]';
+
   return (
-    <span className="flex items-center justify-center gap-[2.5px]" aria-hidden>
+    <span className="flex w-full max-w-full items-center justify-center gap-[2px] overflow-hidden" aria-hidden>
       {sample.split('').map((ch, idx) => (
         <span
           key={idx}
           className={cn(
-            'grid place-items-center rounded-[4px] border-[1.5px] border-ink font-display font-black leading-none',
-            compact
-              ? length >= 6
-                ? 'h-4 w-4 text-[0.55rem]'
-                : 'h-5 w-5 text-[0.62rem]'
-              : length >= 6
-                ? 'h-6 w-6 text-[0.68rem]'
-                : 'h-7 w-7 text-[0.76rem]',
+            'aspect-square flex-1 min-w-0 grid place-items-center rounded-[4px] border-[1.5px] border-ink font-display font-black leading-none',
+            tileSizeCls,
             idx === 0
               ? 'bg-kelly text-on-kelly'
               : idx === sample.length - 1
@@ -258,7 +272,7 @@ export function LettersPickerModal<T extends SpeedLetters>({
                 onClose();
               }}
               className={cn(
-                'relative flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-ink px-2.5 pb-3 pt-5 text-center transition-transform hover:-translate-y-0.5 active:translate-y-0.5',
+                'relative flex min-w-0 flex-col items-center justify-center gap-2 overflow-hidden rounded-2xl border-2 border-ink px-2 pb-3 pt-5 text-center transition-transform hover:-translate-y-0.5 active:translate-y-0.5',
                 n === 'mix' && 'col-span-2',
                 active ? cn(a.bg, a.on, 'shadow-print-sm') : 'bg-card text-ink hover:bg-paper-raised'
               )}
@@ -299,9 +313,9 @@ export function TimeBarVisual({
           : 'w-11/12 bg-cobalt';
 
   return (
-    <div className="flex w-full max-w-[8rem] items-center gap-1.5" aria-hidden>
-      <Timer className="h-4 w-4 shrink-0 text-ink" strokeWidth={2.5} />
-      <div className="h-2.5 flex-1 overflow-hidden rounded-full border-[1.5px] border-ink bg-paper">
+    <div className="flex w-full min-w-0 max-w-[6.5rem] items-center gap-1.5 overflow-hidden" aria-hidden>
+      <Timer className="h-3.5 w-3.5 shrink-0 text-ink" strokeWidth={2.5} />
+      <div className="h-2.5 min-w-0 flex-1 overflow-hidden rounded-full border-[1.5px] border-ink bg-paper">
         <div className={cn('h-full rounded-r-full transition-all duration-300', fill)} />
       </div>
     </div>
@@ -367,7 +381,7 @@ export function ClassicTimePickerModal({
                     if (!showTurnClock) onClose();
                   }}
                   className={cn(
-                    'flex flex-col items-center gap-2 rounded-2xl border-2 border-ink p-3 text-center transition-transform hover:-translate-y-0.5',
+                    'flex min-w-0 flex-col items-center gap-2 overflow-hidden rounded-2xl border-2 border-ink p-2.5 text-center transition-transform hover:-translate-y-0.5',
                     active ? cn(a.bg, a.on, 'shadow-print-sm') : 'bg-card text-ink'
                   )}
                 >
@@ -468,7 +482,7 @@ export function SpeedTimePickerModal({
                   onSelectDifficulty(c.id);
                 }}
                 className={cn(
-                  'relative flex flex-col items-center gap-1.5 rounded-2xl border-2 border-ink p-3 text-center transition-transform hover:-translate-y-0.5',
+                  'relative flex min-w-0 flex-col items-center gap-1.5 overflow-hidden rounded-2xl border-2 border-ink p-3 text-center transition-transform hover:-translate-y-0.5',
                   active ? 'bg-tomato text-on-tomato shadow-print-sm' : 'bg-card text-ink'
                 )}
               >

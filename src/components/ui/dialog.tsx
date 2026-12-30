@@ -33,10 +33,15 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 const DialogContent = React.forwardRef<
   React.ElementRef<typeof DialogPrimitive.Content>,
-  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & { overlayClassName?: string }
->(({ className, overlayClassName, children, ...props }, ref) => {
-  const { playSound, triggerHaptic } = useSound()
-  
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content> & {
+    overlayClassName?: string;
+    /** When a nested sub-modal/overlay is open inside this dialog, outside clicks & Escape close only that top layer. */
+    topLayerOpen?: boolean;
+    onCloseTopLayer?: () => void;
+  }
+>(({ className, overlayClassName, topLayerOpen = false, onCloseTopLayer, children, onPointerDownOutside, onInteractOutside, onEscapeKeyDown, ...props }, ref) => {
+  const { triggerHaptic } = useSound()
+
   return (
     <DialogPortal>
       <DialogOverlay className={overlayClassName} />
@@ -47,12 +52,32 @@ const DialogContent = React.forwardRef<
           className
         )}
         onPointerDownOutside={(e) => {
-          props.onPointerDownOutside?.(e);
+          if (topLayerOpen) {
+            e.preventDefault();
+            onCloseTopLayer?.();
+            return;
+          }
+          onPointerDownOutside?.(e);
+        }}
+        onInteractOutside={(e) => {
+          if (topLayerOpen) {
+            e.preventDefault();
+            return;
+          }
+          onInteractOutside?.(e);
+        }}
+        onEscapeKeyDown={(e) => {
+          if (topLayerOpen) {
+            e.preventDefault();
+            onCloseTopLayer?.();
+            return;
+          }
+          onEscapeKeyDown?.(e);
         }}
         {...props}
       >
         {children}
-        <DialogPrimitive.Close 
+        <DialogPrimitive.Close
           className="absolute right-3 top-3 grid h-9 w-9 place-items-center rounded-md border-[1.5px] border-ink bg-card text-ink transition-transform active:translate-y-px disabled:pointer-events-none"
           onClick={() => triggerHaptic('light')}
         >

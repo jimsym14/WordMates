@@ -327,6 +327,11 @@ function QuizReady({
               ? (bot) => act('switch_to_bot', { bot })
               : undefined
           }
+          onPlaySolo={
+            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
+              ? () => act('switch_to_solo')
+              : undefined
+          }
           initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Pop Press', url }}
         />
@@ -647,7 +652,7 @@ function QuizWaiting({
           : 'Waiting for an opponent to join.'}
       </p>
       {!other && view.status === 'open' && view.style === 'pvp' && view.createdBy === me && (
-        <LobbyBotSwitch variant="card" settled onConfirm={(bot) => act('switch_to_bot', { bot })} />
+        <LobbyBotSwitch variant="card" settled onConfirm={(bot) => act('switch_to_bot', { bot })} onSolo={() => act('switch_to_solo')} />
       )}
       <button
         type="button"
