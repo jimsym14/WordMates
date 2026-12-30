@@ -220,32 +220,10 @@ function AtlasReady({
 
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   const rivalStarted = Boolean(other && view.startedAt[other]);
+  const isOpenSoloHost = view.status === 'open' && view.createdBy === me && view.style === 'pvp' && view.players.length === 1;
 
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && (
-        <LobbyInviteBar
-          code={view.id}
-          url={url}
-          isPrivate={!view.isPublic}
-          canToggleVisibility={view.createdBy === me}
-          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
-          onPlayBot={
-            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
-              ? (bot) => act('switch_to_bot', { bot })
-              : undefined
-          }
-          onPlaySolo={
-            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
-              ? () => act('switch_to_solo')
-              : undefined
-          }
-          initialInvitedUids={view.invitedUids ?? []}
-          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Atlas Spin', url }}
-        />
-      )}
-      {other && <PairRecord other={other} otherName={view.names[other]} mode="atlas" kind="pvp" />}
-      {rivalStarted && other && <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-cobalt px-5 py-4 text-on-cobalt">
           <div className="flex items-center justify-between gap-2">
@@ -270,6 +248,28 @@ function AtlasReady({
             : 'Same highlighted country sequence for both players. Speed and streaks stack points.'}
         </div>
       </div>
+
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Atlas Spin', url }}
+        />
+      )}
+      {other && <PairRecord other={other} otherName={view.names[other]} mode="atlas" kind="pvp" />}
+      {rivalStarted && other && <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />}
+
+      {isOpenSoloHost && (
+        <LobbyBotSwitch
+          variant="card"
+          onConfirm={(bot) => act('switch_to_bot', { bot })}
+          onSolo={() => act('switch_to_solo')}
+        />
+      )}
 
       <button
         type="button"

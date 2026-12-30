@@ -227,40 +227,9 @@ function ConnectionsReady({
   }, [count, act, playCue]);
 
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
+  const isOpenSoloHost = view.status === 'open' && view.createdBy === me && view.style === 'pvp' && view.players.length === 1;
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && (
-        <LobbyInviteBar
-          code={view.id}
-          url={url}
-          isPrivate={!view.isPublic}
-          canToggleVisibility={view.createdBy === me}
-          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
-          onPlayBot={
-            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
-              ? (bot) => act('switch_to_bot', { bot })
-              : undefined
-          }
-          onPlaySolo={
-            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
-              ? () => act('switch_to_solo')
-              : undefined
-          }
-          initialInvitedUids={view.invitedUids ?? []}
-          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Headlines', url }}
-        />
-      )}
-      {other && (
-        <RivalStartedBanner
-          rivalName={view.names[other] ?? 'Your rival'}
-          rivalStarted={Boolean(view.startedAt[other])}
-          rivalFinished={Boolean(view.finishedAt[other])}
-        />
-      )}
-      {other && view.startedAt[other] && !view.finishedAt[other] && (
-        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
-      )}
-      {other && <PairRecord other={other} otherName={view.names[other]} mode="connections" kind="pvp" />}
       <div className="sheet board-paper overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-cobalt px-5 py-4 text-on-cobalt">
           <div className="flex items-center justify-between gap-2">
@@ -281,6 +250,37 @@ function ConnectionsReady({
           Identical 4×4 board for both players. Higher score wins; fewer mistakes and faster time break ties.
         </div>
       </div>
+
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Headlines', url }}
+        />
+      )}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
+      )}
+      {other && <PairRecord other={other} otherName={view.names[other]} mode="connections" kind="pvp" />}
+
+      {isOpenSoloHost && (
+        <LobbyBotSwitch
+          variant="card"
+          onConfirm={(bot) => act('switch_to_bot', { bot })}
+          onSolo={() => act('switch_to_solo')}
+        />
+      )}
 
       <button
         type="button"

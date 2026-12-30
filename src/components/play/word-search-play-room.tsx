@@ -227,30 +227,9 @@ function WsReady({
   }, [count, act, playCue]);
 
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
+  const isOpenSoloHost = view.status === 'open' && view.createdBy === me && view.players.length === 1;
   return (
     <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && (
-        <LobbyInviteBar
-          code={view.id}
-          url={url}
-          isPrivate={!view.isPublic}
-          canToggleVisibility={view.createdBy === me}
-          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
-          onPlayBot={
-            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
-              ? (bot) => act('switch_to_bot', { bot })
-              : undefined
-          }
-          onPlaySolo={
-            view.createdBy === me && (view.style === 'pvp' || view.style === 'coop') && view.players.length === 1
-              ? () => act('switch_to_solo')
-              : undefined
-          }
-          initialInvitedUids={view.invitedUids ?? []}
-          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Word Search', url }}
-        />
-      )}
-      {other && <PairRecord other={other} otherName={view.names[other]} mode="wordsearch" kind={view.style === 'coop' ? 'coop' : 'pvp'} />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         <div className="bg-pink px-5 py-4 text-on-pink">
           <div className="flex items-center justify-between gap-2">
@@ -275,6 +254,27 @@ function WsReady({
             : 'Exact same magazine grid for both players. Clear all words fastest to win.'}
         </div>
       </div>
+
+      {view.status === 'open' && (
+        <LobbyInviteBar
+          code={view.id}
+          url={url}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Word Search', url }}
+        />
+      )}
+      {other && <PairRecord other={other} otherName={view.names[other]} mode="wordsearch" kind={view.style === 'coop' ? 'coop' : 'pvp'} />}
+
+      {isOpenSoloHost && (view.style === 'pvp' || view.style === 'coop') && (
+        <LobbyBotSwitch
+          variant="card"
+          onConfirm={view.style === 'pvp' ? (bot) => act('switch_to_bot', { bot }) : undefined}
+          onSolo={() => act('switch_to_solo')}
+        />
+      )}
 
       <button
         type="button"

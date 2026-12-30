@@ -63,6 +63,8 @@ export function LobbyInviteBar({
   const [sentUids, setSentUids] = useState<string[]>(initialInvitedUids);
   const [sending, setSending] = useState(false);
   const [togglingVis, setTogglingVis] = useState(false);
+  const [visOverride, setVisOverride] = useState<{ nextPrivate: boolean; base: boolean } | null>(null);
+  const effectivePrivate = visOverride && visOverride.base === isPrivate ? visOverride.nextPrivate : isPrivate;
 
   const guest = profile ? isGuestProfile(profile) : false;
   const showInlineFriends = Boolean(inviteTarget && !compact && userId && !guest);
@@ -183,11 +185,14 @@ export function LobbyInviteBar({
 
   const handleToggleVis = async () => {
     if (!onToggleVisibility || togglingVis) return;
+    const nextPrivate = !effectivePrivate;
+    setVisOverride({ nextPrivate, base: isPrivate });
     setTogglingVis(true);
     playSound('click_pallo');
     try {
-      await onToggleVisibility(isPrivate);
+      await onToggleVisibility(!nextPrivate);
     } catch (e) {
+      setVisOverride(null);
       toast({ variant: 'destructive', title: e instanceof Error ? e.message : 'Couldn’t change visibility' });
     } finally {
       setTogglingVis(false);
@@ -216,31 +221,30 @@ export function LobbyInviteBar({
           {canToggleVisibility && onToggleVisibility ? (
             <button
               type="button"
-              disabled={togglingVis}
               onClick={() => void handleToggleVis()}
-              aria-pressed={!isPrivate}
-              title={isPrivate ? 'Switch to Public lobby' : 'Switch to Private lobby'}
+              aria-pressed={!effectivePrivate}
+              title={effectivePrivate ? 'Switch to Public lobby' : 'Switch to Private lobby'}
               className={cn(
-                'inline-flex h-9 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-black uppercase tracking-wide transition-colors disabled:opacity-60',
-                isPrivate
+                'inline-flex h-9 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-black uppercase tracking-wide transition-colors active:scale-95',
+                effectivePrivate
                   ? 'border-tomato bg-tomato/15 text-ink hover:bg-tomato/25'
                   : 'border-kelly bg-kelly/15 text-ink hover:bg-kelly/25'
               )}
             >
-              {isPrivate ? <Lock className="h-3 w-3 shrink-0" strokeWidth={2.75} /> : <Globe className="h-3 w-3 shrink-0" strokeWidth={2.75} />}
-              <span>{isPrivate ? 'Private' : 'Public'}</span>
+              {effectivePrivate ? <Lock className="h-3 w-3 shrink-0" strokeWidth={2.75} /> : <Globe className="h-3 w-3 shrink-0" strokeWidth={2.75} />}
+              <span>{effectivePrivate ? 'Private' : 'Public'}</span>
             </button>
           ) : (
             <span
               className={cn(
                 'inline-flex h-9 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-black uppercase tracking-wide',
-                isPrivate
+                effectivePrivate
                   ? 'border-tomato/60 bg-tomato/15 text-ink'
                   : 'border-kelly/60 bg-kelly/15 text-ink'
               )}
             >
-              {isPrivate ? <Lock className="h-3 w-3 shrink-0" strokeWidth={2.75} /> : <Globe className="h-3 w-3 shrink-0" strokeWidth={2.75} />}
-              <span>{isPrivate ? 'Private' : 'Public'}</span>
+              {effectivePrivate ? <Lock className="h-3 w-3 shrink-0" strokeWidth={2.75} /> : <Globe className="h-3 w-3 shrink-0" strokeWidth={2.75} />}
+              <span>{effectivePrivate ? 'Private' : 'Public'}</span>
             </span>
           )}
 
@@ -270,8 +274,8 @@ export function LobbyInviteBar({
 
       {inviteTarget?.kind === 'play' && canToggleVisibility && (
         <p className="px-3 pb-2.5 text-center text-xs font-semibold text-ink-soft">
-          {isPrivate && mergedSentUids.length ? 'Only invited friends can take this seat.' :
-            isPrivate ? 'Anyone with the link can join until you invite a friend.' : 'Anyone with the link can join.'}
+          {effectivePrivate && mergedSentUids.length ? 'Only invited friends can take this seat.' :
+            effectivePrivate ? 'Anyone with the link can join until you invite a friend.' : 'Anyone with the link can join.'}
         </p>
       )}
 

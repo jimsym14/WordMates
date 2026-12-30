@@ -50,6 +50,7 @@ import { GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dial
 import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
+import { LobbyBotSwitch } from '@/components/play/lobby-bot-switch';
 import { RivalStartedBanner } from '@/components/play/invite-friend-button';
 import { LiveSpectateCard, LiveSpectateLockedNote } from '@/components/play/live-spectate-card';
 import { ResultActions } from '@/components/play/result-actions';
@@ -917,22 +918,26 @@ function InvitePanel({
   me,
   act,
   settled = false,
+  hideFallback = false,
 }: {
   view: PlayView;
   me?: string;
   act?: ReturnType<typeof usePlay>['act'];
   settled?: boolean;
+  hideFallback?: boolean;
 }) {
   const url = shareUrl(view.id);
   const canToggle = Boolean(me && act && view.createdBy === me && view.status === 'open');
   const canBot = Boolean(
-    canToggle &&
+    !hideFallback &&
+      canToggle &&
       view.style === 'pvp' &&
       view.players.length === 1 &&
       view.variant !== 'open'
   );
   const canSolo = Boolean(
-    canToggle &&
+    !hideFallback &&
+      canToggle &&
       (view.style === 'pvp' || view.style === 'coop') &&
       view.players.length === 1 &&
       view.variant !== 'open'
@@ -1099,26 +1104,16 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
     return () => window.clearTimeout(t);
   }, [count, act, playCue]);
 
+  const isOpenSoloHost = view.status === 'open' && view.createdBy === me && view.players.length === 1 && view.variant !== 'open';
+  const canBotFallback = isOpenSoloHost && view.style === 'pvp';
+  const canSoloFallback = isOpenSoloHost && (view.style === 'pvp' || view.style === 'coop');
+
   return (
     <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
       {joinedBanner && (
         <div className="animate-press-in rounded-full border-2 border-ink bg-kelly px-3 py-1 text-center text-xs font-extrabold text-on-kelly shadow-print-sm">
           {joinedBanner}
         </div>
-      )}
-      {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} me={me} act={act} />}
-      {other && (
-        <RivalStartedBanner
-          rivalName={view.names[other] ?? 'Your rival'}
-          rivalStarted={Boolean(view.startedAt[other])}
-          rivalFinished={Boolean(view.finishedAt[other])}
-        />
-      )}
-      {other && view.startedAt[other] && !view.finishedAt[other] && view.game !== 'asks' && (
-        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
-      )}
-      {other && (view.style === 'pvp' || view.style === 'coop') && (
-        <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
       )}
       <div className={cn('relative overflow-hidden rounded-xl border-2 border-ink p-4 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
         <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
@@ -1140,10 +1135,31 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
           </div>
         </div>
       </div>
+      {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} me={me} act={act} hideFallback />}
+      {other && (
+        <RivalStartedBanner
+          rivalName={view.names[other] ?? 'Your rival'}
+          rivalStarted={Boolean(view.startedAt[other])}
+          rivalFinished={Boolean(view.finishedAt[other])}
+        />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && view.game !== 'asks' && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
+      )}
+      {other && (view.style === 'pvp' || view.style === 'coop') && (
+        <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
+      )}
       {info && (
         <div className="fixed inset-0 z-50">
           <ModeInfoPanel open onClose={() => setInfo(false)} accent={accent} title={def.name} helpId={howId} steps={howToSteps(howId)} />
         </div>
+      )}
+      {(canBotFallback || canSoloFallback) && (
+        <LobbyBotSwitch
+          variant="card"
+          onConfirm={canBotFallback ? (bot) => act('switch_to_bot', { bot }) : undefined}
+          onSolo={canSoloFallback ? () => act('switch_to_solo') : undefined}
+        />
       )}
       <div className="space-y-2.5">
         <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-14 w-full text-lg [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>

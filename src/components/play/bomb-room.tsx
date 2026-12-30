@@ -38,6 +38,7 @@ import { cn, NO_AUTOFILL } from '@/lib/utils';
 import { BombStage } from './bomb-stage';
 import { GameOfflineHostBanner, GamePanel } from './game-surface';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { LobbyBotSwitch } from './lobby-bot-switch';
 import type { PlayView } from './use-play';
 
 type BombView = PlayView & { bomb: BombClientState };
@@ -267,18 +268,6 @@ function BombLobby({
         code={view.id}
         url={url}
         isPrivate={b.hasPasscode}
-        onPlayBot={
-          isHost && view.status === 'open' && view.players.length === 1
-            ? (bot) => act('switch_to_bot', { bot })
-            : undefined
-        }
-        onPlaySolo={
-          isHost && view.status === 'open' && view.players.length === 1
-            ? () => {
-                window.location.assign('/hot-type');
-              }
-            : undefined
-        }
       />
 
       <GamePanel className="p-4">
@@ -369,6 +358,16 @@ function BombLobby({
       )}
 
       {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
+
+      {isHost && view.status === 'open' && view.players.length === 1 && (
+        <LobbyBotSwitch
+          variant="card"
+          onConfirm={(bot) => act('switch_to_bot', { bot })}
+          onSolo={() => {
+            window.location.assign('/hot-type');
+          }}
+        />
+      )}
 
       {isHost ? (
         <button

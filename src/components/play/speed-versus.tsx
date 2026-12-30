@@ -27,6 +27,7 @@ import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { DemoGuess, ModeInfoPanel } from './mode-kit';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { LobbyBotSwitch } from './lobby-bot-switch';
 import { RivalStartedBanner } from './invite-friend-button';
 import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
 import { ResultActions } from '@/components/play/result-actions';
@@ -214,7 +215,6 @@ function Notice({ title, body }: { title: string; body: string }) {
 function InvitePanel({ view, me, act }: { view: SpeedView; me?: string; act?: Play['act'] }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   const canToggle = Boolean(me && act && view.createdBy === me && view.status === 'open');
-  const canSolo = Boolean(canToggle && view.players.length === 1);
   return (
     <LobbyInviteBar
       code={view.id}
@@ -222,27 +222,6 @@ function InvitePanel({ view, me, act }: { view: SpeedView; me?: string; act?: Pl
       isPrivate={!view.isPublic}
       canToggleVisibility={canToggle}
       onToggleVisibility={canToggle ? (nextPublic) => act!('visibility', { isPublic: nextPublic }) : undefined}
-      onPlaySolo={
-        canSolo
-          ? () => {
-              try {
-                if (view.speed) {
-                  window.localStorage.setItem(
-                    'wm-speed-settings',
-                    JSON.stringify({
-                      difficulty: view.speed.difficulty ?? 'normal',
-                      letters: view.speed.letters ?? 5,
-                      noBonus: Boolean(view.speed.noBonus),
-                    })
-                  );
-                }
-              } catch {
-                /* ignore storage errors */
-              }
-              window.location.assign('/speed?go=1');
-            }
-          : undefined
-      }
       initialInvitedUids={view.invitedUids ?? []}
       inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Speed', url }}
     />
@@ -374,8 +353,17 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
     return () => window.clearTimeout(t);
   }, [count, act, playCue, me, view.id]);
 
+  const canSoloSpeed = view.status === 'open' && view.createdBy === me && view.players.length === 1;
+
   return (
     <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
+      <RaceCard
+        view={view}
+        onInfo={() => {
+          playSound('pop_tap');
+          setInfo(true);
+        }}
+      />
       {view.status === 'open' && <InvitePanel view={view} me={me} act={act} />}
       {other && (
         <RivalStartedBanner
@@ -388,16 +376,31 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
         <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
       )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
-      <RaceCard
-        view={view}
-        onInfo={() => {
-          playSound('pop_tap');
-          setInfo(true);
-        }}
-      />
       <p className="text-center text-sm font-semibold text-ink-soft" aria-live="polite">
         {rivalLine(view, other, live, now)}
       </p>
+      {canSoloSpeed && (
+        <LobbyBotSwitch
+          variant="card"
+          onSolo={() => {
+            try {
+              if (view.speed) {
+                window.localStorage.setItem(
+                  'wm-speed-settings',
+                  JSON.stringify({
+                    difficulty: view.speed.difficulty ?? 'normal',
+                    letters: view.speed.letters ?? 5,
+                    noBonus: Boolean(view.speed.noBonus),
+                  })
+                );
+              }
+            } catch {
+              /* ignore storage errors */
+            }
+            window.location.assign('/speed?go=1');
+          }}
+        />
+      )}
       <div className="space-y-2.5">
         <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-14 w-full bg-tomato text-lg text-on-tomato [--press:4px]">
           Start the clock
