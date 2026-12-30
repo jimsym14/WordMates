@@ -9,10 +9,12 @@ import { useToast } from '@/hooks/use-toast';
 import { sendGameInviteAction } from '@/lib/actions/notifications';
 import { socialPost } from '@/lib/social-client';
 import { isGuestProfile } from '@/types/user';
+import type { BotLevel } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
 
 import { MultiFriendPicker, type PickedFriend } from './friend-picker';
 import type { InviteTarget } from './invite-friend-button';
+import { LobbyBotSwitch } from './lobby-bot-switch';
 
 export function LobbyInviteBar({
   code,
@@ -22,6 +24,8 @@ export function LobbyInviteBar({
   canToggleVisibility = false,
   onToggleVisibility,
   initialInvitedUids = [],
+  onPlayBot,
+  botSettled = false,
   compact = false,
   className,
 }: {
@@ -39,6 +43,10 @@ export function LobbyInviteBar({
   onToggleVisibility?: (nextPublic: boolean) => Promise<unknown> | void;
   /** Friend UIDs already invited to this table. */
   initialInvitedUids?: string[];
+  /** Optional fallback allowing a solo host in an open lobby to close it and start vs a bot. */
+  onPlayBot?: (bot: BotLevel) => Promise<unknown>;
+  /** True when the host already finished their run and converting immediately scores vs the bot. */
+  botSettled?: boolean;
   /** Compact strip mode (hides the inline friend avatar row). */
   compact?: boolean;
   className?: string;
@@ -284,6 +292,8 @@ export function LobbyInviteBar({
           </button>
         </div>
       )}
+
+      {onPlayBot && <LobbyBotSwitch onConfirm={onPlayBot} variant="embedded" settled={botSettled} />}
     </div>
   );
 }

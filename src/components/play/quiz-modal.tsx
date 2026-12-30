@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Compass, Lock, Play, Sparkles, Swords, User, Users } from 'lucide-react';
+import { Compass, Lock, Play, Sparkles, Swords, User, Users } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -20,7 +20,7 @@ import {
   type QuizCount,
   type QuizTimerSeconds,
 } from '@/lib/play/options';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -49,7 +49,6 @@ export function QuizModal({
   const [category, setCategory] = useState<QuizCategory>('All mixed');
   const [count, setCount] = useState<QuizCount>(10);
   const [secondsPerQ, setSecondsPerQ] = useState<QuizTimerSeconds>(15);
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [maxPlayers, setMaxPlayers] = useState<number>(QUIZ_MAX_PLAYERS);
   const [isPublic, setIsPublic] = useState(true);
   const [passcode, setPasscode] = useState('');
@@ -80,7 +79,6 @@ export function QuizModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'quiz',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
         passcode: style === 'party' && !isPublic ? passcode.trim() : undefined,
         quiz: {
@@ -132,11 +130,10 @@ export function QuizModal({
                 <Compass className="h-3 w-3" /> Join live room
               </button>
             </div>
-            <div className="grid grid-cols-4 gap-1 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
                   { id: 'solo', label: 'Solo', Icon: User },
-                  { id: 'bot', label: 'Bot', Icon: Bot },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                   { id: 'party', label: 'Party', Icon: Users },
                 ] as const
@@ -232,27 +229,6 @@ export function QuizModal({
             </div>
           </div>
 
-          {style === 'bot' && (
-            <div className="flex gap-1.5">
-              {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => {
-                    playSound('click_pallo');
-                    setBot(lvl);
-                  }}
-                  className={cn(
-                    'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black capitalize',
-                    bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
-                  )}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-          )}
-
           {style === 'party' && (
             <div className="space-y-2.5 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
               <div className="flex items-center justify-between gap-2">
@@ -325,7 +301,7 @@ export function QuizModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'party' ? 'Open Party Room' : style === 'pvp' ? 'Create 1v1 Duel' : style === 'bot' ? 'Play vs Bot' : 'Start Pop Press'}
+            {style === 'party' ? 'Open Party Room' : style === 'pvp' ? 'Create 1v1 Duel' : 'Start Pop Press'}
           </BubbleCta>
         </PrintScroll>
 

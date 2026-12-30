@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { onValue, ref, set } from 'firebase/database';
-import { Bot, Check, Crown, Info, Languages, LogOut, Swords, User, X } from 'lucide-react';
+import { Bot, Check, Crown, Headphones, Info, Languages, LogOut, Swords, User, X } from 'lucide-react';
 
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
@@ -18,6 +18,7 @@ import {
   botLanguageRun,
   buildLanguageDeck,
   LANGUAGE_BY_CODE,
+  LANGUAGE_TIERS,
   languageChoicesFor,
   type LanguageAnswerLog,
   type LanguageSetup,
@@ -29,6 +30,7 @@ import { howToSteps } from './how-to';
 import { LanguageArena } from './language-arena';
 import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { LobbyBotSwitch } from './lobby-bot-switch';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import { ResultActions } from '@/components/play/result-actions';
@@ -101,7 +103,9 @@ export function LanguagePlayRoom({
   const live = useLangLive(view.id, social && isPlayer ? other : null);
   const started = Boolean(view.startedAt[me]) || view.style !== 'pvp';
   const running = isPlayer && view.status !== 'done' && started && !view.finishedAt[me];
-  const detail = `${view.language.tier} · ${view.language.count} cards`;
+  const presentation = view.language.presentation === 'print' ? 'print' : 'radio';
+  const tierLabel = LANGUAGE_TIERS.find((t) => t.id === view.language.tier)?.label ?? view.language.tier;
+  const detail = `${presentation === 'radio' ? 'Radio' : 'Print'} · ${tierLabel} · ${view.language.count} cards`;
 
   let body: React.ReactNode = null;
   if (!isPlayer) {
@@ -111,7 +115,7 @@ export function LanguagePlayRoom({
   } else if (view.status === 'done') {
     body = <LangResults view={view} me={me} />;
   } else if (view.finishedAt[me]) {
-    body = <LangWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
+    body = <LangWaiting view={view} me={me} other={other} live={live} act={act} onLeave={onLeave} />;
   } else if (!started) {
     body = <LangReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
@@ -168,7 +172,7 @@ function JoinLangCard({ view, act }: { view: LanguagePlayView; act: (a: string, 
           <PlayerName uid={view.createdBy} name={host} /> challenged you
         </h1>
         <p className="mt-2 text-sm text-ink-soft">
-          {view.language.tier} · {view.language.format} · {view.language.count} dispatches
+          {view.language.presentation === 'print' ? 'Print' : 'Radio'} · {LANGUAGE_TIERS.find((t) => t.id === view.language.tier)?.label ?? view.language.tier} · {view.language.format} · {view.language.count} dispatches
         </p>
         {err && <p className="mt-3 text-sm font-bold text-tomato">{err}</p>}
         <button type="button" disabled={busy} onClick={() => void join()} className="btn-press mt-5 h-12 w-full bg-pink text-on-pink [--press:4px]">
@@ -220,6 +224,11 @@ function LangReady({
           isPrivate={!view.isPublic}
           canToggleVisibility={view.createdBy === me}
           onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          onPlayBot={
+            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
+              ? (bot) => act('switch_to_bot', { bot })
+              : undefined
+          }
           initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Foreign Press', url }}
         />
@@ -230,7 +239,9 @@ function LangReady({
         <div className="bg-pink px-5 py-4 text-on-pink">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-extrabold capitalize opacity-85">{view.language.tier} · {view.language.format}</p>
+              <p className="text-xs font-extrabold opacity-85">
+                {view.language.presentation === 'print' ? 'Print' : 'Radio'} · {LANGUAGE_TIERS.find((t) => t.id === view.language.tier)?.label ?? view.language.tier} · {view.language.format}
+              </p>
               <h2 className="font-display text-2xl font-black leading-none">{view.language.count} dispatches</h2>
             </div>
             <button
@@ -243,7 +254,9 @@ function LangReady({
           </div>
         </div>
         <div className="p-4 text-center text-sm text-ink-soft">
-          Exact same foreign print snippets for both players. Speed and streaks stack points.
+          {view.language.presentation === 'print'
+            ? 'Exact same printed clippings for both players. Type fast and save hints to outscore your rival.'
+            : 'Exact same native radio broadcasts for both players. Guess by ear for +100 Pure Ear bonuses!'}
         </div>
       </div>
 
@@ -341,10 +354,12 @@ function LangRunning({
   const rivalScore = view.style === 'bot' ? botSoFar.reduce((s, x) => s + x.points, 0) : (live?.score ?? null);
   const rivalName = view.style === 'bot' ? 'Bot' : other ? (view.names[other] ?? 'Rival') : null;
 
+  const presentation = view.language.presentation === 'print' ? 'print' : 'radio';
   const card = deck[Math.min(index, deck.length - 1)];
+  const nextAudioUrl = deck[index + 1]?.audioUrl ?? null;
   const choices = useMemo(
-    () => (card ? languageChoicesFor(card.code, view.language.tier, view.seed, index) : []),
-    [card, view.language.tier, view.seed, index]
+    () => (card ? languageChoicesFor(card.code, view.language.tier, view.seed, index, presentation) : []),
+    [card, view.language.tier, view.seed, index, presentation]
   );
   const curLog = override ?? myAnswers[index] ?? null;
   const serverHints = view.language.hints?.[me]?.[String(index)] ?? 0;
@@ -416,8 +431,10 @@ function LangRunning({
       )}
       <LanguageArena
         card={card}
+        nextAudioUrl={nextAudioUrl}
         choices={choices}
-        inputMode={view.language.inputMode}
+        presentation={presentation}
+        inputMode="type"
         roundIndex={index}
         totalRounds={deck.length}
         score={myScore}
@@ -450,12 +467,14 @@ function LangWaiting({
   me,
   other,
   live,
+  act,
   onLeave,
 }: {
   view: LanguagePlayView;
   me: string;
   other: string | null;
   live: LiveLangState | null;
+  act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
 }) {
   const myAnswers = useMemo(() => view.language.answers[me] ?? [], [view.language.answers, me]);
@@ -482,6 +501,9 @@ function LangWaiting({
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.doneCount ?? view.language.answerCounts?.[other] ?? 0}/${view.language.count} done).`
           : 'Waiting for an opponent to join.'}
       </p>
+      {!other && view.status === 'open' && view.style === 'pvp' && view.createdBy === me && (
+        <LobbyBotSwitch variant="card" settled onConfirm={(bot) => act('switch_to_bot', { bot })} />
+      )}
       <button
         type="button"
         onClick={onLeave}
@@ -575,8 +597,17 @@ function LangResults({ view, me, spectator }: { view: LanguagePlayView; me: stri
                 className="flex items-start justify-between gap-2 rounded-lg border-[1.5px] border-ink/20 bg-paper p-2.5 text-xs"
               >
                 <div className="min-w-0">
-                  <p className="font-display font-black text-ink">{lang?.name ?? rd.code}</p>
-                  <p className="mt-0.5 text-ink-soft">{lang?.visualTell}</p>
+                  <p className="flex flex-wrap items-center gap-1.5 font-display font-black text-ink">
+                    <span>{lang?.name ?? rd.code}</span>
+                    {rd.pureEar && (
+                      <span className="inline-flex items-center gap-0.5 rounded-full border border-ink bg-sun px-1.5 py-0.5 text-[0.6rem] font-black text-on-sun">
+                        <Headphones className="h-2.5 w-2.5" /> Pure Ear
+                      </span>
+                    )}
+                  </p>
+                  <p className="mt-0.5 text-ink-soft">
+                    {view.language.presentation === 'print' ? lang?.visualTell : lang?.audioTell}
+                  </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
                   {rd.correct ? <Check className="h-4 w-4 text-kelly" strokeWidth={3} /> : <X className="h-4 w-4 text-tomato" strokeWidth={3} />}

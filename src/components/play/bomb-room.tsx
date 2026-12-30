@@ -263,7 +263,16 @@ function BombLobby({
 
   return (
     <section className="mx-auto mt-4 w-full max-w-lg space-y-4 pb-8">
-      <LobbyInviteBar code={view.id} url={url} isPrivate={b.hasPasscode} />
+      <LobbyInviteBar
+        code={view.id}
+        url={url}
+        isPrivate={b.hasPasscode}
+        onPlayBot={
+          isHost && view.status === 'open' && view.players.length === 1
+            ? (bot) => act('switch_to_bot', { bot })
+            : undefined
+        }
+      />
 
       <GamePanel className="p-4">
         <div className="flex items-center justify-between">

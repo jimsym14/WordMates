@@ -609,9 +609,12 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
       const pState = d.bomb.players?.[uid];
       const wordsPlayed = Math.max(0, pState?.wordsPlayed ?? 0);
       const longestWord = pState?.longestWord?.length ?? 0;
+      const isBot = d.style === 'bot';
       const won = d.bomb.winnerUid === uid;
-      const xp = Math.min(90, 14 + Math.min(44, wordsPlayed * 5) + (won ? 22 : 0));
-      const coins = Math.min(28, 5 + Math.min(14, Math.floor(wordsPlayed * 1.5)) + (won ? 8 : 0));
+      const rawXp = Math.min(90, 14 + Math.min(44, wordsPlayed * 5) + (won ? 22 : 0));
+      const rawCoins = Math.min(28, 5 + Math.min(14, Math.floor(wordsPlayed * 1.5)) + (won ? 8 : 0));
+      const xp = isBot ? Math.max(7, Math.round(rawXp * 0.5)) : rawXp;
+      const coins = isBot ? Math.max(2, Math.round(rawCoins * 0.5)) : rawCoins;
       return grant(
         tx,
         uid,
@@ -620,7 +623,7 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
         { source: 'play', playId, won },
         undefined,
         { words: 1, wordWins: won ? 1 : 0, longest: longestWord },
-        { games: 1, wins: won ? 1 : 0, multiWins: won ? 1 : 0, longest: longestWord }
+        { games: 1, wins: won ? 1 : 0, multiWins: !isBot && won ? 1 : 0, longest: longestWord }
       );
     }
 
@@ -706,8 +709,12 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
                     : d.game === 'connections'
                       ? Math.min(60, Math.round(score / 30))
                       : Math.min(60, Math.round(score / 200));
-    const xp = Math.min(100, 14 + effort + (won ? 20 : draw ? 10 : coop ? 12 : 0));
-    const coins = Math.min(30, 5 + Math.floor(effort / 3) + (won ? 7 : draw ? 3 : coop ? 5 : 0));
+    const isBot = d.style === 'bot';
+    const rawXp = Math.min(100, 14 + effort + (won ? 20 : draw ? 10 : coop ? 12 : 0));
+    const rawCoins = Math.min(30, 5 + Math.floor(effort / 3) + (won ? 7 : draw ? 3 : coop ? 5 : 0));
+    // Fallback bot matches award half XP & coins so playing against real players stays more rewarding.
+    const xp = isBot ? Math.max(7, Math.round(rawXp * 0.5)) : rawXp;
+    const coins = isBot ? Math.max(2, Math.round(rawCoins * 0.5)) : rawCoins;
 
     const words = d.words?.[uid] ?? [];
     const coopKey = coop ? 'team' : uid;
@@ -725,7 +732,7 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
       {
         words: 1,
         wordWins: won ? 1 : 0,
-        sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
+        sharpWins: won && isBot && d.bot === 'sharp' ? 1 : 0,
         coop: coop ? 1 : 0,
         longest: longestWord,
         mindReader: !open && solvedIn ? solvedIn : 0,
@@ -735,8 +742,8 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
       {
         games: 1,
         wins: won || coop ? 1 : 0,
-        multiWins: (versus && won) || coop ? 1 : 0,
-        sharpWins: won && d.style === 'bot' && d.bot === 'sharp' ? 1 : 0,
+        multiWins: (d.style === 'pvp' && won) || coop ? 1 : 0,
+        sharpWins: won && isBot && d.bot === 'sharp' ? 1 : 0,
         longest: longestWord,
         speedBest: speedWordsNorm,
         speedTotal: speedWordsNorm,

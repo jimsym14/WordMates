@@ -1,10 +1,13 @@
 /**
- * Authentic 36-language corpus for Foreign Press (Tatoeba-style everyday phrases).
- * Zero country-name leaks, verified English translations, and crisp 1-line visual tells.
+ * Authentic 54-language corpus for Foreign Press (Tatoeba-style everyday phrases).
+ * 36 core languages (World Scripts · Global Mix · Tricky Cousins) + 18 curated Deep Cuts
+ * (India & South Asia, Indigenous, Celtic, Nordic, African & regional gems — all 100% natively voiced).
+ * Zero country-name leaks, verified English translations, and crisp 1-line visual & ear tells.
  * Pure TypeScript (safe on server & client).
  */
 
-export type LanguageTier = 'scripts' | 'global' | 'cousins';
+export type LanguageTier = 'scripts' | 'global' | 'cousins' | 'deep';
+export type DeepBucket = 'south-asia' | 'asia' | 'europe' | 'africa-arctic';
 export type ArtifactKind = 'clipping' | 'cafe' | 'ticket' | 'postcard';
 
 export interface LanguageSentence {
@@ -23,10 +26,13 @@ export interface LanguageEntry {
   name: string;
   aliases?: string[];
   tier: LanguageTier;
+  deepBucket?: DeepBucket;
   family: string;
   region: string;
   cousinCodes: string[];
+  soundAlikeCodes: string[];
   visualTell: string;
+  audioTell: string;
   sentences: LanguageSentence[];
   wordTrios: LanguageWordTrio[];
 }
@@ -40,7 +46,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Hellenic',
     region: 'Southeastern Europe',
     cousinCodes: ['ru', 'uk', 'ka'],
+    soundAlikeCodes: ['es', 'it', 'ro', 'ca'],
     visualTell: 'Spot classic Greek letters like Δ, Σ, Ω, λ, and θ with vowel accents (ά, έ, ό).',
+    audioTell: 'Crisp 5-vowel cadence like Spanish, laced with sharp “th” (θ/δ) and throaty “kh” (χ) consonants.',
     sentences: [
       { text: 'Φρέσκο ψωμί κάθε πρωί στις επτά.', en: 'Fresh bread every morning at seven.', kind: 'cafe' },
       { text: 'Η έξοδος για την πλατεία είναι αριστερά.', en: 'The exit to the square is on the left.', kind: 'ticket' },
@@ -60,7 +68,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Japonic',
     region: 'East Asia',
     cousinCodes: ['zh', 'ko', 'th'],
+    soundAlikeCodes: ['ko', 'fi', 'es', 'it'],
     visualTell: 'Curvy rounded Hiragana (の, た, ま, を) mixed between dense Kanji blocks.',
+    audioTell: 'Even, crisp consonant-vowel beats with light pitch drops and clean endings (-su, -ma, -no).',
     sentences: [
       { text: '毎朝、あたたかいお茶をのみます。', en: 'Every morning I drink warm tea.', kind: 'cafe' },
       { text: 'つぎの電車は三番のりばから出ます。', en: 'The next train leaves from platform 3.', kind: 'ticket' },
@@ -79,7 +89,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Koreanic',
     region: 'East Asia',
     cousinCodes: ['ja', 'zh', 'th'],
+    soundAlikeCodes: ['ja', 'zh', 'vi', 'th'],
     visualTell: 'Neat square Hangul blocks full of distinctive circles (ㅇ, ㅎ) and straight bars.',
+    audioTell: 'Smooth melodic rises ending in polite -yo / -mnida, with crisp unaspirated stops and no tones.',
     sentences: [
       { text: '오늘 아침 날씨가 정말 맑고 시원해요.', en: 'The weather this morning is really clear and cool.', kind: 'postcard' },
       { text: '따뜻한 빵과 커피 한 잔 주세요.', en: 'Please give me warm bread and a cup of coffee.', kind: 'cafe' },
@@ -94,12 +106,14 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
   {
     code: 'zh',
     name: 'Chinese',
-    aliases: ['mandarin', 'cantonese', 'simplified chinese'],
+    aliases: ['mandarin', 'simplified chinese'],
     tier: 'scripts',
     family: 'Sino-Tibetan',
     region: 'East Asia',
     cousinCodes: ['ja', 'ko', 'vi'],
+    soundAlikeCodes: ['vi', 'th', 'ko', 'ja'],
     visualTell: 'Pure grid of dense Hanzi characters with NO curvy Hiragana or Hangul circles.',
+    audioTell: 'Four sharp Mandarin pitch tones paired with curled retroflex “sh / zh / ch / r” initials.',
     sentences: [
       { text: '今天早上天气很好，适合散步。', en: 'The weather is lovely this morning, great for a walk.', kind: 'postcard' },
       { text: '请给我一杯热茶和两块面包。', en: 'Please give me a cup of hot tea and two pieces of bread.', kind: 'cafe' },
@@ -118,7 +132,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Semitic',
     region: 'Middle East & North Africa',
     cousinCodes: ['fa', 'hi', 'he'],
+    soundAlikeCodes: ['he', 'fa', 'am', 'tr'],
     visualTell: 'Connected right-to-left script; Arabic lacks Persian/Urdu four-dot letters (پ, چ, گ).',
+    audioTell: 'Deep pharyngeal “ayn” and emphatic consonants, anchored by frequent “al-” prefixes.',
     sentences: [
       { text: 'خبز طازج كل صباح في هذا المخبز.', en: 'Fresh bread every morning at this bakery.', kind: 'cafe' },
       { text: 'الطقس جميل اليوم والسماء صافية تماماً.', en: 'The weather is lovely today and the sky is completely clear.', kind: 'postcard' },
@@ -137,7 +153,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Semitic',
     region: 'Middle East',
     cousinCodes: ['ar', 'fa', 'el'],
+    soundAlikeCodes: ['ar', 'fa', 'de', 'fr'],
     visualTell: 'Right-to-left blocky, disconnected square letters (ש, א, מ, ה) with sharp top bars.',
+    audioTell: 'French-like back-of-throat “r”, crisp “kh” (ח/כ), and frequent “ha-” prefixes with final-syllable stress.',
     sentences: [
       { text: 'לחם טרי נאפה כאן בכל בוקר.', en: 'Fresh bread is baked here every morning.', kind: 'cafe' },
       { text: 'הרכבת הבאה תצא מרציף מספר שלוש.', en: 'The next train departs from platform three.', kind: 'ticket' },
@@ -156,7 +174,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Indo-Aryan',
     region: 'South Asia',
     cousinCodes: ['th', 'fa', 'hy'],
+    soundAlikeCodes: ['fa', 'ar', 'th', 'id'],
     visualTell: 'Devanagari letters literally “hang” from a continuous horizontal top clothesline bar.',
+    audioTell: 'Curled retroflex t/d/r pops, breathy aspirated stops, and sentences closing with “hai / hogi”.',
     sentences: [
       { text: 'हर सुबह यहाँ ताज़ी रोटी मिलती है।', en: 'Fresh flatbread is available here every morning.', kind: 'cafe' },
       { text: 'अगली गाड़ी शाम पाँच बजे रवाना होगी।', en: 'The next train will depart at five in the evening.', kind: 'ticket' },
@@ -175,7 +195,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Kra-Dai',
     region: 'Southeast Asia',
     cousinCodes: ['hi', 'ja', 'ko'],
+    soundAlikeCodes: ['vi', 'zh', 'id', 'ko'],
     visualTell: 'Tall, loopy letters with tiny circular “heads” and zero spaces between words.',
+    audioTell: 'Five musical tones with softer drawn-out vowels and polite endings like “khrap / ka”.',
     sentences: [
       { text: 'ตอนเช้าอากาศดีมากและท้องฟ้าแจ่มใส', en: 'The morning weather is great and the sky is bright.', kind: 'postcard' },
       { text: 'ขอชาร้อนหนึ่งแก้วกับขนมปังครับ', en: 'One hot tea and some bread please.', kind: 'cafe' },
@@ -194,7 +216,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Slavic',
     region: 'Eastern Europe',
     cousinCodes: ['uk', 'ka', 'el'],
+    soundAlikeCodes: ['uk', 'pl', 'pt', 'cs'],
     visualTell: 'Cyrillic featuring ы, ё, and э — Ukrainian uses і/ї instead of ы/э!',
+    audioTell: 'Strong palatalized “y”-colored consonants, heavy unstressed “a” reduction, and rolled r’s.',
     sentences: [
       { text: 'Свежий хлеб пекут здесь каждое утро.', en: 'Fresh bread is baked here every morning.', kind: 'cafe' },
       { text: 'Следующий поезд отправляется с четвёртого пути.', en: 'The next train leaves from track four.', kind: 'ticket' },
@@ -213,7 +237,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Kartvelian',
     region: 'Caucasus',
     cousinCodes: ['hy', 'am', 'el'],
+    soundAlikeCodes: ['hy', 'ru', 'tr', 'el'],
     visualTell: 'Smooth, bubbly looping curves (მ, დ, თ, ს, ლ) with no capital letters at all.',
+    audioTell: 'Punchy ejective stops (k’, p’, t’) and bold consonant clusters with flat, steady stress.',
     sentences: [
       { text: 'აქ ყოველ დილით ახალი პური იყიდება.', en: 'Fresh bread is sold here every morning.', kind: 'cafe' },
       { text: 'დღეს ცა ნათელია და თბილი დღეა.', en: 'Today the sky is bright and it is a warm day.', kind: 'postcard' },
@@ -232,7 +258,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Indo-European',
     region: 'Caucasus',
     cousinCodes: ['ka', 'am', 'el'],
+    soundAlikeCodes: ['ka', 'fa', 'tr', 'ru'],
     visualTell: 'Tall vertical U/n-like arches (ն, մ, հ, պ) with distinctive diagonal strokes.',
+    audioTell: 'Rich “ts / dz / ch” sibilants, strong final-syllable stress, and crisp unreduced vowels.',
     sentences: [
       { text: 'Այստեղ ամեն առավոտ թարմ հաց են թխում։', en: 'Fresh bread is baked here every morning.', kind: 'cafe' },
       { text: 'Հաջորդ գնացքը մեկնում է ժամը հինգին։', en: 'The next train leaves at five o’clock.', kind: 'ticket' },
@@ -251,7 +279,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Semitic',
     region: 'East Africa',
     cousinCodes: ['ka', 'hy', 'ar'],
+    soundAlikeCodes: ['ar', 'he', 'sw', 'hi'],
     visualTell: 'Ge’ez script: neat upright geometric symbols separated by two stacked dots (፡) or spaces.',
+    audioTell: 'Crisp popping ejective consonants (t’, k’, ch’) paired with lively Semitic consonant rhythms.',
     sentences: [
       { text: 'እዚህ በየቀኑ ጠዋት ትኩስ ዳቦ ይጋገራል።', en: 'Fresh bread is baked here every morning.', kind: 'cafe' },
       { text: 'ዛሬ ሰማዩ ጥርት ያለ እና ሞቃት ነው።', en: 'Today the sky is clear and warm.', kind: 'postcard' },
@@ -272,7 +302,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Romance',
     region: 'Iberia & Americas',
     cousinCodes: ['pt', 'ca', 'it'],
+    soundAlikeCodes: ['el', 'it', 'ca', 'pt'],
     visualTell: 'Look for ñ, inverted marks (¿ ¡), and endings like -ción or -ando.',
+    audioTell: 'Machine-gun even 5-vowel syllables, rolled “rr”, and crisp -ción / -ado endings.',
     sentences: [
       { text: '¿Dónde está la estación de tren más cercana?', en: 'Where is the nearest train station?', kind: 'ticket' },
       { text: 'Horneamos pan fresco cada mañana temprano.', en: 'We bake fresh bread early every morning.', kind: 'cafe' },
@@ -291,7 +323,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Romance',
     region: 'Western Europe',
     cousinCodes: ['it', 'es', 'ca'],
+    soundAlikeCodes: ['pt', 'ca', 'ro', 'it'],
     visualTell: 'Frequent -eau, -eux, ç, apostrophes (l’, d’, c’), and acute/grave accents (é, è).',
+    audioTell: 'Smooth linked phrases, rich nasal vowels (on, an, in), and soft guttural Parisian “r”.',
     sentences: [
       { text: 'Le prochain train part dans dix minutes.', en: 'The next train leaves in ten minutes.', kind: 'ticket' },
       { text: 'Du pain chaud et un café s’il vous plaît.', en: 'Warm bread and a coffee please.', kind: 'cafe' },
@@ -310,7 +344,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Romance',
     region: 'Southern Europe',
     cousinCodes: ['es', 'fr', 'pt'],
+    soundAlikeCodes: ['es', 'ro', 'ca', 'el'],
     visualTell: 'Nearly every word ends in a vowel, packed with doubled consonants (tt, zz, ll, gg).',
+    audioTell: 'Bouncy sing-song melody where held double consonants (tt, ll, nn) clearly pause mid-word.',
     sentences: [
       { text: 'Il pane fresco è pronto ogni mattina alle sette.', en: 'Fresh bread is ready every morning at seven.', kind: 'cafe' },
       { text: 'Il treno arriva sul binario quattro.', en: 'The train arrives on platform four.', kind: 'ticket' },
@@ -329,7 +365,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Romance',
     region: 'Iberia & South America',
     cousinCodes: ['es', 'ca', 'it'],
+    soundAlikeCodes: ['es', 'ro', 'fr', 'ru'],
     visualTell: 'Unmistakable nasal tildes ã / õ (não, pão, -ção) and the digraphs nh / lh!',
+    audioTell: 'Warm nasal diphthongs (-ão), soft “sh / zh” sibilants, and lyrical swooping intonation.',
     sentences: [
       { text: 'Não esqueça o guarda-chuva antes de sair.', en: 'Don’t forget the umbrella before going out.', kind: 'postcard' },
       { text: 'Pão quentinho e café coado todas as manhãs.', en: 'Warm bread and drip coffee every morning.', kind: 'cafe' },
@@ -348,7 +386,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Germanic',
     region: 'Central Europe',
     cousinCodes: ['nl', 'sv', 'da'],
+    soundAlikeCodes: ['nl', 'da', 'sv', 'no'],
     visualTell: 'Every noun is Capitalized, plus sharp ß, umlauts (ä, ö, ü), and stacked sch/ch.',
+    audioTell: 'Crisp glottal vowel starts, rounded ü/ö vowels, and clean “sh / ts” clusters without Dutch harsh “g”.',
     sentences: [
       { text: 'Frisches Brot gibt es jeden Morgen ab sieben Uhr.', en: 'Fresh bread is available every morning from seven.', kind: 'cafe' },
       { text: 'Der nächste Zug fährt auf Gleis fünf ab.', en: 'The next train departs from track five.', kind: 'ticket' },
@@ -367,7 +407,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Germanic',
     region: 'Western Europe',
     cousinCodes: ['de', 'sv', 'da'],
+    soundAlikeCodes: ['de', 'da', 'sv', 'no'],
     visualTell: 'Double vowels (aa, ee, oo, uu), the signature digraph ij, and NO capitalized common nouns.',
+    audioTell: 'Unmistakable gravelly throat “g / ch” plus sliding double vowels (ij, ui, eu) on a Germanic beat.',
     sentences: [
       { text: 'Verse koffie en brood staan elke ochtend klaar.', en: 'Fresh coffee and bread are ready every morning.', kind: 'cafe' },
       { text: 'De trein naar het centrum vertrekt over vijf minuten.', en: 'The train to the center leaves in five minutes.', kind: 'ticket' },
@@ -386,7 +428,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Turkic',
     region: 'Anatolia',
     cousinCodes: ['hu', 'fi', 'et'],
+    soundAlikeCodes: ['hu', 'fa', 'fi', 'et'],
     visualTell: 'Unique dotless ı alongside dotted İ, soft ğ, plus ş and ç — packed with vowel harmony!',
+    audioTell: 'Smooth matching vowels across long suffixed words, rounded ö/ü, and soft silent “ğ” lengtheners.',
     sentences: [
       { text: 'Her sabah fırından taze ekmek kokusu geliyor.', en: 'The smell of fresh bread comes from the bakery every morning.', kind: 'cafe' },
       { text: 'Sonraki tren üçüncü perondan kalkacaktır.', en: 'The next train will depart from platform three.', kind: 'ticket' },
@@ -405,7 +449,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Austroasiatic',
     region: 'Southeast Asia',
     cousinCodes: ['id', 'zh', 'sw'],
+    soundAlikeCodes: ['th', 'zh', 'ko', 'id'],
     visualTell: 'Short one-syllable words topped with double stacked tone marks (ệ, ố, ữ, ằ) and đ!',
+    audioTell: 'Crisp single-syllable punch with six dramatic rising, dipping, and creaky glottal tones.',
     sentences: [
       { text: 'Sáng nay trời trong xanh và gió rất mát.', en: 'This morning the sky is clear blue and the breeze is cool.', kind: 'postcard' },
       { text: 'Cho tôi một ly cà phê nóng và bánh mì.', en: 'Give me one hot coffee and bread please.', kind: 'cafe' },
@@ -424,7 +470,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Austronesian',
     region: 'Southeast Asia',
     cousinCodes: ['sw', 'vi', 'cy'],
+    soundAlikeCodes: ['sw', 'vi', 'th', 'es'],
     visualTell: 'Zero accent marks, lots of ng-, ber-, and doubled plurals like pagi-pagi / anak-anak.',
+    audioTell: 'Clean, breezy non-tonal syllables with crisp rolled r’s and frequent “ng” and “ber- / se-” prefixes.',
     sentences: [
       { text: 'Roti hangat tersedia setiap pagi di sudut jalan.', en: 'Warm bread is available every morning on the street corner.', kind: 'cafe' },
       { text: 'Kereta berikutnya berangkat dari peron dua.', en: 'The next train departs from platform two.', kind: 'ticket' },
@@ -443,7 +491,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Bantu',
     region: 'East Africa',
     cousinCodes: ['id', 'cy', 'vi'],
+    soundAlikeCodes: ['id', 'am', 'it', 'ja'],
     visualTell: 'Bantu vowel rhythm with lots of m-, wa-, ki-, ng-, and words starting with ny- or mb-.',
+    audioTell: 'Musical open vowel endings, steady second-to-last stress, and resonant pre-nasalized “mb / nd / ng”.',
     sentences: [
       { text: 'Mkate mpya hupatikana hapa kila asubuhi.', en: 'Fresh bread is available here every morning.', kind: 'cafe' },
       { text: 'Treni inayofuata itaondoka baada ya dakika kumi.', en: 'The next train will leave in ten minutes.', kind: 'ticket' },
@@ -462,7 +512,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Celtic',
     region: 'British Isles',
     cousinCodes: ['nl', 'de', 'id'],
+    soundAlikeCodes: ['nl', 'de', 'da', 'no'],
     visualTell: 'Signature double ll, dd, ff, and w/y acting as everyday vowels (cwm, mynydd, ysgol).',
+    audioTell: 'Lilting Celtic pitch rise, breathy side-of-tongue “ll”, and soft “th” (dd) sounds.',
     sentences: [
       { text: 'Bara ffres yn cael ei bobi bob bore yma.', en: 'Fresh bread is baked here every morning.', kind: 'cafe' },
       { text: 'Mae’r trên nesaf yn gadael o blatfform tri.', en: 'The next train leaves from platform three.', kind: 'ticket' },
@@ -481,7 +533,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Slavic',
     region: 'Central Europe',
     cousinCodes: ['cs', 'hr', 'hu'],
+    soundAlikeCodes: ['cs', 'ru', 'uk', 'hr'],
     visualTell: 'Slashed ł, nasal hooks ą/ę, and crunchy sz / cz / rz clusters (Czech uses š / č / ř instead!).',
+    audioTell: 'Soft rushing “sh / ch / zh” whispers, nasal vowels, and predictable second-to-last syllable stress.',
     sentences: [
       { text: 'Świeży chleb można kupić tutaj każdego ranka.', en: 'Fresh bread can be bought here every morning.', kind: 'cafe' },
       { text: 'Następny pociąg odjeżdża z peronu czwartego.', en: 'The next train departs from platform four.', kind: 'ticket' },
@@ -500,7 +554,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Germanic',
     region: 'Nordics',
     cousinCodes: ['no', 'da', 'fi'],
+    soundAlikeCodes: ['no', 'da', 'fi', 'nl'],
     visualTell: 'Uses å, ä, and ö (Norwegian & Danish use æ and ø instead of ä and ö!).',
+    audioTell: 'Distinctive bouncy two-tone pitch melody and the signature airy “sj” hush sound.',
     sentences: [
       { text: 'Nybakat bröd och varmt kaffe varje morgon.', en: 'Freshly baked bread and warm coffee every morning.', kind: 'cafe' },
       { text: 'Nästa tåg avgår från spår fyra om fem minuter.', en: 'The next train leaves from track four in five minutes.', kind: 'ticket' },
@@ -519,7 +575,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Romance',
     region: 'Eastern Europe',
     cousinCodes: ['it', 'es', 'pt'],
+    soundAlikeCodes: ['it', 'pt', 'es', 'hr'],
     visualTell: 'Romance roots dressed up with comma-below letters ș, ț and brief-hat ă, î, â!',
+    audioTell: 'Italian-like Romance flow tinted with crisp Slavic “sh / ts” consonants and central “ă / î” vowels.',
     sentences: [
       { text: 'Pâine proaspătă și cafea caldă în fiecare dimineață.', en: 'Fresh bread and hot coffee every morning.', kind: 'cafe' },
       { text: 'Următorul tren pleacă de la linia trei.', en: 'The next train departs from line three.', kind: 'ticket' },
@@ -540,7 +598,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'North Germanic',
     region: 'Nordics',
     cousinCodes: ['da', 'sv', 'fi'],
+    soundAlikeCodes: ['sv', 'da', 'nl', 'de'],
     visualTell: 'Uses æ/ø/å like Danish, but prefers hard p/t/k (bok, gate) where Danish softens to b/d/g.',
+    audioTell: 'Upbeat sing-song Nordic pitch rises with crisper consonants than Danish and bouncy phrasing.',
     sentences: [
       { text: 'Vi selger ferskt brød her hver eneste morgen.', en: 'We sell fresh bread here every single morning.', kind: 'cafe' },
       { text: 'Neste tog går fra spor tre om ti minutter.', en: 'The next train leaves from track three in ten minutes.', kind: 'ticket' },
@@ -559,7 +619,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'North Germanic',
     region: 'Nordics',
     cousinCodes: ['no', 'sv', 'nl'],
+    soundAlikeCodes: ['no', 'nl', 'sv', 'de'],
     visualTell: 'Uses æ/ø/å plus soft consonants (bog, gade, mad, vand) and “hvem/hvor/jeg”.',
+    audioTell: 'Soft melted consonants, guttural uvular “r”, and signature creaky “stød” glottal catches.',
     sentences: [
       { text: 'Der dufter af friskbagt brød fra hjørnet.', en: 'It smells of freshly baked bread from the corner.', kind: 'cafe' },
       { text: 'Det næste tog kører fra perron fem.', en: 'The next train leaves from platform five.', kind: 'ticket' },
@@ -578,7 +640,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Uralic',
     region: 'Nordics',
     cousinCodes: ['et', 'hu', 'sv'],
+    soundAlikeCodes: ['et', 'hu', 'ja', 'sv'],
     visualTell: 'Long words loaded with doubled vowels & consonants (ää, öö, kk, tt, pp, -ssa/-lla).',
+    audioTell: 'Even, calm rhythm with strict first-syllable stress and long held double vowels and consonants.',
     sentences: [
       { text: 'Tuoretta leipää ja kuumaa kahvia joka aamu.', en: 'Fresh bread and hot coffee every morning.', kind: 'cafe' },
       { text: 'Seuraava juna lähtee raiteelta kolme.', en: 'The next train departs from track three.', kind: 'ticket' },
@@ -597,7 +661,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Uralic',
     region: 'Baltics',
     cousinCodes: ['fi', 'hu', 'sv'],
+    soundAlikeCodes: ['fi', 'hu', 'sv', 'de'],
     visualTell: 'Finnish’s cousin, but drops final vowels and adds the signature wave-tilde õ (sõber, õhtu)!',
+    audioTell: 'Like a clipped, faster Finnish with shorter word endings and the husky unrounded “õ” vowel.',
     sentences: [
       { text: 'Värske leib ja kuum kohv igal hommikul.', en: 'Fresh bread and hot coffee every morning.', kind: 'cafe' },
       { text: 'Järgmine rong väljub kolmandalt teelt.', en: 'The next train departs from the third track.', kind: 'ticket' },
@@ -616,7 +682,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Uralic',
     region: 'Central Europe',
     cousinCodes: ['fi', 'et', 'tr'],
+    soundAlikeCodes: ['fi', 'tr', 'et', 'cs'],
     visualTell: 'Unique double-acute accents ő and ű, plus signature sz, gy, ny, and cs digraphs.',
+    audioTell: 'Punchy first-syllable stress, rapid crisp consonants (gy/ny/cs), and long melodic vowels.',
     sentences: [
       { text: 'Minden reggel friss kenyér vár a pékségben.', en: 'Fresh bread awaits every morning at the bakery.', kind: 'cafe' },
       { text: 'A következő vonat a negyedik vágányról indul.', en: 'The next train departs from track four.', kind: 'ticket' },
@@ -635,7 +703,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'West Slavic',
     region: 'Central Europe',
     cousinCodes: ['pl', 'hr', 'hu'],
+    soundAlikeCodes: ['pl', 'hr', 'uk', 'hu'],
     visualTell: 'Uses the ringed ů, caron ř, and š/č/ž — Polish uses ł and sz/cz/ą instead!',
+    audioTell: 'Firm first-syllable stress, distinct long vs short vowels, and the buzzing rolled “ř” sound.',
     sentences: [
       { text: 'Čerstvý chléb pečeme každé ráno v šest hodin.', en: 'We bake fresh bread every morning at six.', kind: 'cafe' },
       { text: 'Příští vlak odjíždí ze čtvrtého nástupiště.', en: 'The next train leaves from platform four.', kind: 'ticket' },
@@ -654,7 +724,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'South Slavic',
     region: 'Balkans',
     cousinCodes: ['cs', 'pl', 'ro'],
+    soundAlikeCodes: ['cs', 'pl', 'ro', 'uk'],
     visualTell: 'Uses č, ć, đ, š, ž with NO Czech ů/ř and NO Polish ł/ą/ę — heavy on -ije and -ć endings.',
+    audioTell: 'Clear Mediterranean-open vowels over Slavic roots, light pitch accent, and crisp “r” rolls.',
     sentences: [
       { text: 'Svježi kruh i topla kava svako jutro.', en: 'Fresh bread and warm coffee every morning.', kind: 'cafe' },
       { text: 'Sljedeći vlak polazi s trećeg perona.', en: 'The next train departs from platform three.', kind: 'ticket' },
@@ -673,7 +745,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Romance',
     region: 'Iberia',
     cousinCodes: ['es', 'pt', 'fr'],
+    soundAlikeCodes: ['es', 'fr', 'pt', 'it'],
     visualTell: 'Look for the iconic middle-dot l·l, ny (instead of ñ!), and silent final -t/-r.',
+    audioTell: 'Halfway between Spanish and French — crisp “sh / zh” sounds, dark “l”, and reduced schwa vowels.',
     sentences: [
       { text: 'Pa acabat de fer cada matí ben d’hora.', en: 'Freshly made bread early every morning.', kind: 'cafe' },
       { text: 'El proper tren surt de la via quatre.', en: 'The next train leaves from track four.', kind: 'ticket' },
@@ -692,7 +766,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'East Slavic',
     region: 'Eastern Europe',
     cousinCodes: ['ru', 'ka', 'el'],
+    soundAlikeCodes: ['ru', 'pl', 'cs', 'hr'],
     visualTell: 'Cyrillic sporting dotted і, double-dotted ї, and є — Russian uses ы/ё/э instead!',
+    audioTell: 'Softer, more melodic than Russian — breathy “h” (г) instead of hard “g” and clearer unstressed “o”.',
     sentences: [
       { text: 'Свіжий хліб випікають тут щоранку.', en: 'Fresh bread is baked here every morning.', kind: 'cafe' },
       { text: 'Наступний поїзд вирушає з третьої колії.', en: 'The next train leaves from track three.', kind: 'ticket' },
@@ -712,7 +788,9 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     family: 'Indo-Iranian',
     region: 'Western Asia',
     cousinCodes: ['ar', 'hi', 'he'],
+    soundAlikeCodes: ['ar', 'tr', 'hy', 'hi'],
     visualTell: 'Arabic-derived script that adds three-dot پ / چ / ژ and angled ک / گ (g/p/ch sounds!).',
+    audioTell: 'Smooth, lyrical Indo-European flow — lacks Arabic harsh throat sounds and favors soft “sh / kh / oo”.',
     sentences: [
       { text: 'نان تازه هر صبح در این نانوایی پخته می‌شود.', en: 'Fresh bread is baked every morning in this bakery.', kind: 'cafe' },
       { text: 'قطار بعدی از سکوی چهار حرکت می‌کند.', en: 'The next train leaves from platform four.', kind: 'ticket' },
@@ -722,6 +800,419 @@ export const LANGUAGE_ENTRIES: LanguageEntry[] = [
     wordTrios: [
       { words: ['آب', 'خورشید', 'گربه', 'چای'], en: 'water · sun · cat · tea' },
       { words: ['نان', 'شب', 'دوست', 'پنجره'], en: 'bread · night · friend · window' },
+    ],
+  },
+
+  // ── TIER 4: DEEP CUTS (18 curated Indian, Indigenous & regional gems — 100% natively voiced) ──
+  // South Asia (5 distinct scripts & families)
+  {
+    code: 'ta',
+    name: 'Tamil',
+    tier: 'deep',
+    deepBucket: 'south-asia',
+    family: 'Dravidian',
+    region: 'South Asia',
+    cousinCodes: ['ml', 'hi', 'bn'],
+    soundAlikeCodes: ['ml', 'hi', 'bn', 'th'],
+    visualTell: 'Distinct angular loops with crisp square corners (த, க, ம, ழ) and NO top clothesline bar.',
+    audioTell: 'Rhythmic Dravidian pulse packed with curled retroflex “ḻ / r” sounds and soft word endings.',
+    sentences: [
+      { text: 'ஒவ்வொரு காலையும் இங்கே சூடான தேநீர் கிடைக்கும்.', en: 'Hot tea is available here every morning.', kind: 'cafe' },
+      { text: 'அடுத்த ரயில் மூன்றாவது நடைமேடையிலிருந்து புறப்படும்.', en: 'The next train departs from platform three.', kind: 'ticket' },
+      { text: 'இன்று வானம் மிகவும் தெளிவாகவும் குளிர்ச்சியாகவும் உள்ளது.', en: 'Today the sky is very clear and cool.', kind: 'postcard' },
+      { text: 'அந்த பழைய புத்தகக் கடை ஞாயிற்றுக்கிழமை திறந்திருக்கும்.', en: 'That old bookshop is open on Sundays.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['தண்ணீர்', 'சூரியன்', 'கடல்', 'புத்தகம்'], en: 'water · sun · sea · book' },
+      { words: ['ரொட்டி', 'இரவு', 'நண்பன்', 'வீடு'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'ml',
+    name: 'Malayalam',
+    tier: 'deep',
+    deepBucket: 'south-asia',
+    family: 'Dravidian',
+    region: 'South Asia',
+    cousinCodes: ['ta', 'my', 'hi'],
+    soundAlikeCodes: ['ta', 'hi', 'gu', 'id'],
+    visualTell: 'Ultra-round, bubbly cursive loops (മ, ല, യ, ള) like rolling coils — far curvier than Tamil!',
+    audioTell: 'Rapid-fire musical Dravidian flow with rolling retroflex “r / zh” and open “-am / -um” endings.',
+    sentences: [
+      { text: 'എല്ലാ രാവിലെയും ഇവിടെ ചൂടുള്ള ചായയും അപ്പവും കിട്ടും.', en: 'Hot tea and flatbread are served here every morning.', kind: 'cafe' },
+      { text: 'അടുത്ത തീവണ്ടി പത്ത് മിനിറ്റിനുള്ളിൽ പുറപ്പെടും.', en: 'The next train will leave in ten minutes.', kind: 'ticket' },
+      { text: 'ഇന്ന് ആകാശം തെളിഞ്ഞതും കാറ്റ് തണുത്തതുമാണ്.', en: 'Today the sky is clear and the breeze is cool.', kind: 'postcard' },
+      { text: 'രാത്രിയിൽ ശാന്തമായി പുസ്തകം വായിക്കാൻ എനിക്ക് ഇഷ്ടമാണ്.', en: 'I love reading a book quietly at night.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['വെള്ളം', 'സൂര്യൻ', 'കടൽ', 'പുസ്തകം'], en: 'water · sun · sea · book' },
+      { words: ['രാത്രി', 'വീട്', 'പൂച്ച', 'സുഹൃത്ത്'], en: 'night · house · cat · friend' },
+    ],
+  },
+  {
+    code: 'bn',
+    name: 'Bengali',
+    aliases: ['bangla'],
+    tier: 'deep',
+    deepBucket: 'south-asia',
+    family: 'Indo-Aryan',
+    region: 'South Asia',
+    cousinCodes: ['hi', 'gu', 'ta'],
+    soundAlikeCodes: ['hi', 'ur', 'gu', 'fa'],
+    visualTell: 'Shares Hindi’s horizontal top bar, but uses sharp triangular loops and angled hooks (ব, ক, ত, ম).',
+    audioTell: 'Warm, lyrical South Asian cadence where default vowels round into a rich “aw / o” sound.',
+    sentences: [
+      { text: 'প্রতিদিন সকালে এখানে তাজা রুটি ও গরম চা পাওয়া যায়।', en: 'Fresh bread and hot tea are available here every morning.', kind: 'cafe' },
+      { text: 'পরের ট্রেনটি চার নম্বর প্ল্যাটফর্ম থেকে ছাড়বে।', en: 'The next train leaves from platform four.', kind: 'ticket' },
+      { text: 'আজ আকাশ পরিষ্কার এবং ঠান্ডা বাতাস বইছে।', en: 'Today the sky is clear and a cool breeze is blowing.', kind: 'postcard' },
+      { text: 'বৃষ্টিভেজা সন্ধ্যায় বই পড়তে আমার খুব ভালো লাগে।', en: 'I really love reading books on a rainy evening.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['জল', 'সূর্য', 'সমুদ্র', 'বই'], en: 'water · sun · sea · book' },
+      { words: ['রুটি', 'রাত', 'বন্ধু', 'বাড়ি'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'gu',
+    name: 'Gujarati',
+    tier: 'deep',
+    deepBucket: 'south-asia',
+    family: 'Indo-Aryan',
+    region: 'South Asia',
+    cousinCodes: ['hi', 'bn', 'ta'],
+    soundAlikeCodes: ['hi', 'bn', 'ur', 'ml'],
+    visualTell: 'Looks like Devanagari with the top clothesline bar REMOVED — airy open arches (ક, ગ, ચ, પ)!',
+    audioTell: 'Bouncy Indo-Aryan melody with crisp retroflexes, breathy consonants, and frequent “chhe” endings.',
+    sentences: [
+      { text: 'અહીં દરરોજ સવારે ગરમ ચા અને તાજી રોટલી મળે છે.', en: 'Hot tea and fresh flatbread are available here every morning.', kind: 'cafe' },
+      { text: 'આગલી ટ્રેન પ્લેટફોર્મ નંબર ત્રણ પરથી ઉપડશે.', en: 'The next train departs from platform three.', kind: 'ticket' },
+      { text: 'આજે આકાશ સ્વચ્છ છે અને હવા ઠંડી છે.', en: 'Today the sky is clear and the air is cool.', kind: 'postcard' },
+      { text: 'મને શાંત સાંજે પુસ્તકો વાંચવા ખૂબ ગમે છે.', en: 'I really love reading books on a quiet evening.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['પાણી', 'સૂરજ', 'દરિયો', 'પુસ્તક'], en: 'water · sun · sea · book' },
+      { words: ['રોટલી', 'રાત', 'મિત્ર', 'ઘર'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'ur',
+    name: 'Urdu',
+    aliases: ['hindustani'],
+    tier: 'deep',
+    deepBucket: 'south-asia',
+    family: 'Indo-Aryan',
+    region: 'South Asia',
+    cousinCodes: ['ar', 'fa', 'hi'],
+    soundAlikeCodes: ['hi', 'fa', 'bn', 'ar'],
+    visualTell: 'Right-to-left Perso-Arabic script sporting unique tiny loop-hats (ٹ, ڈ, ڑ) and long sweeping ے!',
+    audioTell: 'Sounds close to Hindi with retroflex pops and “hai / ga” endings, laced with poetic Persian-Arabic words.',
+    sentences: [
+      { text: 'یہاں ہر صبح تازہ روٹی اور گرم چائے ملتی ہے۔', en: 'Fresh bread and hot tea are available here every morning.', kind: 'cafe' },
+      { text: 'اگلی ریل گاڑی دس منٹ میں روانہ ہوگی۔', en: 'The next train will depart in ten minutes.', kind: 'ticket' },
+      { text: 'آج آسمان صاف ہے اور ٹھنڈی ہوا چل رہی ہے۔', en: 'Today the sky is clear and a cool breeze is blowing.', kind: 'postcard' },
+      { text: 'پرانی کتابوں کی یہ دکان ہر شام کھلتی ہے۔', en: 'This old bookshop opens every evening.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['پانی', 'سورج', 'سمندر', 'کتاب'], en: 'water · sun · sea · book' },
+      { words: ['روٹی', 'رات', 'دوست', 'گھر'], en: 'bread · night · friend · house' },
+    ],
+  },
+
+  // East, Southeast & Central Asia (4 distinct picks)
+  {
+    code: 'yue',
+    name: 'Cantonese',
+    aliases: ['hong kong chinese', 'yue'],
+    tier: 'deep',
+    deepBucket: 'asia',
+    family: 'Sino-Tibetan',
+    region: 'East Asia',
+    cousinCodes: ['zh', 'ja', 'ko'],
+    soundAlikeCodes: ['zh', 'vi', 'th', 'ko'],
+    visualTell: 'Traditional Chinese characters peppered with colloquial mouth-radical gems like 嘅, 咗, 唔, 喺, 啲!',
+    audioTell: 'Six punchy musical tones with crisp clipped “-p / -t / -k” syllable stops — lacks Mandarin’s curled “sh/r”!',
+    sentences: [
+      { text: '呢間麵包舖每日朝早七點就有新鮮麵包出爐。', en: 'This bakery has fresh bread out of the oven every morning at seven.', kind: 'cafe' },
+      { text: '下一班火車會喺五分鐘後由三號月台開出。', en: 'The next train leaves from platform three in five minutes.', kind: 'ticket' },
+      { text: '今日天色好清朗，海邊吹住陣陣涼風。', en: 'Today the sky is clear and a cool breeze blows by the sea.', kind: 'postcard' },
+      { text: '我最鍾意落雨嗰陣留喺屋企睇書。', en: 'I love staying home to read books when it rains.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['凍水', '太陽', '大海', '書本'], en: 'cold water · sun · sea · book' },
+      { words: ['麵包', '夜晚', '朋友', '屋企'], en: 'bread · night · friend · home' },
+    ],
+  },
+  {
+    code: 'fil',
+    name: 'Tagalog',
+    aliases: ['filipino', 'pilipino'],
+    tier: 'deep',
+    deepBucket: 'asia',
+    family: 'Austronesian',
+    region: 'Southeast Asia',
+    cousinCodes: ['id', 'es', 'sw'],
+    soundAlikeCodes: ['id', 'es', 'sw', 'vi'],
+    visualTell: 'Zero accent marks, frequent “ng”, “mga”, “sa”, “ang”, and playful Spanish loanwords like tren or kape!',
+    audioTell: 'Bright, rhythmic Austronesian bounce packed with crisp “ng / mga” particles and occasional Spanish nouns.',
+    sentences: [
+      { text: 'May mainit na kape at bagong lutong tinapay tuwing umaga.', en: 'There is hot coffee and freshly baked bread every morning.', kind: 'cafe' },
+      { text: 'Aalis ang susunod na tren sa loob ng sampung minuto.', en: 'The next train leaves in ten minutes.', kind: 'ticket' },
+      { text: 'Maaliwalas ang langit at presko ang hangin ngayong araw.', en: 'The sky is clear and the breeze is cool today.', kind: 'postcard' },
+      { text: 'Mahilig akong magbasa ng mga lumang libro sa gabi.', en: 'I love reading old books in the evening.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['tubig', 'araw', 'dagat', 'aklat'], en: 'water · sun · sea · book' },
+      { words: ['tinapay', 'gabi', 'kaibigan', 'bahay'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'my',
+    name: 'Burmese',
+    aliases: ['myanmar'],
+    tier: 'deep',
+    deepBucket: 'asia',
+    family: 'Sino-Tibetan',
+    region: 'Southeast Asia',
+    cousinCodes: ['th', 'ml', 'ta'],
+    soundAlikeCodes: ['th', 'vi', 'zh', 'ko'],
+    visualTell: 'Unmistakable script built almost entirely from stacked circles and half-circles (မ, က, တ, ပ, ဝ)!',
+    audioTell: 'Soft tonal cadence with breathy stops, glottal catches, and polite “-bar / -deh” sentence endings.',
+    sentences: [
+      { text: 'မနက်တိုင်း ဒီဆိုင်မှာ ပေါင်မုန့်ပူပူနဲ့ လက်ဖက်ရည် ရပါတယ်။', en: 'Warm bread and tea are available at this shop every morning.', kind: 'cafe' },
+      { text: 'နောက်ရထားက ဆယ်မိနစ်အတွင်း ထွက်ခွာပါမယ်။', en: 'The next train will depart in ten minutes.', kind: 'ticket' },
+      { text: 'ဒီနေ့ ကောင်းကင်က ကြည်လင်ပြီး လေအေးလေး တိုက်နေတယ်။', en: 'Today the sky is clear and a cool breeze is blowing.', kind: 'postcard' },
+      { text: 'ညနေခင်းမှာ စာအုပ်ဖတ်ရတာကို ကျွန်တော် သဘောကျတယ်။', en: 'I enjoy reading books in the evening.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['ရေ', 'နေ', 'ပင်လယ်', 'စာအုပ်'], en: 'water · sun · sea · book' },
+      { words: ['ပေါင်မုန့်', 'ည', 'သူငယ်ချင်း', 'အိမ်'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'mn',
+    name: 'Mongolian',
+    tier: 'deep',
+    deepBucket: 'asia',
+    family: 'Mongolic',
+    region: 'Central Asia',
+    cousinCodes: ['ru', 'uk', 'tr'],
+    soundAlikeCodes: ['ru', 'tr', 'hu', 'ko'],
+    visualTell: 'Cyrillic script featuring rounded ө / ү plus frequent doubled vowels (аа, ээ, оо, уу)!',
+    audioTell: 'Resonant steppe cadence with breathy lateral “lh” sounds, throaty “kh”, and sweeping vowel harmony.',
+    sentences: [
+      { text: 'Өглөө бүр энд шинэхэн талх, халуун цай гардаг.', en: 'Fresh bread and hot tea are served here every morning.', kind: 'cafe' },
+      { text: 'Дараагийн галт тэрэг тавдугаар замаас хөдөлнө.', en: 'The next train departs from track five.', kind: 'ticket' },
+      { text: 'Өнөөдөр тэнгэр цэлмэг, сэрүүхэн салхитай байна.', en: 'Today the sky is clear with a cool breeze.', kind: 'postcard' },
+      { text: 'Би орой бүр нам гүм өрөөнд ном унших дуртай.', en: 'I like reading books every evening in a quiet room.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['ус', 'нар', 'далай', 'ном'], en: 'water · sun · sea · book' },
+      { words: ['талх', 'шөнө', 'найз', 'гэр'], en: 'bread · night · friend · home' },
+    ],
+  },
+
+  // Europe, Celtic & Nordic (5 unmistakable regional picks)
+  {
+    code: 'ga',
+    name: 'Irish',
+    aliases: ['irish gaelic', 'gaelic', 'gaeilge'],
+    tier: 'deep',
+    deepBucket: 'europe',
+    family: 'Celtic',
+    region: 'Western Europe',
+    cousinCodes: ['cy', 'nl', 'is'],
+    soundAlikeCodes: ['cy', 'is', 'nl', 'fr'],
+    visualTell: 'Acute fada accents (á, é, í, ó, ú) packed with silent lenition pairs like bh, mh, dh, gh, and fh!',
+    audioTell: 'Warm Atlantic Celtic lilt shifting between slender “sh/ch” consonants and broad rolling vowels.',
+    sentences: [
+      { text: 'Bíonn arán úr agus tae te anseo gach maidin.', en: 'Fresh bread and hot tea are here every morning.', kind: 'cafe' },
+      { text: 'Fágfaidh an chéad traein eile i gceann deich nóiméad.', en: 'The next train leaves in ten minutes.', kind: 'ticket' },
+      { text: 'Tá an spéir glan agus tá gaoth bhog ón bhfarraige inniu.', en: 'The sky is clear and there is a gentle sea breeze today.', kind: 'postcard' },
+      { text: 'Is breá liom leabhar maith a léamh san oíche.', en: 'I love reading a good book at night.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['uisce', 'grian', 'farraige', 'leabhar'], en: 'water · sun · sea · book' },
+      { words: ['arán', 'oíche', 'cara', 'teach'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'is',
+    name: 'Icelandic',
+    tier: 'deep',
+    deepBucket: 'europe',
+    family: 'North Germanic',
+    region: 'North Atlantic',
+    cousinCodes: ['no', 'da', 'sv'],
+    soundAlikeCodes: ['no', 'sv', 'da', 'de'],
+    visualTell: 'Unmistakable Old Norse runes þ (thorn) and ð (eth), plus acute vowels (á, é, í, ó, ú, ý) and æ/ö!',
+    audioTell: 'Crisp breathy pre-aspirated stops, soft “th” (þ/ð), and clear Nordic first-syllable stress.',
+    sentences: [
+      { text: 'Nýbakað brauð og heitt kaffi er tilbúið á hverjum morgni.', en: 'Freshly baked bread and hot coffee are ready every morning.', kind: 'cafe' },
+      { text: 'Næsti vagn fer frá torginu eftir fimm mínútur.', en: 'The next coach leaves from the square in five minutes.', kind: 'ticket' },
+      { text: 'Himinninn er heiður og svalur vindur blæs af hafi.', en: 'The sky is clear and a cool wind blows from the sea.', kind: 'postcard' },
+      { text: 'Ég les gjarnan góða bók þegar úti rignir.', en: 'I gladly read a good book when it rains outside.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['vatn', 'sól', 'sjór', 'bók'], en: 'water · sun · sea · book' },
+      { words: ['brauð', 'nótt', 'vinur', 'hús'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'mt',
+    name: 'Maltese',
+    tier: 'deep',
+    deepBucket: 'europe',
+    family: 'Semitic',
+    region: 'Mediterranean',
+    cousinCodes: ['it', 'ar', 'ca'],
+    soundAlikeCodes: ['ar', 'it', 'he', 'es'],
+    visualTell: 'The ONLY Semitic language written in Latin script — spot barred ħ, dotted ġ / ċ / ż, and “il-”!',
+    audioTell: 'Fascinating mashup: Arabic Semitic roots and “ħ / il-” rhythms braided seamlessly with Italian cadence!',
+    sentences: [
+      { text: 'Ħobż frisk u kafè sħun kull filgħodu fis-sebgħa.', en: 'Fresh bread and hot coffee every morning at seven.', kind: 'cafe' },
+      { text: 'Il-lanċa li jmiss titlaq mill-port f’għaxar minuti.', en: 'The next ferry leaves the harbor in ten minutes.', kind: 'ticket' },
+      { text: 'Illum is-sema huwa ċar u l-baħar huwa kalm ħafna.', en: 'Today the sky is clear and the sea is very calm.', kind: 'postcard' },
+      { text: 'Inħobb naqra ktieb tajjeb filgħaxija ħdejn it-tieqa.', en: 'I love reading a good book in the evening by the window.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['ilma', 'xemx', 'baħar', 'ktieb'], en: 'water · sun · sea · book' },
+      { words: ['ħobż', 'lejl', 'ħabib', 'dar'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'sq',
+    name: 'Albanian',
+    tier: 'deep',
+    deepBucket: 'europe',
+    family: 'Indo-European',
+    region: 'Balkans',
+    cousinCodes: ['ro', 'hr', 'tr'],
+    soundAlikeCodes: ['ro', 'el', 'hr', 'it'],
+    visualTell: 'Packed with schwa ë, soft ç, and bold digraphs like sh, zh, xh, gj, dh, ll, and nj!',
+    audioTell: 'Distinct Balkan flow mixing crisp “sh / xh / th” consonants with trailing muted “ë” vowels.',
+    sentences: [
+      { text: 'Bukë e freskët dhe kafe e ngrohtë çdo mëngjes këtu.', en: 'Fresh bread and warm coffee here every morning.', kind: 'cafe' },
+      { text: 'Treni i ardhshëm niset nga platforma e tretë.', en: 'The next train departs from platform three.', kind: 'ticket' },
+      { text: 'Sot qielli është i kaltër dhe deti është i qetë.', en: 'Today the sky is blue and the sea is calm.', kind: 'postcard' },
+      { text: 'Më pëlqen të lexoj libra të vjetër në mbrëmje.', en: 'I enjoy reading old books in the evening.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['ujë', 'diell', 'det', 'libër'], en: 'water · sun · sea · book' },
+      { words: ['bukë', 'natë', 'mik', 'shtëpi'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'lv',
+    name: 'Latvian',
+    tier: 'deep',
+    deepBucket: 'europe',
+    family: 'Baltic',
+    region: 'Baltics',
+    cousinCodes: ['et', 'pl', 'cs'],
+    soundAlikeCodes: ['et', 'fi', 'ru', 'pl'],
+    visualTell: 'Long flat macrons over vowels (ā, ē, ī, ū) paired with cedilla-like commas under consonants (ķ, ļ, ņ, ģ)!',
+    audioTell: 'Steady first-syllable stress, long singing vowels, and crisp masculine “-s / -is” word endings.',
+    sentences: [
+      { text: 'Katru rītu šeit var nopirkt svaigu maizi un siltu kafiju.', en: 'Every morning you can buy fresh bread and warm coffee here.', kind: 'cafe' },
+      { text: 'Nākamais vilciens atiet no ceturtā perona pēc piecām minūtēm.', en: 'The next train departs from platform four in five minutes.', kind: 'ticket' },
+      { text: 'Šodien debesis ir skaidras un pūš viegls jūras vējš.', en: 'Today the sky is clear and a light sea breeze blows.', kind: 'postcard' },
+      { text: 'Vakaros man patīk lasīt grāmatas pie siltas tējas.', en: 'In the evenings I like reading books with warm tea.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['ūdens', 'saule', 'jūra', 'grāmata'], en: 'water · sun · sea · book' },
+      { words: ['maize', 'nakts', 'draugs', 'māja'], en: 'bread · night · friend · house' },
+    ],
+  },
+
+  // Africa & Indigenous Arctic (4 unforgettable voices)
+  {
+    code: 'zu',
+    name: 'Zulu',
+    aliases: ['isizulu'],
+    tier: 'deep',
+    deepBucket: 'africa-arctic',
+    family: 'Bantu',
+    region: 'Southern Africa',
+    cousinCodes: ['sw', 'af', 'id'],
+    soundAlikeCodes: ['sw', 'so', 'af', 'am'],
+    visualTell: 'Long Bantu prefixes (uku-, isi-, aba-, ngi-) packed with click letters c / q / x and “hl / dl”!',
+    audioTell: 'Rich Southern African Bantu melody punctuated by unmistakable crisp dental & palatal click consonants!',
+    sentences: [
+      { text: 'Isinkwa esisha netiye elishisayo kutholakala lapha njalo ekuseni.', en: 'Fresh bread and hot tea are available here every morning.', kind: 'cafe' },
+      { text: 'Isitimela esilandelayo sizohamba ngemva kwemizuzu eyishumi.', en: 'The next train will leave in ten minutes.', kind: 'ticket' },
+      { text: 'Namuhla isibhakabhaka sicwathile nomoya upholile kahle.', en: 'Today the sky is clear and the breeze is nicely cool.', kind: 'postcard' },
+      { text: 'Ngithanda ukufunda izincwadi ebusuku uma kuthule.', en: 'I love reading books at night when it is quiet.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['amanzi', 'ilanga', 'ulwandle', 'incwadi'], en: 'water · sun · sea · book' },
+      { words: ['isinkwa', 'ubusuku', 'umngane', 'indlu'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'af',
+    name: 'Afrikaans',
+    tier: 'deep',
+    deepBucket: 'africa-arctic',
+    family: 'Germanic',
+    region: 'Southern Africa',
+    cousinCodes: ['nl', 'de', 'da'],
+    soundAlikeCodes: ['nl', 'de', 'sv', 'da'],
+    visualTell: 'Dutch’s streamlined cousin: uses “y” instead of Dutch “ij” (tyd, kyk), “baie”, and double “nie…nie”!',
+    audioTell: 'Warm clipped Dutch-like rhythm with rolled r’s, throat “g”, and bouncy “y / oe” vowels.',
+    sentences: [
+      { text: 'Vars brood en warm koffie is elke oggend vroeg reg.', en: 'Fresh bread and warm coffee are ready early every morning.', kind: 'cafe' },
+      { text: 'Die volgende trein vertrek oor tien minute van spoor drie.', en: 'The next train leaves in ten minutes from track three.', kind: 'ticket' },
+      { text: 'Die lug is vandag baie helder en die see bly stil.', en: 'The sky is very clear today and the sea stays calm.', kind: 'postcard' },
+      { text: 'Ek lees graag ’n goeie boek wanneer dit buite reën.', en: 'I love reading a good book when it rains outside.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['water', 'son', 'see', 'boek'], en: 'water · sun · sea · book' },
+      { words: ['brood', 'nag', 'vriend', 'tyd'], en: 'bread · night · friend · time' },
+    ],
+  },
+  {
+    code: 'iu',
+    name: 'Inuktitut',
+    aliases: ['inuit'],
+    tier: 'deep',
+    deepBucket: 'africa-arctic',
+    family: 'Eskimo-Aleut',
+    region: 'Arctic Canada',
+    cousinCodes: ['am', 'hy', 'ka'],
+    soundAlikeCodes: ['fi', 'mn', 'ja', 'hu'],
+    visualTell: 'Canadian Aboriginal Syllabics: crisp geometric triangles & arcs rotated by vowel (ᐃ, ᐅ, ᐊ, ᐱ, ᑐ)!',
+    audioTell: 'Long polysynthetic words built from just three pure vowels (a, i, u) and crisp uvular “q / k” pops.',
+    sentences: [
+      { text: 'ᐅᓪᓛᒃᑯᑦ ᐅᖅᑰᔪᒥᒃ ᑏᒥᒃ ᓂᐅᕕᖃᑦᑕᖅᑐᖓ.', en: 'Every morning I buy warm tea.', kind: 'cafe' },
+      { text: 'ᐅᓪᓗᒥ ᓯᓚ ᐱᐅᔪᒻᒪᕆᒃ ᐊᒻᒪ ᐊᓄᕆ ᓂᒡᓚᓱᒃᑐᖅ.', en: 'Today the weather is very clear and the wind is cool.', kind: 'postcard' },
+      { text: 'ᐅᓐᓄᒃᑯᑦ ᐅᖃᓕᒫᒐᕐᒥᒃ ᐅᖃᓕᒫᕆᐊᒃᓴᖅ ᖁᕕᐊᒋᔭᕋ.', en: 'I enjoy reading a book in the evening.', kind: 'clipping' },
+      { text: 'ᑕᕆᐅᖅ ᓂᐱᖃᙱᑦᑐᖅ ᓯᕿᓂᕐᓗ ᖃᐅᒪᔪᖅ.', en: 'The sea is calm and the sun is bright.', kind: 'postcard' },
+    ],
+    wordTrios: [
+      { words: ['ᐃᒪᖅ', 'ᓯᕿᓂᖅ', 'ᑕᕆᐅᖅ', 'ᐅᖃᓕᒫᒐᖅ'], en: 'water · sun · sea · book' },
+      { words: ['ᓂᐊᖂᔭᖅ', 'ᐅᓐᓄᐊᖅ', 'ᐱᖃᓐᓇᕆᔭᖅ', 'ᐃᒡᓗ'], en: 'bread · night · friend · house' },
+    ],
+  },
+  {
+    code: 'so',
+    name: 'Somali',
+    tier: 'deep',
+    deepBucket: 'africa-arctic',
+    family: 'Cushitic',
+    region: 'Horn of Africa',
+    cousinCodes: ['sw', 'zu', 'ar'],
+    soundAlikeCodes: ['ar', 'am', 'sw', 'zu'],
+    visualTell: 'Doubled long vowels (aa, ee, ii, oo, uu) plus frequent “x” and “c” representing deep throat consonants!',
+    audioTell: 'Crisp East African Cushitic pulse with resonant Arabic-like throat “x / c” and rhythmic doubled vowels.',
+    sentences: [
+      { text: 'Rooti cusub iyo shaah kulul ayaa subax kasta halkan laga helaa.', en: 'Fresh bread and hot tea are available here every morning.', kind: 'cafe' },
+      { text: 'Baska xiga wuxuu bixi doonaa toban daqiiqo kadib.', en: 'The next bus will depart in ten minutes.', kind: 'ticket' },
+      { text: 'Maanta cirku waa nadiif, neecaw qabow ayaana dhacaysa.', en: 'Today the sky is clear and a cool breeze is blowing.', kind: 'postcard' },
+      { text: 'Waxaan jeclahay inaan buug akhriyo habeenkii markuu deggan yahay.', en: 'I love reading a book at night when it is quiet.', kind: 'clipping' },
+    ],
+    wordTrios: [
+      { words: ['biyo', 'qorrax', 'bad', 'buug'], en: 'water · sun · sea · book' },
+      { words: ['rooti', 'habeen', 'saaxiib', 'guri'], en: 'bread · night · friend · house' },
     ],
   },
 ];

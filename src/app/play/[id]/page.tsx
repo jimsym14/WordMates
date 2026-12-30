@@ -889,7 +889,7 @@ function Game({
     );
   // In an open round you keep answering their questions after you finish your own.
   if (view.variant === 'open') return <OpenPlaying view={view} me={me} other={other} act={act} here={here} />;
-  if (view.finishedAt[me]) return <Waiting view={view} me={me} other={other} here={other ? here[other] : false} sendCrosswordChat={sendCrosswordChat} onLeave={onLeave} />;
+  if (view.finishedAt[me]) return <Waiting view={view} me={me} other={other} here={other ? here[other] : false} act={act} sendCrosswordChat={sendCrosswordChat} onLeave={onLeave} />;
   const otherHere = other ? Boolean(here[other]) : undefined;
   const needsReady = !view.startedAt[me] && (view.game === 'crossword' ? social : view.game !== 'asks');
   if (needsReady) return <Ready view={view} me={me} other={other} act={act} here={otherHere} onLeave={onLeave} />;
@@ -916,13 +916,21 @@ function InvitePanel({
   view,
   me,
   act,
+  settled = false,
 }: {
   view: PlayView;
   me?: string;
   act?: ReturnType<typeof usePlay>['act'];
+  settled?: boolean;
 }) {
   const url = shareUrl(view.id);
   const canToggle = Boolean(me && act && view.createdBy === me && view.status === 'open');
+  const canBot = Boolean(
+    canToggle &&
+      view.style === 'pvp' &&
+      view.players.length === 1 &&
+      view.variant !== 'open'
+  );
   return (
     <LobbyInviteBar
       code={view.id}
@@ -930,6 +938,8 @@ function InvitePanel({
       isPrivate={!view.isPublic}
       canToggleVisibility={canToggle}
       onToggleVisibility={canToggle ? (nextPublic) => act!('visibility', { isPublic: nextPublic }) : undefined}
+      onPlayBot={canBot ? (bot) => act!('switch_to_bot', { bot }) : undefined}
+      botSettled={settled}
       initialInvitedUids={view.invitedUids ?? []}
       inviteTarget={{ kind: 'play', playId: view.id, gameTitle: playGameName(view.game), url }}
       className="w-full"
@@ -1682,6 +1692,7 @@ function Waiting({
   me,
   other,
   here,
+  act,
   sendCrosswordChat,
   onLeave,
 }: {
@@ -1689,6 +1700,7 @@ function Waiting({
   me: string;
   other: string | null;
   here?: boolean;
+  act: ReturnType<typeof usePlay>['act'];
   sendCrosswordChat: ReturnType<typeof usePlay>['sendCrosswordChat'];
   onLeave: () => void;
 }) {
@@ -1777,7 +1789,7 @@ function Waiting({
             : `Waiting for ${view.names[other]} to play. You’ll see both scores here.`
           : 'Waiting for your friend to open the link.'}
       </p>
-      {!other && <InvitePanel view={view} me={me} />}
+      {!other && <InvitePanel view={view} me={me} act={act} settled />}
       <button
         type="button"
         onClick={onLeave}

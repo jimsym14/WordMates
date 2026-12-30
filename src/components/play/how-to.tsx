@@ -189,9 +189,9 @@ export function howToSteps(id: HowToId): HowStep[] {
       ];
     case 'language':
       return [
-        { visual: <DemoLanguage />, text: 'Spot the language from real everyday sentences or word trios.' },
-        { visual: <DemoBubbles q="Hint 1 / 2" a="2nd snippet / Family" />, text: 'Play World Scripts, Global Mix, or Tricky Sibling Cousins.' },
-        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Every reveal stamps the translation plus one visual tell to remember.' },
+        { visual: <DemoLanguage />, text: 'Hear native radio dispatches across 54 languages — from World Scripts to Indian & rare Deep Cuts.' },
+        { visual: <DemoBubbles q="Hint 1 → 2" a="Transcribe → 4 Pick" />, text: 'Type with autocomplete for +100 Pure Ear, or unlock text & 4 sound-alike picks.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Every reveal stamps the transcript, translation, and an ear or script tell to remember.' },
       ];
     case 'wordsearch':
       return [

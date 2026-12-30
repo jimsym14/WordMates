@@ -7,6 +7,8 @@
  *   5. Foreign Press (real language identification)
  */
 import assert from 'node:assert/strict';
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { geoArea, geoContains, geoOrthographic, geoPath } from 'd3-geo';
 
 import {
@@ -48,13 +50,20 @@ import {
 } from '../src/lib/play/etymology';
 import { ETYMOLOGY_ENTRIES } from '../src/lib/play/etymology-data';
 import {
-  LANGUAGE_HINT1_PENALTY,
+  LANGUAGE_BY_CODE,
   LANGUAGE_HINT2_PENALTY,
+  LANGUAGE_PRINT_HINT1_PENALTY,
+  LANGUAGE_PURE_EAR_BONUS,
+  LANGUAGE_RADIO_HINT1_PENALTY,
+  LANGUAGE_SKIP_TOKEN,
   botLanguageRun,
   buildLanguageDeck,
+  isLanguageSkip,
   languageChoicesFor,
   languageRoundPoints,
+  matchesLanguageName,
   type LanguageFormat,
+  type LanguagePresentation,
   type LanguageTier,
 } from '../src/lib/play/language';
 import { LANGUAGE_ENTRIES } from '../src/lib/play/language-data';
@@ -294,41 +303,111 @@ function countSvgCommands(d: string): number {
   console.log(`PASS Rootline: ${ETYMOLOGY_ENTRIES.length} entries (${greekCount} Greek), hint penalty=-${ETYMOLOGY_HINT_PENALTY}`);
 }
 
-/* ── 5. Foreign Press (Language ID) ────────────────────────────────────── */
+/* ── 5. Foreign Press (Language ID — Radio + Print + 54 Neural Languages) ─ */
 {
-  assert.equal(LANGUAGE_ENTRIES.length, 36, `Expected 36 languages, got ${LANGUAGE_ENTRIES.length}`);
+  assert.equal(LANGUAGE_ENTRIES.length, 54, `Expected 54 languages, got ${LANGUAGE_ENTRIES.length}`);
+  const deepEntries = LANGUAGE_ENTRIES.filter((l) => l.tier === 'deep');
+  assert.equal(deepEntries.length, 18, `Expected 18 Deep Cuts languages, got ${deepEntries.length}`);
+  const audioRoot = join(process.cwd(), 'public', 'audio', 'foreign');
+  let verifiedClips = 0;
+
   for (const lang of LANGUAGE_ENTRIES) {
     const needle = lang.name.toLowerCase();
-    for (const s of lang.sentences) {
+    assert.ok(lang.audioTell && lang.audioTell.length > 15, `Missing audioTell for ${lang.code}`);
+    assert.ok(lang.soundAlikeCodes.length >= 3, `Need >= 3 soundAlikeCodes for ${lang.code}`);
+    if (lang.tier === 'deep') {
+      assert.ok(lang.deepBucket, `Missing deepBucket for Deep Cut ${lang.code}`);
+    }
+    for (const sc of lang.soundAlikeCodes) {
+      assert.notEqual(sc, lang.code, `Self sound-alike for ${lang.code}`);
+      assert.ok(LANGUAGE_BY_CODE.has(sc), `Unknown soundAlikeCode ${sc} in ${lang.code}`);
+    }
+    for (let sIdx = 0; sIdx < lang.sentences.length; sIdx++) {
+      const s = lang.sentences[sIdx];
       assert.ok(!s.text.toLowerCase().includes(needle), `Sentence leak for ${lang.code}: ${s.text}`);
+      const mp3 = join(audioRoot, `${lang.code}-s${sIdx}.mp3`);
+      assert.ok(existsSync(mp3), `Missing sentence audio: ${mp3}`);
+      assert.ok(statSync(mp3).size > 1500, `Suspiciously small sentence audio: ${mp3}`);
+      verifiedClips++;
+    }
+    for (let wIdx = 0; wIdx < lang.wordTrios.length; wIdx++) {
+      const mp3 = join(audioRoot, `${lang.code}-w${wIdx}.mp3`);
+      assert.ok(existsSync(mp3), `Missing trio audio: ${mp3}`);
+      assert.ok(statSync(mp3).size > 1500, `Suspiciously small trio audio: ${mp3}`);
+      verifiedClips++;
     }
   }
 
-  const tiers: LanguageTier[] = ['scripts', 'global', 'cousins'];
+  // Global Mix must NEVER leak Deep Cuts so Normal & Daily difficulty stays smooth & welcoming
+  for (let s = 0; s < 10; s++) {
+    const gDeck = buildLanguageDeck(`global-check-${s}`, 'global', 'sentences', 10);
+    assert.ok(
+      gDeck.every((c) => LANGUAGE_BY_CODE.get(c.code)?.tier !== 'deep'),
+      'Global Mix leaked a Deep Cuts language!'
+    );
+  }
+
+  // Deep Cuts stratified dealing: every 5-card run must hit all 4 regional buckets with zero back-to-back repeats
+  for (let s = 0; s < 20; s++) {
+    const dDeck = buildLanguageDeck(`deep-check-${s}`, 'deep', 'sentences', 5);
+    assert.equal(dDeck.length, 5);
+    const buckets = dDeck.map((c) => LANGUAGE_BY_CODE.get(c.code)?.deepBucket);
+    assert.equal(new Set(buckets).size, 4, `Deep Cuts seed ${s} missed a regional bucket: ${buckets.join(',')}`);
+    for (let i = 1; i < buckets.length; i++) {
+      assert.notEqual(buckets[i], buckets[i - 1], `Back-to-back same-region Deep Cuts in seed ${s}: ${buckets.join(',')}`);
+    }
+  }
+
+  // Cantonese must match Cantonese, NOT Chinese!
+  assert.equal(matchesLanguageName('Cantonese', LANGUAGE_BY_CODE.get('yue')!), true);
+  assert.equal(matchesLanguageName('Cantonese', LANGUAGE_BY_CODE.get('zh')!), false);
+
+  const tiers: LanguageTier[] = ['scripts', 'global', 'cousins', 'deep'];
   const formats: LanguageFormat[] = ['sentences', 'words'];
+  const presentations: LanguagePresentation[] = ['radio', 'print'];
   for (const tier of tiers) {
     for (const format of formats) {
       const deck = buildLanguageDeck('verify-seed', tier, format, 5);
       assert.equal(deck.length, 5, `Expected 5 cards for ${tier}/${format}`);
       for (let i = 0; i < deck.length; i++) {
-        const choices = languageChoicesFor(deck[i].code, tier, 'verify-seed', i);
-        assert.equal(choices.length, 4, `Expected 4 choices for ${deck[i].code}`);
-        assert.equal(new Set(choices.map((c) => c.code)).size, 4, `Duplicate choices for ${deck[i].code}`);
-        assert.ok(choices.some((c) => c.code === deck[i].code), `Missing target in choices for ${deck[i].code}`);
+        assert.ok(deck[i].audioUrl.startsWith('/audio/foreign/') && deck[i].audioUrl.endsWith('.mp3'), `Bad audioUrl: ${deck[i].audioUrl}`);
+        for (const pres of presentations) {
+          const choices = languageChoicesFor(deck[i].code, tier, 'verify-seed', i, pres);
+          assert.equal(choices.length, 4, `Expected 4 choices for ${deck[i].code}/${pres}`);
+          assert.equal(new Set(choices.map((c) => c.code)).size, 4, `Duplicate choices for ${deck[i].code}/${pres}`);
+          assert.ok(choices.some((c) => c.code === deck[i].code), `Missing target in choices for ${deck[i].code}/${pres}`);
+        }
       }
     }
   }
 
-  const h0 = languageRoundPoints(true, 4000, 0, 0, 'choices');
-  const h1 = languageRoundPoints(true, 4000, 0, 1, 'choices');
-  const h2 = languageRoundPoints(true, 4000, 0, 2, 'choices');
-  assert.equal(h0 - h1, LANGUAGE_HINT1_PENALTY);
-  assert.equal(h0 - h2, LANGUAGE_HINT1_PENALTY + LANGUAGE_HINT2_PENALTY);
-  assert.equal(languageRoundPoints(false, 4000, 0, 0, 'choices'), 0);
+  // Radio scoring: Pure Ear (+100) vs Hint 1 Transcribe (−70, no Pure Ear) vs Hint 2 Narrow-to-4 (−90)
+  const r0 = languageRoundPoints(true, 4000, 0, 0, 'radio');
+  const r1 = languageRoundPoints(true, 4000, 0, 1, 'radio');
+  const r2 = languageRoundPoints(true, 4000, 0, 2, 'radio');
+  assert.equal(r0 - r1, LANGUAGE_PURE_EAR_BONUS + LANGUAGE_RADIO_HINT1_PENALTY, 'Radio H0->H1 delta');
+  assert.equal(r1 - r2, LANGUAGE_HINT2_PENALTY, 'Radio H1->H2 delta');
 
-  const botLang = botLanguageRun('verify-seed', { tier: 'cousins', format: 'words', inputMode: 'choices', count: 5 }, 'steady');
+  // Print scoring: Hint 1 (−40) vs Hint 2 (−90)
+  const p0 = languageRoundPoints(true, 4000, 0, 0, 'print');
+  const p1 = languageRoundPoints(true, 4000, 0, 1, 'print');
+  const p2 = languageRoundPoints(true, 4000, 0, 2, 'print');
+  assert.equal(p0 - p1, LANGUAGE_PRINT_HINT1_PENALTY, 'Print H0->H1 delta');
+  assert.equal(p1 - p2, LANGUAGE_HINT2_PENALTY, 'Print H1->H2 delta');
+
+  assert.equal(languageRoundPoints(false, 4000, 0, 0, 'radio'), 0);
+  assert.ok(isLanguageSkip(LANGUAGE_SKIP_TOKEN));
+  assert.equal(matchesLanguageName(LANGUAGE_SKIP_TOKEN, LANGUAGE_BY_CODE.get('el')!), false);
+
+  const botLang = botLanguageRun(
+    'verify-seed',
+    { tier: 'deep', format: 'sentences', presentation: 'radio', inputMode: 'type', count: 5 },
+    'steady'
+  );
   assert.equal(botLang.steps.length, 5);
-  console.log(`PASS Foreign Press: ${LANGUAGE_ENTRIES.length} languages, hint penalties=-${LANGUAGE_HINT1_PENALTY}/-${LANGUAGE_HINT1_PENALTY + LANGUAGE_HINT2_PENALTY}`);
+  console.log(
+    `PASS Foreign Press: ${LANGUAGE_ENTRIES.length} languages (18 Deep Cuts stratified), ${verifiedClips} neural MP3 clips verified, Pure Ear=+${LANGUAGE_PURE_EAR_BONUS}`
+  );
 }
 
 /* ── 6. Standalone Rewards Parity ──────────────────────────────────────── */

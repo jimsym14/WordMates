@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Bot, Play, Swords, User } from 'lucide-react';
+import { BookOpen, Play, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -10,7 +10,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import { ETYMOLOGY_CATEGORIES, type EtymologyCategory } from '@/lib/play/options';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -40,7 +40,6 @@ export function EtymologyModal({
   const [category, setCategory] = useState<EtymologyCategory>('All Origins');
   const [count, setCount] = useState<5 | 8>(5);
   const [inputMode, setInputMode] = useState<'choices' | 'type'>('choices');
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -70,7 +69,6 @@ export function EtymologyModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'etymology',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
         etymology: { category, count, inputMode },
       });
@@ -114,11 +112,10 @@ export function EtymologyModal({
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
                   { id: 'solo', label: 'Solo', Icon: User },
-                  { id: 'bot', label: 'Vs Bot', Icon: Bot },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                 ] as const
               ).map(({ id, label, Icon }) => {
@@ -188,51 +185,26 @@ export function EtymologyModal({
           </div>
 
           {style !== 'solo' && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Cards</p>
-                <div className="mt-1 flex gap-1">
-                  {([5, 8] as const).map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => {
-                        playSound('click_pallo');
-                        setCount(n);
-                      }}
-                      className={cn(
-                        'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
-                        count === n ? 'bg-sun text-on-sun' : 'bg-card'
-                      )}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Cards</p>
+              <div className="mt-1 flex gap-1.5">
+                {([5, 8] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setCount(n);
+                    }}
+                    className={cn(
+                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                      count === n ? 'bg-sun text-on-sun' : 'bg-card'
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
-              {style === 'bot' && (
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot</p>
-                  <div className="mt-1 flex gap-1">
-                    {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setBot(lvl);
-                        }}
-                        className={cn(
-                          'h-9 flex-1 rounded-lg border-2 border-ink text-[0.65rem] font-black capitalize',
-                          bot === lvl ? 'bg-cobalt text-on-cobalt' : 'bg-card'
-                        )}
-                      >
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -245,7 +217,7 @@ export function EtymologyModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'solo' ? 'Play Endless Folio' : style === 'pvp' ? 'Create Rootline Duel' : 'Play vs Bot'}
+            {style === 'solo' ? 'Play Endless Folio' : 'Create Rootline Duel'}
           </BubbleCta>
         </PrintScroll>
 

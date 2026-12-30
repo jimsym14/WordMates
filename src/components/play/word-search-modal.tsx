@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Handshake, Play, Search, Swords, User } from 'lucide-react';
+import { Handshake, Play, Search, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -10,7 +10,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import { WORD_SEARCH_SIZES, type WordSearchSizeId } from '@/lib/play/options';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -38,7 +38,6 @@ export function WordSearchModal({
 
   const [style, setStyle] = useState<PlayStyle>('solo');
   const [size, setSize] = useState<WordSearchSizeId>('classic');
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -68,7 +67,6 @@ export function WordSearchModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'wordsearch',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' || style === 'coop' ? invitee?.uid : undefined,
         wordsearch: { size },
       });
@@ -84,7 +82,6 @@ export function WordSearchModal({
 
   const modes: { id: PlayStyle; label: string; Icon: typeof User }[] = [
     { id: 'solo', label: 'Solo', Icon: User },
-    { id: 'bot', label: 'Bot', Icon: Bot },
     { id: 'pvp', label: '1v1', Icon: Swords },
     { id: 'coop', label: 'Co-op', Icon: Handshake },
   ];
@@ -119,7 +116,7 @@ export function WordSearchModal({
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-4 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {modes.map(({ id, label, Icon }) => {
                 const active = style === id;
                 return (
@@ -175,30 +172,6 @@ export function WordSearchModal({
             </div>
           </div>
 
-          {style === 'bot' && (
-            <div className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot level</span>
-              <div className="flex gap-1.5">
-                {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                  <button
-                    key={lvl}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setBot(lvl);
-                    }}
-                    className={cn(
-                      'h-9 flex-1 rounded-xl border-2 border-ink text-xs font-black capitalize',
-                      bot === lvl ? 'bg-sun text-on-sun shadow-print-sm' : 'bg-card text-ink'
-                    )}
-                  >
-                    {lvl}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
@@ -212,9 +185,7 @@ export function WordSearchModal({
               ? 'Play Word Search'
               : style === 'coop'
                 ? 'Open Co-op Grid'
-                : style === 'pvp'
-                  ? 'Create 1v1 Race'
-                  : 'Play vs Bot'}
+                : 'Create 1v1 Race'}
           </BubbleCta>
         </PrintScroll>
 

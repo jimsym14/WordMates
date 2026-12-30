@@ -2,15 +2,16 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Languages, Play, Swords, User } from 'lucide-react';
+import { FileText, Headphones, Languages, Play, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
+import type { LanguagePresentation } from '@/lib/play/language';
 import { LANGUAGE_TIERS, type LanguageTierId } from '@/lib/play/options';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -38,10 +39,9 @@ export function LanguageModal({
 
   const [style, setStyle] = useState<PlayStyle>('solo');
   const [tier, setTier] = useState<LanguageTierId>('global');
+  const [presentation, setPresentation] = useState<LanguagePresentation>('radio');
   const [format, setFormat] = useState<'sentences' | 'words'>('sentences');
-  const [inputMode, setInputMode] = useState<'choices' | 'type'>('choices');
   const [count, setCount] = useState<5 | 10>(5);
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -60,7 +60,7 @@ export function LanguageModal({
     if (style === 'solo') {
       playSound('ready');
       onClose();
-      router.push(`/foreign-press?tab=endless&tier=${tier}&format=${format}&input=${inputMode}`);
+      router.push(`/foreign-press?tab=endless&tier=${tier}&format=${format}&mode=${presentation}`);
       return;
     }
     if (!userId) return;
@@ -71,9 +71,8 @@ export function LanguageModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'language',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
-        language: { tier, format, inputMode, count },
+        language: { tier, format, presentation, inputMode: 'type', count },
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
@@ -105,21 +104,20 @@ export function LanguageModal({
           <DailyFeatureBanner
             game="language"
             label="Daily 5 Dispatches"
-            subtitle="Spot 5 real scripts & phrases from around the globe"
+            subtitle="Hear 5 real native broadcasts from around the globe"
             accent="pink"
             onOpen={() => {
               onClose();
-              router.push('/foreign-press?tab=daily');
+              router.push(`/foreign-press?tab=daily&mode=${presentation}`);
             }}
           />
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
                   { id: 'solo', label: 'Solo', Icon: User },
-                  { id: 'bot', label: 'Vs Bot', Icon: Bot },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                 ] as const
               ).map(({ id, label, Icon }) => {
@@ -147,114 +145,124 @@ export function LanguageModal({
             </div>
           </div>
 
-          <div>
-            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Difficulty tier</p>
-            <div className="mt-1.5 grid grid-cols-3 gap-1.5">
-              {LANGUAGE_TIERS.map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => {
-                    playSound('click_pallo');
-                    setTier(t.id);
-                  }}
-                  className={cn(
-                    'flex flex-col items-center rounded-xl border-2 border-ink px-1 py-2 text-center leading-tight',
-                    tier === t.id ? 'bg-pink text-on-pink shadow-print-sm' : 'bg-card text-ink'
-                  )}
-                >
-                  <span className="text-[0.68rem] font-black">{t.label}</span>
-                  <span className="mt-0.5 text-[0.58rem] font-semibold opacity-80">{t.blurb}</span>
-                </button>
-              ))}
+          {/* Radio (Audio-First) vs Print (Casual / Muted) */}
+          <div className="space-y-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Desk Format</span>
+            <div className="grid grid-cols-2 gap-2">
+              {(
+                [
+                  { id: 'radio' as const, label: 'Radio', sub: 'Audio first · +100 Ear', Icon: Headphones },
+                  { id: 'print' as const, label: 'Print', sub: 'Casual · Text visible', Icon: FileText },
+                ] as const
+              ).map(({ id, label, sub, Icon }) => {
+                const active = presentation === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setPresentation(id);
+                    }}
+                    className={cn(
+                      'flex items-center gap-2.5 rounded-xl border-2 border-ink px-3 py-2 text-left transition-colors',
+                      active ? 'bg-pink text-on-pink shadow-print-sm' : 'bg-card text-ink hover:bg-paper'
+                    )}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="min-w-0 leading-tight">
+                      <span className="block text-xs font-black">{label}</span>
+                      <span className="block text-[0.62rem] font-semibold opacity-80">{sub}</span>
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2">
-            <div className="grid grid-cols-2 gap-1 rounded-xl border-2 border-ink bg-paper p-0.5">
-              {(['sentences', 'words'] as const).map((fmt) => (
-                <button
-                  key={fmt}
-                  type="button"
-                  onClick={() => {
-                    playSound('click_pallo');
-                    setFormat(fmt);
-                  }}
-                  className={cn(
-                    'h-8 rounded-lg text-[0.68rem] font-black',
-                    format === fmt ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink'
-                  )}
-                >
-                  {fmt === 'sentences' ? 'Phrases' : 'Trios'}
-                </button>
-              ))}
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Difficulty tier</p>
+            <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+              {LANGUAGE_TIERS.map((t) => {
+                const active = tier === t.id;
+                const isHard = t.id === 'deep';
+                return (
+                  <button
+                    key={t.id}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setTier(t.id);
+                    }}
+                    className={cn(
+                      'flex flex-col items-start rounded-xl border-2 border-ink px-2.5 py-2 text-left leading-tight transition-colors',
+                      active
+                        ? 'bg-pink text-on-pink shadow-print-sm'
+                        : 'bg-card text-ink hover:bg-paper'
+                    )}
+                  >
+                    <span className="flex w-full items-center justify-between gap-1">
+                      <span className="text-xs font-black">{t.label}</span>
+                      <span
+                        className={cn(
+                          'rounded-full border border-ink px-1.5 py-0.2 text-[0.55rem] font-black uppercase',
+                          active
+                            ? 'bg-paper text-ink'
+                            : isHard
+                              ? 'bg-sun text-on-sun'
+                              : 'bg-paper text-ink-soft'
+                        )}
+                      >
+                        {t.badge}
+                      </span>
+                    </span>
+                    <span className="mt-0.5 text-[0.6rem] font-semibold opacity-80">{t.blurb}</span>
+                  </button>
+                );
+              })}
             </div>
-            <div className="grid grid-cols-2 gap-1 rounded-xl border-2 border-ink bg-paper p-0.5">
-              {(['choices', 'type'] as const).map((im) => (
-                <button
-                  key={im}
-                  type="button"
-                  onClick={() => {
-                    playSound('click_pallo');
-                    setInputMode(im);
-                  }}
-                  className={cn(
-                    'h-8 rounded-lg text-[0.68rem] font-black',
-                    inputMode === im ? 'bg-cobalt text-on-cobalt' : 'text-ink-soft hover:text-ink'
-                  )}
-                >
-                  {im === 'choices' ? '4 Pick' : 'Type'}
-                </button>
-              ))}
-            </div>
+          </div>
+
+          <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-ink bg-paper p-1">
+            {(['sentences', 'words'] as const).map((fmt) => (
+              <button
+                key={fmt}
+                type="button"
+                onClick={() => {
+                  playSound('click_pallo');
+                  setFormat(fmt);
+                }}
+                className={cn(
+                  'h-8 rounded-lg text-xs font-black',
+                  format === fmt ? 'bg-ink text-paper' : 'text-ink-soft hover:text-ink'
+                )}
+              >
+                {fmt === 'sentences' ? 'Full Phrases' : 'Word Trios'}
+              </button>
+            ))}
           </div>
 
           {style !== 'solo' && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Length</p>
-                <div className="mt-1 flex gap-1">
-                  {([5, 10] as const).map((n) => (
-                    <button
-                      key={n}
-                      type="button"
-                      onClick={() => {
-                        playSound('click_pallo');
-                        setCount(n);
-                      }}
-                      className={cn(
-                        'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
-                        count === n ? 'bg-pink text-on-pink' : 'bg-card'
-                      )}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Length</p>
+              <div className="mt-1 flex gap-1.5">
+                {([5, 10] as const).map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setCount(n);
+                    }}
+                    className={cn(
+                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                      count === n ? 'bg-pink text-on-pink' : 'bg-card'
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
-              {style === 'bot' && (
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot</p>
-                  <div className="mt-1 flex gap-1">
-                    {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setBot(lvl);
-                        }}
-                        className={cn(
-                          'h-9 flex-1 rounded-lg border-2 border-ink text-[0.65rem] font-black capitalize',
-                          bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
-                        )}
-                      >
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -267,7 +275,7 @@ export function LanguageModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'solo' ? 'Play Endless 3-Hearts' : style === 'pvp' ? 'Create Language Duel' : 'Play vs Bot'}
+            {style === 'solo' ? 'Play Endless 3-Hearts' : 'Create Language Duel'}
           </BubbleCta>
         </PrintScroll>
 

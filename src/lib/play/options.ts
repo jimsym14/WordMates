@@ -83,17 +83,18 @@ export const ETYMOLOGY_RULES: string[] = [
 ];
 
 export const LANGUAGE_TIERS = [
-  { id: 'scripts', label: 'World Scripts', blurb: '12 distinct alphabets' },
-  { id: 'global', label: 'Global Mix', blurb: 'Iconic world tongues' },
-  { id: 'cousins', label: 'Tricky Cousins', blurb: 'Close sibling rivals' },
+  { id: 'scripts', label: 'World Scripts', blurb: '12 distinct alphabets', badge: 'Easy' },
+  { id: 'global', label: 'Global Mix', blurb: '36 iconic world tongues', badge: 'Classic' },
+  { id: 'cousins', label: 'Tricky Cousins', blurb: '10 close sibling rivals', badge: 'Pro' },
+  { id: 'deep', label: 'Deep Cuts', blurb: '18 Indian & rare gems', badge: 'Hard' },
 ] as const;
 export type LanguageTierId = (typeof LANGUAGE_TIERS)[number]['id'];
 
 export const LANGUAGE_RULES: string[] = [
-  'Read the printed phrase (or word trio) and guess which language it is.',
-  'Pick World Scripts (distinct alphabets), Global Mix, or Tricky Cousins (close siblings!).',
-  'Need clues? Hint 1 (−40) prints a 2nd snippet; Hint 2 (−60) stamps the family & region.',
-  'Every reveal shows the English translation plus one quick visual tell to remember forever.',
+  'Radio mode (default): hear a native spoken dispatch first — no text shown! Type the language with autocomplete for a +100 Pure Ear bonus.',
+  'Print mode (muted / casual): read the printed clipping right away and type the language.',
+  'Stumped? Hint 1 transcribes the script (−70 in Radio) or adds a 2nd snippet + family (−40 in Print). Hint 2 narrows to 4 sound-alike choices (−90).',
+  'Skip anytime if stuck, and every reveal shows the text, translation, audio/visual tell, and replay.',
 ];
 
 export const QUIZ_MIN_PARTY = 2;

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Flag, Heart, Play, Swords, User } from 'lucide-react';
+import { Flag, Heart, Play, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -10,7 +10,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import { FLAG_REGIONS, type FlagRegionFilter } from '@/lib/play/options';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -39,7 +39,6 @@ export function FlagModal({
   const [region, setRegion] = useState<FlagRegionFilter>('World');
   const [inputMode, setInputMode] = useState<'choices' | 'type'>('choices');
   const [count, setCount] = useState<5 | 10 | 15>(10);
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -69,7 +68,6 @@ export function FlagModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'flags',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
         flags: { region, inputMode, count },
       });
@@ -102,12 +100,11 @@ export function FlagModal({
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-4 gap-1 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
                   { id: 'solo', label: 'Sprint', Icon: User },
                   { id: 'party', label: 'Endless', Icon: Heart },
-                  { id: 'bot', label: 'Bot', Icon: Bot },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                 ] as const
               ).map(({ id, label, Icon }) => {
@@ -183,51 +180,26 @@ export function FlagModal({
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Flags</p>
-                  <div className="mt-1 flex gap-1">
-                    {([5, 10, 15] as const).map((n) => (
-                      <button
-                        key={n}
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setCount(n);
-                        }}
-                        className={cn(
-                          'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
-                          count === n ? 'bg-cobalt text-on-cobalt' : 'bg-card'
-                        )}
-                      >
-                        {n}
-                      </button>
-                    ))}
-                  </div>
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Flags</p>
+                <div className="mt-1 flex gap-1.5">
+                  {([5, 10, 15] as const).map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      onClick={() => {
+                        playSound('click_pallo');
+                        setCount(n);
+                      }}
+                      className={cn(
+                        'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                        count === n ? 'bg-cobalt text-on-cobalt' : 'bg-card'
+                      )}
+                    >
+                      {n}
+                    </button>
+                  ))}
                 </div>
-                {style === 'bot' && (
-                  <div>
-                    <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot</p>
-                    <div className="mt-1 flex gap-1">
-                      {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setBot(lvl);
-                          }}
-                          className={cn(
-                            'h-9 flex-1 rounded-lg border-2 border-ink text-[0.65rem] font-black capitalize',
-                            bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
-                          )}
-                        >
-                          {lvl}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             </>
           ) : (
@@ -249,9 +221,7 @@ export function FlagModal({
               ? 'Play Endless 3-Hearts'
               : style === 'pvp'
                 ? 'Create Flag Duel'
-                : style === 'bot'
-                  ? 'Play vs Bot'
-                  : 'Start Flag Dash'}
+                : 'Start Flag Dash'}
           </BubbleCta>
         </PrintScroll>
 

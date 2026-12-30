@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Bot, CaseSensitive, Dices, Grid2x2, Handshake, HelpCircle, KeyRound, MessageCircleQuestion, Play, Puzzle, Route, Shuffle, Swords, User, type LucideIcon } from 'lucide-react';
+import { BookOpen, CaseSensitive, Dices, Grid2x2, Handshake, HelpCircle, KeyRound, MessageCircleQuestion, Play, Puzzle, Route, Shuffle, Swords, User, type LucideIcon } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { useToast } from '@/hooks/use-toast';
 import { setCachedPlayView } from '@/lib/play/client-cache';
-import { BOT_LEVELS, STYLE_LABEL, WORD_GAME_BY_ID, type AsksVariant, type BotLevel, type CrosswordVariant, type PlayStyle, type WordGameId } from '@/lib/play/modes';
+import { STYLE_LABEL, WORD_GAME_BY_ID, type AsksVariant, type CrosswordVariant, type PlayStyle, type WordGameId } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -49,7 +49,6 @@ export function WordGameModal({
   const seed = useQuipSeed(game);
 
   const [style, setStyle] = useState<PlayStyle>('solo');
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [word, setWord] = useState('');
   const [variant, setVariant] = useState<AsksVariant>('letters');
   const [cwVariant, setCwVariant] = useState<CrosswordVariant>('clues');
@@ -59,8 +58,8 @@ export function WordGameModal({
 
   useEffect(() => {
     if (!game) return;
-    setStyle(initialStyle ?? (invitee ? 'pvp' : 'solo'));
-    setBot('steady');
+    const nextInitial = initialStyle === 'bot' ? 'pvp' : initialStyle;
+    setStyle(nextInitial ?? (invitee ? 'pvp' : 'solo'));
     setWord('');
     setVariant('letters');
     setCwVariant('clues');
@@ -91,7 +90,6 @@ export function WordGameModal({
         style: s,
         variant: game === 'asks' ? variant : undefined,
         crosswordVariant: game === 'crossword' ? cwVariant : undefined,
-        bot: s === 'bot' ? bot : undefined,
         invitee: social ? invitee?.uid : undefined,
         wordForThem: wantWord ? word : undefined,
       });
@@ -123,7 +121,6 @@ export function WordGameModal({
 
   const modeButtons: { id: PlayStyle; label: string; Icon: LucideIcon }[] = [
     { id: 'solo', label: 'Solo', Icon: User },
-    { id: 'bot', label: 'Bot', Icon: Bot },
     { id: 'pvp', label: '1v1', Icon: Swords },
     ...(game !== 'asks' ? [{ id: 'coop' as const, label: 'Co-op', Icon: Handshake }] : []),
   ];
@@ -230,7 +227,7 @@ export function WordGameModal({
               <div
                 className={cn(
                   'grid gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1',
-                  modeButtons.length === 4 ? 'grid-cols-4' : 'grid-cols-3'
+                  modeButtons.length === 3 ? 'grid-cols-3' : 'grid-cols-2'
                 )}
               >
                 {modeButtons.map(({ id, label, Icon }) => {
@@ -263,30 +260,6 @@ export function WordGameModal({
             <p className="rounded-xl border-2 border-dashed border-ink/25 bg-paper px-3 py-2.5 text-center text-xs font-bold text-ink-soft">
               Roll 3D dice in the lobby to decide who hides a secret anything, then crack it in 21 yes/no questions.
             </p>
-          )}
-
-          {!open && style === 'bot' && (
-            <div className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot level</span>
-              <div className="flex gap-1.5">
-                {BOT_LEVELS.map((b) => (
-                  <button
-                    key={b.id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setBot(b.id);
-                    }}
-                    className={cn(
-                      'h-9 flex-1 rounded-xl border-2 border-ink text-xs font-black',
-                      bot === b.id ? 'bg-sun text-on-sun shadow-print-sm' : 'bg-card text-ink'
-                    )}
-                  >
-                    {b.name}
-                  </button>
-                ))}
-              </div>
-            </div>
           )}
 
           {needsWord && (
@@ -324,13 +297,11 @@ export function WordGameModal({
                   : 'Open Anything Table'
                 : effStyle === 'solo'
                   ? `Play ${def?.name ?? ''}`
-                  : effStyle === 'bot'
-                    ? 'Play vs Bot'
-                    : effStyle === 'coop'
-                      ? 'Open Co-op Table'
-                      : invitee
-                        ? `Challenge ${invitee.name}`
-                        : 'Open 1v1 Lobby'}
+                  : effStyle === 'coop'
+                    ? 'Open Co-op Table'
+                    : invitee
+                      ? `Challenge ${invitee.name}`
+                      : 'Open 1v1 Lobby'}
           </BubbleCta>
         </PrintScroll>
 

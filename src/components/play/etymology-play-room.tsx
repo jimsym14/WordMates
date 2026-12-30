@@ -28,6 +28,7 @@ import { EtymologyArena } from './etymology-arena';
 import { howToSteps } from './how-to';
 import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { LobbyBotSwitch } from './lobby-bot-switch';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import { ResultActions } from '@/components/play/result-actions';
@@ -110,7 +111,7 @@ export function EtymologyPlayRoom({
   } else if (view.status === 'done') {
     body = <EtymResults view={view} me={me} />;
   } else if (view.finishedAt[me]) {
-    body = <EtymWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
+    body = <EtymWaiting view={view} me={me} other={other} live={live} act={act} onLeave={onLeave} />;
   } else if (!started) {
     body = <EtymReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
@@ -219,6 +220,11 @@ function EtymReady({
           isPrivate={!view.isPublic}
           canToggleVisibility={view.createdBy === me}
           onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          onPlayBot={
+            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
+              ? (bot) => act('switch_to_bot', { bot })
+              : undefined
+          }
           initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Rootline', url }}
         />
@@ -444,12 +450,14 @@ function EtymWaiting({
   me,
   other,
   live,
+  act,
   onLeave,
 }: {
   view: EtymologyPlayView;
   me: string;
   other: string | null;
   live: LiveEtymState | null;
+  act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
 }) {
   const myAnswers = useMemo(() => view.etymology.answers[me] ?? [], [view.etymology.answers, me]);
@@ -476,6 +484,9 @@ function EtymWaiting({
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.doneCount ?? view.etymology.answerCounts?.[other] ?? 0}/${view.etymology.count} done).`
           : 'Waiting for an opponent to join.'}
       </p>
+      {!other && view.status === 'open' && view.style === 'pvp' && view.createdBy === me && (
+        <LobbyBotSwitch variant="card" settled onConfirm={(bot) => act('switch_to_bot', { bot })} />
+      )}
       <button
         type="button"
         onClick={onLeave}

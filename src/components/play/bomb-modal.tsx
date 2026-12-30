@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Compass, Flame, Lock, User, Users } from 'lucide-react';
+import { Compass, Flame, Lock, User, Users } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -18,7 +18,6 @@ import {
   BOMB_PACES,
   type BombPace,
 } from '@/lib/play/bomb';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import { cn, NO_AUTOFILL } from '@/lib/utils';
 
@@ -36,11 +35,9 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
 
   const [step, setStep] = useState<BombStep>('style');
   const [dir, setDir] = useState(1);
-  const [style, setStyle] = useState<PlayStyle>('party');
   const [pace, setPace] = useState<BombPace>('standard');
   const [startingHearts, setStartingHearts] = useState<2 | 3>(3);
   const [maxPlayers, setMaxPlayers] = useState<number>(BOMB_MAX_PLAYERS);
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [isPublic, setIsPublic] = useState(true);
   const [passcode, setPasscode] = useState('');
   const [busy, setBusy] = useState(false);
@@ -50,7 +47,6 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
   useEffect(() => {
     if (!open) return;
     setStep('style');
-    setStyle('party');
     setDir(1);
     setErr(null);
     setInfo(false);
@@ -67,7 +63,7 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
 
   const launch = async () => {
     if (!userId || busy) return;
-    if (style === 'party' && !isPublic && passcode.trim().length < 2) {
+    if (!isPublic && passcode.trim().length < 2) {
       setErr('Add a quick passcode (2+ chars) or switch to Public.');
       return;
     }
@@ -77,14 +73,13 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'bomb',
-        style,
-        bot: style === 'bot' ? bot : undefined,
-        passcode: style === 'party' && !isPublic ? passcode.trim() : undefined,
+        style: 'party',
+        passcode: !isPublic ? passcode.trim() : undefined,
         bombConfig: {
           pace,
           startingHearts,
-          maxPlayers: style === 'party' ? maxPlayers : 2,
-          visibility: style === 'party' && !isPublic ? 'private' : 'public',
+          maxPlayers,
+          visibility: !isPublic ? 'private' : 'public',
         },
       });
       if (userId && res.view) setCachedPlayView(userId, res.id, res.view);
@@ -99,7 +94,7 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
 
   const chips: WizardChip[] =
     step === 'config'
-      ? [{ label: style === 'bot' ? 'Vs Bot' : 'Party Room', accent: 'tomato', onClick: () => go('style', -1) }]
+      ? [{ label: 'Party Room', accent: 'tomato', onClick: () => go('style', -1) }]
       : [];
 
   return (
@@ -148,23 +143,12 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
                   }}
                 />
                 <BubbleChoice
-                  icon={<Bot className="h-5 w-5" />}
-                  title="Vs Bot"
-                  description="Face off 1v1 against Easy, Steady, or Sharp."
-                  accent="sun"
-                  onClick={() => {
-                    setStyle('bot');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
                   icon={<Users className="h-5 w-5" />}
                   title="Host Party Room"
                   badge="2–8 players"
                   description="Live panic-typing preview, elimination hearts & podium."
                   accent="pink"
                   onClick={() => {
-                    setStyle('party');
                     go('config', 1);
                   }}
                 />
@@ -225,32 +209,7 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
                   </div>
                 </div>
 
-                {style === 'bot' && (
-                  <div>
-                    <p className="text-xs font-extrabold text-ink-soft">Bot level</p>
-                    <div className="mt-1 flex gap-1.5">
-                      {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setBot(lvl);
-                          }}
-                          className={cn(
-                            'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black capitalize',
-                            bot === lvl ? 'bg-sun text-on-sun' : 'bg-card',
-                          )}
-                        >
-                          {lvl}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {style === 'party' && (
-                  <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
+                <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold text-ink-soft">Max seats</span>
                       <div className="flex gap-1">
@@ -303,13 +262,12 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
                         className="h-9 bg-card text-sm font-bold"
                       />
                     )}
-                  </div>
-                )}
+                </div>
 
                 {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
                 <BubbleCta accent="tomato" disabled={busy || !userId} onClick={() => void launch()}>
-                  {busy ? 'Opening…' : style === 'party' ? 'Open Party Room' : 'Light the fuse'}
+                  {busy ? 'Opening…' : 'Open Party Room'}
                 </BubbleCta>
               </div>
             )}

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Calendar, Globe2, MapPin, Play, Star, Swords, User } from 'lucide-react';
+import { Calendar, Globe2, MapPin, Play, Star, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -10,7 +10,7 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import { ATLAS_REGION_COUNTS, ATLAS_REGIONS, type AtlasRegionFilter } from '@/lib/play/options';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -43,7 +43,6 @@ export function AtlasModal({
   const [requestedCount, setCount] = useState<3 | 5 | 8>(5);
   const available = ATLAS_REGION_COUNTS[region];
   const count = Math.min(requestedCount, available);
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -73,7 +72,6 @@ export function AtlasModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'atlas',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
         atlas: { mode, region, inputMode, count },
       });
@@ -117,11 +115,10 @@ export function AtlasModal({
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
                   { id: 'solo', label: 'Solo', Icon: User },
-                  { id: 'bot', label: 'Vs Bot', Icon: Bot },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                 ] as const
               ).map(({ id, label, Icon }) => {
@@ -226,52 +223,27 @@ export function AtlasModal({
           </div>
 
           {style !== 'solo' && (
-            <div className="grid grid-cols-2 gap-2.5">
-              <div>
-                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Rounds</p>
-                <div className="mt-1 flex gap-1">
-                  {([3, 5, 8] as const).map((n) => (
-                    <button
-                      key={n}
-                      disabled={n > available}
-                      type="button"
-                      onClick={() => {
-                        playSound('click_pallo');
-                        setCount(n);
-                      }}
-                      className={cn(
-                        'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black disabled:opacity-40',
-                        count === n ? 'bg-cobalt text-on-cobalt' : 'bg-card'
-                      )}
-                    >
-                      {n}
-                    </button>
-                  ))}
-                </div>
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Rounds</p>
+              <div className="mt-1 flex gap-1.5">
+                {([3, 5, 8] as const).map((n) => (
+                  <button
+                    key={n}
+                    disabled={n > available}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setCount(n);
+                    }}
+                    className={cn(
+                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black disabled:opacity-40',
+                      count === n ? 'bg-cobalt text-on-cobalt' : 'bg-card'
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
-              {style === 'bot' && (
-                <div>
-                  <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot</p>
-                  <div className="mt-1 flex gap-1">
-                    {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                      <button
-                        key={lvl}
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setBot(lvl);
-                        }}
-                        className={cn(
-                          'h-9 flex-1 rounded-lg border-2 border-ink text-[0.65rem] font-black capitalize',
-                          bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
-                        )}
-                      >
-                        {lvl}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
             </div>
           )}
 
@@ -284,7 +256,7 @@ export function AtlasModal({
             icon={style === 'solo' ? <Calendar className="h-4 w-4" /> : <Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'solo' ? 'Play Endless Globe' : style === 'pvp' ? 'Create Globe Duel' : 'Play vs Bot'}
+            {style === 'solo' ? 'Play Endless Globe' : 'Create Globe Duel'}
           </BubbleCta>
         </PrintScroll>
 

@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, LayoutGrid, Play, Swords, User } from 'lucide-react';
+import { LayoutGrid, Play, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
-import type { BotLevel, PlayStyle } from '@/lib/play/modes';
+import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -36,7 +36,6 @@ export function ConnectionsModal({
   const seed = useQuipSeed(open);
 
   const [style, setStyle] = useState<PlayStyle>('solo');
-  const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
@@ -66,7 +65,6 @@ export function ConnectionsModal({
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'connections',
         style,
-        bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
@@ -109,11 +107,10 @@ export function ConnectionsModal({
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
               {(
                 [
                   { id: 'solo', label: 'Archive', Icon: User },
-                  { id: 'bot', label: 'Vs Bot', Icon: Bot },
                   { id: 'pvp', label: '1v1', Icon: Swords },
                 ] as const
               ).map(({ id, label, Icon }) => {
@@ -141,27 +138,6 @@ export function ConnectionsModal({
             </div>
           </div>
 
-          {style === 'bot' && (
-            <div className="flex gap-1.5">
-              {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                <button
-                  key={lvl}
-                  type="button"
-                  onClick={() => {
-                    playSound('click_pallo');
-                    setBot(lvl);
-                  }}
-                  className={cn(
-                    'h-9 flex-1 rounded-xl border-2 border-ink text-xs font-black capitalize',
-                    bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
-                  )}
-                >
-                  {lvl}
-                </button>
-              ))}
-            </div>
-          )}
-
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
@@ -171,7 +147,7 @@ export function ConnectionsModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launch()}
           >
-            {style === 'solo' ? 'Browse 40-Puzzle Archive' : style === 'pvp' ? 'Create 1v1 Duel' : 'Play vs Bot'}
+            {style === 'solo' ? 'Browse 40-Puzzle Archive' : 'Create 1v1 Duel'}
           </BubbleCta>
         </PrintScroll>
 

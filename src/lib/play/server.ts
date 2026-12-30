@@ -122,10 +122,12 @@ import {
   botLanguageRun,
   buildLanguageDeck,
   cleanLanguageSetup,
+  isLanguageSkip,
   LANGUAGE_BY_CODE,
   languageRoundPoints,
   matchesLanguageName,
   type LanguageAnswerLog,
+  type LanguagePresentation,
   type LanguageSetup,
 } from './language';
 import {
@@ -1286,6 +1288,105 @@ export async function setPlayVisibility(user: RequestUser, id: string, isPublic:
   });
 }
 
+const cleanBotLevel = (raw: unknown): BotLevel =>
+  raw === 'easy' || raw === 'sharp' ? raw : 'steady';
+
+export async function switchPlayToBot(user: RequestUser, id: string, rawBot?: unknown) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const level = cleanBotLevel(rawBot);
+  let alreadyFinished = false;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d) throw new ApiError(404, 'This game no longer exists');
+    if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can switch to a bot');
+    if (d.players.length > 1) throw new ApiError(409, 'Another player already joined this lobby');
+    if (d.status !== 'open') throw new ApiError(409, 'This lobby is no longer open');
+
+    const now = Date.now();
+    const basePatch: Patch = {
+      style: 'bot',
+      bot: level,
+      status: 'live',
+      invitee: null,
+      invitedUids: [],
+      isPublic: false,
+      absentClosesAt: null,
+    };
+
+    if (d.game === 'bomb' && d.bomb) {
+      if (d.style !== 'party' || d.bomb.phase !== 'lobby') {
+        throw new ApiError(409, 'This room is no longer in the lobby');
+      }
+      const cfg = { ...d.bomb.config, maxPlayers: 2, visibility: 'public' as const };
+      const label = level === 'easy' ? 'Easy bot' : level === 'sharp' ? 'Sharp bot' : 'Steady bot';
+      const picked = pickBombSyllable(0, '', (m) => randomInt(m));
+      const fuseMs = bombFuseMs(cfg.pace, 0, 2);
+      const nextBomb = {
+        ...d.bomb,
+        config: cfg,
+        passcodeHash: null,
+        players: {
+          [user.uid]: d.bomb.players[user.uid] ?? defaultBombPlayer(cfg.startingHearts),
+          [BOMB_BOT_UID]: defaultBombPlayer(cfg.startingHearts),
+        },
+        turnOrder: [user.uid, BOMB_BOT_UID],
+        activeUid: user.uid,
+        phase: 'live' as const,
+        syllable: picked.syllable,
+        tier: picked.tier,
+        fuseMs,
+        startedAt: now,
+        turnEndsAt: now + fuseMs,
+        feed: [makeBombFeed('system', 'system', `Vs ${label} — type a word with “${picked.syllable}”!`, picked.syllable)],
+      };
+      tx.update(ref, {
+        ...basePatch,
+        [`names.${BOMB_BOT_UID}`]: label,
+        bomb: nextBomb,
+      });
+      return;
+    }
+
+    const canBotPvp =
+      d.style === 'pvp' &&
+      (d.game === 'rack' ||
+        d.game === 'trail' ||
+        d.game === 'splice' ||
+        d.game === 'crossword' ||
+        d.game === 'flags' ||
+        d.game === 'outline' ||
+        d.game === 'atlas' ||
+        d.game === 'etymology' ||
+        d.game === 'language' ||
+        d.game === 'wordsearch' ||
+        d.game === 'connections' ||
+        (d.game === 'quiz' && Boolean(d.quiz)) ||
+        (d.game === 'asks' && d.variant !== 'open'));
+
+    if (!canBotPvp) {
+      throw new ApiError(400, 'Bot matches are not available for this game');
+    }
+
+    if (d.game === 'asks') {
+      basePatch[`secrets.${user.uid}`] = asksSecretFor(d.seed);
+      basePatch.pendingSecret = null;
+    } else if (!d.startedAt[user.uid]) {
+      basePatch[`startedAt.${user.uid}`] = now;
+    }
+
+    if (d.finishedAt[user.uid]) {
+      alreadyFinished = true;
+    }
+
+    tx.update(ref, basePatch);
+  });
+
+  if (alreadyFinished) {
+    await maybeFinalize(id);
+  }
+}
+
 export async function startPlay(user: RequestUser, id: string) {
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
@@ -1732,7 +1833,9 @@ export async function submitLanguageAnswer(
     const target = card ? LANGUAGE_BY_CODE.get(card.code) : undefined;
     if (!card || !target) throw new ApiError(400, 'Invalid card index');
 
-    const correct = guess.toLowerCase() === target.code.toLowerCase() || matchesLanguageName(guess, target);
+    const presentation: LanguagePresentation = d.language.presentation === 'print' ? 'print' : 'radio';
+    const skipped = isLanguageSkip(guess);
+    const correct = !skipped && (guess.toLowerCase() === target.code.toLowerCase() || matchesLanguageName(guess, target));
     let streakBefore = 0;
     for (let i = prev.length - 1; i >= 0; i--) {
       if (prev[i].correct) streakBefore++;
@@ -1741,8 +1844,18 @@ export async function submitLanguageAnswer(
 
     const serverHints = d.language.hints?.[user.uid]?.[String(index)] ?? 0;
     const effectiveHints = Math.max(0, Math.min(2, Math.max(Math.round(Number(hintsUsedRaw) || 0), serverHints)));
-    const points = languageRoundPoints(correct, elapsedMs, streakBefore, effectiveHints, d.language.inputMode);
-    const answer: LanguageAnswerLog = { code: card.code, guess, correct, hintsUsed: effectiveHints, elapsedMs, points };
+    const points = languageRoundPoints(correct, elapsedMs, streakBefore, effectiveHints, presentation);
+    const pureEar = correct && presentation === 'radio' && effectiveHints === 0;
+    const answer: LanguageAnswerLog = {
+      code: card.code,
+      guess,
+      correct,
+      hintsUsed: effectiveHints,
+      elapsedMs,
+      points,
+      ...(skipped ? { skipped: true } : {}),
+      ...(pureEar ? { pureEar: true } : {}),
+    };
     const nextAnswers = [...prev, answer];
     const patch: Patch = { [`language.answers.${user.uid}`]: nextAnswers };
     if (index + 1 >= deck.length) {
@@ -5762,7 +5875,8 @@ function projectPlayView(uid: string, id: string, d: PlayDoc) {
       ? {
           tier: d.language.tier,
           format: d.language.format,
-          inputMode: d.language.inputMode,
+          presentation: d.language.presentation === 'print' ? ('print' as const) : ('radio' as const),
+          inputMode: d.language.inputMode ?? ('type' as const),
           count: d.language.count,
           answers: Object.fromEntries(
             Object.entries(d.language.answers ?? {}).map(([p, list]) => [
@@ -5816,7 +5930,15 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
     outline: d.outline ? { region: d.outline.region, count: d.outline.count, difficulty: d.outline.difficulty ?? 'standard' } : null,
     atlas: d.atlas ? { mode: d.atlas.mode, region: d.atlas.region, inputMode: d.atlas.inputMode, count: d.atlas.count } : null,
     etymology: d.etymology ? { category: d.etymology.category, count: d.etymology.count, inputMode: d.etymology.inputMode } : null,
-    language: d.language ? { tier: d.language.tier, format: d.language.format, inputMode: d.language.inputMode, count: d.language.count } : null,
+    language: d.language
+      ? {
+          tier: d.language.tier,
+          format: d.language.format,
+          presentation: d.language.presentation === 'print' ? ('print' as const) : ('radio' as const),
+          inputMode: d.language.inputMode ?? ('type' as const),
+          count: d.language.count,
+        }
+      : null,
     wordsearch: d.wordsearch ? { size: d.wordsearch.size, themeId: d.wordsearch.themeId ?? null } : null,
     quiz: d.quiz ? d.quiz.setup : null,
   });

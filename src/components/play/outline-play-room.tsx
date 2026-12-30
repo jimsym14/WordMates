@@ -29,6 +29,7 @@ import { cn } from '@/lib/utils';
 import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
+import { LobbyBotSwitch } from './lobby-bot-switch';
 import { RivalStartedBanner } from './invite-friend-button';
 import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
 import { ResultActions } from '@/components/play/result-actions';
@@ -114,7 +115,7 @@ export function OutlinePlayRoom({
   } else if (view.status === 'done') {
     body = <OutlineResults view={view} me={me} />;
   } else if (view.finishedAt[me]) {
-    body = <OutlineWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
+    body = <OutlineWaiting view={view} me={me} other={other} live={live} act={act} onLeave={onLeave} />;
   } else if (!started) {
     body = <OutlineReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
@@ -229,6 +230,11 @@ function OutlineReady({
           isPrivate={!view.isPublic}
           canToggleVisibility={view.createdBy === me}
           onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          onPlayBot={
+            view.createdBy === me && view.style === 'pvp' && view.players.length === 1
+              ? (bot) => act('switch_to_bot', { bot })
+              : undefined
+          }
           initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Borderline', url }}
         />
@@ -504,12 +510,14 @@ function OutlineWaiting({
   me,
   other,
   live,
+  act,
   onLeave,
 }: {
   view: OutlineView;
   me: string;
   other: string | null;
   live: LiveOutlineState | null;
+  act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
 }) {
   const myRounds = useMemo(() => view.outline.rounds[me] ?? [], [view.outline.rounds, me]);
@@ -537,6 +545,9 @@ function OutlineWaiting({
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.doneCount ?? view.outline.completedCounts?.[other] ?? 0}/${view.outline.count} done). You can head back — we’ll ping you!`
           : 'Waiting for an opponent to join.'}
       </p>
+      {!other && view.status === 'open' && view.style === 'pvp' && view.createdBy === me && (
+        <LobbyBotSwitch variant="card" settled onConfirm={(bot) => act('switch_to_bot', { bot })} />
+      )}
       <button
         type="button"
         onClick={onLeave}

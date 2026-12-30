@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Calendar, Check, Heart, Languages, X, Zap } from 'lucide-react';
+import { Calendar, Check, FileText, Headphones, Heart, Languages, SkipForward, X, Zap } from 'lucide-react';
 
 import { GameBanner } from '@/components/game/game-banner';
 import { useGameDock } from '@/components/dock/corner-dock';
@@ -13,6 +13,7 @@ import { markStandaloneDailyChanged } from '@/lib/play/daily-status';
 import {
   buildLanguageDeck,
   dailyLanguageDeck,
+  isLanguageSkip,
   LANGUAGE_BY_CODE,
   LANGUAGE_RULES,
   LANGUAGE_TIERS,
@@ -21,7 +22,7 @@ import {
   matchesLanguageName,
   type LanguageAnswerLog,
   type LanguageFormat,
-  type LanguageInputMode,
+  type LanguagePresentation,
   type LanguageTier,
 } from '@/lib/play/language';
 import { cn } from '@/lib/utils';
@@ -52,6 +53,7 @@ export default function ForeignPressPage() {
   const dailyDeck = useMemo(() => dailyLanguageDeck(today), [today]);
 
   const [tab, setTab] = useState<Tab>('daily');
+  const [presentation, setPresentation] = useState<LanguagePresentation>('radio');
   const [dailyIdx, setDailyIdx] = useState(0);
   const [dailyLogs, setDailyLogs] = useState<LanguageAnswerLog[]>([]);
   const [dailyHints, setDailyHints] = useState(0);
@@ -60,7 +62,6 @@ export default function ForeignPressPage() {
 
   const [tier, setTier] = useState<LanguageTier>('global');
   const [format, setFormat] = useState<LanguageFormat>('sentences');
-  const [inputMode, setInputMode] = useState<LanguageInputMode>('choices');
   const [seed, setSeed] = useState(() => makeFpSeed());
   const [idx, setIdx] = useState(0);
   const [hearts, setHearts] = useState(3);
@@ -146,10 +147,10 @@ export default function ForeignPressPage() {
         const qTab = params.get('tab');
         const qTier = params.get('tier');
         const qFmt = params.get('format');
-        const qInput = params.get('input');
-        if (qTier === 'scripts' || qTier === 'global' || qTier === 'cousins') setTier(qTier);
+        const qMode = params.get('mode');
+        if (qTier === 'scripts' || qTier === 'global' || qTier === 'cousins' || qTier === 'deep') setTier(qTier);
         if (qFmt === 'sentences' || qFmt === 'words') setFormat(qFmt);
-        if (qInput === 'choices' || qInput === 'type') setInputMode(qInput);
+        if (qMode === 'radio' || qMode === 'print') setPresentation(qMode);
         if (qTab === 'endless') setTab('endless');
         else if (qTab === 'daily') setTab('daily');
         else if (savedDone) setTab('endless');
@@ -161,18 +162,20 @@ export default function ForeignPressPage() {
   }, [today, dailyDeck.length, claimDailyIfNeeded]);
 
   const dailyCard = dailyDeck[Math.min(dailyIdx, dailyDeck.length - 1)];
+  const dailyNextAudio = dailyDeck[dailyIdx + 1]?.audioUrl ?? null;
   const dailyChoices = useMemo(
-    () => (dailyCard ? languageChoicesFor(dailyCard.code, 'global', `foreign-daily:${today}`, dailyIdx) : []),
-    [dailyCard, today, dailyIdx]
+    () => (dailyCard ? languageChoicesFor(dailyCard.code, 'global', `foreign-daily:${today}`, dailyIdx, presentation) : []),
+    [dailyCard, today, dailyIdx, presentation]
   );
   const currentDailyLog = dailyLogs[dailyIdx] ?? null;
   const dailyTotal = dailyLogs.reduce((s, r) => s + r.points, 0);
 
   const endlessDeck = useMemo(() => buildLanguageDeck(seed, tier, format, 36), [seed, tier, format]);
   const endlessCard = endlessDeck[idx % Math.max(1, endlessDeck.length)];
+  const endlessNextAudio = endlessDeck[(idx + 1) % Math.max(1, endlessDeck.length)]?.audioUrl ?? null;
   const endlessChoices = useMemo(
-    () => (endlessCard ? languageChoicesFor(endlessCard.code, tier, seed, idx) : []),
-    [endlessCard, tier, seed, idx]
+    () => (endlessCard ? languageChoicesFor(endlessCard.code, tier, seed, idx, presentation) : []),
+    [endlessCard, tier, seed, idx, presentation]
   );
 
   const handleDailyAnswer = (guess: string, elapsedMs: number) => {
@@ -184,9 +187,20 @@ export default function ForeignPressPage() {
       if (dailyLogs[i].correct) dStreak++;
       else break;
     }
-    const correct = matchesLanguageName(guess, target);
-    const pts = languageRoundPoints(correct, elapsedMs, dStreak, dailyHints, 'choices');
-    const log: LanguageAnswerLog = { code: dailyCard.code, guess, correct, hintsUsed: dailyHints, elapsedMs, points: pts };
+    const skipped = isLanguageSkip(guess);
+    const correct = !skipped && matchesLanguageName(guess, target);
+    const pts = languageRoundPoints(correct, elapsedMs, dStreak, dailyHints, presentation);
+    const pureEar = correct && presentation === 'radio' && dailyHints === 0;
+    const log: LanguageAnswerLog = {
+      code: dailyCard.code,
+      guess,
+      correct,
+      hintsUsed: dailyHints,
+      elapsedMs,
+      points: pts,
+      ...(skipped ? { skipped: true } : {}),
+      ...(pureEar ? { pureEar: true } : {}),
+    };
     const nextLogs = [...dailyLogs, log];
     setDailyLogs(nextLogs);
     saveDaily(nextLogs, nextLogs.length >= dailyDeck.length);
@@ -198,9 +212,20 @@ export default function ForeignPressPage() {
     if (!endlessCard || curRes || hearts <= 0) return;
     const target = LANGUAGE_BY_CODE.get(endlessCard.code);
     if (!target) return;
-    const correct = matchesLanguageName(guess, target);
-    const pts = languageRoundPoints(correct, elapsedMs, streak, hints, inputMode);
-    setCurRes({ code: endlessCard.code, guess, correct, hintsUsed: hints, elapsedMs, points: pts });
+    const skipped = isLanguageSkip(guess);
+    const correct = !skipped && matchesLanguageName(guess, target);
+    const pts = languageRoundPoints(correct, elapsedMs, streak, hints, presentation);
+    const pureEar = correct && presentation === 'radio' && hints === 0;
+    setCurRes({
+      code: endlessCard.code,
+      guess,
+      correct,
+      hintsUsed: hints,
+      elapsedMs,
+      points: pts,
+      ...(skipped ? { skipped: true } : {}),
+      ...(pureEar ? { pureEar: true } : {}),
+    });
     endlessStatsRef.current.rounds += 1;
     if (correct) {
       endlessStatsRef.current.score += pts;
@@ -250,7 +275,11 @@ export default function ForeignPressPage() {
         className="px-0"
         title="Foreign Press"
         onBack={() => router.push('/games?tab=world')}
-        mode={{ icon: Languages, label: tab === 'daily' ? 'Daily' : 'Endless', detail: tab === 'daily' ? today : tier }}
+        mode={{
+          icon: Languages,
+          label: tab === 'daily' ? 'Daily' : 'Endless',
+          detail: `${presentation === 'radio' ? 'Radio' : 'Print'} · ${tab === 'daily' ? today : (LANGUAGE_TIERS.find((t) => t.id === tier)?.label ?? tier)}`,
+        }}
       />
 
       {!dailyDone ? (
@@ -325,8 +354,21 @@ export default function ForeignPressPage() {
                           log.correct ? 'border-kelly bg-kelly/10' : 'border-tomato bg-tomato/10'
                         )}
                       >
-                        <span className="font-display font-black">{lang?.name ?? log.code}</span>
-                        {log.correct ? <Check className="h-4 w-4 text-kelly" strokeWidth={3} /> : <X className="h-4 w-4 text-tomato" strokeWidth={3} />}
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-display font-black">{lang?.name ?? log.code}</span>
+                          {log.pureEar && (
+                            <span className="inline-flex items-center gap-0.5 rounded-full border border-ink bg-sun px-1.5 py-0.5 text-[0.6rem] font-black text-on-sun">
+                              <Headphones className="h-2.5 w-2.5" /> Pure Ear
+                            </span>
+                          )}
+                        </div>
+                        {log.correct ? (
+                          <Check className="h-4 w-4 text-kelly" strokeWidth={3} />
+                        ) : log.skipped ? (
+                          <SkipForward className="h-4 w-4 text-ink-soft" />
+                        ) : (
+                          <X className="h-4 w-4 text-tomato" strokeWidth={3} />
+                        )}
                       </li>
                     );
                   })}
@@ -344,7 +386,10 @@ export default function ForeignPressPage() {
             dailyCard && (
               <LanguageArena
                 card={dailyCard}
+                nextAudioUrl={dailyNextAudio}
                 choices={dailyChoices}
+                presentation={presentation}
+                onTogglePresentation={(next) => setPresentation(next)}
                 roundIndex={dailyIdx}
                 totalRounds={dailyDeck.length}
                 score={dailyTotal}
@@ -392,17 +437,18 @@ export default function ForeignPressPage() {
                 }}
                 className="shrink-0 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-1 text-xs font-extrabold text-ink"
               >
-                {format === 'sentences' ? 'Sentences' : 'Trios'}
+                {format === 'sentences' ? 'Phrases' : 'Trios'}
               </button>
               <button
                 type="button"
                 onClick={() => {
                   playSound('click_pallo');
-                  setInputMode((m) => (m === 'choices' ? 'type' : 'choices'));
+                  setPresentation((p) => (p === 'radio' ? 'print' : 'radio'));
                 }}
-                className="shrink-0 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-1 text-xs font-extrabold text-ink"
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2.5 py-1 text-xs font-extrabold text-ink"
               >
-                {inputMode === 'choices' ? '4 Pick' : 'Type'}
+                {presentation === 'radio' ? <Headphones className="h-3 w-3 text-pink-text" /> : <FileText className="h-3 w-3 text-cobalt-text" />}
+                {presentation === 'radio' ? 'Radio' : 'Print'}
               </button>
             </div>
 
@@ -423,8 +469,10 @@ export default function ForeignPressPage() {
               endlessCard && (
                 <LanguageArena
                   card={endlessCard}
+                  nextAudioUrl={endlessNextAudio}
                   choices={endlessChoices}
-                  inputMode={inputMode}
+                  presentation={presentation}
+                  onTogglePresentation={(next) => setPresentation(next)}
                   roundIndex={idx}
                   totalRounds={null}
                   score={score}

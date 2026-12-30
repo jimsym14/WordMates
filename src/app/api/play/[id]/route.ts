@@ -76,6 +76,7 @@ import {
   submitWordSearchWord,
   submitQuizAnswer,
   submitWord,
+  switchPlayToBot,
   tabooBeginTurn,
   tabooClaimHost,
   tabooEndTurn,
@@ -140,6 +141,9 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         break;
       case 'visibility':
         await setPlayVisibility(user, id, body.isPublic === true);
+        break;
+      case 'switch_to_bot':
+        await switchPlayToBot(user, id, body.bot);
         break;
       case 'start':
         await startPlay(user, id);
