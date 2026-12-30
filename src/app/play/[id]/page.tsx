@@ -666,6 +666,11 @@ function PlaySession({ id }: { id: string }) {
     );
   }
 
+  // The ready card already shows the duration. Avoid a separate timer row above the seats.
+  const timerInTutorial = Boolean(
+    view && def?.seconds && userId && isSeatedLive && !view.startedAt[userId] && !view.finishedAt[userId]
+  );
+
   // Actively playing Crossword gets a viewport-fitted layout so grid + full 3-row keyboard never clip.
   const cwPlayingFit = Boolean(
     view?.game === 'crossword' &&
@@ -684,10 +689,10 @@ function PlaySession({ id }: { id: string }) {
       )}
     >
       <GameBanner
-        className="px-0"
+        className={cn('px-0', timerInTutorial && '[&_.rule-double]:mb-1.5')}
         title={def?.name ?? ' '}
         onBack={handleBack}
-        mode={view ? { icon: STYLE_ICON[view.style], label: STYLE_LABEL[view.style], detail: modeDetail(view, def?.seconds) } : undefined}
+        mode={view ? { icon: STYLE_ICON[view.style], label: STYLE_LABEL[view.style], detail: timerInTutorial ? null : modeDetail(view, def?.seconds) } : undefined}
         players={view && userId ? bannerPlayers(view, userId, here, focused) : undefined}
         together={view?.style === 'coop'}
         extra={isSoloOrBot && isSeatedLive ? <GiveUpButton onGiveUp={giveUpInPlace} /> : null}
@@ -1109,26 +1114,29 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
   const canSoloFallback = isOpenSoloHost && (view.style === 'pvp' || view.style === 'coop');
 
   return (
-    <section className="mx-auto mt-2.5 w-full max-w-md space-y-2.5 pb-6">
+    <section className={cn(
+      'mx-auto flex w-full max-w-md flex-col gap-3 py-1 [@media(max-height:690px)]:gap-2',
+      isOpenSoloHost && 'max-h-[44rem] flex-1 justify-between'
+    )}>
       {joinedBanner && (
         <div className="animate-press-in rounded-full border-2 border-ink bg-kelly px-3 py-1 text-center text-xs font-extrabold text-on-kelly shadow-print-sm">
           {joinedBanner}
         </div>
       )}
-      <div className={cn('relative overflow-hidden rounded-2xl border-2 border-ink px-3.5 py-2.5 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
+      <div className={cn('relative overflow-hidden rounded-2xl border-2 border-ink px-3 py-[clamp(8px,1.5dvh,16px)] [@media(max-height:690px)]:py-1 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
         <span className="halftone pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-30" aria-hidden />
         <div className="relative flex items-center gap-3">
-          <div className="grid min-h-[4.3rem] w-[6.6rem] shrink-0 place-items-center overflow-hidden rounded-lg border-2 border-ink bg-card p-1 text-ink">{demo}</div>
-          <div className="min-w-0 flex-1">
-            <p className="font-display text-lg font-extrabold leading-tight">{def.blurb}</p>
-            {def.seconds ? <p className="mt-0.5 text-xs font-semibold opacity-90">{def.seconds} seconds on the clock</p> : null}
+          <div className="grid min-h-[4.3rem] w-[6.6rem] [@media(max-height:740px)]:hidden shrink-0 place-items-center overflow-hidden rounded-lg border-2 border-ink bg-card p-1 text-ink">{demo}</div>
+          <div className="min-w-0 flex-1 [@media(max-height:740px)]:grid [@media(max-height:740px)]:grid-cols-[1fr_auto] [@media(max-height:740px)]:items-center">
+            <p className="font-display text-lg font-extrabold leading-tight [@media(max-height:640px)]:text-sm">{def.blurb}</p>
+            {def.seconds ? <p className="col-start-1 mt-0.5 text-xs font-semibold opacity-90">{def.seconds} seconds<span className="[@media(max-height:640px)]:hidden"> on the clock</span></p> : null}
             <button
               type="button"
               onClick={() => {
                 playSound('pop_tap');
                 setInfo(true);
               }}
-              className="mt-1.5 inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-[0.7rem] font-bold text-ink shadow-print-sm"
+              className="col-start-2 row-start-1 row-span-2 mt-1.5 inline-flex h-8 [@media(max-height:740px)]:mt-0 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-[0.7rem] font-bold text-ink shadow-print-sm"
             >
               <Info className="h-3 w-3" strokeWidth={2.75} /> How to play
             </button>
@@ -1149,33 +1157,37 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
       {other && (view.style === 'pvp' || view.style === 'coop') && (
         <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
       )}
+
       {info && (
         <div className="fixed inset-0 z-50">
           <ModeInfoPanel open onClose={() => setInfo(false)} accent={accent} title={def.name} helpId={howId} steps={howToSteps(howId)} />
         </div>
       )}
-      {(canBotFallback || canSoloFallback) && (
-        <LobbyBotSwitch
-          variant="card"
-          onConfirm={canBotFallback ? (bot) => act('switch_to_bot', { bot }) : undefined}
-          onSolo={canSoloFallback ? () => act('switch_to_solo') : undefined}
-        />
-      )}
-      <div className="space-y-1.5">
-        <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
-          Start the clock
-        </button>
-        {view.style !== 'solo' && (
-          <button
-            type="button"
-            onClick={onLeave}
-            disabled={count !== null}
-            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-xs font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
-          >
-            <LogOut className="h-3.5 w-3.5" />
-            Leave lobby
-          </button>
+
+      <div className="flex flex-col gap-[clamp(12px,2dvh,20px)]">
+        {(canBotFallback || canSoloFallback) && (
+          <LobbyBotSwitch
+            variant="card"
+            onConfirm={canBotFallback ? (bot) => act('switch_to_bot', { bot }) : undefined}
+            onSolo={canSoloFallback ? () => act('switch_to_solo') : undefined}
+          />
         )}
+        <div className="flex flex-col gap-2 [@media(max-height:810px)]:flex-row [@media(max-height:810px)]:gap-3">
+          <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-12 w-full min-w-0 text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
+            Start the clock
+          </button>
+          {view.style !== 'solo' && (
+            <button
+              type="button"
+              onClick={onLeave}
+              disabled={count !== null}
+              className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border-2 border-ink/25 bg-card px-3 text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Leave lobby
+            </button>
+          )}
+        </div>
       </div>
       <CountdownOverlay count={count} accent={accent} />
     </section>

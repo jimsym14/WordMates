@@ -199,14 +199,7 @@ export function LobbyInviteBar({
     }
   };
 
-  const inviteLabel =
-    sending
-      ? 'Sending…'
-      : selected.length === 0
-        ? 'Tap friends above to invite'
-        : selected.length === 1
-          ? `Invite ${selected[0].name}`
-          : `Invite ${selected.length} friends`;
+  const inviteLabel = sending ? 'Sending…' : selected.length === 1 ? `Invite ${selected[0].name}` : `Invite ${selected.length} friends`;
 
   return (
     <div
@@ -216,7 +209,7 @@ export function LobbyInviteBar({
       )}
     >
       {/* Top control strip: Privacy toggle · Room code · Copy link in one unified pill */}
-      <div className="px-2.5 pb-1.5 pt-2">
+      <div className="px-2.5 pb-2 pt-2.5 [@media(max-height:690px)]:py-1.5">
         <div className="flex min-w-0 items-center gap-1 rounded-full border-2 border-ink bg-paper p-0.5 shadow-print-sm">
           {canToggleVisibility && onToggleVisibility ? (
             <button
@@ -225,7 +218,7 @@ export function LobbyInviteBar({
               aria-pressed={!effectivePrivate}
               title={effectivePrivate ? 'Switch to Public lobby' : 'Switch to Private lobby'}
               className={cn(
-                'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.65rem] font-black uppercase tracking-wide transition-colors active:scale-95',
+                'inline-flex h-9 shrink-0 [@media(max-width:360px)]:px-1.5 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.65rem] font-black uppercase tracking-wide transition-colors active:scale-95',
                 effectivePrivate
                   ? 'border-tomato bg-tomato/15 text-ink hover:bg-tomato/25'
                   : 'border-kelly bg-kelly/15 text-ink hover:bg-kelly/25'
@@ -237,7 +230,7 @@ export function LobbyInviteBar({
           ) : (
             <span
               className={cn(
-                'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.65rem] font-black uppercase tracking-wide',
+                'inline-flex h-9 shrink-0 [@media(max-width:360px)]:px-1.5 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.65rem] font-black uppercase tracking-wide',
                 effectivePrivate
                   ? 'border-tomato/60 bg-tomato/15 text-ink'
                   : 'border-kelly/60 bg-kelly/15 text-ink'
@@ -252,7 +245,7 @@ export function LobbyInviteBar({
             type="button"
             onClick={handleCopyCode}
             title="Copy lobby code"
-            className="inline-flex h-8 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1.5 font-mono text-xs font-black tracking-[0.14em] text-ink transition-colors hover:bg-paper-sunk active:scale-[0.98] sm:text-[0.82rem]"
+            className="inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1.5 font-mono text-xs font-black tracking-[0.14em] text-ink transition-colors hover:bg-paper-sunk active:scale-[0.98] sm:text-[0.82rem]"
           >
             <span className="truncate">{code}</span>
             {copiedCode && <Check className="h-3.5 w-3.5 shrink-0 text-kelly" strokeWidth={3} />}
@@ -262,7 +255,7 @@ export function LobbyInviteBar({
             type="button"
             onClick={handleCopyLink}
             className={cn(
-              'inline-flex h-8 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-2.5 text-[0.72rem] font-black transition-transform active:translate-y-px',
+              'inline-flex h-9 shrink-0 [@media(max-width:360px)]:px-1.5 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-2.5 text-[0.72rem] font-black transition-transform active:translate-y-px',
               copiedLink ? 'bg-kelly text-on-kelly' : 'bg-cobalt text-on-cobalt hover:brightness-105'
             )}
           >
@@ -275,30 +268,30 @@ export function LobbyInviteBar({
       {inviteTarget?.kind === 'play' && canToggleVisibility && (
         <p className="px-3 pb-1.5 text-center text-[0.68rem] font-semibold leading-tight text-ink-soft">
           {effectivePrivate && mergedSentUids.length ? 'Only invited friends can take this seat.' :
-            effectivePrivate ? 'Anyone with the link can join until you invite a friend.' : 'Anyone with the link can join.'}
+            effectivePrivate ? 'Link access ends when you invite a friend.' : 'Anyone with the link can join.'}
         </p>
       )}
 
       {/* Inline multi-select friend invite strip (send button reveals on selection so zero dead height!) */}
       {showInlineFriends && (
-        <div className="space-y-1.5 border-t-2 border-dashed border-ink/15 bg-paper/60 px-2.5 py-2">
+        <div className="border-t-2 border-dashed border-ink/15 bg-paper/60 px-2.5 py-2 [@media(max-height:690px)]:py-0.5">
           <MultiFriendPicker
             selected={selected}
             sentUids={mergedSentUids}
             onToggle={handleToggleFriend}
             accent="pink"
+            inviteAction={selected.length > 0 ? (
+              <button
+                type="button"
+                disabled={sending}
+                onClick={() => void handleSendInvites()}
+                className="btn-press h-8 min-w-0 bg-pink px-3 text-xs font-black text-on-pink [--press:2px]"
+              >
+                <Send className="h-3.5 w-3.5 shrink-0" />
+                <span className="min-w-0 truncate">{inviteLabel}</span>
+              </button>
+            ) : null}
           />
-          {selected.length > 0 && (
-            <button
-              type="button"
-              disabled={sending}
-              onClick={() => void handleSendInvites()}
-              className="btn-press h-9 w-full animate-press-in bg-pink px-3 text-xs font-black text-on-pink [--press:2px]"
-            >
-              <Send className="h-3.5 w-3.5" />
-              <span className="min-w-0 truncate">{inviteLabel}</span>
-            </button>
-          )}
         </div>
       )}
 

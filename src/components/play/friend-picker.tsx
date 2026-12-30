@@ -78,7 +78,7 @@ export function FriendPicker({
           </label>
         )}
       </div>
-      <ul className="-mx-1 flex snap-x gap-1 overflow-x-auto overflow-y-hidden px-1 pb-2 pt-2 scrollbar-none touch-pan-x" role="radiogroup" aria-label="Friend">
+      <ul className="-mx-1 flex snap-x justify-evenly gap-1 overflow-x-auto overflow-y-hidden px-1 pb-2 pt-2 scrollbar-none touch-pan-x" role="radiogroup" aria-label="Friend">
         {rows.map(({ f, on }) => {
           const name = f.username ?? f.displayName ?? 'Friend';
           const sel = value?.uid === f.userId;
@@ -128,12 +128,14 @@ function Empty({ children }: { children: React.ReactNode }) {
  */
 export function MultiFriendPicker({
   selected,
+  inviteAction,
   sentUids = [],
   onToggle,
   disabled,
   accent = 'pink',
 }: {
   selected: PickedFriend[];
+  inviteAction?: React.ReactNode;
   sentUids?: string[];
   onToggle: (friend: PickedFriend) => void;
   disabled?: boolean;
@@ -180,18 +182,15 @@ export function MultiFriendPicker({
 
   return (
     <div className="space-y-1">
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1.5 text-[0.7rem] font-extrabold text-ink-soft">
-          <span className={cn('h-2 w-2 rounded-full', onlineCount ? 'bg-kelly' : 'bg-ink/30')} />
-          {onlineCount ? `${onlineCount} online · tap to ping` : 'Tap friends to ping them'}
-        </span>
-        {selected.length > 0 && (
-          <span className="ml-auto rounded-full border-[1.5px] border-ink bg-pink/15 px-2 py-0.5 text-[0.62rem] font-black text-ink">
-            {selected.length} picked
+      <div className="flex min-h-8 items-center gap-2">
+        {inviteAction ?? (
+          <span className="flex min-w-0 items-center gap-1.5 text-xs font-extrabold text-ink-soft">
+            <span className={cn('h-2 w-2 shrink-0 rounded-full', onlineCount ? 'bg-kelly' : 'bg-ink/30')} />
+            {selected.length ? `${selected.length} picked` : onlineCount ? `Invite friends · ${onlineCount} online` : 'Invite friends'}
           </span>
         )}
         {friends.length > 6 && (
-          <label className={cn('flex h-7 w-24 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2', selected.length === 0 && 'ml-auto')}>
+          <label className="ml-auto flex h-8 w-24 shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2">
             <Search className="h-3 w-3 shrink-0 text-ink-soft" />
             <input
               value={q}
@@ -224,7 +223,7 @@ export function MultiFriendPicker({
                   onToggle({ uid: f.userId, name });
                 }}
                 className={cn(
-                  'relative flex w-[4.1rem] flex-col items-center gap-0.5 rounded-xl px-1 py-1 transition-[transform,background-color] duration-200 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)]',
+                  'relative flex w-[4.1rem] flex-col items-center gap-0.5 rounded-xl px-1 py-1 [@media(max-height:690px)]:py-0.5 transition-[transform,background-color] duration-200 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)]',
                   isSent
                     ? 'cursor-default border-2 border-kelly/60 bg-kelly/10 opacity-85'
                     : sel
@@ -233,7 +232,7 @@ export function MultiFriendPicker({
                   !on && !sel && !isSent && 'opacity-90'
                 )}
               >
-                <span className="relative">
+                <span className="relative grid h-[46px] w-[46px] place-items-center [@media(max-height:690px)]:h-[38px]">
                   <ProfileFrame name={name} src={f.photoURL} frame={f.cosmetics?.frame} colors={f.cosmetics?.frameColors} size={38} online={on} />
                   {sel && (
                     <span className="absolute -right-1 -top-1 grid h-4 w-4 animate-stamp-in place-items-center rounded-full border-2 border-ink bg-paper text-ink">
