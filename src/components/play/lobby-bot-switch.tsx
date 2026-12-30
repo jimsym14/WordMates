@@ -86,33 +86,33 @@ export function LobbyBotSwitch({
     <div
       className={cn(
         variant === 'embedded'
-          ? 'space-y-2 border-t-2 border-dashed border-ink/15 bg-paper/55 px-3 py-2.5'
-          : 'space-y-2.5 rounded-2xl border-2 border-ink bg-card p-3.5 shadow-print-sm',
+          ? 'space-y-1.5 border-t-2 border-dashed border-ink/15 bg-paper/55 px-2.5 py-2'
+          : 'space-y-2 rounded-2xl border-2 border-ink bg-card p-2.5 shadow-print-sm',
         className
       )}
     >
-      <div className="flex items-center justify-between gap-2">
-        <p className="inline-flex items-center gap-1.5 text-[0.72rem] font-black text-ink">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <p className="inline-flex items-center gap-1.5 text-[0.7rem] font-black text-ink">
           <Sparkles className="h-3.5 w-3.5 shrink-0 text-pink" />
           <span>{settled ? 'Still no opponent? Wrap up now' : 'Don’t feel like waiting?'}</span>
         </p>
-        <span className="shrink-0 rounded-full border border-ink/20 bg-paper px-2 py-0.5 text-[0.58rem] font-extrabold text-ink-soft">
+        <span className="shrink-0 rounded-full border border-ink/20 bg-paper px-2 py-0.5 text-[0.56rem] font-extrabold text-ink-soft">
           Closes lobby
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           disabled={soloBusy || busy}
           onClick={() => void handleSolo()}
-          className="btn-press h-auto min-w-0 flex-col gap-0.5 rounded-2xl bg-cobalt px-3 py-2.5 text-center text-on-cobalt [--press:3px] disabled:opacity-60"
+          className="btn-press h-auto min-w-0 flex-col gap-0.5 rounded-xl bg-cobalt px-2.5 py-2 text-center text-on-cobalt [--press:3px] disabled:opacity-60"
         >
           <span className="inline-flex max-w-full items-center justify-center gap-1.5 font-display text-sm font-black leading-none">
-            {soloBusy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <User className="h-4 w-4 shrink-0" strokeWidth={2.75} />}
+            {soloBusy ? <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" /> : <User className="h-3.5 w-3.5 shrink-0" strokeWidth={2.75} />}
             <span className="truncate">{soloBusy ? 'Starting…' : settled ? 'Finish Solo' : 'Play Solo'}</span>
           </span>
-          <span className="max-w-full truncate text-[0.64rem] font-bold opacity-90">
+          <span className="max-w-full truncate text-[0.6rem] font-bold opacity-90">
             {settled ? 'Save solo run' : 'Instant · full run'}
           </span>
         </button>
@@ -121,13 +121,13 @@ export function LobbyBotSwitch({
           type="button"
           disabled={soloBusy || busy}
           onClick={handleOpenBot}
-          className="btn-press h-auto min-w-0 flex-col gap-0.5 rounded-2xl bg-sun px-3 py-2.5 text-center text-on-sun [--press:3px] disabled:opacity-60"
+          className="btn-press h-auto min-w-0 flex-col gap-0.5 rounded-xl bg-sun px-2.5 py-2 text-center text-on-sun [--press:3px] disabled:opacity-60"
         >
           <span className="inline-flex max-w-full items-center justify-center gap-1.5 font-display text-sm font-black leading-none">
-            <Bot className="h-4 w-4 shrink-0" strokeWidth={2.6} />
+            <Bot className="h-3.5 w-3.5 shrink-0" strokeWidth={2.6} />
             <span className="truncate">{settled ? 'Score vs Bot' : 'Play vs Bot'}</span>
           </span>
-          <span className="max-w-full truncate text-[0.64rem] font-bold opacity-85">
+          <span className="max-w-full truncate text-[0.6rem] font-bold opacity-85">
             3 levels · 50% XP
           </span>
         </button>

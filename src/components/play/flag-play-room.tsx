@@ -216,24 +216,24 @@ function FlagReady({
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   const isOpenSoloHost = view.status === 'open' && view.createdBy === me && view.style === 'pvp' && view.players.length === 1;
   return (
-    <section className="mx-auto mt-5 w-full max-w-md space-y-4 pb-8">
+    <section className="mx-auto mt-2.5 w-full max-w-md space-y-2.5 pb-6">
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
-        <div className="bg-cobalt px-5 py-4 text-on-cobalt">
+        <div className="bg-cobalt px-4 py-2.5 text-on-cobalt">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <p className="text-xs font-extrabold opacity-85">{view.flags.region}</p>
-              <h2 className="font-display text-2xl font-black leading-none">{view.flags.count} flags · {view.flags.inputMode === 'type' ? 'Type It' : '4 Choices'}</h2>
+              <p className="text-[0.68rem] font-extrabold opacity-85">{view.flags.region}</p>
+              <h2 className="font-display text-xl font-black leading-none">{view.flags.count} flags · {view.flags.inputMode === 'type' ? 'Type It' : '4 Choices'}</h2>
             </div>
             <button
               type="button"
               onClick={() => setInfo(true)}
-              className="inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink"
+              className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink"
             >
-              <Info className="h-3.5 w-3.5" /> Rules
+              <Info className="h-3 w-3" /> Rules
             </button>
           </div>
         </div>
-        <div className="p-4 text-center text-sm text-ink-soft">
+        <div className="px-3.5 py-2 text-center text-xs font-semibold text-ink-soft">
           Same exact flags in the same order for both players. Speed and streaks stack points.
         </div>
       </div>
@@ -269,24 +269,26 @@ function FlagReady({
         />
       )}
 
-      <button
-        type="button"
-        disabled={count !== null}
-        onClick={() => {
-          playSound('ready');
-          setCount(3);
-        }}
-        className="btn-press h-14 w-full bg-cobalt text-lg text-on-cobalt [--press:4px]"
-      >
-        Start sprint
-      </button>
-      <button
-        type="button"
-        onClick={onLeave}
-        className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft hover:border-tomato hover:text-tomato"
-      >
-        <LogOut className="h-4 w-4" /> Leave lobby
-      </button>
+      <div className="space-y-1.5">
+        <button
+          type="button"
+          disabled={count !== null}
+          onClick={() => {
+            playSound('ready');
+            setCount(3);
+          }}
+          className="btn-press h-12 w-full bg-cobalt text-base text-on-cobalt [--press:4px]"
+        >
+          Start sprint
+        </button>
+        <button
+          type="button"
+          onClick={onLeave}
+          className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-xs font-bold text-ink-soft hover:border-tomato hover:text-tomato"
+        >
+          <LogOut className="h-3.5 w-3.5" /> Leave lobby
+        </button>
+      </div>
 
       {info && (
         <div className="fixed inset-0 z-50">

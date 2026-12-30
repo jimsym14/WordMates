@@ -1109,28 +1109,28 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
   const canSoloFallback = isOpenSoloHost && (view.style === 'pvp' || view.style === 'coop');
 
   return (
-    <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
+    <section className="mx-auto mt-2.5 w-full max-w-md space-y-2.5 pb-6">
       {joinedBanner && (
         <div className="animate-press-in rounded-full border-2 border-ink bg-kelly px-3 py-1 text-center text-xs font-extrabold text-on-kelly shadow-print-sm">
           {joinedBanner}
         </div>
       )}
-      <div className={cn('relative overflow-hidden rounded-xl border-2 border-ink p-4 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
-        <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
-        <div className="relative flex items-center gap-4">
-          <div className="grid min-h-[5.5rem] w-[7.75rem] shrink-0 place-items-center overflow-hidden rounded-lg border-2 border-ink bg-card p-1.5 text-ink">{demo}</div>
-          <div className="min-w-0">
-            <p className="font-display text-xl font-extrabold leading-tight">{def.blurb}</p>
-            {def.seconds ? <p className="mt-0.5 text-sm font-semibold opacity-90">{def.seconds} seconds on the clock</p> : null}
+      <div className={cn('relative overflow-hidden rounded-2xl border-2 border-ink px-3.5 py-2.5 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
+        <span className="halftone pointer-events-none absolute -right-8 -top-8 h-28 w-28 rounded-full opacity-30" aria-hidden />
+        <div className="relative flex items-center gap-3">
+          <div className="grid min-h-[4.3rem] w-[6.6rem] shrink-0 place-items-center overflow-hidden rounded-lg border-2 border-ink bg-card p-1 text-ink">{demo}</div>
+          <div className="min-w-0 flex-1">
+            <p className="font-display text-lg font-extrabold leading-tight">{def.blurb}</p>
+            {def.seconds ? <p className="mt-0.5 text-xs font-semibold opacity-90">{def.seconds} seconds on the clock</p> : null}
             <button
               type="button"
               onClick={() => {
                 playSound('pop_tap');
                 setInfo(true);
               }}
-              className="mt-2 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm"
+              className="mt-1.5 inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-[0.7rem] font-bold text-ink shadow-print-sm"
             >
-              <Info className="h-3.5 w-3.5" strokeWidth={2.75} /> How to play
+              <Info className="h-3 w-3" strokeWidth={2.75} /> How to play
             </button>
           </div>
         </div>
@@ -1161,8 +1161,8 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
           onSolo={canSoloFallback ? () => act('switch_to_solo') : undefined}
         />
       )}
-      <div className="space-y-2.5">
-        <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-14 w-full text-lg [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
+      <div className="space-y-1.5">
+        <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-12 w-full text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
           Start the clock
         </button>
         {view.style !== 'solo' && (
@@ -1170,9 +1170,9 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
             type="button"
             onClick={onLeave}
             disabled={count !== null}
-            className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+            className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-xs font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
           >
-            <LogOut className="h-4 w-4" />
+            <LogOut className="h-3.5 w-3.5" />
             Leave lobby
           </button>
         )}

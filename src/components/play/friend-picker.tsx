@@ -169,9 +169,9 @@ export function MultiFriendPicker({
   if (failed) return <p className="text-xs font-semibold text-tomato">Couldn’t load your friends.</p>;
   if (!friends) {
     return (
-      <div className="flex gap-2.5 py-1" aria-label="Loading friends">
+      <div className="flex gap-2 py-0.5" aria-label="Loading friends">
         {[0, 1, 2, 3].map((i) => (
-          <span key={i} className="h-[4.2rem] w-14 animate-pulse rounded-xl bg-ink/[0.06]" />
+          <span key={i} className="h-14 w-14 animate-pulse rounded-xl bg-ink/[0.06]" />
         ))}
       </div>
     );
@@ -179,25 +179,25 @@ export function MultiFriendPicker({
   if (!friends.length) return <Empty>No friends yet. Copy the link above to invite anyone.</Empty>;
 
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-1">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex items-center gap-1.5 text-[0.72rem] font-extrabold text-ink-soft">
+        <span className="flex items-center gap-1.5 text-[0.7rem] font-extrabold text-ink-soft">
           <span className={cn('h-2 w-2 rounded-full', onlineCount ? 'bg-kelly' : 'bg-ink/30')} />
-          {onlineCount ? `${onlineCount} online` : 'Tap friends to ping them'}
+          {onlineCount ? `${onlineCount} online · tap to ping` : 'Tap friends to ping them'}
         </span>
         {selected.length > 0 && (
-          <span className="ml-auto rounded-full border-[1.5px] border-ink bg-pink/15 px-2 py-0.5 text-[0.65rem] font-black text-ink">
+          <span className="ml-auto rounded-full border-[1.5px] border-ink bg-pink/15 px-2 py-0.5 text-[0.62rem] font-black text-ink">
             {selected.length} picked
           </span>
         )}
         {friends.length > 6 && (
-          <label className={cn('flex h-9 w-28 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2', selected.length === 0 && 'ml-auto')}>
+          <label className={cn('flex h-7 w-24 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2', selected.length === 0 && 'ml-auto')}>
             <Search className="h-3 w-3 shrink-0 text-ink-soft" />
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Find"
-              className="min-w-0 flex-1 bg-transparent text-base outline-none"
+              className="min-w-0 flex-1 bg-transparent text-xs outline-none"
               aria-label="Find a friend"
               {...NO_AUTOFILL}
               name="wm-multi-friend-filter"
@@ -206,8 +206,8 @@ export function MultiFriendPicker({
         )}
       </div>
 
-      {!rows.length && <p className="py-2 text-sm text-ink-soft">No friends match that name.</p>}
-      <ul className="-mx-1 flex snap-x gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-2 pt-2 scrollbar-none touch-pan-x" aria-label="Invite friends">
+      {!rows.length && <p className="py-1.5 text-xs text-ink-soft">No friends match that name.</p>}
+      <ul className="-mx-1 flex snap-x gap-1 overflow-x-auto overflow-y-hidden px-1 pb-0.5 pt-1 scrollbar-none touch-pan-x" aria-label="Invite friends">
         {rows.map(({ f, on }) => {
           const name = f.username ?? f.displayName ?? 'Friend';
           const isSent = sentSet.has(f.userId);
@@ -224,7 +224,7 @@ export function MultiFriendPicker({
                   onToggle({ uid: f.userId, name });
                 }}
                 className={cn(
-                  'relative flex w-[4.35rem] flex-col items-center gap-1 rounded-xl px-1 pb-1.5 pt-1.5 transition-[transform,background-color] duration-200 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)]',
+                  'relative flex w-[4.1rem] flex-col items-center gap-0.5 rounded-xl px-1 py-1 transition-[transform,background-color] duration-200 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)]',
                   isSent
                     ? 'cursor-default border-2 border-kelly/60 bg-kelly/10 opacity-85'
                     : sel
@@ -234,19 +234,19 @@ export function MultiFriendPicker({
                 )}
               >
                 <span className="relative">
-                  <ProfileFrame name={name} src={f.photoURL} frame={f.cosmetics?.frame} colors={f.cosmetics?.frameColors} size={44} online={on} />
+                  <ProfileFrame name={name} src={f.photoURL} frame={f.cosmetics?.frame} colors={f.cosmetics?.frameColors} size={38} online={on} />
                   {sel && (
-                    <span className="absolute -right-1 -top-1 grid h-5 w-5 animate-stamp-in place-items-center rounded-full border-2 border-ink bg-paper text-ink">
-                      <Check className="h-3 w-3" strokeWidth={3.5} />
+                    <span className="absolute -right-1 -top-1 grid h-4 w-4 animate-stamp-in place-items-center rounded-full border-2 border-ink bg-paper text-ink">
+                      <Check className="h-2.5 w-2.5" strokeWidth={3.5} />
                     </span>
                   )}
                   {isSent && (
-                    <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border-2 border-ink bg-kelly text-on-kelly">
-                      <Check className="h-3 w-3" strokeWidth={3.5} />
+                    <span className="absolute -right-1 -top-1 grid h-4 w-4 place-items-center rounded-full border-2 border-ink bg-kelly text-on-kelly">
+                      <Check className="h-2.5 w-2.5" strokeWidth={3.5} />
                     </span>
                   )}
                 </span>
-                <span className="w-full truncate text-center text-[0.7rem] font-bold leading-tight">
+                <span className="w-full truncate text-center text-[0.68rem] font-bold leading-tight">
                   {name}
                 </span>
               </button>

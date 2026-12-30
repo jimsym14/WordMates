@@ -356,7 +356,7 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
   const canSoloSpeed = view.status === 'open' && view.createdBy === me && view.players.length === 1;
 
   return (
-    <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
+    <section className="mx-auto mt-2.5 w-full max-w-md space-y-2.5 pb-6">
       <RaceCard
         view={view}
         onInfo={() => {
@@ -401,17 +401,17 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
           }}
         />
       )}
-      <div className="space-y-2.5">
-        <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-14 w-full bg-tomato text-lg text-on-tomato [--press:4px]">
+      <div className="space-y-1.5">
+        <button type="button" onClick={begin} disabled={count !== null} className="btn-press h-12 w-full bg-tomato text-base text-on-tomato [--press:4px]">
           Start the clock
         </button>
         <button
           type="button"
           onClick={onLeave}
           disabled={count !== null}
-          className="inline-flex h-10 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-sm font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
+          className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-lg border-2 border-ink/25 bg-card text-xs font-bold text-ink-soft transition-colors hover:border-tomato hover:text-tomato"
         >
-          <LogOut className="h-4 w-4" />
+          <LogOut className="h-3.5 w-3.5" />
           Leave lobby
         </button>
       </div>
