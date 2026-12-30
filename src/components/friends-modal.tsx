@@ -586,6 +586,7 @@ function ChatView({
   const name = nameOf(friend);
   return (
     <ChatThread
+      key={friend.userId}
       room={room}
       onBack={onBack}
       backLabel="Back to friends"

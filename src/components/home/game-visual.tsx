@@ -509,5 +509,83 @@ function renderScene(id: CatalogGameId): ReactNode {
           </div>
         </div>
       );
+
+    case 'atlas':
+      return (
+        <div className="flex items-center gap-3.5">
+          <div className="relative grid h-[5rem] w-[5rem] place-items-center overflow-hidden rounded-full border-2 border-ink bg-cobalt/25 shadow-print-sm">
+            <svg viewBox="0 0 80 80" className="gv-float h-full w-full" style={{ '--r': '0deg' } as CSSProperties}>
+              <path d="M16 28 Q26 14 40 20 Q46 32 34 40 Q28 52 22 48 Q12 40 16 28 Z" className="fill-kelly stroke-ink" strokeWidth="2" />
+              <path d="M48 36 Q62 28 68 42 Q64 58 50 56 Q44 48 48 36 Z" className="fill-kelly stroke-ink" strokeWidth="2" />
+            </svg>
+            <span className="gv-stamp-pop absolute left-1/2 top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-ink bg-tomato" />
+          </div>
+          <StampChip className="gv-stamp-pop bg-sun px-2.5 py-1 text-on-sun" style={{ '--r': '5deg' } as CSSProperties}>
+            ★ +150
+          </StampChip>
+        </div>
+      );
+
+    case 'etymology':
+      return (
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex items-center gap-2">
+            <span className="gv-float rounded-lg border-2 border-ink bg-sun px-2.5 py-1 font-display text-xs font-black text-on-sun shadow-print-sm" style={{ '--r': '-3deg' } as CSSProperties}>
+              🐐 GOAT
+            </span>
+            <span className="font-display text-base font-black text-ink">+</span>
+            <span className="gv-float rounded-lg border-2 border-ink bg-cobalt px-2.5 py-1 font-display text-xs font-black text-on-cobalt shadow-print-sm" style={{ '--r': '3deg', '--d': '400ms' } as CSSProperties}>
+              🎵 SONG
+            </span>
+          </div>
+          <StampChip className="gv-stamp-pop bg-kelly px-3 py-1 text-on-kelly" style={{ '--r': '-1deg' } as CSSProperties}>
+            TRAGEDY
+          </StampChip>
+        </div>
+      );
+
+    case 'language':
+      return (
+        <div className="flex items-center gap-2">
+          {(['Ω', 'ñ', '字', 'ش'] as const).map((glyph, i) => (
+            <span
+              key={glyph}
+              style={{ '--d': `${i * 150}ms`, '--r': `${i % 2 ? 3 : -3}deg` } as CSSProperties}
+              className={cn(
+                'gv-float grid h-11 w-10 place-items-center rounded-xl border-2 border-ink font-display text-xl font-black shadow-print-sm',
+                i === 0 ? 'bg-pink text-on-pink' : i === 1 ? 'bg-sun text-on-sun' : i === 2 ? 'bg-cobalt text-on-cobalt' : 'bg-card text-ink'
+              )}
+            >
+              {glyph}
+            </span>
+          ))}
+        </div>
+      );
+
+    case 'wordsearch':
+      return (
+        <div className="flex items-center gap-3">
+          <div className="relative grid grid-cols-5 gap-1 rounded-xl border-2 border-ink bg-card p-2 shadow-print-sm">
+            {'W,O,R,D,S,K,B,I,N,Q,F,I,N,D,A'.split(',').map((ch, i) => {
+              const hit = i >= 10 && i <= 13;
+              const top = i <= 3;
+              return (
+                <span
+                  key={i}
+                  className={cn(
+                    'grid h-5 w-5 place-items-center rounded-full font-display text-[0.65rem] font-black leading-none',
+                    hit ? 'bg-pink/55 text-ink' : top ? 'bg-sun/65 text-ink' : 'text-ink-soft'
+                  )}
+                >
+                  {ch}
+                </span>
+              );
+            })}
+          </div>
+          <StampChip className="gv-stamp-pop bg-pink px-2.5 py-1 text-on-pink" style={{ '--r': '-4deg' } as CSSProperties}>
+            FIND!
+          </StampChip>
+        </div>
+      );
   }
 }

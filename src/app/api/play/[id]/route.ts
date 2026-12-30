@@ -47,6 +47,7 @@ import {
   readPlay,
   rematch,
   revealCrosswordHint,
+  setPlayVisibility,
   spyClaimHost,
   spyEndTurn,
   spyGuessCard,
@@ -64,6 +65,15 @@ import {
   submitCrosswordWord,
   submitFlagAnswer,
   submitOutlineGuess,
+  skipOutlineRound,
+  submitAtlasSpot,
+  submitAtlasCapital,
+  unlockEtymologyHint,
+  submitEtymologyAnswer,
+  unlockLanguageHint,
+  submitLanguageAnswer,
+  unlockWordSearchHint,
+  submitWordSearchWord,
   submitQuizAnswer,
   submitWord,
   tabooBeginTurn,
@@ -126,7 +136,10 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         await joinPlay(user, id, wordForThem, passcode);
         break;
       case 'invite':
-        await inviteToPlay(user, id, body.friendId);
+        await inviteToPlay(user, id, body.friendIds ?? body.friendId);
+        break;
+      case 'visibility':
+        await setPlayVisibility(user, id, body.isPublic === true);
         break;
       case 'start':
         await startPlay(user, id);
@@ -223,6 +236,39 @@ export async function POST(request: NextRequest, { params }: Ctx) {
         break;
       case 'outline_guess': {
         const r = await submitOutlineGuess(user, id, Number(body.index), body.guess);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'outline_skip': {
+        const r = await skipOutlineRound(user, id, Number(body.index));
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'atlas_spot': {
+        const r = await submitAtlasSpot(user, id, Number(body.index), Number(body.lat), Number(body.lon));
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'atlas_capital': {
+        const r = await submitAtlasCapital(user, id, Number(body.index), body.guess, body.elapsedMs);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'etymology_hint':
+        await unlockEtymologyHint(user, id, Number(body.index));
+        break;
+      case 'etymology_answer': {
+        const r = await submitEtymologyAnswer(user, id, Number(body.index), body.guess, body.elapsedMs, body.hintUsed);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'language_hint':
+        await unlockLanguageHint(user, id, Number(body.index));
+        break;
+      case 'ws_hint':
+        await unlockWordSearchHint(user, id);
+        break;
+      case 'ws_word': {
+        const r = await submitWordSearchWord(user, id, body.word);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
+      case 'language_answer': {
+        const r = await submitLanguageAnswer(user, id, Number(body.index), body.guess, body.elapsedMs, body.hintsUsed);
         return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
       }
       case 'quiz_answer': {

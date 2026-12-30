@@ -407,8 +407,5 @@ export function tallyImposterVotes(votes: Record<string, string>): {
   return { tally, votedOutId: entries[0][0], tie: false };
 }
 
-export const IMPOSTER_RULES = [
-  'Everyone gets the same secret word — except the Imposter.',
-  'Go around the table dropping short clues. Too vague looks shady; too obvious hands it away.',
-  'Vote out the bluffer. If caught, they get one last shot to guess the word and steal it.',
-];
+import { IMPOSTER_RULES } from './options';
+export { IMPOSTER_RULES };

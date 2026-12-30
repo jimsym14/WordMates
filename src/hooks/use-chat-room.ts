@@ -467,16 +467,11 @@ export function useChatRoom({ context, enabled = true }: UseChatRoomOptions) {
             });
         } catch (err) {
             setMessages(prev => prev.filter(entry => entry.clientMessageId !== clientMessageId));
-            toast({
-                variant: 'destructive',
-                title: 'Failed to send',
-                description: 'Could not send message. Please try again.',
-            });
             throw err;
         } finally {
             setSending(false);
         }
-    }, [chatId, toast, userId]);
+    }, [chatId, userId]);
 
     useEffect(() => {
         if (!chatId || !connected) {

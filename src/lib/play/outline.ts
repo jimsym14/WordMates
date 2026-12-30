@@ -1,6 +1,6 @@
 /**
  * Borderline — Guess the Country Outline pure engine.
- * Uses real Natural Earth cartographic silhouettes generated into country-outlines.json
+ * Uses real Natural Earth 10m cartographic silhouettes generated into country-outlines.json
  * and shares distance/compass/matching helpers from ./geo.
  *
  * Pure TypeScript (no 'use client', no React/Firebase imports).
@@ -18,22 +18,33 @@ import type { BotLevel } from './modes';
 
 export const COUNTRY_OUTLINES: Record<string, string> = outlinesJson as Record<string, string>;
 
-export const OUTLINE_COUNTRIES: CountryEntry[] = COUNTRIES.filter((c) => Boolean(COUNTRY_OUTLINES[c.code]));
+import {
+  OUTLINE_DIFFICULTIES,
+  OUTLINE_EXCLUDED_CODES,
+  OUTLINE_REGIONS,
+  OUTLINE_RULES,
+  type OutlineDifficulty,
+  type OutlineRegionFilter,
+} from './options';
+export {
+  OUTLINE_DIFFICULTIES,
+  OUTLINE_EXCLUDED_CODES,
+  OUTLINE_REGIONS,
+  OUTLINE_RULES,
+  type OutlineDifficulty,
+  type OutlineRegionFilter,
+};
 
-export const OUTLINE_REGIONS = ['World', 'Europe', 'Americas', 'Asia', 'Africa', 'Oceania'] as const;
-export type OutlineRegionFilter = (typeof OUTLINE_REGIONS)[number];
+export const OUTLINE_COUNTRIES: CountryEntry[] = COUNTRIES.filter(
+  (c) => Boolean(COUNTRY_OUTLINES[c.code]) && !OUTLINE_EXCLUDED_CODES.has(c.code)
+);
 
 export const OUTLINE_MAX_TRIES = 6;
-
-export const OUTLINE_RULES = [
-  'Study the country outline silhouette and guess its name in 6 tries.',
-  'Each miss gives distance in km, a compass arrow pointing to the target, and proximity %.',
-  'Stuck? Unlock Region (−60), Capital (−80), or the Flag (−100).',
-];
 
 export interface OutlineSetup {
   region: OutlineRegionFilter;
   count: number;
+  difficulty?: OutlineDifficulty;
 }
 
 export interface OutlineGuess {
@@ -51,7 +62,12 @@ export interface OutlineRoundLog {
   guesses: OutlineGuess[];
   hintsUsed: number;
   solved: boolean;
+  skipped?: boolean;
   points: number;
+}
+
+export function cleanOutlineDifficulty(raw: unknown): OutlineDifficulty {
+  return raw === 'iconic' || raw === 'all' ? raw : 'standard';
 }
 
 export function cleanOutlineSetup(raw: unknown): OutlineSetup {
@@ -60,13 +76,20 @@ export function cleanOutlineSetup(raw: unknown): OutlineSetup {
     ? (o.region as OutlineRegionFilter)
     : 'World';
   const cnt = Math.round(Number(o.count ?? 5));
-  const count = cnt === 3 || cnt === 8 ? cnt : 5;
-  return { region, count };
+  const count = Math.min(cnt === 3 || cnt === 8 ? cnt : 5, poolForOutlineRegion(region, 'all').length);
+  const difficulty = cleanOutlineDifficulty(o.difficulty);
+  return { region, count, difficulty };
 }
 
-export function poolForOutlineRegion(region: OutlineRegionFilter): CountryEntry[] {
-  if (region === 'World') return OUTLINE_COUNTRIES;
-  return OUTLINE_COUNTRIES.filter((c) => c.region === region);
+export function poolForOutlineRegion(
+  region: OutlineRegionFilter,
+  difficulty: OutlineDifficulty = 'standard'
+): CountryEntry[] {
+  const base = region === 'World' ? OUTLINE_COUNTRIES : OUTLINE_COUNTRIES.filter((c) => c.region === region);
+  if (difficulty === 'all') return base;
+  const maxTier = difficulty === 'iconic' ? 1 : 2;
+  const filtered = base.filter((c) => c.tier <= maxTier);
+  return filtered.length >= 3 ? filtered : base;
 }
 
 function seededShuffle<T>(items: T[], r: () => number): T[] {
@@ -78,9 +101,18 @@ function seededShuffle<T>(items: T[], r: () => number): T[] {
   return arr;
 }
 
-export function buildOutlineDeck(seed: string, region: OutlineRegionFilter, count: number): CountryEntry[] {
-  const pool = poolForOutlineRegion(region);
-  const r = rng(`outline:${seed}:${region}`);
+export function buildOutlineDeck(
+  seed: string,
+  region: OutlineRegionFilter,
+  count: number,
+  difficulty: OutlineDifficulty = 'standard'
+): CountryEntry[] {
+  let pool = poolForOutlineRegion(region, difficulty);
+  if (pool.length < count) {
+    // Fall back to full region pool so small region+difficulty slices still fill the requested run length.
+    pool = region === 'World' ? OUTLINE_COUNTRIES : OUTLINE_COUNTRIES.filter((c) => c.region === region);
+  }
+  const r = rng(`outline:${seed}:${region}:${difficulty}`);
   const tier1 = seededShuffle(pool.filter((c) => c.tier === 1), r);
   const tier2 = seededShuffle(pool.filter((c) => c.tier === 2), r);
   const tier3 = seededShuffle(pool.filter((c) => c.tier === 3), r);
@@ -89,7 +121,7 @@ export function buildOutlineDeck(seed: string, region: OutlineRegionFilter, coun
   const take = (arr: CountryEntry[], n: number) => {
     for (let i = 0; i < n && arr.length; i++) ordered.push(arr.shift()!);
   };
-  take(tier1, Math.ceil(count * 0.45));
+  take(tier1, Math.ceil(count * (difficulty === 'iconic' ? 1 : 0.45)));
   take(tier2, Math.ceil(count * 0.35));
   ordered.push(...seededShuffle([...tier1, ...tier2, ...tier3], r));
 
@@ -98,9 +130,47 @@ export function buildOutlineDeck(seed: string, region: OutlineRegionFilter, coun
 
 export function dailyOutlineCountry(dateStr: string): CountryEntry {
   const r = rng(`borderline-daily:${dateStr}`);
-  const pool = OUTLINE_COUNTRIES.filter((c) => c.tier <= 2);
+  const pool = poolForOutlineRegion('World', 'standard');
   const list = pool.length > 0 ? pool : OUTLINE_COUNTRIES;
   return list[Math.floor(r() * list.length)];
+}
+
+/**
+ * Default free WordMates clue: letter counts & word spaces of the country name.
+ * Preserves readable word grouping (e.g. "Sri Lanka" -> [3, 5], totalLetters: 8).
+ */
+export function outlineLetterPattern(name: string): {
+  words: number[];
+  rawWords: string[];
+  totalLetters: number;
+} {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  const words = parts.map((w) => w.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '').length).filter((n) => n > 0);
+  const totalLetters = words.reduce((s, n) => s + n, 0);
+  return { words, rawWords: parts, totalLetters };
+}
+
+/** Friendly capital label for Borderline Hint #2 (e.g. "Colombo" for Sri Lanka instead of a tongue-twister). */
+export function outlineDisplayCapital(country: CountryEntry): string {
+  return country.commonCapital ?? country.capital;
+}
+
+/** Hint #3: one land neighbor if defined, or the nearest country by distance for islands. */
+export function outlineNeighborHint(country: CountryEntry): string {
+  if (country.neighbors && country.neighbors.length > 0) {
+    return `Borders ${country.neighbors[0]}`;
+  }
+  let best: CountryEntry | null = null;
+  let bestKm = Infinity;
+  for (const other of OUTLINE_COUNTRIES) {
+    if (other.code === country.code) continue;
+    const km = haversineKm(country.lat, country.lon, other.lat, other.lon);
+    if (km < bestKm) {
+      bestKm = km;
+      best = other;
+    }
+  }
+  return best ? `Near ${best.name}` : `In ${country.region}`;
 }
 
 export function evaluateOutlineGuess(guessInput: string, target: CountryEntry): OutlineGuess {
@@ -151,7 +221,7 @@ export function botOutlineRun(
   setup: OutlineSetup,
   level: BotLevel
 ): { score: number; solvedCount: number; totalTries: number; steps: { at: number; code: string; solved: boolean; tries: number; points: number }[] } {
-  const deck = buildOutlineDeck(seed, setup.region, setup.count);
+  const deck = buildOutlineDeck(seed, setup.region, setup.count, setup.difficulty ?? 'standard');
   const r = rng(`outline-bot:${seed}:${level}`);
   const solveProb = level === 'easy' ? 0.55 : level === 'steady' ? 0.78 : 0.94;
   const baseMs = level === 'easy' ? 14_000 : level === 'steady' ? 9500 : 6200;

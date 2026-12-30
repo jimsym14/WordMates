@@ -25,6 +25,7 @@ import type { GameDocument } from '@/types/game';
 import { scoreGuess, type GuessResult } from '@/lib/wordle';
 import { cn } from '@/lib/utils';
 import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
+import { ResultStamp } from '@/components/play/result-stamp';
 import { PrintScroll } from '@/components/print-scroll';
 import { ChatDock } from '@/components/chat-dock';
 import { useGameDock } from '@/components/dock/corner-dock';
@@ -1071,10 +1072,10 @@ export default function GamePage() {
   const otherPeerId = isMultiplayer ? players.find((p) => p !== userId) ?? null : null;
   const isComplete = game.status === 'completed';
   const coopWin = Boolean(isComplete && isCoopMode && game.winnerId);
-  const didWin = Boolean(isComplete && (game.winnerId === userId || (coopWin && isPlayer)));
   const effectiveWinner = game.matchState?.matchWinnerId ?? game.winnerId;
   const matchOver = Boolean(game.matchState?.isMatchOver || !isMultiRound);
-  const isMatchDraw = Boolean(isMultiRound && game.matchState?.isMatchOver && !effectiveWinner);
+  const didWin = Boolean(isComplete && ((effectiveWinner && effectiveWinner === userId) || (coopWin && isPlayer)));
+  const isMatchDraw = isComplete && game.gameType === 'multiplayer' && !isCoopMode && !effectiveWinner;
 
   const ModeIcon = game.gameType === 'solo' ? Crown : isCoopMode ? Handshake : Swords;
   const modeLabel = game.gameType === 'solo' ? 'Solo' : isCoopMode ? 'Co-op' : 'Versus';
@@ -1117,7 +1118,7 @@ export default function GamePage() {
     if (isCoopMode && game.winnerId) return 'Solved';
     if (game.winnerId) return game.winnerId === userId ? 'You win' : `${formatPlayerLabel(game.winnerId)} wins`;
     if (game.gameType === 'solo') return 'Not this time';
-    return 'Unsolved';
+    return isMatchDraw ? 'Draw' : 'Unsolved';
   })();
   const resultKicker = didWin ? 'Win' : isMatchDraw ? 'Draw' : 'Loss';
   const resultDeck =
@@ -1234,16 +1235,23 @@ export default function GamePage() {
               )}
             </div>
             <div className="rule-thick mt-2" />
-            <h2 id="result-headline" className="mt-3 text-[2.4rem] font-black leading-[0.95]" style={{ fontVariationSettings: "'SOFT' 100, 'WONK' 1, 'opsz' 144" }}>
+            <div className="mt-3 text-center">
+              <ResultStamp
+                outcome={didWin ? 'win' : isMatchDraw ? 'draw' : 'loss'}
+                label={resultHeadline}
+                size="md"
+              />
+            </div>
+            <h2 id="result-headline" className="sr-only">
               {resultHeadline}
             </h2>
-            {resultDeck && <p className="mt-2 text-[0.95rem] text-ink-soft">{resultDeck}</p>}
+            {resultDeck && <p className="mt-2 text-center text-[0.95rem] text-ink-soft">{resultDeck}</p>}
 
             <div className="mt-5 flex justify-center gap-1.5">
               {game.solution.split('').map((ch, i) => (
                 <span
                   key={i}
-                  className="tile h-12 w-12 text-2xl animate-press-in"
+                  className="tile aspect-square w-12 min-w-0 text-2xl animate-press-in"
                   data-state={didWin ? 'correct' : 'present'}
                   style={{ '--d': `${120 + i * 70}ms`, '--tilt': `${(i % 2 ? 1 : -1) * 2}deg` } as CSSProperties}
                 >
@@ -1252,11 +1260,7 @@ export default function GamePage() {
               ))}
             </div>
 
-            <div className="mt-5">
-              <DictionaryDefinition word={game.solution.toUpperCase()} isWinState={didWin} />
-            </div>
-
-            <div className="mt-5 grid grid-cols-2 gap-3 pb-4">
+            <div className="mt-5 grid grid-cols-2 gap-2 pb-4 [&_button]:min-h-12 [&_button]:whitespace-normal [&_button]:px-2 [&_button]:leading-tight">
               {game.matchState && !game.matchState.isMatchOver && isMultiRound ? (
                 (() => {
                   const projected = game.winnerId ? (scores[game.winnerId] ?? 0) + 1 : 0;
@@ -1295,6 +1299,10 @@ export default function GamePage() {
             {game.gameType !== 'solo' && (game.activePlayers?.length ?? 0) < players.length && (game.nextRoundVotes?.includes(userId ?? '') || game.rematchVotes?.includes(userId ?? '')) && (
               <p className="-mt-2 pb-4 text-center text-sm text-tomato">Your opponent may have left the table.</p>
             )}
+            <div className="pb-4">
+              <DictionaryDefinition word={game.solution.toUpperCase()} isWinState={didWin} />
+            </div>
+
           </PrintScroll>
           </div>
         </div>

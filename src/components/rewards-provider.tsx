@@ -213,7 +213,17 @@ function applyEquipped(equipped: Record<Slot, string>) {
   });
 }
 
-type ClaimInput = { source: 'game' | 'daily' | 'speed' | 'play'; id: string; solved?: number; best?: number; minutes?: number };
+type ClaimInput =
+  | { source: 'game' | 'daily' | 'speed' | 'play'; id: string; solved?: number; best?: number; minutes?: number }
+  | {
+      source: 'standalone';
+      game: 'atlas' | 'etymology' | 'language' | 'wordsearch';
+      mode: 'daily' | 'endless';
+      id: string;
+      score: number;
+      rounds: number;
+      solved: number;
+    };
 
 interface RewardsContextValue {
   state: RewardsState | null;

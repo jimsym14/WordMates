@@ -102,6 +102,40 @@ import {
   type OutlineSetup,
 } from './outline';
 import {
+  botAtlasRun,
+  buildAtlasDeck,
+  cleanAtlasSetup,
+  evaluateAtlasCapital,
+  evaluateAtlasSpot,
+  type AtlasRoundLog,
+  type AtlasSetup,
+} from './atlas';
+import {
+  botEtymologyRun,
+  buildEtymologyDeck,
+  cleanEtymologySetup,
+  evaluateEtymologyAnswer,
+  type EtymologyAnswerLog,
+  type EtymologySetup,
+} from './etymology';
+import {
+  botLanguageRun,
+  buildLanguageDeck,
+  cleanLanguageSetup,
+  LANGUAGE_BY_CODE,
+  languageRoundPoints,
+  matchesLanguageName,
+  type LanguageAnswerLog,
+  type LanguageSetup,
+} from './language';
+import {
+  botWordSearchRun,
+  cleanWordSearchSetup,
+  generateWordSearch,
+  wordSearchScore,
+  type WordSearchSetup,
+} from './word-search';
+import {
   botQuizRun,
   buildQuizDeck,
   cleanQuizSetup,
@@ -215,6 +249,10 @@ export interface PlayDoc {
   absentClosesAt?: number | null;
   names: Record<string, string>;
   invitee: string | null;
+  /** Optional list of friends invited directly from the lobby card. */
+  invitedUids?: string[];
+  /** Whether an open 1v1/coop lobby allows anyone with the link / public browse to join. */
+  isPublic?: boolean;
   status: 'open' | 'live' | 'done';
   day: string;
   createdAt: string;
@@ -256,6 +294,14 @@ export interface PlayDoc {
   flags?: (FlagSetup & { answers: Record<string, FlagAnswerLog[]> }) | null;
   /** Borderline (Country Outline) setup & per-player round logs. */
   outline?: (OutlineSetup & { rounds: Record<string, OutlineRoundLog[]> }) | null;
+  /** Atlas Spin (Borderless 2-color Globe) setup & per-player round logs. */
+  atlas?: (AtlasSetup & { rounds: Record<string, AtlasRoundLog[]> }) | null;
+  /** Rootline (Etymology) setup, per-player answer logs & unlocked hint indexes. */
+  etymology?: (EtymologySetup & { answers: Record<string, EtymologyAnswerLog[]>; hints?: Record<string, number[]> }) | null;
+  /** Foreign Press (Language ID) setup, per-player answer logs & hint counts per card. */
+  language?: (LanguageSetup & { answers: Record<string, LanguageAnswerLog[]>; hints?: Record<string, Record<string, number>> }) | null;
+  /** Word Search (Sopa de Letras) setup, found words per player, and hint counts. */
+  wordsearch?: (WordSearchSetup & { found: Record<string, string[]>; hints: Record<string, number> }) | null;
   /** Pop Press (Quiz) solo/bot/1v1 state. */
   quiz?: {
     setup: QuizSetup;
@@ -322,7 +368,7 @@ function hashPasscode(raw: string): string {
   return createHash('sha256').update(raw.trim()).digest('hex');
 }
 
-export async function createPlay(
+async function createPlayInternal(
   user: RequestUser,
   input: {
     game: PlayGameId;
@@ -337,6 +383,10 @@ export async function createPlay(
     tabooConfig?: Partial<TabooConfig> | null;
     flags?: Partial<FlagSetup> | null;
     outline?: Partial<OutlineSetup> | null;
+    atlas?: Partial<AtlasSetup> | null;
+    etymology?: Partial<EtymologySetup> | null;
+    language?: Partial<LanguageSetup> | null;
+    wordsearch?: Partial<WordSearchSetup> | null;
     quiz?: Partial<QuizSetup> | null;
     bombConfig?: Partial<BombConfig> | null;
     connectionsPuzzleId?: string | null;
@@ -345,7 +395,7 @@ export async function createPlay(
     passcode?: string | null;
     speed?: Partial<SpeedSetup> | null;
   }
-) {
+): Promise<{ id: string; doc: PlayDoc }> {
   const { game } = input;
   const open = game === 'asks' && input.variant === 'open';
   // An open round needs a person on the other side to answer.
@@ -369,9 +419,9 @@ export async function createPlay(
             : input.style === 'coop'
               ? 'pvp'
               : input.style
-          : (game === 'flags' || game === 'outline' || game === 'connections') && input.style === 'coop'
+          : (game === 'flags' || game === 'outline' || game === 'atlas' || game === 'etymology' || game === 'language' || game === 'connections') && input.style === 'coop'
             ? 'pvp'
-            : game === 'connections' && input.style === 'party'
+            : (game === 'atlas' || game === 'etymology' || game === 'language' || game === 'connections') && input.style === 'party'
               ? 'solo'
               : open || game === 'speed' || (game === 'asks' && input.style === 'coop')
                 ? 'pvp'
@@ -391,10 +441,12 @@ export async function createPlay(
     absentClosesAt: null,
     names: { [user.uid]: nameOf(user) },
     invitee: style === 'pvp' || style === 'coop' ? input.invitee ?? null : null,
+    invitedUids: (style === 'pvp' || style === 'coop') && input.invitee ? [input.invitee] : [],
+    isPublic: false,
     status: style === 'solo' || style === 'bot' ? 'live' : 'open',
     day: today(),
     createdAt: now,
-    startedAt: (game === 'crossword' || game === 'flags' || game === 'outline' || game === 'quiz' || game === 'connections') && style !== 'pvp' && style !== 'coop' && style !== 'party' ? { [user.uid]: Date.now() } : {},
+    startedAt: (game === 'crossword' || game === 'flags' || game === 'outline' || game === 'atlas' || game === 'etymology' || game === 'language' || game === 'wordsearch' || game === 'quiz' || game === 'connections') && style !== 'pvp' && style !== 'coop' && style !== 'party' ? { [user.uid]: Date.now() } : {},
     finishedAt: {},
     words: {},
     result: null,
@@ -407,6 +459,14 @@ export async function createPlay(
     doc.flags = { ...cleanFlagSetup(input.flags), answers: {} };
   } else if (game === 'outline') {
     doc.outline = { ...cleanOutlineSetup(input.outline), rounds: {} };
+  } else if (game === 'atlas') {
+    doc.atlas = { ...cleanAtlasSetup(input.atlas), rounds: {} };
+  } else if (game === 'etymology') {
+    doc.etymology = { ...cleanEtymologySetup(input.etymology), answers: {}, hints: {} };
+  } else if (game === 'language') {
+    doc.language = { ...cleanLanguageSetup(input.language), answers: {}, hints: {} };
+  } else if (game === 'wordsearch') {
+    doc.wordsearch = { ...cleanWordSearchSetup(input.wordsearch), found: {}, hints: {} };
   } else if (game === 'quiz') {
     const clean = cleanQuizSetup(input.quiz);
     const { passcode: cleanPass, ...persisted } = clean;
@@ -520,7 +580,17 @@ export async function createPlay(
       },
     }).catch(() => undefined);
   }
-  return ref.id;
+  return { id: ref.id, doc };
+}
+
+export async function createPlay(user: RequestUser, input: Parameters<typeof createPlayInternal>[1]) {
+  const { id } = await createPlayInternal(user, input);
+  return id;
+}
+
+export async function createPlayWithView(user: RequestUser, input: Parameters<typeof createPlayInternal>[1]) {
+  const { id, doc } = await createPlayInternal(user, input);
+  return { id, view: projectPlayView(user.uid, id, doc) };
 }
 
 export async function joinPlay(user: RequestUser, id: string, wordForThem?: string | null, passcode?: string | null) {
@@ -711,7 +781,11 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
     }
 
     if (d.status !== 'open' || d.players.length >= 2) throw new ApiError(409, 'This game is full', { code: 'full' });
-    if (d.invitee && d.invitee !== user.uid) throw new ApiError(403, 'This invite is for someone else', { code: 'not_invited' });
+    // A private link works until the host reserves the seat for specific friends.
+    const reserved = new Set([...(d.invitedUids ?? []), ...(d.invitee ? [d.invitee] : [])]);
+    if (!d.isPublic && reserved.size && !reserved.has(user.uid)) {
+      throw new ApiError(403, 'This invite is for someone else', { code: 'not_invited' });
+    }
     const patch: Patch = {
       players: [...d.players, user.uid],
       activePlayers: Array.from(new Set([...(d.activePlayers ?? []), user.uid])),
@@ -719,7 +793,7 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       [`names.${user.uid}`]: nameOf(user),
       status: 'live',
     };
-    if (d.game === 'crossword' || d.game === 'flags' || d.game === 'outline' || d.game === 'quiz' || d.game === 'connections') {
+    if (d.game === 'crossword' || d.game === 'flags' || d.game === 'outline' || d.game === 'atlas' || d.game === 'etymology' || d.game === 'language' || d.game === 'wordsearch' || d.game === 'quiz' || d.game === 'connections') {
       // Leave startedAt unset so Player 2 gets the same Ready screen & 3-2-1 countdown as Player 1.
     } else if (d.variant === 'open' && d.duel) {
       // Nothing to write yet: the table decides who picks the secret.
@@ -1163,23 +1237,52 @@ const mustPlay = (d: PlayDoc, uid: string) => {
   if (!d.players.includes(uid)) throw new ApiError(403, 'Join the game first', { code: 'not_player' });
 };
 
-export async function inviteToPlay(user: RequestUser, id: string, rawFriendId: unknown) {
-  const friendId = typeof rawFriendId === 'string' ? rawFriendId.trim() : '';
-  if (!friendId) throw new ApiError(400, 'Missing friend to invite');
-  const { d } = await load(id);
+export async function inviteToPlay(user: RequestUser, id: string, rawFriendOrList: unknown) {
+  const rawList = Array.isArray(rawFriendOrList) ? rawFriendOrList : [rawFriendOrList];
+  const friendIds = Array.from(
+    new Set(
+      rawList
+        .map((x) => (typeof x === 'string' ? x.trim() : ''))
+        .filter(Boolean)
+    )
+  ).slice(0, 12);
+  if (!friendIds.length) throw new ApiError(400, 'Missing friend to invite');
+  const { ref, d } = await load(id);
   mustPlay(d, user.uid);
   if (d.status === 'done') throw new ApiError(409, 'This match is already over');
-  if (d.players.includes(friendId)) throw new ApiError(409, 'They are already in this lobby');
-  await enqueueNotification({
-    userId: friendId,
-    type: 'game-invite',
-    payload: {
-      from: user.uid,
-      fromDisplayName: nameOf(user),
-      playId: id,
-      game: d.game,
-      style: d.style,
-    },
+  const targets = friendIds.filter((fid) => fid !== user.uid && !d.players.includes(fid));
+  if (!targets.length) throw new ApiError(409, 'They are already in this lobby');
+
+  const mergedInvited = Array.from(new Set([...(d.invitedUids ?? []), ...(d.invitee ? [d.invitee] : []), ...targets]));
+  await ref.update({
+    invitedUids: mergedInvited,
+    ...(mergedInvited.length > 1 ? { invitee: null } : {}),
+  });
+
+  await Promise.all(
+    targets.map((friendId) =>
+      enqueueNotification({
+        userId: friendId,
+        type: 'game-invite',
+        payload: {
+          from: user.uid,
+          fromDisplayName: nameOf(user),
+          playId: id,
+          game: d.game,
+          style: d.style,
+        },
+      })
+    )
+  );
+}
+
+export async function setPlayVisibility(user: RequestUser, id: string, isPublic: boolean) {
+  const { ref, d } = await load(id);
+  if (d.createdBy !== user.uid) throw new ApiError(403, 'Only the host can change privacy');
+  if (d.status !== 'open') throw new ApiError(409, 'Match has already started');
+  await ref.update({
+    isPublic: Boolean(isPublic),
+    ...(isPublic ? { invitee: null } : {}),
   });
 }
 
@@ -1211,7 +1314,7 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   const word = String(raw ?? '').toLowerCase().trim();
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
-  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'flags' || d.game === 'outline' || d.game === 'quiz' || d.game === 'bomb' || d.game === 'connections' || d.game === 'wavelength' || d.game === 'spymaster') throw new ApiError(400, 'Wrong game');
+  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'flags' || d.game === 'outline' || d.game === 'atlas' || d.game === 'etymology' || d.game === 'language' || d.game === 'wordsearch' || d.game === 'quiz' || d.game === 'bomb' || d.game === 'connections' || d.game === 'wavelength' || d.game === 'spymaster') throw new ApiError(400, 'Wrong game');
   if (d.finishedAt[user.uid]) throw new ApiError(409, 'Your round is over', { code: 'finished' });
   const started = d.startedAt[user.uid];
   const secs = secondsOf(d.game);
@@ -1291,19 +1394,75 @@ export async function unlockOutlineHint(user: RequestUser, id: string, index: nu
     if (!d || d.game !== 'outline' || !d.outline) throw new ApiError(404, 'Outline game not found');
     mustPlay(d, user.uid);
     if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
-    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count);
+    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count, d.outline.difficulty ?? 'standard');
     const target = deck[index];
     if (!target) throw new ApiError(400, 'Invalid round index');
     const rounds = [...(d.outline.rounds[user.uid] ?? [])];
     if (index === rounds.length) {
       rounds.push({ code: target.code, guesses: [], hintsUsed: 1, solved: false, points: 0 });
-    } else if (index === rounds.length - 1 && !rounds[index].solved && rounds[index].guesses.length < OUTLINE_MAX_TRIES) {
+    } else if (
+      index === rounds.length - 1 &&
+      !rounds[index].solved &&
+      !rounds[index].skipped &&
+      rounds[index].guesses.length < OUTLINE_MAX_TRIES
+    ) {
       rounds[index] = { ...rounds[index], hintsUsed: Math.min(3, rounds[index].hintsUsed + 1) };
     } else {
       throw new ApiError(409, 'Round already finished');
     }
     tx.update(ref, { [`outline.rounds.${user.uid}`]: rounds });
   });
+}
+
+export async function skipOutlineRound(user: RequestUser, id: string, index: number) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let finishedNow = false;
+  let roundResult: OutlineRoundLog | null = null;
+  let reveal: { code: string; name: string; capital: string; region: string; fact: string } | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'outline' || !d.outline) throw new ApiError(404, 'Outline game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count, d.outline.difficulty ?? 'standard');
+    const target = deck[index];
+    if (!target) throw new ApiError(400, 'Invalid round index');
+
+    const rounds = [...(d.outline.rounds[user.uid] ?? [])];
+    let cur: OutlineRoundLog;
+    if (index === rounds.length) {
+      cur = { code: target.code, guesses: [], hintsUsed: 0, solved: false, skipped: true, points: 0 };
+      rounds.push(cur);
+    } else if (
+      index === rounds.length - 1 &&
+      !rounds[index].solved &&
+      !rounds[index].skipped &&
+      rounds[index].guesses.length < OUTLINE_MAX_TRIES
+    ) {
+      cur = { ...rounds[index], solved: false, skipped: true, points: 0 };
+      rounds[index] = cur;
+    } else {
+      throw new ApiError(409, 'Round already finished');
+    }
+    reveal = {
+      code: target.code,
+      name: target.name,
+      capital: target.commonCapital ?? target.capital,
+      region: target.region,
+      fact: target.fact,
+    };
+    const patch: Patch = { [`outline.rounds.${user.uid}`]: rounds };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    roundResult = cur;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { round: roundResult!, reveal };
 }
 
 export async function submitOutlineGuess(user: RequestUser, id: string, index: number, rawGuess: unknown) {
@@ -1318,7 +1477,7 @@ export async function submitOutlineGuess(user: RequestUser, id: string, index: n
     if (!d || d.game !== 'outline' || !d.outline) throw new ApiError(404, 'Outline game not found');
     mustPlay(d, user.uid);
     if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
-    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count);
+    const deck = buildOutlineDeck(d.seed, d.outline.region, d.outline.count, d.outline.difficulty ?? 'standard');
     const target = deck[index];
     if (!target) throw new ApiError(400, 'Invalid round index');
 
@@ -1327,7 +1486,12 @@ export async function submitOutlineGuess(user: RequestUser, id: string, index: n
     if (index === rounds.length) {
       cur = { code: target.code, guesses: [], hintsUsed: 0, solved: false, points: 0 };
       rounds.push(cur);
-    } else if (index === rounds.length - 1 && !rounds[index].solved && rounds[index].guesses.length < OUTLINE_MAX_TRIES) {
+    } else if (
+      index === rounds.length - 1 &&
+      !rounds[index].solved &&
+      !rounds[index].skipped &&
+      rounds[index].guesses.length < OUTLINE_MAX_TRIES
+    ) {
       cur = { ...rounds[index], guesses: [...rounds[index].guesses] };
       rounds[index] = cur;
     } else {
@@ -1358,6 +1522,302 @@ export async function submitOutlineGuess(user: RequestUser, id: string, index: n
 
   if (finishedNow) await maybeFinalize(id);
   return { round: roundResult!, reveal };
+}
+
+/* ── Atlas Spin (borderless 2-color globe) ────────────────────────────── */
+
+export async function submitAtlasSpot(
+  user: RequestUser,
+  id: string,
+  index: number,
+  lat: number,
+  lon: number
+): Promise<{ round: AtlasRoundLog }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let finishedNow = false;
+  let roundResult: AtlasRoundLog | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'atlas' || !d.atlas || d.atlas.mode !== 'spot') {
+      throw new ApiError(404, 'Atlas Spot game not found');
+    }
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildAtlasDeck(d.seed, d.atlas.region, d.atlas.count);
+    const prev = d.atlas.rounds[user.uid] ?? [];
+    if (index !== prev.length || index < 0 || index >= deck.length) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+    const target = deck[index];
+    if (!target) throw new ApiError(400, 'Invalid stop index');
+
+    const spot = evaluateAtlasSpot(lat, lon, target);
+    const round: AtlasRoundLog = { code: target.code, points: spot.points, spot };
+    const nextRounds = [...prev, round];
+    const patch: Patch = { [`atlas.rounds.${user.uid}`]: nextRounds };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    roundResult = round;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { round: roundResult! };
+}
+
+export async function submitAtlasCapital(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawGuess: unknown,
+  rawElapsedMs: unknown
+): Promise<{ round: AtlasRoundLog }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const guess = String(rawGuess ?? '').trim().slice(0, 80);
+  const elapsedMs = Math.max(0, Math.min(60_000, Math.round(Number(rawElapsedMs) || 0)));
+  let finishedNow = false;
+  let roundResult: AtlasRoundLog | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'atlas' || !d.atlas || d.atlas.mode !== 'capitals') {
+      throw new ApiError(404, 'Atlas Capitals game not found');
+    }
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildAtlasDeck(d.seed, d.atlas.region, d.atlas.count);
+    const prev = d.atlas.rounds[user.uid] ?? [];
+    if (index !== prev.length || index < 0 || index >= deck.length) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+    const target = deck[index];
+    if (!target) throw new ApiError(400, 'Invalid stop index');
+
+    let streakBefore = 0;
+    for (let i = prev.length - 1; i >= 0; i--) {
+      if (prev[i].capital?.correct) streakBefore++;
+      else break;
+    }
+
+    const capital = evaluateAtlasCapital(guess, target, d.atlas.inputMode, elapsedMs, streakBefore);
+    const round: AtlasRoundLog = { code: target.code, points: capital.points, capital };
+    const nextRounds = [...prev, round];
+    const patch: Patch = { [`atlas.rounds.${user.uid}`]: nextRounds };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    roundResult = round;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { round: roundResult! };
+}
+
+/* ── Rootline (verified etymology) ────────────────────────────────────── */
+
+export async function unlockEtymologyHint(user: RequestUser, id: string, index: number) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'etymology' || !d.etymology) throw new ApiError(404, 'Rootline game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    if (!Number.isInteger(index) || index < 0 || index >= d.etymology.count) {
+      throw new ApiError(400, 'Invalid card index');
+    }
+    const prev = d.etymology.hints?.[user.uid] ?? [];
+    if (prev.includes(index)) return;
+    tx.update(ref, { [`etymology.hints.${user.uid}`]: [...prev, index] });
+  });
+}
+
+export async function submitEtymologyAnswer(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawGuess: unknown,
+  rawElapsedMs: unknown,
+  hintUsedRaw: unknown
+): Promise<{ answer: EtymologyAnswerLog }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const guess = String(rawGuess ?? '').trim().slice(0, 120);
+  const elapsedMs = Math.max(0, Math.min(60_000, Math.round(Number(rawElapsedMs) || 0)));
+  let finishedNow = false;
+  let answerResult: EtymologyAnswerLog | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'etymology' || !d.etymology) throw new ApiError(404, 'Rootline game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildEtymologyDeck(d.seed, d.etymology.category, d.etymology.count);
+    const prev = d.etymology.answers[user.uid] ?? [];
+    if (index !== prev.length || index < 0 || index >= deck.length) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+    const q = deck[index];
+    if (!q) throw new ApiError(400, 'Invalid card index');
+
+    let streakBefore = 0;
+    for (let i = prev.length - 1; i >= 0; i--) {
+      if (prev[i].correct) streakBefore++;
+      else break;
+    }
+
+    const effectiveHint = hintUsedRaw === true || (d.etymology.hints?.[user.uid] ?? []).includes(index);
+    const answer = evaluateEtymologyAnswer(q, guess, elapsedMs, streakBefore, effectiveHint, d.etymology.inputMode);
+    const nextAnswers = [...prev, answer];
+    const patch: Patch = { [`etymology.answers.${user.uid}`]: nextAnswers };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    answerResult = answer;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { answer: answerResult! };
+}
+
+/* ── Foreign Press (language identification) ──────────────────────────── */
+
+export async function unlockLanguageHint(user: RequestUser, id: string, index: number) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'language' || !d.language) throw new ApiError(404, 'Foreign Press game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    if (!Number.isInteger(index) || index < 0 || index >= d.language.count) {
+      throw new ApiError(400, 'Invalid card index');
+    }
+    const key = String(index);
+    const cur = d.language.hints?.[user.uid]?.[key] ?? 0;
+    if (cur >= 2) return;
+    tx.update(ref, { [`language.hints.${user.uid}.${key}`]: cur + 1 });
+  });
+}
+
+export async function submitLanguageAnswer(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawGuess: unknown,
+  rawElapsedMs: unknown,
+  hintsUsedRaw: unknown
+): Promise<{ answer: LanguageAnswerLog }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const guess = String(rawGuess ?? '').trim().slice(0, 80);
+  const elapsedMs = Math.max(0, Math.min(60_000, Math.round(Number(rawElapsedMs) || 0)));
+  let finishedNow = false;
+  let answerResult: LanguageAnswerLog | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'language' || !d.language) throw new ApiError(404, 'Foreign Press game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const deck = buildLanguageDeck(d.seed, d.language.tier, d.language.format, d.language.count);
+    const prev = d.language.answers[user.uid] ?? [];
+    if (index !== prev.length || index < 0 || index >= deck.length) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+    const card = deck[index];
+    const target = card ? LANGUAGE_BY_CODE.get(card.code) : undefined;
+    if (!card || !target) throw new ApiError(400, 'Invalid card index');
+
+    const correct = guess.toLowerCase() === target.code.toLowerCase() || matchesLanguageName(guess, target);
+    let streakBefore = 0;
+    for (let i = prev.length - 1; i >= 0; i--) {
+      if (prev[i].correct) streakBefore++;
+      else break;
+    }
+
+    const serverHints = d.language.hints?.[user.uid]?.[String(index)] ?? 0;
+    const effectiveHints = Math.max(0, Math.min(2, Math.max(Math.round(Number(hintsUsedRaw) || 0), serverHints)));
+    const points = languageRoundPoints(correct, elapsedMs, streakBefore, effectiveHints, d.language.inputMode);
+    const answer: LanguageAnswerLog = { code: card.code, guess, correct, hintsUsed: effectiveHints, elapsedMs, points };
+    const nextAnswers = [...prev, answer];
+    const patch: Patch = { [`language.answers.${user.uid}`]: nextAnswers };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    answerResult = answer;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { answer: answerResult! };
+}
+
+/* ── Word Search (classic newsstand Sopa de Letras) ───────────────────── */
+
+export async function unlockWordSearchHint(user: RequestUser, id: string) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wordsearch' || !d.wordsearch) throw new ApiError(404, 'Word Search game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const cur = d.wordsearch.hints?.[user.uid] ?? 0;
+    tx.update(ref, { [`wordsearch.hints.${user.uid}`]: cur + 1 });
+  });
+}
+
+export async function submitWordSearchWord(
+  user: RequestUser,
+  id: string,
+  rawWord: unknown
+): Promise<{ ok: boolean; word?: string; done?: boolean }> {
+  const word = String(rawWord ?? '').trim().toUpperCase();
+  const ref = adminDb.collection(PLAYS).doc(id);
+  let finishedNow = false;
+  let foundNow = false;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'wordsearch' || !d.wordsearch) throw new ApiError(404, 'Word Search game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your run is already over');
+    const puzzle = generateWordSearch(d.seed, d.wordsearch.size, d.wordsearch.themeId);
+    if (!puzzle.words.includes(word)) return;
+
+    const myFound = d.wordsearch.found?.[user.uid] ?? [];
+    if (d.style === 'coop') {
+      const teamFound = new Set(Object.values(d.wordsearch.found ?? {}).flat());
+      if (teamFound.has(word)) return;
+      const nextMine = [...myFound, word];
+      teamFound.add(word);
+      const patch: Patch = { [`wordsearch.found.${user.uid}`]: nextMine };
+      if (teamFound.size >= puzzle.words.length) {
+        const now = Date.now();
+        for (const p of d.players) patch[`finishedAt.${p}`] = d.finishedAt[p] ?? now;
+        finishedNow = true;
+      }
+      tx.update(ref, patch);
+      foundNow = true;
+    } else {
+      if (myFound.includes(word)) return;
+      const nextMine = [...myFound, word];
+      const patch: Patch = { [`wordsearch.found.${user.uid}`]: nextMine };
+      if (nextMine.length >= puzzle.words.length) {
+        patch[`finishedAt.${user.uid}`] = Date.now();
+        finishedNow = true;
+      }
+      tx.update(ref, patch);
+      foundNow = true;
+    }
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { ok: foundNow, word: foundNow ? word : undefined, done: finishedNow };
 }
 
 /* ── Headlines (4×4 Connections) solo, bot & 1v1 duel ─────────────────── */
@@ -4598,6 +5058,52 @@ async function maybeFinalize(id: string) {
       const botRun = botOutlineRun(d.seed, d.outline, d.bot ?? 'steady');
       bot = { score: botRun.score };
     }
+  } else if (d.game === 'atlas' && d.atlas) {
+    for (const p of humans) {
+      scores[p] = (d.atlas.rounds[p] ?? []).reduce((sum, r) => sum + r.points, 0);
+    }
+    if (d.style === 'bot') {
+      const botRun = botAtlasRun(d.seed, d.atlas, d.bot ?? 'steady');
+      bot = { score: botRun.score };
+    }
+  } else if (d.game === 'etymology' && d.etymology) {
+    for (const p of humans) {
+      scores[p] = (d.etymology.answers[p] ?? []).reduce((sum, a) => sum + a.points, 0);
+    }
+    if (d.style === 'bot') {
+      const botRun = botEtymologyRun(d.seed, d.etymology, d.bot ?? 'steady');
+      bot = { score: botRun.score };
+    }
+  } else if (d.game === 'language' && d.language) {
+    for (const p of humans) {
+      scores[p] = (d.language.answers[p] ?? []).reduce((sum, a) => sum + a.points, 0);
+    }
+    if (d.style === 'bot') {
+      const botRun = botLanguageRun(d.seed, d.language, d.bot ?? 'steady');
+      bot = { score: botRun.score };
+    }
+  } else if (d.game === 'wordsearch' && d.wordsearch) {
+    const puzzle = generateWordSearch(d.seed, d.wordsearch.size, d.wordsearch.themeId);
+    if (d.style === 'coop') {
+      const teamFound = new Set(humans.flatMap((p) => d.wordsearch!.found?.[p] ?? []));
+      const teamHints = humans.reduce((acc, p) => acc + (d.wordsearch!.hints?.[p] ?? 0), 0);
+      const startMin = Math.min(...humans.map((p) => d.startedAt[p] ?? Date.now()));
+      const endMax = Math.max(...humans.map((p) => d.finishedAt[p] ?? Date.now()));
+      const s = wordSearchScore(teamFound.size, puzzle.words.length, Math.max(0, endMax - startMin), teamHints);
+      for (const p of humans) scores[p] = s;
+    } else {
+      for (const p of humans) {
+        const foundList = d.wordsearch.found?.[p] ?? [];
+        const hints = d.wordsearch.hints?.[p] ?? 0;
+        const startAt = d.startedAt[p] ?? d.finishedAt[p] ?? Date.now();
+        const endAt = d.finishedAt[p] ?? Date.now();
+        scores[p] = wordSearchScore(foundList.length, puzzle.words.length, Math.max(0, endAt - startAt), hints);
+      }
+    }
+    if (d.style === 'bot') {
+      const br = botWordSearchRun(d.seed, puzzle, d.bot ?? 'steady');
+      bot = { score: br.finalScore, words: br.steps.map((s) => s.word) };
+    }
   } else if (d.game === 'quiz' && d.quiz) {
     for (const p of humans) {
       scores[p] = d.quiz.runs[p]?.score ?? 0;
@@ -4654,7 +5160,7 @@ async function maybeFinalize(id: string) {
       const team = [...new Set(humans.flatMap((p) => d.words[p] ?? []))];
       for (const p of humans) scores[p] = scoreOf(team);
     } else for (const p of humans) scores[p] = scoreOf(d.words[p] ?? []);
-    if (d.style === 'bot' && d.game !== 'flags' && d.game !== 'outline' && d.game !== 'quiz' && d.game !== 'connections') {
+    if (d.style === 'bot' && d.game !== 'flags' && d.game !== 'outline' && d.game !== 'atlas' && d.game !== 'etymology' && d.game !== 'language' && d.game !== 'wordsearch' && d.game !== 'quiz' && d.game !== 'connections') {
       const all = solve(makeBoard(d.game, d.seed), await playDictionary());
       const plays = botPlays(d.game, d.seed, d.bot ?? 'steady', all, secondsOf(d.game) ?? 60);
       bot = { score: scoreOf(plays.map((p) => p.word)), words: plays.map((p) => p.word) };
@@ -4677,6 +5183,36 @@ async function maybeFinalize(id: string) {
     const gA = (d.outline.rounds[a] ?? []).reduce((s, r) => s + r.guesses.length, 0);
     const gB = (d.outline.rounds[b] ?? []).reduce((s, r) => s + r.guesses.length, 0);
     winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : gA !== gB ? (gA < gB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'atlas' && d.atlas) {
+    const [a, b] = humans;
+    if (scores[a] !== scores[b]) {
+      winner = scores[a] > scores[b] ? a : b;
+    } else if (d.atlas.mode === 'spot') {
+      const capA = (d.atlas.rounds[a] ?? []).filter((r) => r.spot?.capitalHit).length;
+      const capB = (d.atlas.rounds[b] ?? []).filter((r) => r.spot?.capitalHit).length;
+      const kmA = (d.atlas.rounds[a] ?? []).reduce((s, r) => s + (r.spot?.borderKm ?? 0), 0);
+      const kmB = (d.atlas.rounds[b] ?? []).reduce((s, r) => s + (r.spot?.borderKm ?? 0), 0);
+      winner = capA !== capB ? (capA > capB ? a : b) : kmA !== kmB ? (kmA < kmB ? a : b) : 'draw';
+    } else {
+      const tA = (d.atlas.rounds[a] ?? []).reduce((s, r) => s + (r.capital?.elapsedMs ?? 0), 0);
+      const tB = (d.atlas.rounds[b] ?? []).reduce((s, r) => s + (r.capital?.elapsedMs ?? 0), 0);
+      winner = tA !== tB ? (tA < tB ? a : b) : 'draw';
+    }
+  } else if (d.style === 'pvp' && d.game === 'etymology' && d.etymology) {
+    const [a, b] = humans;
+    const tA = (d.etymology.answers[a] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    const tB = (d.etymology.answers[b] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'language' && d.language) {
+    const [a, b] = humans;
+    const tA = (d.language.answers[a] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    const tB = (d.language.answers[b] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'wordsearch' && d.wordsearch) {
+    const [a, b] = humans;
+    const tA = (d.finishedAt[a] ?? Date.now()) - (d.startedAt[a] ?? Date.now());
+    const tB = (d.finishedAt[b] ?? Date.now()) - (d.startedAt[b] ?? Date.now());
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
   } else if (d.style === 'pvp' && d.game === 'quiz' && d.quiz) {
     const [a, b] = humans;
     const tA = d.quiz.runs[a]?.elapsedMs ?? Number.MAX_SAFE_INTEGER;
@@ -4746,19 +5282,23 @@ export async function readPlay(uid: string, id: string) {
   if (d.status !== 'done' && (await sweepAbsence(id, d))) {
     d = (await load(id)).d;
   }
-  if (d.game === 'taboo' && d.taboo && (await sweepTabooTurn(id, d))) {
+  if (d.status !== 'done' && d.game === 'taboo' && d.taboo && (await sweepTabooTurn(id, d))) {
     d = (await load(id)).d;
   }
-  if (d.game === 'quiz' && d.quizParty && (await sweepQuizPartyQuestion(id, d))) {
+  if (d.status !== 'done' && d.game === 'quiz' && d.quizParty && (await sweepQuizPartyQuestion(id, d))) {
     d = (await load(id)).d;
   }
-  if (d.game === 'bomb' && d.bomb && (await sweepBombTurn(id, d))) {
+  if (d.status !== 'done' && d.game === 'bomb' && d.bomb && (await sweepBombTurn(id, d))) {
     d = (await load(id)).d;
   }
   if (d.status === 'live' && (await sweepClocks(id, d))) {
     await maybeFinalize(id);
     d = (await load(id)).d;
   }
+  return projectPlayView(uid, id, d);
+}
+
+function projectPlayView(uid: string, id: string, d: PlayDoc) {
   const done = d.status === 'done';
   const meDone = Boolean(d.finishedAt[uid]) || done;
   const words: Record<string, string[]> = {};
@@ -5123,6 +5663,8 @@ export async function readPlay(uid: string, id: string) {
     players: d.players,
     names: d.names,
     invitee: d.invitee,
+    invitedUids: Array.from(new Set([...(d.invitedUids ?? []), ...(d.invitee ? [d.invitee] : [])])),
+    isPublic: Boolean(d.isPublic),
     status: d.status,
     absentClosesAt: d.absentClosesAt ?? null,
     createdAt: d.createdAt,
@@ -5164,6 +5706,7 @@ export async function readPlay(uid: string, id: string) {
       ? {
           region: d.outline.region,
           count: d.outline.count,
+          difficulty: d.outline.difficulty ?? 'standard',
           rounds: Object.fromEntries(
             Object.entries(d.outline.rounds ?? {}).map(([p, list]) => [
               p,
@@ -5173,15 +5716,87 @@ export async function readPlay(uid: string, id: string) {
           completedCounts: Object.fromEntries(
             Object.entries(d.outline.rounds ?? {}).map(([p, list]) => [
               p,
-              list.filter((r) => r.solved || r.guesses.length >= OUTLINE_MAX_TRIES).length,
+              list.filter((r) => r.solved || r.skipped || r.guesses.length >= OUTLINE_MAX_TRIES).length,
             ])
           ),
+        }
+      : null,
+    /** Atlas Spin: setup and rounds (rival rounds stripped until done/meDone). */
+    atlas: d.game === 'atlas' && d.atlas
+      ? {
+          mode: d.atlas.mode,
+          region: d.atlas.region,
+          inputMode: d.atlas.inputMode,
+          count: d.atlas.count,
+          rounds: Object.fromEntries(
+            Object.entries(d.atlas.rounds ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone ? list : [],
+            ])
+          ),
+          completedCounts: Object.fromEntries(
+            Object.entries(d.atlas.rounds ?? {}).map(([p, list]) => [p, list.length])
+          ),
+        }
+      : null,
+    /** Rootline: setup, answers (rival stripped until done/meDone), and own hints. */
+    etymology: d.game === 'etymology' && d.etymology
+      ? {
+          category: d.etymology.category,
+          count: d.etymology.count,
+          inputMode: d.etymology.inputMode,
+          answers: Object.fromEntries(
+            Object.entries(d.etymology.answers ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone ? list : [],
+            ])
+          ),
+          hints: d.etymology.hints?.[uid] ? { [uid]: d.etymology.hints[uid] } : {},
+          answerCounts: Object.fromEntries(
+            Object.entries(d.etymology.answers ?? {}).map(([p, list]) => [p, list.length])
+          ),
+        }
+      : null,
+    /** Foreign Press: setup, answers (rival stripped until done/meDone), and own hints. */
+    language: d.game === 'language' && d.language
+      ? {
+          tier: d.language.tier,
+          format: d.language.format,
+          inputMode: d.language.inputMode,
+          count: d.language.count,
+          answers: Object.fromEntries(
+            Object.entries(d.language.answers ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone ? list : [],
+            ])
+          ),
+          hints: d.language.hints?.[uid] ? { [uid]: d.language.hints[uid] } : {},
+          answerCounts: Object.fromEntries(
+            Object.entries(d.language.answers ?? {}).map(([p, list]) => [p, list.length])
+          ),
+        }
+      : null,
+    /** Word Search: setup, found words (visible live in co-op; stripped for pvp until done/meDone), and hints. */
+    wordsearch: d.game === 'wordsearch' && d.wordsearch
+      ? {
+          size: d.wordsearch.size,
+          themeId: d.wordsearch.themeId ?? null,
+          found: Object.fromEntries(
+            Object.entries(d.wordsearch.found ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone || d.style === 'coop' ? list : [],
+            ])
+          ),
+          foundCounts: Object.fromEntries(
+            Object.entries(d.wordsearch.found ?? {}).map(([p, list]) => [p, list.length])
+          ),
+          hints: d.wordsearch.hints ?? {},
         }
       : null,
   };
 }
 
-export type PlayView = Awaited<ReturnType<typeof readPlay>>;
+export type PlayView = ReturnType<typeof projectPlayView>;
 
 export async function rematch(user: RequestUser, id: string, wordForThem?: string | null) {
   const { ref, d } = await load(id);
@@ -5198,7 +5813,11 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
     crosswordVariant: d.crosswordVariant,
     speed: d.speed ? { min: d.speed.min, letters: d.speed.letters, ...(d.speed.difficulty ? { difficulty: d.speed.difficulty } : {}) } : null,
     flags: d.flags ? { region: d.flags.region, inputMode: d.flags.inputMode, count: d.flags.count } : null,
-    outline: d.outline ? { region: d.outline.region, count: d.outline.count } : null,
+    outline: d.outline ? { region: d.outline.region, count: d.outline.count, difficulty: d.outline.difficulty ?? 'standard' } : null,
+    atlas: d.atlas ? { mode: d.atlas.mode, region: d.atlas.region, inputMode: d.atlas.inputMode, count: d.atlas.count } : null,
+    etymology: d.etymology ? { category: d.etymology.category, count: d.etymology.count, inputMode: d.etymology.inputMode } : null,
+    language: d.language ? { tier: d.language.tier, format: d.language.format, inputMode: d.language.inputMode, count: d.language.count } : null,
+    wordsearch: d.wordsearch ? { size: d.wordsearch.size, themeId: d.wordsearch.themeId ?? null } : null,
     quiz: d.quiz ? d.quiz.setup : null,
   });
   await ref.update({ rematchId: newId });

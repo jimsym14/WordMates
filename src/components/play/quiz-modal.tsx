@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Compass, Lock, Sparkles, Swords, User, Users } from 'lucide-react';
+import { Bot, Compass, Lock, Play, Sparkles, Swords, User, Users } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
-import { socialPost } from '@/lib/social-client';
+import { setCachedPlayView } from '@/lib/play/client-cache';
 import {
   QUIZ_CATEGORIES,
   QUIZ_COUNTS,
@@ -19,17 +19,17 @@ import {
   type QuizCategory,
   type QuizCount,
   type QuizTimerSeconds,
-} from '@/lib/play/quiz';
+} from '@/lib/play/options';
 import type { BotLevel, PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
+import type { PlayView } from '@/lib/play/server';
+import { socialPost } from '@/lib/social-client';
 import { cn, NO_AUTOFILL } from '@/lib/utils';
 
 import type { PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
 import { ModeHeader, ModeInfoPanel } from './mode-kit';
-import { BubbleChoice, BubbleCta, WizardFrame, type WizardChip } from './setup-wizard';
-
-type QuizStep = 'style' | 'config';
+import { BubbleCta } from './setup-wizard';
 
 export function QuizModal({
   open,
@@ -45,8 +45,6 @@ export function QuizModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [step, setStep] = useState<QuizStep>('style');
-  const [dir, setDir] = useState(1);
   const [style, setStyle] = useState<PlayStyle>('solo');
   const [category, setCategory] = useState<QuizCategory>('All mixed');
   const [count, setCount] = useState<QuizCount>(10);
@@ -61,21 +59,13 @@ export function QuizModal({
 
   useEffect(() => {
     if (!open) return;
-    setStep(invitee ? 'config' : 'style');
     setStyle(invitee ? 'pvp' : 'solo');
-    setDir(1);
     setErr(null);
     setInfo(false);
     setBusy(false);
     setPasscode('');
     setIsPublic(true);
   }, [open, invitee]);
-
-  const go = (next: QuizStep, d: number) => {
-    setErr(null);
-    setDir(d);
-    setStep(next);
-  };
 
   const launchPlay = async () => {
     if (!userId || busy) return;
@@ -87,7 +77,7 @@ export function QuizModal({
     setErr(null);
     playSound('ready');
     try {
-      const { id } = await socialPost<{ id: string }>('/api/play', {
+      const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'quiz',
         style,
         bot: style === 'bot' ? bot : undefined,
@@ -101,28 +91,15 @@ export function QuizModal({
           isPublic: style === 'party' ? isPublic : true,
         },
       });
+      if (res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
-      router.push(`/play/${id}`);
+      router.push(`/play/${res.id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t launch Pop Press');
     } finally {
       setBusy(false);
     }
   };
-
-  const styleLabel =
-    style === 'party'
-      ? 'Party Room'
-      : style === 'pvp'
-        ? '1v1 Duel'
-        : style === 'bot'
-          ? 'Vs Bot'
-          : 'Solo Showdown';
-
-  const chips: WizardChip[] =
-    step === 'config'
-      ? [{ label: styleLabel, accent: 'pink', onClick: () => go('style', -1) }]
-      : [];
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -140,249 +117,216 @@ export function QuizModal({
           descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
         />
 
-        <PrintScroll contentClassName="px-5 py-4">
-          <WizardFrame
-            stepKey={step}
-            direction={dir}
-            stepIndex={step === 'style' ? 0 : 1}
-            totalSteps={2}
-            accent="pink"
-            chips={chips}
-            onBack={step === 'config' && !invitee ? () => go('style', -1) : undefined}
-            title={step === 'style' ? 'How are we playing?' : 'Tune the edition'}
-            subtitle={
-              step === 'style'
-                ? '180 fresh pop-culture, gaming, tech, science & world questions.'
-                : 'Final Edition unlocks 2× Double Down — high risk, huge comeback.'
-            }
-          >
-            {step === 'style' ? (
-              <div className="space-y-2.5 pt-0.5">
-                <BubbleChoice
-                  icon={<User className="h-5 w-5" />}
-                  title="Solo Showdown"
-                  badge="Quick"
-                  description="Beat your best with speed bonuses & one 50/50 Ink Blot."
-                  accent="pink"
-                  onClick={() => {
-                    setStyle('solo');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Bot className="h-5 w-5" />}
-                  title="Vs Bot"
-                  description="Same exact deck against Easy, Steady, or Sharp."
-                  accent="sun"
-                  onClick={() => {
-                    setStyle('bot');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Swords className="h-5 w-5" />}
-                  title="1v1 Friend Duel"
-                  description="Challenge a friend on identical questions — faster tiebreak."
-                  accent="cobalt"
-                  onClick={() => {
-                    setStyle('pvp');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Users className="h-5 w-5" />}
-                  title="Host Party Room"
-                  badge="2–8 players"
-                  description="Synchronized live questions, vote bars & podium celebration."
-                  accent="kelly"
-                  onClick={() => {
-                    setStyle('party');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Compass className="h-5 w-5" />}
-                  title="Join Party Room"
-                  description="Browse live open Pop Press rooms in Lobbies."
-                  accent="tomato"
-                  onClick={() => {
-                    onClose();
-                    router.push('/lobbies?section=quiz');
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="space-y-4 pt-0.5">
-                <div>
-                  <p className="text-xs font-extrabold text-ink-soft">Category</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {QUIZ_CATEGORIES.map((cat) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setCategory(cat);
-                        }}
-                        className={cn(
-                          'btn-bubble h-8 rounded-full px-3 text-xs font-extrabold',
-                          category === cat ? 'bg-pink text-on-pink' : 'bg-card text-ink',
-                        )}
-                      >
-                        {cat}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <p className="text-xs font-extrabold text-ink-soft">Questions</p>
-                    <div className="mt-1 flex gap-1.5">
-                      {QUIZ_COUNTS.map((n) => (
-                        <button
-                          key={n}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setCount(n);
-                          }}
-                          className={cn(
-                            'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
-                            count === n ? 'bg-ink text-paper' : 'bg-card',
-                          )}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div>
-                    <p className="text-xs font-extrabold text-ink-soft">Timer</p>
-                    <div className="mt-1 flex gap-1.5">
-                      {QUIZ_TIMERS.map((s) => (
-                        <button
-                          key={s}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setSecondsPerQ(s);
-                          }}
-                          className={cn(
-                            'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
-                            secondsPerQ === s ? 'bg-ink text-paper' : 'bg-card',
-                          )}
-                        >
-                          {s}s
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {style === 'bot' && (
-                  <div>
-                    <p className="text-xs font-extrabold text-ink-soft">Bot level</p>
-                    <div className="mt-1 flex gap-1.5">
-                      {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setBot(lvl);
-                          }}
-                          className={cn(
-                            'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black capitalize',
-                            bot === lvl ? 'bg-sun text-on-sun' : 'bg-card',
-                          )}
-                        >
-                          {lvl}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {style === 'party' && (
-                  <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-extrabold text-ink-soft">Max seats</span>
-                      <div className="flex gap-1">
-                        {[4, 6, 8].map((cap) => (
-                          <button
-                            key={cap}
-                            type="button"
-                            onClick={() => {
-                              playSound('click_pallo');
-                              setMaxPlayers(Math.max(QUIZ_MIN_PARTY, Math.min(QUIZ_MAX_PLAYERS, cap)));
-                            }}
-                            className={cn(
-                              'h-7 w-9 rounded-md border-[1.5px] border-ink text-xs font-black',
-                              maxPlayers === cap ? 'bg-kelly text-on-kelly' : 'bg-card',
-                            )}
-                          >
-                            {cap}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setIsPublic(true);
-                        }}
-                        className={cn(
-                          'h-8 rounded-lg border-[1.5px] border-ink text-xs font-extrabold',
-                          isPublic ? 'bg-ink text-paper' : 'bg-card',
-                        )}
-                      >
-                        Public room
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setIsPublic(false);
-                        }}
-                        className={cn(
-                          'inline-flex h-8 items-center justify-center gap-1 rounded-lg border-[1.5px] border-ink text-xs font-extrabold',
-                          !isPublic ? 'bg-ink text-paper' : 'bg-card',
-                        )}
-                      >
-                        <Lock className="h-3 w-3" /> Passcode
-                      </button>
-                    </div>
-
-                    {!isPublic && (
-                      <Input
-                        value={passcode}
-                        onChange={(e) => setPasscode(e.target.value.slice(0, 12))}
-                        placeholder="Room passcode"
-                        {...NO_AUTOFILL}
-                        className="h-9 bg-card text-sm font-bold"
-                      />
+        <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  router.push('/lobbies?section=quiz');
+                }}
+                className="inline-flex items-center gap-1 text-[0.7rem] font-extrabold text-cobalt underline underline-offset-2"
+              >
+                <Compass className="h-3 w-3" /> Join live room
+              </button>
+            </div>
+            <div className="grid grid-cols-4 gap-1 rounded-2xl border-2 border-ink bg-paper p-1">
+              {(
+                [
+                  { id: 'solo', label: 'Solo', Icon: User },
+                  { id: 'bot', label: 'Bot', Icon: Bot },
+                  { id: 'pvp', label: '1v1', Icon: Swords },
+                  { id: 'party', label: 'Party', Icon: Users },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const active = style === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setStyle(id);
+                    }}
+                    className={cn(
+                      'flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] text-[0.68rem] font-black transition-colors',
+                      active
+                        ? 'border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
                     )}
-                  </div>
-                )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
+          <div>
+            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Category</p>
+            <div className="mt-1.5 flex flex-wrap gap-1.5">
+              {QUIZ_CATEGORIES.map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setCategory(cat);
+                  }}
+                  className={cn(
+                    'btn-bubble h-7 rounded-full px-2.5 text-[0.7rem] font-extrabold',
+                    category === cat ? 'bg-pink text-on-pink' : 'bg-card text-ink'
+                  )}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
 
-                <BubbleCta accent="pink" disabled={busy || !userId} onClick={() => void launchPlay()}>
-                  {busy
-                    ? 'Setting up…'
-                    : style === 'party'
-                      ? 'Open Party Room'
-                      : style === 'pvp'
-                        ? 'Create 1v1 Duel'
-                        : 'Start Pop Press'}
-                </BubbleCta>
+          <div className="grid grid-cols-2 gap-2.5">
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Questions</p>
+              <div className="mt-1 flex gap-1">
+                {QUIZ_COUNTS.map((n) => (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setCount(n);
+                    }}
+                    className={cn(
+                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                      count === n ? 'bg-ink text-paper' : 'bg-card'
+                    )}
+                  >
+                    {n}
+                  </button>
+                ))}
               </div>
-            )}
-          </WizardFrame>
+            </div>
+            <div>
+              <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Timer</p>
+              <div className="mt-1 flex gap-1">
+                {QUIZ_TIMERS.map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setSecondsPerQ(s);
+                    }}
+                    className={cn(
+                      'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black',
+                      secondsPerQ === s ? 'bg-ink text-paper' : 'bg-card'
+                    )}
+                  >
+                    {s}s
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {style === 'bot' && (
+            <div className="flex gap-1.5">
+              {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setBot(lvl);
+                  }}
+                  className={cn(
+                    'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black capitalize',
+                    bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
+                  )}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {style === 'party' && (
+            <div className="space-y-2.5 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-ink-soft">Max seats</span>
+                <div className="flex gap-1">
+                  {[4, 6, 8].map((cap) => (
+                    <button
+                      key={cap}
+                      type="button"
+                      onClick={() => {
+                        playSound('click_pallo');
+                        setMaxPlayers(Math.max(QUIZ_MIN_PARTY, Math.min(QUIZ_MAX_PLAYERS, cap)));
+                      }}
+                      className={cn(
+                        'h-7 w-9 rounded-md border-[1.5px] border-ink text-xs font-black',
+                        maxPlayers === cap ? 'bg-kelly text-on-kelly' : 'bg-card'
+                      )}
+                    >
+                      {cap}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setIsPublic(true);
+                  }}
+                  className={cn(
+                    'h-8 rounded-lg border-[1.5px] border-ink text-xs font-extrabold',
+                    isPublic ? 'bg-ink text-paper' : 'bg-card'
+                  )}
+                >
+                  Public room
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setIsPublic(false);
+                  }}
+                  className={cn(
+                    'inline-flex h-8 items-center justify-center gap-1 rounded-lg border-[1.5px] border-ink text-xs font-extrabold',
+                    !isPublic ? 'bg-ink text-paper' : 'bg-card'
+                  )}
+                >
+                  <Lock className="h-3 w-3" /> Passcode
+                </button>
+              </div>
+              {!isPublic && (
+                <Input
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value.slice(0, 12))}
+                  placeholder="Room passcode"
+                  {...NO_AUTOFILL}
+                  className="h-9 bg-card text-sm font-bold"
+                />
+              )}
+            </div>
+          )}
+
+          {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
+
+          <BubbleCta
+            accent="pink"
+            loading={busy}
+            disabled={!userId}
+            icon={<Play className="h-4 w-4 fill-current" />}
+            onClick={() => void launchPlay()}
+          >
+            {style === 'party' ? 'Open Party Room' : style === 'pvp' ? 'Create 1v1 Duel' : style === 'bot' ? 'Play vs Bot' : 'Start Pop Press'}
+          </BubbleCta>
         </PrintScroll>
 
         {info && (

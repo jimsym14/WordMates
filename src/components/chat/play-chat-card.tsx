@@ -1,14 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { onValue, ref } from 'firebase/database';
 import { Crown, Handshake, Lock } from 'lucide-react';
 
+import { markRecapSeen } from '@/components/fx/fx-provider';
 import { useFirebase } from '@/components/firebase-provider';
 import { ProfileFrame } from '@/components/profile-frame';
 import { ModeArt, modeMeta, type ModeKey } from '@/components/play/mode-meta';
 import { useModeRecord, usePair, type Line } from '@/components/chat/rivalry';
-import { socialGet } from '@/lib/social-client';
+import { fetchPlayView, getCachedPlayView } from '@/lib/play/client-cache';
 import { ASK_BUDGET, STYLE_LABEL, openSolved, type DuelState } from '@/lib/play/modes';
 import type { PlayView } from '@/lib/play/server';
 import { cn } from '@/lib/utils';
@@ -21,26 +23,57 @@ export const PLAY_LINK = /(?:https?:\/\/[^\s/]+)?\/play\/([A-Za-z0-9_-]{6,})/;
  * and how you two stand in this game today and this sitting.
  * It refreshes when either player makes a move (the game's live channel), not on a timer.
  */
-export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; onOpen: (href: string) => void }) {
+type CardProps = { id: string; mine: boolean; onOpen: (href: string) => void };
+
+export function PlayChatCard(props: CardProps) {
+  const { userId } = useFirebase();
+  return <GameCard key={JSON.stringify([userId, props.id])} {...props} />;
+}
+
+function GameCard({ id, mine, onOpen }: CardProps) {
+  const router = useRouter();
   const { rtdb, userId } = useFirebase();
   const pair = usePair();
-  const [view, setView] = useState<PlayView | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [view, setView] = useState<PlayView | null>(() => getCachedPlayView(userId, id));
   const [missing, setMissing] = useState(false);
   const [here, setHere] = useState<Record<string, boolean>>({});
+  const [inView, setInView] = useState(false);
 
-  const load = useCallback(async () => {
+  useEffect(() => {
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === 'undefined') {
+      setInView(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        setInView(entries[entries.length - 1].isIntersecting);
+      },
+      { rootMargin: '450px 0px' }
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  const load = useCallback(async (force = false) => {
     try {
-      setView(await socialGet<PlayView>(`/api/play/${id}`));
+      setMissing(false);
+      setView(await fetchPlayView(userId, id, { force }));
     } catch {
       setMissing(true);
     }
-  }, [id]);
-  useEffect(() => {
-    void Promise.resolve().then(load);
-  }, [load]);
+  }, [id, userId]);
 
   useEffect(() => {
-    if (!rtdb) return;
+    if (!inView) return;
+    void load(false);
+  }, [inView, load]);
+
+  // Only subscribe to RTDB presence/typing for active (non-finished) visible games!
+  const liveCard = Boolean(view && view.status !== 'done');
+  useEffect(() => {
+    if (!rtdb || !inView || !liveCard) return;
     const base = `games/play_${id}`;
     const off1 = onValue(
       ref(rtdb, `${base}/presence`),
@@ -50,12 +83,15 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
       },
       () => {}
     );
-    let first = true;
+    let last: string | undefined;
     const off2 = onValue(
       ref(rtdb, `${base}/typing`),
-      () => {
-        if (!first) void load();
-        first = false;
+      (snapshot) => {
+        // Spectator updates and dice motion don't change a game card.
+        const entries = Object.entries((snapshot.val() ?? {}) as Record<string, { at?: number }>);
+        const stamp = JSON.stringify(entries.filter(([, v]) => v?.at).map(([k, v]) => [k, v.at]));
+        if (last !== undefined && last !== stamp) void load(true);
+        last = stamp;
       },
       () => {}
     );
@@ -63,7 +99,7 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
       off1();
       off2();
     };
-  }, [rtdb, id, load]);
+  }, [rtdb, id, inView, liveCard, load]);
 
   // A game finishing changes the head-to-head: ask for it again.
   const wasDone = useRef<boolean | null>(null);
@@ -81,17 +117,19 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
 
   if (missing)
     return (
-      <div className="w-64 max-w-full rounded-xl border-2 border-dashed border-ink/40 p-3 text-sm text-ink-soft">
-        <p className="font-semibold">This game is gone</p>
+      <div ref={rootRef} className="w-64 max-w-full rounded-xl border-2 border-dashed border-ink/40 p-3 text-sm text-ink-soft">
+        <p className="font-semibold">Couldn’t load this game.</p>
+        <button type="button" className="mt-1 min-h-10 font-bold underline" onClick={() => void load(true)}>Try again</button>
       </div>
     );
   if (!view)
     return (
-      <div className="w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card" aria-busy>
+      <div ref={rootRef} className="min-h-[12rem] w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card" aria-busy>
         <div className="h-[4.25rem] animate-pulse bg-ink/10" />
-        <div className="space-y-2 p-3">
-          <div className="h-3 w-2/3 animate-pulse rounded bg-ink/10" />
-          <div className="h-9 animate-pulse rounded-md bg-ink/[0.07]" />
+        <div className="space-y-3 p-3">
+          <div className="h-4 w-2/3 animate-pulse rounded bg-ink/10" />
+          <div className="h-6 w-full animate-pulse rounded bg-ink/[0.06]" />
+          <div className="h-9 animate-pulse rounded-md bg-ink/[0.08]" />
         </div>
       </div>
     );
@@ -138,7 +176,7 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
   const used = duel?.asker ? (view.qa?.[duel.asker] ?? []).length : 0;
 
   return (
-    <div className="w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
+    <div ref={rootRef} className="w-64 max-w-full overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
       {/* Band: the game's colour and a sliver of its board */}
       <div className={cn('relative flex min-h-[3.4rem] items-center gap-2 overflow-hidden border-b-2 border-ink px-3 py-2', meta.band)}>
         <span className="min-w-0 flex-1">
@@ -202,7 +240,16 @@ export function PlayChatCard({ id, mine, onOpen }: { id: string; mine: boolean; 
         </p>
 
         {action && (
-          <button type="button" onClick={() => onOpen(`/play/${id}`)} className={cn('btn-press mt-2 h-8 w-full text-sm [--press:3px]', hot ? meta.band : 'bg-paper')}>
+          <button
+            type="button"
+            onPointerEnter={() => router.prefetch(`/play/${id}`)}
+            onPointerDown={() => router.prefetch(`/play/${id}`)}
+            onClick={() => {
+              if (done && userId) markRecapSeen(JSON.stringify([userId, id]));
+              onOpen(`/play/${id}`);
+            }}
+            className={cn('btn-press mt-2 min-h-11 w-full text-sm [--press:3px]', hot ? meta.band : 'bg-paper')}
+          >
             {action}
           </button>
         )}

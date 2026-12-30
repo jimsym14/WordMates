@@ -1,9 +1,10 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { Bot, Check, Clock, Flag, Handshake, Info, LogOut, RotateCcw, Swords, Trophy, User, Users, Zap } from 'lucide-react';
+import { Bot, BookOpen, Check, ChevronLeft, ChevronRight, Clock, Flag, Handshake, Info, LogOut, Route, Swords, Trophy, User, Users, Zap } from 'lucide-react';
 
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
@@ -15,24 +16,45 @@ import { TrailBoard } from '@/components/play/trail-board';
 import { SpliceBoard } from '@/components/play/splice-board';
 import { AsksBoard } from '@/components/play/asks-board';
 import { OpenAsksBoard } from '@/components/play/open-asks-board';
-import { AnythingRoom } from '@/components/play/duel/anything-room';
-import { CrosswordBoard } from '@/components/play/crossword-board';
 import { ChatDock } from '@/components/chat-dock';
-import { ImposterRoom } from '@/components/play/imposter-room';
-import { TabooRoom } from '@/components/play/taboo-room';
-import { FlagPlayRoom } from '@/components/play/flag-play-room';
-import { OutlinePlayRoom } from '@/components/play/outline-play-room';
-import { QuizPlayRoom } from '@/components/play/quiz-play-room';
-import { BombRoom } from '@/components/play/bomb-room';
-import { ConnectionsPlayRoom } from '@/components/play/connections-play-room';
-import { WavelengthRoom } from '@/components/play/wavelength-room';
-import { SpymasterRoom } from '@/components/play/spymaster-room';
+import { TrailPathPreview } from '@/components/play/trail-path-preview';
+
+function PlayRoomFallback() {
+  return (
+    <div className="mx-auto flex min-h-[60dvh] w-full max-w-md flex-col items-center justify-center gap-3 px-4 text-center">
+      <div className="h-10 w-10 animate-spin rounded-full border-4 border-ink/20 border-t-cobalt" />
+      <p className="font-display text-sm font-bold text-ink-soft">Setting up the board…</p>
+    </div>
+  );
+}
+
+const AnythingRoom = dynamic(() => import('@/components/play/duel/anything-room').then((m) => m.AnythingRoom), { loading: () => <PlayRoomFallback /> });
+const CrosswordBoard = dynamic(() => import('@/components/play/crossword-board').then((m) => m.CrosswordBoard), { loading: () => <PlayRoomFallback /> });
+const ImposterRoom = dynamic(() => import('@/components/play/imposter-room').then((m) => m.ImposterRoom), { loading: () => <PlayRoomFallback /> });
+const TabooRoom = dynamic(() => import('@/components/play/taboo-room').then((m) => m.TabooRoom), { loading: () => <PlayRoomFallback /> });
+const FlagPlayRoom = dynamic(() => import('@/components/play/flag-play-room').then((m) => m.FlagPlayRoom), { loading: () => <PlayRoomFallback /> });
+const OutlinePlayRoom = dynamic(() => import('@/components/play/outline-play-room').then((m) => m.OutlinePlayRoom), { loading: () => <PlayRoomFallback /> });
+const AtlasPlayRoom = dynamic(() => import('@/components/play/atlas-play-room').then((m) => m.AtlasPlayRoom), { loading: () => <PlayRoomFallback /> });
+const EtymologyPlayRoom = dynamic(() => import('@/components/play/etymology-play-room').then((m) => m.EtymologyPlayRoom), { loading: () => <PlayRoomFallback /> });
+const LanguagePlayRoom = dynamic(() => import('@/components/play/language-play-room').then((m) => m.LanguagePlayRoom), { loading: () => <PlayRoomFallback /> });
+const WordSearchPlayRoom = dynamic(() => import('@/components/play/word-search-play-room').then((m) => m.WordSearchPlayRoom), { loading: () => <PlayRoomFallback /> });
+const QuizPlayRoom = dynamic(() => import('@/components/play/quiz-play-room').then((m) => m.QuizPlayRoom), { loading: () => <PlayRoomFallback /> });
+const BombRoom = dynamic(() => import('@/components/play/bomb-room').then((m) => m.BombRoom), { loading: () => <PlayRoomFallback /> });
+const ConnectionsPlayRoom = dynamic(() => import('@/components/play/connections-play-room').then((m) => m.ConnectionsPlayRoom), { loading: () => <PlayRoomFallback /> });
+const WavelengthRoom = dynamic(() => import('@/components/play/wavelength-room').then((m) => m.WavelengthRoom), { loading: () => <PlayRoomFallback /> });
+const SpymasterRoom = dynamic(() => import('@/components/play/spymaster-room').then((m) => m.SpymasterRoom), { loading: () => <PlayRoomFallback /> });
+const SpeedVersus = dynamic(() => import('@/components/play/speed-versus').then((m) => m.SpeedVersus), { loading: () => <PlayRoomFallback /> });
+
 import { forgetActiveGame, useActiveGameMarker } from '@/lib/active-game';
 import { GiveUpButton, LeaveSoloDialog } from '@/components/play/leave-solo-dialog';
 import { LeaveMatchDialog } from '@/components/play/leave-match-dialog';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
 import { RivalStartedBanner } from '@/components/play/invite-friend-button';
+import { LiveSpectateCard, LiveSpectateLockedNote } from '@/components/play/live-spectate-card';
+import { ResultActions } from '@/components/play/result-actions';
+import { ResultStamp } from '@/components/play/result-stamp';
+import { WordInspectorModal } from '@/components/play/word-inspector-modal';
 import { PairRecord } from '@/components/play/pair-record';
 import { PlayerName } from '@/components/profile/player-name';
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
@@ -40,20 +62,25 @@ import type { WordVerdict } from '@/components/play/board-kit';
 import { loadPlayDictionary } from '@/lib/play/dictionary';
 import { botPlays, fitsBoard, isCommon, makeBoard, scoreOf, solve, type Board } from '@/lib/play/engine';
 import { botCrosswordRun, crosswordScoreBreakdown, type CrosswordScoreBreakdown } from '@/lib/play/crossword';
-import { IMPOSTER_RULES } from '@/lib/play/imposter';
-import { TABOO_RULES } from '@/lib/play/taboo';
-import { FLAG_RULES } from '@/lib/play/geo';
-import { OUTLINE_RULES } from '@/lib/play/outline';
-import { QUIZ_RULES } from '@/lib/play/quiz';
-import { BOMB_RULES } from '@/lib/play/bomb';
-import { CONNECTIONS_RULES } from '@/lib/play/connections';
-import { WAVELENGTH_RULES } from '@/lib/play/wavelength';
-import { SPYMASTER_RULES } from '@/lib/play/spymaster';
+import {
+  ATLAS_RULES,
+  BOMB_RULES,
+  CONNECTIONS_RULES,
+  ETYMOLOGY_RULES,
+  FLAG_RULES,
+  IMPOSTER_RULES,
+  LANGUAGE_RULES,
+  OUTLINE_RULES,
+  QUIZ_RULES,
+  SPYMASTER_RULES,
+  TABOO_RULES,
+  WAVELENGTH_RULES,
+  WORD_SEARCH_RULES,
+} from '@/lib/play/options';
 import { useToast } from '@/hooks/use-toast';
 import { useRewards } from '@/components/rewards-provider';
 import { ASKS_VARIANTS, BOT_LEVELS, CROSSWORD_VARIANTS, openSolved, playGameName, STYLE_LABEL, WORD_GAME_BY_ID, wordPoints, type WordGameId } from '@/lib/play/modes';
 import { SPEED_RULES } from '@/lib/play/speed';
-import { SpeedVersus } from '@/components/play/speed-versus';
 import { cn } from '@/lib/utils';
 import { socialBeacon, socialPost } from '@/lib/social-client';
 import { useScrollLock } from '@/hooks/use-scroll-lock';
@@ -65,9 +92,14 @@ const BOT_ID = 'bot';
 
 export default function PlayPage() {
   const id = String(useParams<{ id: string }>()?.id ?? '');
+  const { userId } = useFirebase();
+  return <PlaySession key={JSON.stringify([userId, id])} id={id} />;
+}
+
+function PlaySession({ id }: { id: string }) {
   const router = useRouter();
   const { userId, profile } = useFirebase();
-  const { view: rawView, error, refresh, act, sendWord, ask, sendCrosswordChat, here, focused, connected, shaking, setShaking, setView, bump } = usePlay(id);
+  const { view: rawView, error, refresh, act, sendWord, ask, sendCrosswordChat, here, focused, connected, shaking, setShaking, setView, bump } = usePlay(id, userId);
   const view = useMemo(() => (rawView ? withReadableNames(rawView, userId, profile?.username) : rawView), [rawView, userId, profile?.username]);
   const def = view ? WORD_GAME_BY_ID.get(view.game) : null;
 
@@ -345,6 +377,137 @@ export default function PlayPage() {
     );
   }
 
+  // Atlas Spin (borderless 2-color globe) expedition/duel room.
+  if (view?.game === 'atlas' && view.atlas && userId) {
+    const atlasRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || view.style !== 'pvp') && !view.finishedAt[userId];
+    return (
+      <>
+        <AtlasPlayRoom
+          view={{ ...view, atlas: view.atlas }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={atlasRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Atlas Spin?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+        {playChatDock}
+      </>
+    );
+  }
+
+  // Rootline (etymology) folio/duel room.
+  if (view?.game === 'etymology' && view.etymology && userId) {
+    const etymRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || view.style !== 'pvp') && !view.finishedAt[userId];
+    return (
+      <>
+        <EtymologyPlayRoom
+          view={{ ...view, etymology: view.etymology }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={etymRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Rootline?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+        {playChatDock}
+      </>
+    );
+  }
+
+  // Word Search (Sopa de Letras) room.
+  if (view?.game === 'wordsearch' && view.wordsearch && userId) {
+    const wsRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || (view.style !== 'pvp' && view.style !== 'coop')) && !view.finishedAt[userId];
+    return (
+      <>
+        <WordSearchPlayRoom
+          view={{ ...view, wordsearch: view.wordsearch }}
+          me={userId}
+          act={act}
+          setView={setView}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={wsRunning && (view.style === 'pvp' || view.style === 'coop') ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Word Search?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+        {playChatDock}
+      </>
+    );
+  }
+
+  // Foreign Press (language ID) sprint/duel room.
+  if (view?.game === 'language' && view.language && userId) {
+    const langRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || view.style !== 'pvp') && !view.finishedAt[userId];
+    return (
+      <>
+        <LanguagePlayRoom
+          view={{ ...view, language: view.language }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={langRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Foreign Press?"
+          description="Step away briefly to keep your seat, or finish the match now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+        {playChatDock}
+      </>
+    );
+  }
+
   // Pop Press (modern pop quiz: Solo/Bot/1v1 Duel or 2–8 player Party Room).
   if (view?.game === 'quiz' && (view.quiz || view.quizParty) && userId) {
     const quizRunning =
@@ -594,8 +757,24 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
     if (view.game === 'outline' && view.outline) {
       const done =
         view.outline.completedCounts?.[p] ??
-        (view.outline.rounds?.[p]?.filter((r) => r.solved || r.guesses.length >= 6).length ?? 0);
+        (view.outline.rounds?.[p]?.filter((r) => r.solved || r.skipped || r.guesses.length >= 6).length ?? 0);
       return `${done}/${view.outline.count}`;
+    }
+    if (view.game === 'atlas' && view.atlas) {
+      const done = view.atlas.completedCounts?.[p] ?? (view.atlas.rounds?.[p]?.length ?? 0);
+      return `${done}/${view.atlas.count}`;
+    }
+    if (view.game === 'etymology' && view.etymology) {
+      const done = view.etymology.answerCounts?.[p] ?? (view.etymology.answers?.[p]?.length ?? 0);
+      return `${done}/${view.etymology.count}`;
+    }
+    if (view.game === 'language' && view.language) {
+      const done = view.language.answerCounts?.[p] ?? (view.language.answers?.[p]?.length ?? 0);
+      return `${done}/${view.language.count}`;
+    }
+    if (view.game === 'wordsearch' && view.wordsearch) {
+      const done = view.wordsearch.foundCounts?.[p] ?? (view.wordsearch.found?.[p]?.length ?? 0);
+      return `${done}`;
     }
     if (view.game === 'flags' && view.flags) {
       const done = view.flags.answerCounts?.[p] ?? (view.flags.answers?.[p]?.length ?? 0);
@@ -642,6 +821,10 @@ function rulesFor(view: PlayView) {
   if (view.game === 'taboo') return TABOO_RULES;
   if (view.game === 'flags') return FLAG_RULES;
   if (view.game === 'outline') return OUTLINE_RULES;
+  if (view.game === 'atlas') return ATLAS_RULES;
+  if (view.game === 'etymology') return ETYMOLOGY_RULES;
+  if (view.game === 'language') return LANGUAGE_RULES;
+  if (view.game === 'wordsearch') return WORD_SEARCH_RULES;
   if (view.game === 'quiz') return QUIZ_RULES;
   if (view.game === 'bomb') return BOMB_RULES;
   if (view.game === 'connections') return CONNECTIONS_RULES;
@@ -690,7 +873,7 @@ function Game({
   if (view.waitingForWord)
     return (
       <section className="mx-auto mt-6 w-full max-w-md space-y-4 text-center">
-        <InvitePanel view={view} />
+        <InvitePanel view={view} me={me} act={act} />
         <p className="text-sm text-ink-soft">
           {view.variant === 'open' ? 'Waiting for your friend to write something for you to find.' : 'Waiting for your friend to pick your word.'}
         </p>
@@ -729,13 +912,25 @@ function shareUrl(id: string) {
   return typeof window === 'undefined' ? `/play/${id}` : `${window.location.origin}/play/${id}`;
 }
 
-function InvitePanel({ view }: { view: PlayView }) {
+function InvitePanel({
+  view,
+  me,
+  act,
+}: {
+  view: PlayView;
+  me?: string;
+  act?: ReturnType<typeof usePlay>['act'];
+}) {
   const url = shareUrl(view.id);
+  const canToggle = Boolean(me && act && view.createdBy === me && view.status === 'open');
   return (
     <LobbyInviteBar
       code={view.id}
       url={url}
-      isPrivate={Boolean(view.invitee)}
+      isPrivate={!view.isPublic}
+      canToggleVisibility={canToggle}
+      onToggleVisibility={canToggle ? (nextPublic) => act!('visibility', { isPublic: nextPublic }) : undefined}
+      initialInvitedUids={view.invitedUids ?? []}
       inviteTarget={{ kind: 'play', playId: view.id, gameTitle: playGameName(view.game), url }}
       className="w-full"
     />
@@ -829,11 +1024,18 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
   const prevOtherRef = useRef<string | null>(other);
   useEffect(() => {
     if (other && !prevOtherRef.current) {
-      playSound('ready');
-      setJoinedBanner(`${view.names[other] ?? 'A player'} joined the puzzle!`);
-      const t = window.setTimeout(() => setJoinedBanner(null), 3200);
       prevOtherRef.current = other;
-      return () => window.clearTimeout(t);
+      const label = `${view.names[other] ?? 'A player'} joined the puzzle!`;
+      let hideTimer: number | undefined;
+      const showTimer = window.setTimeout(() => {
+        playSound('ready');
+        setJoinedBanner(label);
+        hideTimer = window.setTimeout(() => setJoinedBanner(null), 3200);
+      }, 0);
+      return () => {
+        window.clearTimeout(showTimer);
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      };
     }
     prevOtherRef.current = other;
   }, [other, view.names, playSound]);
@@ -887,7 +1089,7 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
           {joinedBanner}
         </div>
       )}
-      {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} />}
+      {view.status === 'open' && view.style !== 'solo' && <InvitePanel view={view} me={me} act={act} />}
       {other && (
         <RivalStartedBanner
           rivalName={view.names[other] ?? 'Your rival'}
@@ -895,13 +1097,16 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
           rivalFinished={Boolean(view.finishedAt[other])}
         />
       )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && view.game !== 'asks' && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
+      )}
       {other && (view.style === 'pvp' || view.style === 'coop') && (
         <PairRecord other={other} otherName={view.names[other]} mode={view.game} kind={view.style} />
       )}
       <div className={cn('relative overflow-hidden rounded-xl border-2 border-ink p-4 shadow-print', ACCENT[accent].bg, ACCENT[accent].on)}>
         <span className="halftone pointer-events-none absolute -right-8 -top-8 h-32 w-32 rounded-full opacity-30" aria-hidden />
         <div className="relative flex items-center gap-4">
-          <div className="grid min-h-[5.5rem] w-[7.5rem] shrink-0 place-items-center rounded-lg border-2 border-ink bg-card p-2 text-ink">{demo}</div>
+          <div className="grid min-h-[5.5rem] w-[7.75rem] shrink-0 place-items-center overflow-hidden rounded-lg border-2 border-ink bg-card p-1.5 text-ink">{demo}</div>
           <div className="min-w-0">
             <p className="font-display text-xl font-extrabold leading-tight">{def.blurb}</p>
             {def.seconds ? <p className="mt-0.5 text-sm font-semibold opacity-90">{def.seconds} seconds on the clock</p> : null}
@@ -1042,6 +1247,17 @@ function Playing({
 
   const myScore = scoreOf(found);
   const teamScore = scoreOf([...new Set([...found, ...team])]);
+  const { rtdb } = useFirebase();
+
+  // Publish lightweight event-driven live progress for in-lobby spectators (only on word changes).
+  useEffect(() => {
+    if (!rtdb || !social || board.kind === 'crossword' || board.kind === 'asks') return;
+    void set(ref(rtdb, `games/play_${view.id}/typing/${me}/words`), {
+      count: found.length,
+      score: myScore,
+      updatedAt: Date.now(),
+    }).catch(() => {});
+  }, [rtdb, social, board.kind, view.id, me, found, myScore]);
 
   if (board.kind === 'crossword') {
     const cwMe = view.cwSolved?.[me] ?? [];
@@ -1188,7 +1404,7 @@ function OpenPlaying({
   };
   return (
     <div className="mt-4 pb-10">
-      {view.status === 'open' && <div className="mb-4"><InvitePanel view={view} /></div>}
+      {view.status === 'open' && <div className="mb-4"><InvitePanel view={view} me={me} act={act} /></div>}
       <OpenAsksBoard
         me={me}
         other={other}
@@ -1216,7 +1432,7 @@ function formatClock(sec: number) {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 }
 
-type CwLiveState = { solved: number; total: number; score: number; startedAt?: number; elapsedSec?: number; reveals?: number; done: boolean };
+type CwLiveState = { solved: number; total: number; score: number; solvedIds?: string[]; startedAt?: number; elapsedSec?: number; reveals?: number; done: boolean };
 
 function useCwLive(playId: string, otherUid: string | null) {
   const { rtdb } = useFirebase();
@@ -1282,45 +1498,50 @@ function CrosswordDuelView({
   const totalWords = board.entries.length;
   const myCount = view.style === 'coop' ? new Set([...cwMe, ...cwTeam]).size : cwMe.length;
   const myStartedAt = view.startedAt[me] ?? 0;
-  const stableStartRef = useRef(myStartedAt || Date.now());
-  if (myStartedAt && stableStartRef.current !== myStartedAt) {
-    stableStartRef.current = myStartedAt;
-  }
+  const stableStartRef = useRef<number>(myStartedAt);
 
   // Publish only on meaningful state transitions (no 1Hz RTDB write storm!).
   useEffect(() => {
+    if (myStartedAt && stableStartRef.current !== myStartedAt) {
+      stableStartRef.current = myStartedAt;
+    } else if (!stableStartRef.current) {
+      stableStartRef.current = Date.now();
+    }
     if (!social) return;
     publish({
       solved: myCount,
       total: totalWords,
       score: myBreakdown.wordPoints,
+      solvedIds: view.style === 'coop' ? Array.from(new Set([...cwMe, ...cwTeam])) : cwMe,
       startedAt: stableStartRef.current,
       reveals: cwReveals,
       done: false,
     });
-  }, [social, publish, myCount, totalWords, myBreakdown.wordPoints, cwReveals]);
+  }, [social, publish, myStartedAt, myCount, totalWords, myBreakdown.wordPoints, cwMe, cwTeam, view.style, cwReveals]);
 
   const prevOtherJoinRef = useRef<string | null>(otherUid);
   const prevRivalSolved = useRef<number | null>(null);
   const prevRivalDone = useRef(false);
   const [rivalToast, setRivalToast] = useState<string | null>(null);
   const rivalName = otherUid ? (view.names[otherUid] ?? 'Rival') : view.style === 'bot' ? 'Bot' : null;
-  const rivalSolvedCount = view.style === 'bot' ? (botSolved ?? 0) : rivalLive?.solved ?? prevRivalSolved.current ?? 0;
+  const rivalSolvedCount = view.style === 'bot' ? (botSolved ?? 0) : (rivalLive?.solved ?? 0);
   const rivalScoreNow = view.style === 'bot' ? (botScore ?? 0) : (rivalLive?.score ?? 0);
   const rivalDoneNow = view.style === 'pvp' && Boolean(rivalLive?.done);
-  const rivalElapsedSec = rivalLive?.done
-    ? (rivalLive.elapsedSec ?? 0)
-    : rivalLive?.startedAt
-      ? Math.max(0, Math.round((Date.now() - rivalLive.startedAt) / 1000))
-      : (rivalLive?.elapsedSec ?? 0);
 
   useEffect(() => {
     if (otherUid && !prevOtherJoinRef.current && social) {
-      playSound('ready');
-      setRivalToast(`${view.names[otherUid] ?? 'A player'} joined the puzzle!`);
-      const t = window.setTimeout(() => setRivalToast(null), 3000);
       prevOtherJoinRef.current = otherUid;
-      return () => window.clearTimeout(t);
+      const msg = `${view.names[otherUid] ?? 'A player'} joined the puzzle!`;
+      let hideTimer: number | undefined;
+      const showTimer = window.setTimeout(() => {
+        playSound('ready');
+        setRivalToast(msg);
+        hideTimer = window.setTimeout(() => setRivalToast(null), 3000);
+      }, 0);
+      return () => {
+        window.clearTimeout(showTimer);
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      };
     }
     prevOtherJoinRef.current = otherUid;
   }, [otherUid, social, view.names, playSound]);
@@ -1329,11 +1550,18 @@ function CrosswordDuelView({
     if (!rivalName || view.style === 'coop') return;
     if (view.style !== 'bot' && rivalLive === null) return;
     if (prevRivalSolved.current !== null && rivalSolvedCount > prevRivalSolved.current) {
-      setRivalToast(`${rivalName} solved a word! (${rivalSolvedCount}/${totalWords})`);
-      playCue({ kind: 'reveal', marks: ['present'], staggerMs: 0, flipMs: 140 });
-      const t = window.setTimeout(() => setRivalToast(null), 2600);
       prevRivalSolved.current = rivalSolvedCount;
-      return () => window.clearTimeout(t);
+      const msg = `${rivalName} solved a word! (${rivalSolvedCount}/${totalWords})`;
+      let hideTimer: number | undefined;
+      const showTimer = window.setTimeout(() => {
+        setRivalToast(msg);
+        playCue({ kind: 'reveal', marks: ['present'], staggerMs: 0, flipMs: 140 });
+        hideTimer = window.setTimeout(() => setRivalToast(null), 2600);
+      }, 0);
+      return () => {
+        window.clearTimeout(showTimer);
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      };
     }
     prevRivalSolved.current = rivalSolvedCount;
   }, [rivalSolvedCount, rivalLive, rivalName, totalWords, view.style, playCue]);
@@ -1341,13 +1569,25 @@ function CrosswordDuelView({
   useEffect(() => {
     if (!rivalName || view.style !== 'pvp') return;
     if (rivalDoneNow && !prevRivalDone.current) {
-      setRivalToast(`${rivalName} finished in ${formatClock(rivalElapsedSec)} — beat ${rivalScoreNow.toLocaleString()}!`);
-      playCue({ kind: 'clockWarn' });
-      const t = window.setTimeout(() => setRivalToast(null), 4000);
       prevRivalDone.current = true;
-      return () => window.clearTimeout(t);
+      const elapsedSec = rivalLive?.done
+        ? (rivalLive.elapsedSec ?? 0)
+        : rivalLive?.startedAt
+          ? Math.max(0, Math.round((Date.now() - rivalLive.startedAt) / 1000))
+          : (rivalLive?.elapsedSec ?? 0);
+      const msg = `${rivalName} finished in ${formatClock(elapsedSec)} — beat ${rivalScoreNow.toLocaleString()}!`;
+      let hideTimer: number | undefined;
+      const showTimer = window.setTimeout(() => {
+        setRivalToast(msg);
+        playCue({ kind: 'clockWarn' });
+        hideTimer = window.setTimeout(() => setRivalToast(null), 4000);
+      }, 0);
+      return () => {
+        window.clearTimeout(showTimer);
+        if (hideTimer !== undefined) window.clearTimeout(hideTimer);
+      };
     }
-  }, [rivalDoneNow, rivalName, rivalElapsedSec, rivalScoreNow, view.style, playCue]);
+  }, [rivalDoneNow, rivalLive, rivalName, rivalScoreNow, view.style, playCue]);
 
   const myPct = totalWords ? Math.min(100, Math.round((myCount / totalWords) * 100)) : 0;
   const rivalPct = totalWords ? Math.min(100, Math.round((rivalSolvedCount / totalWords) * 100)) : 0;
@@ -1355,7 +1595,7 @@ function CrosswordDuelView({
 
   const topSlot = (
     <div className="space-y-1">
-      {view.status === 'open' && social && <InvitePanel view={view} />}
+      {view.status === 'open' && social && <InvitePanel view={view} me={me} />}
       <div className="flex items-center justify-between gap-2 rounded-2xl border-2 border-ink bg-card px-2.5 py-1.5 shadow-print-sm">
         <div className="flex min-w-0 items-center gap-2">
           <span className="numeral inline-flex shrink-0 items-center gap-1 rounded-full border-[1.5px] border-ink bg-sun px-2 py-0.5 text-xs font-black text-on-sun">
@@ -1456,17 +1696,23 @@ function Waiting({
   const publish = useCwPublish(view.id);
   const myCw = view.game === 'crossword' ? (view.cwBreakdowns?.[me] ?? null) : null;
 
+  const cwBoard = useMemo(
+    () => (view.game === 'crossword' ? (makeBoard('crossword', view.seed) as Extract<Board, { kind: 'crossword' }>) : null),
+    [view.game, view.seed]
+  );
+
   useEffect(() => {
     if (view.game === 'crossword' && myCw) {
       publish({
         solved: myCw.solvedCount,
         total: myCw.totalWords,
         score: myCw.total,
+        solvedIds: view.cwSolved?.[me] ?? [],
         elapsedSec: myCw.elapsedSec,
         done: true,
       });
     }
-  }, [view.game, myCw, publish]);
+  }, [view.game, myCw, publish, view.cwSolved, me]);
 
   const score =
     view.game === 'asks'
@@ -1474,6 +1720,12 @@ function Waiting({
       : view.game === 'crossword'
         ? (myCw?.total ?? 0)
         : scoreOf(view.words[me] ?? []);
+  const canSpectate =
+    Boolean(other) &&
+    view.game !== 'asks' &&
+    Boolean(view.startedAt[other!]) &&
+    !view.finishedAt[other!];
+
   return (
     <section className="mx-auto mt-8 w-full max-w-md space-y-5 pb-10 text-center">
       <p className="font-display text-3xl font-extrabold">Your round is in</p>
@@ -1492,7 +1744,19 @@ function Waiting({
           )}
         </div>
       )}
-      {view.game === 'crossword' && other && rivalLive && (
+      {canSpectate && other && (
+        <LiveSpectateCard
+          playId={view.id}
+          otherUid={other}
+          otherName={view.names[other] ?? 'Rival'}
+          mode={view.game as 'rack' | 'trail' | 'splice' | 'crossword'}
+          total={cwBoard?.entries.length}
+          myScore={score ?? undefined}
+          recentWords={view.words[other]?.slice(-6)}
+          crosswordBoard={cwBoard}
+        />
+      )}
+      {!canSpectate && view.game === 'crossword' && other && rivalLive && (
         <div className="rounded-2xl border-2 border-ink bg-card p-3 shadow-print-sm">
           <div className="flex items-center justify-between text-xs font-extrabold">
             <span className="truncate text-cobalt">{view.names[other] ?? 'Rival'} live</span>
@@ -1513,7 +1777,7 @@ function Waiting({
             : `Waiting for ${view.names[other]} to play. You’ll see both scores here.`
           : 'Waiting for your friend to open the link.'}
       </p>
-      {!other && <InvitePanel view={view} />}
+      {!other && <InvitePanel view={view} me={me} />}
       <button
         type="button"
         onClick={onLeave}
@@ -1598,7 +1862,6 @@ function Results({
   sendCrosswordChat: ReturnType<typeof usePlay>['sendCrosswordChat'];
   spectator?: boolean;
 }) {
-  const router = useRouter();
   const fx = useFx();
   const { playSound } = useSound();
   const def = WORD_GAME_BY_ID.get(view.game)!;
@@ -1640,7 +1903,7 @@ function Results({
     if (outcome)
       void fx
         .fire({
-          kind: 'game',
+          kind: 'game', recapKey: JSON.stringify([me, view.id]),
           outcome,
           mode: view.style === 'bot' ? 'solo' : 'pvp',
           title: outcome === 'win' ? 'You win' : outcome === 'loss' ? `${nameOf(right)} wins` : 'Draw',
@@ -1669,27 +1932,37 @@ function Results({
       .slice(0, 18);
   }, [isAsks, dict, board, mine, theirs]);
 
-  const [busy, setBusy] = useState(false);
   const [rematchWord, setRematchWord] = useState('');
+  const [inspectWord, setInspectWord] = useState<string | null>(null);
+  const [previewMissed, setPreviewMissed] = useState<string | null>(null);
+  const activePreviewWord =
+    board.kind === 'trail' && missed.length > 0
+      ? previewMissed && missed.includes(previewMissed)
+        ? previewMissed
+        : missed[0]
+      : null;
+  const allInspectWords = useMemo(() => {
+    const raw = isAsks
+      ? isOpen
+        ? []
+        : [view.secret, other ? view.theirSecret?.[other] : null].filter((w): w is string => Boolean(w && /^[a-z-]{2,}$/i.test(w)))
+      : view.game === 'crossword' && board.kind === 'crossword'
+        ? board.entries.map((e) => e.word)
+        : [...mine, ...theirs, ...missed];
+    return Array.from(new Set(raw.map((w) => w.toLowerCase())));
+  }, [isAsks, isOpen, view.secret, view.theirSecret, other, view.game, board, mine, theirs, missed]);
   const needWord = isAsks && view.style === 'pvp';
   const wordOk = isOpen ? rematchWord.trim().length >= 2 : rematchWord.length === 5;
-  const rematch = async () => {
-    setBusy(true);
-    try {
-      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch', ...(needWord ? { wordForThem: rematchWord } : {}) });
-      if (v?.id) router.push(`/play/${v.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
+
 
   return (
     <section className="mx-auto mt-2 w-full max-w-lg space-y-5 pt-4 pb-10">
       <div className="py-1 text-center">
         {outcome && (
-          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
-            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Draw'}
-          </span>
+          <ResultStamp
+            outcome={outcome}
+            label={outcome === 'win' ? 'You win!' : outcome === 'loss' ? 'You lose' : 'Draw'}
+          />
         )}
         {view.style === 'coop' && <p className="kicker">Team score</p>}
         {view.style === 'solo' && <p className="kicker">Final score</p>}
@@ -1721,6 +1994,44 @@ function Results({
         )}
       </div>
 
+      {!spectator && (
+        <div className="space-y-2">
+          {!view.rematchId && needWord && isOpen && (
+            <input
+              value={rematchWord}
+              onChange={(e) => setRematchWord(e.target.value.slice(0, 40))}
+              placeholder="Something for them to find next time"
+              aria-label="Something for your opponent to find"
+              className="h-12 w-full rounded-md border-2 border-ink bg-card px-3 text-lg font-semibold"
+            />
+          )}
+          {!view.rematchId && needWord && !isOpen && (
+            <input
+              value={rematchWord}
+              onChange={(e) =>
+                setRematchWord(
+                  e.target.value
+                    .toLowerCase()
+                    .replace(/[^a-z]/g, '')
+                    .slice(0, 5),
+                )
+              }
+              placeholder="Word for them next time"
+              aria-label="Five-letter word for your opponent"
+              className="h-12 w-full rounded-md border-2 border-ink bg-card px-3 font-display text-lg font-bold uppercase tracking-widest"
+            />
+          )}
+          <ResultActions
+            id={view.id}
+            rematchId={view.rematchId}
+            label={view.style === 'pvp' || view.style === 'coop' ? 'Rematch' : view.game === 'crossword' ? 'Next puzzle' : 'Play again'}
+            tone="bg-pink text-on-pink"
+            word={needWord ? rematchWord : undefined}
+            disabled={needWord && !wordOk}
+          />
+        </div>
+      )}
+
       {isAsks && (
         <div className="sheet-flat p-4 text-center">
           {isOpen && view.theirSecret ? (
@@ -1728,13 +2039,41 @@ function Results({
               You were finding <b>{view.secret}</b>. {nameOf(other)} was finding <b>{other ? view.theirSecret[other] : ''}</b>.
             </p>
           ) : view.style === 'pvp' && view.theirSecret ? (
-            <p>
-              Your word was <b className="uppercase">{view.secret}</b>. {nameOf(other)}’s was{' '}
-              <b className="uppercase">{other ? view.theirSecret[other] : ''}</b>.
+            <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-1">
+              Your word was{' '}
+              {view.secret ? (
+                <button
+                  type="button"
+                  onClick={() => setInspectWord(view.secret!)}
+                  className="inline-flex items-center gap-1 rounded border border-ink/25 bg-paper px-1.5 font-display font-black uppercase underline decoration-cobalt decoration-2 underline-offset-2 hover:bg-sun/30"
+                >
+                  {view.secret} <BookOpen className="h-3 w-3" />
+                </button>
+              ) : '—'}. {nameOf(other)}’s was{' '}
+              {other && view.theirSecret[other] ? (
+                <button
+                  type="button"
+                  onClick={() => setInspectWord(view.theirSecret![other]!)}
+                  className="inline-flex items-center gap-1 rounded border border-ink/25 bg-paper px-1.5 font-display font-black uppercase underline decoration-cobalt decoration-2 underline-offset-2 hover:bg-sun/30"
+                >
+                  {view.theirSecret[other]} <BookOpen className="h-3 w-3" />
+                </button>
+              ) : '—'}.
             </p>
           ) : (
-            <p>
-              The word was <b className="text-xl uppercase">{view.secret ?? '—'}</b>
+            <p className="flex flex-wrap items-center justify-center gap-x-1.5">
+              The word was{' '}
+              {view.secret ? (
+                <button
+                  type="button"
+                  onClick={() => setInspectWord(view.secret!)}
+                  className="inline-flex items-center gap-1 rounded border-2 border-ink bg-sun/35 px-2 py-0.5 font-display text-xl font-black uppercase hover:bg-sun/60"
+                >
+                  {view.secret} <BookOpen className="h-4 w-4" />
+                </button>
+              ) : (
+                <b className="text-xl uppercase">—</b>
+              )}
             </p>
           )}
         </div>
@@ -1765,23 +2104,31 @@ function Results({
           })()}
 
           <div className="rounded-2xl border-2 border-ink/20 bg-card p-3">
-            <p className="mb-2 font-display text-sm font-black">Puzzle words</p>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <p className="font-display text-sm font-black">Puzzle words</p>
+              <span className="inline-flex items-center gap-1 text-[0.65rem] font-bold text-ink-soft">
+                <BookOpen className="h-3 w-3" /> Tap for definition &amp; etymology
+              </span>
+            </div>
             <div className="flex flex-wrap gap-1.5">
               {board.entries.map((e) => {
                 const iGot = mine.includes(e.word);
                 const theyGot = theirs.includes(e.word);
                 const solvedAny = iGot || theyGot;
                 return (
-                  <span
+                  <button
                     key={e.id}
+                    type="button"
+                    onClick={() => setInspectWord(e.word)}
                     className={cn(
-                      'inline-flex items-center gap-1 rounded-lg border-[1.5px] px-2 py-1 text-xs font-extrabold uppercase',
-                      solvedAny ? 'border-ink bg-kelly/20 text-ink' : 'border-dashed border-ink/35 bg-paper text-ink-soft'
+                      'inline-flex items-center gap-1 rounded-lg border-[1.5px] px-2 py-1 text-xs font-extrabold uppercase transition-transform hover:-translate-y-px',
+                      solvedAny ? 'border-ink bg-kelly/20 text-ink hover:bg-kelly/30' : 'border-dashed border-ink/35 bg-paper text-ink-soft hover:border-ink hover:text-ink'
                     )}
                   >
                     {solvedAny && <Check className="h-3 w-3 text-kelly" strokeWidth={3} />}
                     {e.word}
-                  </span>
+                    <BookOpen className="h-2.5 w-2.5 opacity-55" />
+                  </button>
                 );
               })}
             </div>
@@ -1791,77 +2138,114 @@ function Results({
 
       {!isAsks && view.game !== 'crossword' && (
         <div className="space-y-4">
+          <div className="flex justify-center">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-card px-3 py-1 text-[0.7rem] font-bold text-ink-soft">
+              <BookOpen className="h-3 w-3 text-cobalt" />
+              Tap any word for definition &amp; etymology
+            </span>
+          </div>
           <WordColumns
             left={{ name: view.style === 'coop' ? 'You' : nameOf(left), words: mine }}
             right={right ? { name: nameOf(right), words: theirs } : null}
             pointsFor={(w) => wordPoints(w.length)}
+            onInspect={setInspectWord}
           />
           {missed.length > 0 && (
-            <div>
-              <p className="font-display text-lg font-bold">Nobody found</p>
-              <p className="mt-1.5 flex flex-wrap gap-1.5">
-                {missed.map((w) => (
-                  <span key={w} className="rounded border border-dashed border-ink/40 px-1.5 py-0.5 text-[0.8rem] font-bold uppercase text-ink-soft">
-                    {w}
+            <div className="space-y-3 rounded-2xl border-2 border-ink bg-card/95 p-3.5 shadow-print-sm backdrop-blur-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="font-display text-lg font-black">Nobody found</p>
+                {board.kind === 'trail' && activePreviewWord && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-ink/25 bg-paper px-2 py-0.5 text-[0.65rem] font-extrabold text-ink-soft">
+                    <Route className="h-3 w-3 text-kelly" /> Tap any word to see its path
                   </span>
-                ))}
-              </p>
+                )}
+              </div>
+
+              {board.kind === 'trail' && activePreviewWord && (
+                <div className="flex flex-col items-center gap-2.5 rounded-xl border-2 border-ink/20 bg-paper p-3">
+                  <div className="flex w-full items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const i = missed.indexOf(activePreviewWord);
+                        setPreviewMissed(missed[(i - 1 + missed.length) % missed.length]);
+                      }}
+                      aria-label="Previous missed word"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border-[1.5px] border-ink bg-card text-ink hover:bg-sun hover:text-on-sun"
+                    >
+                      <ChevronLeft className="h-4 w-4" />
+                    </button>
+                    <div className="flex min-w-0 flex-1 flex-col items-center">
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-display text-lg font-black uppercase tracking-wide text-ink">
+                          {activePreviewWord}
+                        </span>
+                        <span className="numeral rounded-full border border-ink/30 bg-sun/40 px-1.5 py-0.5 text-[0.65rem] font-black text-ink">
+                          +{wordPoints(activePreviewWord.length)}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setInspectWord(activePreviewWord)}
+                        className="mt-0.5 inline-flex items-center gap-1 text-[0.65rem] font-extrabold text-cobalt underline underline-offset-2"
+                      >
+                        <BookOpen className="h-2.5 w-2.5" /> Meaning &amp; etymology
+                      </button>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const i = missed.indexOf(activePreviewWord);
+                        setPreviewMissed(missed[(i + 1) % missed.length]);
+                      }}
+                      aria-label="Next missed word"
+                      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border-[1.5px] border-ink bg-card text-ink hover:bg-sun hover:text-on-sun"
+                    >
+                      <ChevronRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <TrailPathPreview grid={board.grid} word={activePreviewWord} />
+                </div>
+              )}
+
+              <div className="flex flex-wrap gap-1.5">
+                {missed.map((w) => {
+                  const isActive = board.kind === 'trail' && activePreviewWord === w;
+                  return (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => {
+                        if (board.kind === 'trail') setPreviewMissed(w);
+                        else setInspectWord(w);
+                      }}
+                      className={cn(
+                        'inline-flex items-center gap-1 rounded-lg border-[1.5px] px-2 py-0.5 text-[0.8rem] font-extrabold uppercase transition-colors',
+                        isActive
+                          ? 'border-ink bg-sun text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                          : 'border-dashed border-ink/40 bg-paper text-ink-soft hover:border-ink hover:bg-sun/25 hover:text-ink'
+                      )}
+                    >
+                      {board.kind === 'trail' && isActive && <Route className="h-3 w-3" />}
+                      {w}
+                    </button>
+                  );
+                })}
+              </div>
             </div>
           )}
         </div>
       )}
 
-      {!spectator && (
-        <div className="space-y-2 pt-2">
-          {needWord && isOpen && (
-            <input
-              value={rematchWord}
-              onChange={(e) => setRematchWord(e.target.value.slice(0, 40))}
-              placeholder="Something for them to find next time"
-              aria-label="Something for your opponent to find"
-              className="h-12 w-full rounded-md border-2 border-ink bg-card px-3 text-lg font-semibold"
-            />
-          )}
-          {needWord && !isOpen && (
-            <input
-              value={rematchWord}
-              onChange={(e) =>
-                setRematchWord(
-                  e.target.value
-                    .toLowerCase()
-                    .replace(/[^a-z]/g, '')
-                    .slice(0, 5),
-                )
-              }
-              placeholder="Word for them next time"
-              aria-label="Five-letter word for your opponent"
-              className="h-12 w-full rounded-md border-2 border-ink bg-card px-3 font-display text-lg font-bold uppercase tracking-widest"
-            />
-          )}
-          {view.rematchId ? (
-            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Open the rematch
-            </button>
-          ) : (
-            <button
-              type="button"
-              disabled={busy || (needWord && !wordOk)}
-              onClick={() => void rematch()}
-              className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]"
-            >
-              <RotateCcw className="h-4 w-4" />{' '}
-              {view.game === 'crossword' && (view.style === 'solo' || view.style === 'bot')
-                ? 'Next puzzle'
-                : view.style === 'solo' || view.style === 'bot'
-                  ? 'Play again'
-                  : 'Rematch'}
-            </button>
-          )}
-          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
-            Front page
-          </button>
-        </div>
-      )}
+      <WordInspectorModal
+        word={inspectWord}
+        words={allInspectWords}
+        trailGrid={board.kind === 'trail' ? board.grid : undefined}
+        onSelectWord={setInspectWord}
+        onClose={() => setInspectWord(null)}
+      />
+
+
       <p className="text-center text-xs text-ink-soft">{def.name}</p>
     </section>
   );
@@ -1884,10 +2268,12 @@ function WordColumns({
   left,
   right,
   pointsFor = (w) => wordPoints(w.length),
+  onInspect,
 }: {
   left: { name: string; words: string[] };
   right: { name: string; words: string[] } | null;
   pointsFor?: (w: string) => number;
+  onInspect?: (w: string) => void;
 }) {
   const both = new Set(left.words.filter((w) => right?.words.includes(w)));
   const col = (c: { name: string; words: string[] }) => (
@@ -1897,9 +2283,23 @@ function WordColumns({
         {[...c.words]
           .sort((a, b) => b.length - a.length || a.localeCompare(b))
           .map((w) => (
-            <li key={w} className="flex items-baseline justify-between gap-2 text-sm">
-              <span className={cn('font-bold uppercase', both.has(w) && 'text-ink-soft line-through decoration-ink/30')}>{w}</span>
-              <span className="numeral text-xs text-ink-soft">{pointsFor(w)}</span>
+            <li key={w} className="flex items-center justify-between gap-1 text-sm">
+              {onInspect ? (
+                <button
+                  type="button"
+                  onClick={() => onInspect(w)}
+                  className={cn(
+                    'inline-flex min-w-0 items-center gap-1 rounded px-1 py-0.5 text-left font-bold uppercase transition-colors hover:bg-sun/30',
+                    both.has(w) && 'text-ink-soft line-through decoration-ink/30'
+                  )}
+                >
+                  <span className="truncate">{w}</span>
+                  <BookOpen className="h-2.5 w-2.5 shrink-0 opacity-45" />
+                </button>
+              ) : (
+                <span className={cn('font-bold uppercase', both.has(w) && 'text-ink-soft line-through decoration-ink/30')}>{w}</span>
+              )}
+              <span className="numeral shrink-0 text-xs text-ink-soft">{pointsFor(w)}</span>
             </li>
           ))}
       </ul>

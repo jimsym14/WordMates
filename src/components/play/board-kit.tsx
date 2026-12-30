@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
 import { useSound } from '@/components/sound-provider';
 import { wordPoints } from '@/lib/play/modes';
@@ -103,22 +103,23 @@ export function useVerdict() {
 }
 
 export function VerdictChip({ chip }: { chip: Chip[] }) {
+  const reduced = useReducedMotion();
   const latest = chip[0] ?? null;
   return (
     <div className="relative flex min-h-[3.1rem] w-full items-center justify-center overflow-visible py-1" aria-live="polite">
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="popLayout">
         {latest && (
           <motion.div
             key={latest.id}
-            initial={{ scale: 0.82, opacity: 0, y: 6 }}
+            initial={reduced ? false : { scale: 0.88, opacity: 0, y: 4 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.9, opacity: 0, y: -4 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 28 }}
-            className="flex flex-wrap items-center justify-center gap-1.5"
+            exit={{ opacity: 0, transition: { duration: 0 } }}
+            transition={reduced ? { duration: 0 } : { type: 'spring', stiffness: 520, damping: 28 }}
+            className="flex max-w-full items-center justify-center gap-1.5 px-1"
           >
             <span
               className={cn(
-                'inline-flex items-center whitespace-nowrap rounded-xl border-2 border-ink px-3.5 py-1 font-display text-base font-black leading-tight shadow-print-sm',
+                'inline-flex min-w-0 items-center rounded-xl border-2 border-ink px-2.5 py-1 text-center font-display text-[clamp(.8rem,3.8vw,1rem)] [overflow-wrap:anywhere] font-black leading-tight shadow-print-sm',
                 latest.tone === 'good'
                   ? 'bg-kelly text-on-kelly'
                   : latest.tone === 'repeat'
@@ -129,7 +130,7 @@ export function VerdictChip({ chip }: { chip: Chip[] }) {
               {latest.text}
             </span>
             {latest.combo && latest.combo >= 2 && (
-              <span className="numeral inline-flex items-center rounded-xl border-2 border-ink bg-sun px-2.5 py-1 font-display text-sm font-black leading-tight text-on-sun shadow-print-sm">
+              <span className="numeral inline-flex shrink-0 items-center rounded-xl border-2 border-ink bg-sun px-2.5 py-1 font-display text-sm font-black leading-tight text-on-sun shadow-print-sm">
                 Combo ×{latest.combo}
               </span>
             )}

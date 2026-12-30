@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { Bot, Crown, Home, Info, LayoutGrid, LogOut, RotateCcw, Swords, User } from 'lucide-react';
+import { BookOpen, Bot, Crown, Info, LayoutGrid, LogOut, Swords, User } from 'lucide-react';
 
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
@@ -30,12 +29,16 @@ import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { RivalStartedBanner } from './invite-friend-button';
+import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
+import { ResultActions } from '@/components/play/result-actions';
+import { ResultStamp } from './result-stamp';
+import { WordInspectorModal } from './word-inspector-modal';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import type { PlayView } from './use-play';
 
 type ConnectionsView = PlayView & { connections: ConnectionsClientState };
-type LiveConnectionsState = { solved: number; mistakes: number; score: number; done: boolean };
+type LiveConnectionsState = { solved: number; mistakes: number; score: number; solvedTiers?: number[]; done: boolean };
 
 function useConnectionsLive(playId: string, other: string | null) {
   const { rtdb } = useFirebase();
@@ -104,7 +107,7 @@ export function ConnectionsPlayRoom({
   } else if (view.finishedAt[me]) {
     body = <ConnectionsWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
   } else if (!started) {
-    body = <ConnectionsReady view={view} other={other} act={act} onLeave={onLeave} />;
+    body = <ConnectionsReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
     body = (
       <ConnectionsRunning
@@ -195,11 +198,13 @@ function JoinConnectionsCard({
 
 function ConnectionsReady({
   view,
+  me,
   other,
   act,
   onLeave,
 }: {
   view: ConnectionsView;
+  me: string;
   other: string | null;
   act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
@@ -227,7 +232,10 @@ function ConnectionsReady({
         <LobbyInviteBar
           code={view.id}
           url={url}
-          isPrivate={Boolean(view.invitee)}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Headlines', url }}
         />
       )}
@@ -237,6 +245,9 @@ function ConnectionsReady({
           rivalStarted={Boolean(view.startedAt[other])}
           rivalFinished={Boolean(view.finishedAt[other])}
         />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
       )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="connections" kind="pvp" />}
       <div className="sheet board-paper overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
@@ -334,9 +345,10 @@ function ConnectionsRunning({
       solved: myRun?.solvedTiers.length ?? 0,
       mistakes: myRun?.mistakes ?? 0,
       score: myRun?.score ?? 0,
+      solvedTiers: myRun?.solvedTiers ?? [],
       done: Boolean(myRun?.finishedAt || finalOverlay),
     });
-  }, [view.style, publish, myRun?.solvedTiers.length, myRun?.mistakes, myRun?.score, myRun?.finishedAt, finalOverlay]);
+  }, [view.style, publish, myRun?.solvedTiers, myRun?.mistakes, myRun?.score, myRun?.finishedAt, finalOverlay]);
 
   // Bot live ticker.
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -464,6 +476,7 @@ function ConnectionsRunning({
 
 function ConnectionsWaiting({
   view,
+  me,
   other,
   live,
   onLeave,
@@ -484,6 +497,15 @@ function ConnectionsWaiting({
       <p className="text-sm font-bold text-ink-soft">
         {myRun?.solvedTiers.length ?? 0}/4 groups · {myRun?.mistakes ?? 0}/{CONNECTIONS_MAX_MISTAKES} mistakes
       </p>
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateCard
+          playId={view.id}
+          otherUid={other}
+          otherName={view.names[other] ?? 'Rival'}
+          mode="connections"
+          myScore={myRun?.score ?? 0}
+        />
+      )}
       <p className="text-sm font-semibold text-ink-soft">
         {other
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.solved ?? view.connections.rivalProgress?.solved ?? 0}/4 groups). Safe to leave — we’ll notify you!`
@@ -509,7 +531,6 @@ function ConnectionsResults({
   me: string;
   spectator?: boolean;
 }) {
-  const router = useRouter();
   const fx = useFx();
   const { claim } = useRewards();
   const r = view.result;
@@ -528,7 +549,7 @@ function ConnectionsResults({
     if (outcome) {
       void fx
         .fire({
-          kind: 'game',
+          kind: 'game', recapKey: JSON.stringify([me, view.id]),
           outcome,
           mode: view.style === 'bot' ? 'solo' : 'pvp',
           title: outcome === 'win' ? 'You win!' : outcome === 'loss' ? `${nameOf(right)} wins` : 'Dead heat',
@@ -541,25 +562,24 @@ function ConnectionsResults({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
 
-  const [busy, setBusy] = useState(false);
-  const rematch = async () => {
-    setBusy(true);
-    try {
-      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch' });
-      if (v?.id) router.push(`/play/${v.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
+  const [inspectWord, setInspectWord] = useState<string | null>(null);
+  const allWords = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          [...view.connections.solvedGroups]
+            .sort((a, b) => a.tier - b.tier)
+            .flatMap((g) => g.words.filter((w) => /^[a-z-]{2,}$/i.test(w)))
+        )
+      ),
+    [view.connections.solvedGroups]
+  );
+
 
   return (
-    <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
+    <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-5 pb-10">
       <div className="text-center">
-        {outcome && (
-          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
-            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Dead heat'}
-          </span>
-        )}
+        {outcome && <ResultStamp outcome={outcome} />}
         {view.style === 'solo' && <p className="kicker">{view.connections.puzzleTitle}</p>}
       </div>
 
@@ -570,7 +590,7 @@ function ConnectionsResults({
             <div className="min-w-0 animate-press-in" style={{ '--d': `${idx * 100}ms` } as CSSProperties}>
               {p !== 'bot' && <ProfileFrame uid={p} name={nameOf(p)} size={56} tone={idx ? 'cobalt' : 'pink'} className="mb-1.5" />}
               <p className="truncate font-display text-base font-bold">{p === 'bot' ? 'Bot' : <PlayerName uid={p} name={nameOf(p)} />}</p>
-              <p className="numeral flex items-center justify-center gap-1 text-4xl font-black">
+              <p className="numeral flex items-center justify-center gap-1 text-[clamp(1.6rem,8vw,2.25rem)] font-black">
                 {r?.winner === p && <Crown className="h-5 w-5 fill-sun text-ink" />}
                 {scoreOf(p).toLocaleString()}
               </p>
@@ -579,34 +599,59 @@ function ConnectionsResults({
         ))}
       </div>
 
+      {!spectator && (
+        <div className="space-y-2">
+          <ResultActions
+            id={view.id}
+            rematchId={view.rematchId}
+            label={view.style === 'pvp' ? 'Rematch' : 'New edition'}
+            tone="bg-cobalt text-on-cobalt"
+          />
+        </div>
+      )}
+
       <GamePanel className="space-y-2 p-4">
-        <p className="kicker mb-1 text-xs">Full solution · {view.connections.puzzleTitle}</p>
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <p className="kicker text-xs">Full solution · {view.connections.puzzleTitle}</p>
+          <span className="inline-flex items-center gap-1 text-[0.65rem] font-bold text-ink-soft">
+            <BookOpen className="h-3 w-3" /> Tap word to inspect
+          </span>
+        </div>
         {[...view.connections.solvedGroups]
           .sort((a, b) => a.tier - b.tier)
           .map((g) => (
             <div key={g.tier} className={cn(`game-band-${g.tier}`, 'rounded-xl border-2 px-3 py-2 text-center')}>
               <p className="font-display text-sm font-black uppercase">{g.title}</p>
-              <p className="mt-0.5 text-[0.7rem] font-extrabold uppercase opacity-90">{g.words.join(' · ')}</p>
+              <div className="mt-1 flex flex-wrap justify-center gap-1">
+                {g.words.map((w) =>
+                  /^[a-z-]{2,}$/i.test(w) ? (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => setInspectWord(w)}
+                      className="rounded-md bg-black/15 px-1.5 py-0.5 text-[0.68rem] font-extrabold uppercase underline decoration-current/40 underline-offset-2 transition-colors hover:bg-black/25"
+                    >
+                      {w}
+                    </button>
+                  ) : (
+                    <span key={w} className="rounded-md bg-black/10 px-1.5 py-0.5 text-[0.68rem] font-extrabold uppercase">
+                      {w}
+                    </span>
+                  )
+                )}
+              </div>
             </div>
           ))}
       </GamePanel>
 
-      {!spectator && (
-        <div className="space-y-2">
-          {view.rematchId ? (
-            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-cobalt text-on-cobalt [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Open rematch
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void rematch()} className="btn-press h-12 w-full bg-cobalt text-on-cobalt [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> {view.style === 'pvp' ? 'Rematch' : 'Play new edition'}
-            </button>
-          )}
-          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
-            <Home className="h-4 w-4" /> Front page
-          </button>
-        </div>
-      )}
+      <WordInspectorModal
+        word={inspectWord}
+        words={allWords}
+        onSelectWord={setInspectWord}
+        onClose={() => setInspectWord(null)}
+      />
+
+
     </section>
   );
 }

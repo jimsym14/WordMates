@@ -9,8 +9,8 @@
  */
 
 export type WordGameId = 'rack' | 'trail' | 'splice' | 'asks' | 'crossword';
-/** Everything a play document can hold: the word games, Speed against a friend, Imposter, Redacted, Flag Dash, Borderline, Pop Press, Hot Type, Headlines, Dial In, and Press Desk. */
-export type PlayGameId = WordGameId | 'speed' | 'imposter' | 'taboo' | 'flags' | 'outline' | 'quiz' | 'bomb' | 'connections' | 'wavelength' | 'spymaster';
+/** Everything a play document can hold: word games, Speed, Imposter, Redacted, Flag Dash, Borderline, Pop Press, Hot Type, Headlines, Dial In, Press Desk, Atlas Spin, Rootline, and Foreign Press. */
+export type PlayGameId = WordGameId | 'speed' | 'imposter' | 'taboo' | 'flags' | 'outline' | 'quiz' | 'bomb' | 'connections' | 'wavelength' | 'spymaster' | 'atlas' | 'etymology' | 'language' | 'wordsearch';
 export type PlayStyle = 'solo' | 'bot' | 'pvp' | 'coop' | 'party';
 export type BotLevel = 'easy' | 'steady' | 'sharp';
 
@@ -83,7 +83,7 @@ export const WORD_GAME_BY_ID = new Map<string, WordGameDef>(WORD_GAMES.map((g) =
 
 /** Display name for any play game id ('speed', 'imposter', 'taboo', 'flags', 'outline', 'quiz', 'bomb', 'connections', 'wavelength', and 'spymaster' included). */
 export const playGameName = (id: string) =>
-  id === 'speed' ? 'Speed' : id === 'imposter' ? 'Imposter' : id === 'taboo' ? 'Redacted' : id === 'flags' ? 'Flag Dash' : id === 'outline' ? 'Borderline' : id === 'quiz' ? 'Pop Press' : id === 'bomb' ? 'Hot Type' : id === 'connections' ? 'Headlines' : id === 'wavelength' ? 'Dial In' : id === 'spymaster' ? 'Press Desk' : (WORD_GAME_BY_ID.get(id)?.name ?? id);
+  id === 'speed' ? 'Speed' : id === 'imposter' ? 'Imposter' : id === 'taboo' ? 'Redacted' : id === 'flags' ? 'Flag Dash' : id === 'outline' ? 'Borderline' : id === 'quiz' ? 'Pop Press' : id === 'bomb' ? 'Hot Type' : id === 'connections' ? 'Headlines' : id === 'wavelength' ? 'Dial In' : id === 'spymaster' ? 'Press Desk' : id === 'atlas' ? 'Atlas Spin' : id === 'etymology' ? 'Rootline' : id === 'language' ? 'Foreign Press' : id === 'wordsearch' ? 'Word Search' : (WORD_GAME_BY_ID.get(id)?.name ?? id);
 
 export const isWordGameId = (v: unknown): v is WordGameId => typeof v === 'string' && WORD_GAME_BY_ID.has(v as WordGameId);
 

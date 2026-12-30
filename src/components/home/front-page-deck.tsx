@@ -175,9 +175,9 @@ export function FrontPageDeck({
 
   const lead = today
     ? today.result === 'won'
-      ? { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See results' }
+      ? { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See today’s recap' }
       : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'See the answer' }
-    : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'Play' };
+    : { kicker: `No. ${edition}`, headline: 'The Daily Word', cta: 'Play today’s word' };
 
   const eventPaperClass = activeEventEntry ? `paper-swatch-${activeEventEntry.event.id}` : null;
   const eventStyle = activeEventEntry
@@ -393,13 +393,24 @@ export function FrontPageDeck({
           <button
             type="button"
             onClick={onOpenDaily}
-            className="btn-press group relative mt-3.5 h-12 w-full bg-pink px-5 text-on-pink [--press:4px] short:mt-2.5 short:h-11"
+            className={cn(
+              'btn-press group relative mt-3.5 h-12 w-full px-5 [--press:4px] short:mt-2.5 short:h-11',
+              today ? 'border-2 border-ink bg-card text-ink' : 'bg-pink text-on-pink'
+            )}
           >
+            {today && <Check className="h-4 w-4 shrink-0 stroke-[2.75]" aria-hidden />}
             {lead.cta}
-            <span className={cn(!today && 'idle-lean')}>
-              <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
-            </span>
+            {!today && (
+              <span className="idle-lean">
+                <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
+              </span>
+            )}
           </button>
+          {today && (
+            <p className="relative mt-2 text-center text-[0.7rem] font-semibold text-ink-soft">
+              Done for today · next edition at midnight
+            </p>
+          )}
         </div>
       ) : (
         <LiveEventCard

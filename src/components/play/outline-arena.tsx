@@ -1,22 +1,26 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Check, Flag, Globe2, Lightbulb, Search, X } from 'lucide-react';
+import { ArrowRight, Check, FastForward, Globe2, Lightbulb, MapPin, Search, X } from 'lucide-react';
 
 import { useSound } from '@/components/sound-provider';
-import { useVisualViewport } from '@/hooks/use-visual-viewport';
 import { searchCountries, type CountryEntry } from '@/lib/play/geo';
 import {
   COUNTRY_OUTLINES,
   OUTLINE_MAX_TRIES,
+  outlineDisplayCapital,
+  outlineLetterPattern,
+  outlineNeighborHint,
   type OutlineGuess,
 } from '@/lib/play/outline';
-import { cn, NO_AUTOFILL } from '@/lib/utils';
+import { cn } from '@/lib/utils';
 
 /**
  * Reusable Borderline cartographic arena:
- * - Natural Earth SVG silhouette inside a Riso atlas plate
- * - 3 progressive hints: Region (-60), Capital (-80), Flag (-100)
+ * - Natural Earth 10m SVG silhouette inside a Riso atlas plate
+ * - Default free Wordle-style letter-count & space blanks underneath the silhouette
+ * - Exact 3-step hint ladder: Region (−60), Capital (−80), One Neighbor (−100)
+ * - Clean inline-confirmed Skip button (0 pts, reveals country + flag + fact)
  * - Autocomplete country search filtering out already-guessed countries
  * - 6-slot radar history table with distance (km), compass arrow, and proximity bar
  */
@@ -29,10 +33,12 @@ export function OutlineArena({
   score,
   done,
   solved,
+  skipped = false,
   pointsEarned,
   busy = false,
   onGuess,
   onUnlockHint,
+  onSkip,
   onNext,
   nextLabel = 'Next country',
   topSlot,
@@ -46,10 +52,12 @@ export function OutlineArena({
   score: number;
   done: boolean;
   solved: boolean;
+  skipped?: boolean;
   pointsEarned: number;
   busy?: boolean;
   onGuess: (guess: string) => void;
   onUnlockHint: () => void;
+  onSkip?: () => void;
   onNext?: () => void;
   nextLabel?: string;
   topSlot?: React.ReactNode;
@@ -57,15 +65,18 @@ export function OutlineArena({
   fit?: boolean;
 }) {
   const { playSound, triggerHaptic } = useSound();
-  const { keyboardOpen } = useVisualViewport();
   const [query, setQuery] = useState('');
   const [highlightIdx, setHighlightIdx] = useState(0);
+  const [confirmSkip, setConfirmSkip] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const compactKb = fit && keyboardOpen;
 
   useEffect(() => {
-    setQuery('');
-    setHighlightIdx(0);
+    const raf = window.requestAnimationFrame(() => {
+      setQuery('');
+      setHighlightIdx(0);
+      setConfirmSkip(false);
+    });
+    return () => window.cancelAnimationFrame(raf);
   }, [country.code, roundIndex, guesses.length]);
 
   const guessedCodes = useMemo(() => new Set(guesses.map((g) => g.code).filter(Boolean) as string[]), [guesses]);
@@ -74,13 +85,12 @@ export function OutlineArena({
     [query, guessedCodes]
   );
 
-  useEffect(() => {
-    setHighlightIdx(0);
-  }, [suggestions.length]);
+  const clampedHighlight = suggestions.length > 0 ? Math.min(highlightIdx, suggestions.length - 1) : 0;
 
   const submit = (raw: string) => {
     const clean = raw.trim();
     if (!clean || busy || done) return;
+    setConfirmSkip(false);
     playSound('click_pallo');
     onGuess(clean);
   };
@@ -101,8 +111,11 @@ export function OutlineArena({
   };
 
   const path = COUNTRY_OUTLINES[country.code] ?? '';
+  const pattern = useMemo(() => outlineLetterPattern(country.name), [country.name]);
+  const displayCapital = outlineDisplayCapital(country);
+  const neighborHint = useMemo(() => outlineNeighborHint(country), [country]);
   const hintCost = hintsUsed === 0 ? 60 : hintsUsed === 1 ? 80 : 100;
-  const hintLabel = hintsUsed === 0 ? 'Region' : hintsUsed === 1 ? 'Capital' : 'Flag';
+  const hintLabel = hintsUsed === 0 ? 'Region' : hintsUsed === 1 ? 'Capital' : 'Neighbor';
 
   return (
     <div className={cn('mx-auto flex w-full max-w-md flex-col', fit ? 'min-h-0 flex-1 gap-2' : 'gap-3.5 pb-6')}>
@@ -122,8 +135,8 @@ export function OutlineArena({
       </div>
 
       {/* Riso Cartographer Atlas Plate */}
-      <div className={cn('sheet board-paper game-stage flex flex-col overflow-hidden rounded-2xl border-2 border-ink bg-card !p-0 shadow-print', fit && (compactKb ? 'min-h-[5.25rem] flex-1' : 'min-h-[6.5rem] flex-1'))}>
-        <div className={cn('relative flex flex-col bg-paper', fit ? (compactKb ? 'min-h-0 flex-1 p-1.5' : 'min-h-0 flex-1 p-2') : 'p-3')}>
+      <div className={cn('sheet board-paper game-stage flex flex-col overflow-hidden rounded-2xl border-2 border-ink bg-card !p-0 shadow-print', fit && 'min-h-[8rem] flex-1')}>
+        <div className={cn('relative flex flex-col bg-paper', fit ? 'min-h-0 flex-1 p-2' : 'p-3')}>
           <svg
             viewBox="0 0 240 200"
             className={cn('mx-auto w-full max-w-[20rem]', fit ? 'min-h-0 flex-1' : 'h-44 sm:h-48')}
@@ -142,41 +155,71 @@ export function OutlineArena({
               d={path}
               className={cn(
                 'animate-press-in stroke-ink transition-colors duration-300',
-                done ? (solved ? 'fill-kelly' : 'fill-tomato') : 'fill-ink'
+                done ? (solved ? 'fill-kelly' : skipped ? 'fill-ink-soft' : 'fill-tomato') : 'fill-ink'
               )}
               strokeWidth="1.5"
               strokeLinejoin="round"
             />
           </svg>
 
-          {/* Progressive hints revealed inside plate footer */}
+          {/* Default free Wordle-style letter count & word spaces clue */}
+          <div
+            className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-x-2.5 gap-y-1 px-1"
+            aria-label={`Letter pattern: ${pattern.words.join(' then ')} letters`}
+          >
+            {pattern.rawWords.map((word, wIdx) => {
+              const letters = word.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, '').split('');
+              if (!letters.length) return null;
+              return (
+                <span key={`${word}-${wIdx}`} className="inline-flex items-center gap-[3px]">
+                  {letters.map((ch, lIdx) => (
+                    <span
+                      key={lIdx}
+                      className={cn(
+                        'inline-flex items-center justify-center rounded-[3px] font-display text-[0.72rem] font-black uppercase leading-none transition-colors',
+                        done
+                          ? solved
+                            ? 'h-5 w-[0.95rem] border border-ink bg-kelly text-on-kelly'
+                            : skipped
+                              ? 'h-5 w-[0.95rem] border border-ink/50 bg-paper-sunk text-ink'
+                              : 'h-5 w-[0.95rem] border border-ink bg-tomato text-on-tomato'
+                          : 'h-4 w-3.5 border-b-[2.5px] border-ink/85 bg-transparent'
+                      )}
+                    >
+                      {done ? ch : ''}
+                    </span>
+                  ))}
+                </span>
+              );
+            })}
+            {!done && (
+              <span className="numeral rounded-full border border-ink/25 bg-card px-1.5 py-0.5 text-[0.62rem] font-black text-ink-soft">
+                {pattern.words.join(' · ')}
+              </span>
+            )}
+          </div>
+
+          {/* Progressive hints revealed inside plate footer: 1=Region, 2=Capital, 3=One Neighbor */}
           {(hintsUsed > 0 || done) && (
             <div className="mt-1.5 flex shrink-0 flex-wrap items-center justify-center gap-1.5">
-              <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink/25 bg-card px-2.5 py-0.5 text-[0.7rem] font-extrabold text-ink">
+              <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink/25 bg-card px-2.5 py-0.5 text-[0.68rem] font-extrabold text-ink">
                 <Globe2 className="h-3 w-3 text-kelly" /> {country.region}
               </span>
               {(hintsUsed >= 2 || done) && (
-                <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink/25 bg-card px-2.5 py-0.5 text-[0.7rem] font-extrabold text-ink">
-                  Capital: {country.capital}
+                <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink/25 bg-card px-2.5 py-0.5 text-[0.68rem] font-extrabold text-ink">
+                  Capital: {displayCapital}
                 </span>
               )}
               {(hintsUsed >= 3 || done) && (
-                <span className="inline-flex items-center gap-1 overflow-hidden rounded-full border-[1.5px] border-ink/25 bg-card px-2 py-0.5 text-[0.7rem] font-extrabold text-ink">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/flags/${country.code.toLowerCase()}.svg`}
-                    alt=""
-                    draggable={false}
-                    className="h-3 w-4.5 rounded-[1px] border border-ink/20 object-cover"
-                  />
-                  {done ? country.code : 'Flag clue'}
+                <span className="inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink/25 bg-card px-2.5 py-0.5 text-[0.68rem] font-extrabold text-ink">
+                  <MapPin className="h-3 w-3 text-cobalt" /> {neighborHint}
                 </span>
               )}
             </div>
           )}
         </div>
 
-        {/* Hint CTA or Reveal Banner */}
+        {/* Hint + Skip Controls or Reveal Banner */}
         <div className={cn('shrink-0 border-t-2 border-ink bg-card', fit ? 'px-3 py-2' : 'p-3')}>
           {done ? (
             <div className="flex items-center gap-3">
@@ -185,7 +228,6 @@ export function OutlineArena({
                 <img
                   src={`/flags/${country.code.toLowerCase()}.svg`}
                   alt={country.name}
-                  draggable={false}
                   className="h-full w-full object-cover"
                 />
               </div>
@@ -194,6 +236,10 @@ export function OutlineArena({
                   {solved ? (
                     <span className="inline-flex shrink-0 items-center gap-1 text-kelly">
                       <Check className="h-4 w-4" strokeWidth={3} /> +{pointsEarned}
+                    </span>
+                  ) : skipped ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-ink-soft">
+                      <FastForward className="h-4 w-4" /> Skipped
                     </span>
                   ) : (
                     <span className="inline-flex shrink-0 items-center gap-1 text-tomato">
@@ -216,22 +262,51 @@ export function OutlineArena({
               )}
             </div>
           ) : (
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-ink-soft">
-                {OUTLINE_MAX_TRIES - guesses.length} {OUTLINE_MAX_TRIES - guesses.length === 1 ? 'guess' : 'guesses'} left
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-ink-soft">
+                  {OUTLINE_MAX_TRIES - guesses.length} left
+                </span>
+                {onSkip && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      if (!confirmSkip) {
+                        playSound('pop_tap');
+                        setConfirmSkip(true);
+                        return;
+                      }
+                      playSound('cancel');
+                      setConfirmSkip(false);
+                      onSkip();
+                    }}
+                    className={cn(
+                      'inline-flex h-8 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-xs font-extrabold transition-colors disabled:opacity-40',
+                      confirmSkip
+                        ? 'border-ink bg-tomato text-on-tomato'
+                        : 'border-ink/30 bg-paper text-ink-soft hover:border-ink hover:text-ink'
+                    )}
+                  >
+                    <FastForward className="h-3.5 w-3.5" />
+                    {confirmSkip ? 'Skip? (0 pts)' : 'Skip'}
+                  </button>
+                )}
+              </div>
+
               {hintsUsed < 3 ? (
                 <button
                   type="button"
                   disabled={busy}
                   onClick={() => {
+                    setConfirmSkip(false);
                     playSound('pop_tap');
                     triggerHaptic('light');
                     onUnlockHint();
                   }}
                   className="inline-flex h-8 items-center gap-1 rounded-full border-[1.5px] border-ink bg-sun/25 px-3 text-xs font-extrabold text-ink transition-colors hover:bg-sun hover:text-on-sun disabled:opacity-40"
                 >
-                  {hintsUsed === 2 ? <Flag className="h-3.5 w-3.5" /> : <Lightbulb className="h-3.5 w-3.5" />}
+                  <Lightbulb className="h-3.5 w-3.5" />
                   Hint: {hintLabel} (−{hintCost})
                 </button>
               ) : (
@@ -244,28 +319,7 @@ export function OutlineArena({
 
       {/* Autocomplete Search Input */}
       {!done && (
-        <div className={cn('relative shrink-0', compactKb && 'space-y-1.5')}>
-          {compactKb && suggestions.length > 0 && (
-            <div className="scrollbar-none flex gap-1.5 overflow-x-auto pb-0.5" aria-label="Country suggestions">
-              {suggestions.map((c, idx) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  onPointerDown={(e) => {
-                    e.preventDefault();
-                    submit(c.name);
-                  }}
-                  className={cn(
-                    'inline-flex h-8 shrink-0 items-center gap-1 rounded-full border-2 border-ink px-3 text-xs font-extrabold shadow-print-sm transition-colors',
-                    idx === highlightIdx ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'
-                  )}
-                >
-                  <span>{c.name}</span>
-                </button>
-              ))}
-            </div>
-          )}
-
+        <div className="relative shrink-0">
           <div className="flex gap-2">
             <div className="relative min-w-0 flex-1">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-soft" />
@@ -273,28 +327,28 @@ export function OutlineArena({
                 ref={inputRef}
                 value={query}
                 disabled={busy}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  if (confirmSkip) setConfirmSkip(false);
+                }}
                 onKeyDown={handleKeyDown}
                 placeholder="Type a country name…"
-                name="wm-country-guess"
-                inputMode="search"
-                enterKeyHint="go"
-                {...NO_AUTOFILL}
                 className={cn('w-full rounded-xl border-2 border-ink bg-card pl-9 pr-3 text-base font-bold outline-none placeholder:font-normal placeholder:text-ink-soft focus-visible:border-kelly disabled:opacity-60', fit ? 'h-11' : 'h-12')}
+                autoComplete="off"
                 aria-label="Guess country outline"
               />
             </div>
             <button
               type="button"
               disabled={busy || !query.trim()}
-              onClick={() => submit(suggestions[highlightIdx]?.name ?? query.trim())}
+              onClick={() => submit(suggestions[clampedHighlight]?.name ?? query.trim())}
               className={cn('btn-press shrink-0 bg-kelly px-4 text-sm text-on-kelly [--press:3px]', fit ? 'h-11' : 'h-12')}
             >
               Guess
             </button>
           </div>
 
-          {!compactKb && suggestions.length > 0 && (
+          {suggestions.length > 0 && (
             <ul className="absolute inset-x-0 bottom-full z-30 mb-1.5 overflow-hidden rounded-xl border-2 border-ink bg-card shadow-print-sm">
               {suggestions.map((c, idx) => (
                 <li key={c.code}>
@@ -303,7 +357,7 @@ export function OutlineArena({
                     onClick={() => submit(c.name)}
                     className={cn(
                       'flex w-full items-center justify-between px-3.5 py-2 text-left text-sm font-bold transition-colors',
-                      idx === highlightIdx ? 'bg-kelly text-on-kelly' : 'text-ink hover:bg-ink/[0.06]'
+                      idx === clampedHighlight ? 'bg-kelly text-on-kelly' : 'text-ink hover:bg-ink/[0.06]'
                     )}
                   >
                     <span>{c.name}</span>
@@ -316,12 +370,10 @@ export function OutlineArena({
         </div>
       )}
 
-      {/* 6-slot Compass Radar History Table (shows only last 2 guesses while keyboard is open) */}
+      {/* 6-slot Compass Radar History Table */}
       <div className={cn('shrink-0', fit ? 'space-y-1' : 'space-y-1.5')} aria-label="Guess radar history">
-        {(compactKb
-          ? guesses.slice(-2).map((g, offset) => ({ g, i: Math.max(0, guesses.length - 2) + offset }))
-          : Array.from({ length: OUTLINE_MAX_TRIES }, (_, i) => ({ g: guesses[i], i }))
-        ).map(({ g, i }) => {
+        {Array.from({ length: OUTLINE_MAX_TRIES }, (_, i) => {
+          const g = guesses[i];
           if (!g) {
             return (
               <div

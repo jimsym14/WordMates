@@ -1,20 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import {
-  Clock,
-  Compass,
-  Dices,
-  Flame,
-  Handshake,
-  Heart,
-  Lock,
-  Sparkles,
-  Swords,
-  Trophy,
-  Vote,
-  Zap,
-} from 'lucide-react';
+import { BookOpen, Clock, Compass, Dices, Flame, Globe2, Handshake, Heart, Languages, Lock, Sparkles, Star, Swords, Trophy, Vote, Zap } from 'lucide-react';
 
 import type { HowToId } from '@/components/play/how-to';
 import { MiniTile, useLoop, type Accent } from '@/components/play/mode-primitives';
@@ -1357,16 +1344,23 @@ function VisOutlineShape() {
   return (
     <div className="flex items-center gap-4">
       <div className="grid h-24 w-28 place-items-center rounded-xl border-2 border-ink bg-card p-2 shadow-print-sm">
-        <svg viewBox="0 0 64 56" className={cn('h-16 w-20 stroke-ink transition-colors duration-300', solved ? 'fill-kelly' : 'fill-ink/25')} strokeWidth="2.2">
+        <svg viewBox="0 0 64 56" className={cn('h-14 w-20 stroke-ink transition-colors duration-300', solved ? 'fill-kelly' : 'fill-ink/25')} strokeWidth="2.2">
           <path d="M18 6 L34 9 L44 6 L54 16 L47 26 L53 38 L42 46 L34 50 L27 42 L15 44 L11 33 L18 25 L12 14 Z" />
         </svg>
+        <div className="flex gap-0.5 text-[0.58rem] font-black tracking-widest">
+          {(solved ? 'FRANCE' : '______').split('').map((c, i) => (
+            <span key={i} className="grid h-3.5 w-3.5 place-items-center rounded-[2px] border border-ink bg-paper">
+              {c}
+            </span>
+          ))}
+        </div>
       </div>
       <div className="space-y-1.5 text-left">
         <PillTag className={solved ? 'bg-kelly text-on-kelly' : 'bg-card text-ink'}>
-          {solved ? 'France ✓' : 'Mystery Border'}
+          {solved ? 'France ✓' : 'Free Letter Blanks'}
         </PillTag>
-        <p className="max-w-[8rem] text-[0.7rem] font-bold text-ink-soft">
-          Unlock Region, Capital, or Flag hints if stuck
+        <p className="max-w-[8.5rem] text-[0.7rem] font-bold text-ink-soft">
+          Hints unlock Region → Capital → One Neighbor
         </p>
       </div>
     </div>
@@ -1401,8 +1395,157 @@ function VisOutlineModes() {
     <div className="flex items-center gap-3 rounded-xl border-2 border-ink bg-card px-4 py-3 shadow-print-sm">
       <Compass className="h-8 w-8 shrink-0 text-kelly" />
       <div className="text-left">
-        <div className="font-display text-sm font-black">6 Guesses to Nail the Country</div>
-        <div className="text-xs font-semibold text-ink-soft">Daily Outline · Endless Atlas · 1v1 Duel</div>
+        <div className="font-display text-sm font-black">6 Guesses · Skip Anytime</div>
+        <div className="text-xs font-semibold text-ink-soft">Iconic, Standard &amp; Full · Daily, Endless, 1v1</div>
+      </div>
+    </div>
+  );
+}
+
+/* ── 20. ATLAS SPIN (BORDERLESS 2-COLOR GLOBE) ───────────────────────────── */
+
+function VisAtlasGlobe() {
+  const f = useLoop(4, 700);
+  const locked = f >= 2;
+  return (
+    <div className="flex items-center gap-4">
+      <div className="relative grid h-24 w-24 place-items-center rounded-full border-2 border-ink bg-cobalt/20 shadow-print-sm">
+        <Globe2 className={cn('h-16 w-16 transition-transform duration-500', locked ? 'text-kelly scale-105' : 'text-cobalt')} strokeWidth={1.6} />
+        <span className={cn('absolute right-5 top-6 grid h-6 w-6 place-items-center rounded-full border-2 border-ink text-[0.65rem] font-black', locked ? 'bg-sun text-on-sun' : 'bg-tomato text-on-tomato')}>
+          {locked ? '★' : '•'}
+        </span>
+      </div>
+      <div className="space-y-1.5 text-left">
+        <PillTag className={locked ? 'bg-kelly text-on-kelly' : 'bg-cobalt text-on-cobalt'}>
+          {locked ? 'Inside border! +1,000' : 'Zero border lines'}
+        </PillTag>
+        <p className="max-w-[8.5rem] text-[0.7rem] font-bold text-ink-soft">
+          Drag to spin, pinch to zoom, tap to drop your pin
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function VisAtlasCapitalBonus() {
+  return (
+    <div className="flex flex-col items-center gap-2">
+      <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-sun px-4 py-2 text-on-sun shadow-print-sm">
+        <Star className="h-5 w-5 fill-current" />
+        <span className="font-display text-sm font-black">+150 Capital Pin Bonus</span>
+      </div>
+      <span className="text-xs font-bold text-ink-soft">Land near the capital in Spot mode for extra points — fair, never OP!</span>
+    </div>
+  );
+}
+
+function VisAtlasModes() {
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-2">
+      <PillTag className="bg-cobalt text-on-cobalt px-2.5 py-1">Spot the Country</PillTag>
+      <PillTag className="bg-sun text-on-sun px-2.5 py-1">Capitals Mode</PillTag>
+      <PillTag className="bg-kelly text-on-kelly px-2.5 py-1">Shared-Globe 1v1</PillTag>
+    </div>
+  );
+}
+
+/* ── 21. ROOTLINE (ETYMOLOGY) ────────────────────────────────────────────── */
+
+function VisEtyAlchemy() {
+  const f = useLoop(4, 720);
+  const solved = f >= 2;
+  return (
+    <div className="flex flex-col items-center gap-2.5">
+      <div className="flex items-center gap-2">
+        <span className="rounded-lg border-2 border-ink bg-sun px-2.5 py-1 font-display text-xs font-black text-on-sun shadow-print-sm">
+          tele- (far)
+        </span>
+        <span className="font-black">+</span>
+        <span className="rounded-lg border-2 border-ink bg-cobalt px-2.5 py-1 font-display text-xs font-black text-on-cobalt shadow-print-sm">
+          -scope (watch)
+        </span>
+      </div>
+      <PillTag className={solved ? 'bg-kelly text-on-kelly animate-stamp-in' : 'bg-card text-ink'}>
+        {solved ? '→ TELESCOPE (Ancient Greek) ✓' : 'Combine the roots!'}
+      </PillTag>
+    </div>
+  );
+}
+
+function VisEtyFormats() {
+  return (
+    <div className="grid w-full max-w-[18.5rem] grid-cols-3 gap-1.5 text-center">
+      {[
+        { label: 'Alchemy', sub: 'Build the word', cls: 'bg-sun text-on-sun' },
+        { label: 'Shift', sub: 'Original meaning', cls: 'bg-cobalt text-on-cobalt' },
+        { label: 'Imposter', sub: 'Spot false cousin', cls: 'bg-tomato text-on-tomato' },
+      ].map((t) => (
+        <div key={t.label} className={cn('rounded-xl border-2 border-ink px-2 py-2 shadow-print-sm', t.cls)}>
+          <div className="font-display text-xs font-black">{t.label}</div>
+          <div className="mt-0.5 text-[0.62rem] font-bold opacity-90">{t.sub}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function VisEtyGreek() {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border-2 border-ink bg-card px-4 py-3 shadow-print-sm">
+      <BookOpen className="h-7 w-7 shrink-0 text-sun" />
+      <div className="text-left">
+        <div className="font-display text-sm font-black">148 Verified Origins · 75 Greek</div>
+        <div className="text-xs font-semibold text-ink-soft">Greek Roots, Myth &amp; Stories, Word Cousins &amp; Daily</div>
+      </div>
+    </div>
+  );
+}
+
+/* ── 22. FOREIGN PRESS (LANGUAGE ID) ─────────────────────────────────────── */
+
+function VisLangClipping() {
+  const f = useLoop(3, 850);
+  const samples = [
+    { label: 'Café Slip', text: 'Καλημέρα, ένα καφέ παρακαλώ', tag: 'Greek' },
+    { label: 'Rail Ticket', text: '次の駅は新宿です', tag: 'Japanese' },
+    { label: 'Postcard', text: 'Obrigada pelo café delicioso!', tag: 'Portuguese' },
+  ];
+  const cur = samples[f];
+  return (
+    <div className="w-full max-w-[18.5rem] rounded-xl border-2 border-ink bg-card p-3 shadow-print-sm">
+      <div className="flex items-center justify-between">
+        <PillTag className="bg-pink text-on-pink">{cur.label}</PillTag>
+        <span className="text-[0.68rem] font-black text-ink-soft">{cur.tag}</span>
+      </div>
+      <p className="mt-2 font-display text-base font-extrabold leading-snug">“{cur.text}”</p>
+    </div>
+  );
+}
+
+function VisLangTiers() {
+  return (
+    <div className="grid w-full max-w-[18.5rem] grid-cols-3 gap-1.5 text-center">
+      {[
+        { label: 'Scripts', sub: '12 alphabets', cls: 'bg-kelly text-on-kelly' },
+        { label: 'Global', sub: '14 everyday', cls: 'bg-sun text-on-sun' },
+        { label: 'Cousins', sub: '10 tricky pairs', cls: 'bg-tomato text-on-tomato' },
+      ].map((t) => (
+        <div key={t.label} className={cn('rounded-xl border-2 border-ink px-2 py-2 shadow-print-sm', t.cls)}>
+          <div className="font-display text-xs font-black">{t.label}</div>
+          <div className="mt-0.5 text-[0.62rem] font-bold opacity-90">{t.sub}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function VisLangHints() {
+  return (
+    <div className="flex items-center gap-3 rounded-xl border-2 border-ink bg-card px-4 py-3 shadow-print-sm">
+      <Languages className="h-7 w-7 shrink-0 text-pink" />
+      <div className="text-left">
+        <div className="font-display text-sm font-black">36 Real Languages · 2 Hints</div>
+        <div className="text-xs font-semibold text-ink-soft">2nd snippet (−40) · Family &amp; region (−60) · Sentences or Words</div>
       </div>
     </div>
   );
@@ -1950,9 +2093,9 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
     summary: 'Identify real country border silhouettes in six guesses using distance, compass arrows, and proximity heat.',
     slides: [
       {
-        title: 'Study the Country Silhouette',
-        body: 'Examine the real geographic border outline and type your country guess. Need help? Unlock Region, Capital, or Flag hints.',
-        tip: 'Using fewer hints protects your maximum round score!',
+        title: 'Study Silhouette & Letter Blanks',
+        body: 'Free Wordle-style letter-count and space blanks sit below the outline. Unlock Region (−60), Capital (−80), then One Neighbor (−100).',
+        tip: 'Stuck? Tap Skip (0 pts) to keep the round moving cleanly.',
         renderVisual: () => <VisOutlineShape />,
       },
       {
@@ -1962,10 +2105,139 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         renderVisual: () => <VisOutlineCompass />,
       },
       {
-        title: 'Daily, Endless, or 1v1 Duel',
-        body: 'Crack the Daily Outline to keep your streak alive, climb Endless Atlas, or race a friend 1v1 on the exact same deck.',
-        tip: 'Share your compass emoji grid once solved!',
+        title: 'Iconic, Standard & Full Tiers',
+        body: 'Pick Iconic famous shapes, Standard balanced atlas, or Full set (tiny unrecognizable micro-blobs excluded).',
+        tip: 'Play Daily, Endless, or 1v1 Duel with matching rounds!',
         renderVisual: () => <VisOutlineModes />,
+      },
+    ],
+  },
+  atlas: {
+    id: 'atlas',
+    title: 'Atlas Spin',
+    accent: 'cobalt',
+    players: '1–2 players',
+    pace: '5–10 rounds',
+    summary: 'Spin a blank 2-color cartoony globe with zero country borders — spot countries or name highlighted capitals.',
+    slides: [
+      {
+        title: 'No Borders, Pure Geography',
+        body: 'Drag to spin with smooth inertia, pinch or scroll to zoom, and tap to drop your pin on the blank land-and-ocean globe.',
+        tip: 'Inside the true country border scores the full 1,000 base points!',
+        renderVisual: () => <VisAtlasGlobe />,
+      },
+      {
+        title: '+150 Capital Pin Bonus',
+        body: 'In Spot mode, pinning right near the country’s capital triggers a bright ★ Capital bonus (+150). Outside the border decays smoothly by distance.',
+        tip: 'Always shown on reveal with a great-circle arc from your pin!',
+        renderVisual: () => <VisAtlasCapitalBonus />,
+      },
+      {
+        title: 'Spot or Capitals · Solo & 1v1',
+        body: 'Switch to Capitals mode to highlight one country and pick 4 Choices or Type It. 1v1 shows both pins on a shared globe.',
+        tip: 'Play Daily Spin, Solo, Vs Bot, or 1v1 Duel!',
+        renderVisual: () => <VisAtlasModes />,
+      },
+    ],
+  },
+  etymology: {
+    id: 'etymology',
+    title: 'Rootline',
+    accent: 'sun',
+    players: '1–2 players',
+    pace: '5–10 rounds',
+    summary: 'Explore 148 verified word origins — heavy on Ancient Greek roots, surprising semantic shifts, and false-cousin imposters.',
+    slides: [
+      {
+        title: 'Combine Real Root Tiles',
+        body: 'In Root Alchemy, stitch morpheme tiles together (like tele- + -scope) to nail the English word — via 4 Choices or Letter Blanks.',
+        tip: 'Filter specifically for Greek Roots, Myth & Stories, or Word Cousins!',
+        renderVisual: () => <VisEtyAlchemy />,
+      },
+      {
+        title: '3 Crisp Game Formats',
+        body: 'Mix Root Alchemy, Original Meaning Shifts (what words used to mean!), and Imposter drills where one word does NOT share the root.',
+        tip: 'Unlock a quick origin hint anytime for a small −50 penalty.',
+        renderVisual: () => <VisEtyFormats />,
+      },
+      {
+        title: 'Built From Real Lexicons',
+        body: 'Every clue shows the verified ancestor chain and fun origin story on reveal — zero vague AI trivia.',
+        tip: 'Play Daily Rootline, Solo, Vs Bot, or 1v1 Duel!',
+        renderVisual: () => <VisEtyGreek />,
+      },
+    ],
+  },
+  language: {
+    id: 'language',
+    title: 'Foreign Press',
+    accent: 'pink',
+    players: '1–2 players',
+    pace: 'Fast',
+    summary: 'Identify 36 real languages from authentic clippings, café slips, rail tickets, postcards, and everyday word trios.',
+    slides: [
+      {
+        title: 'Read Authentic Everyday Print',
+        body: 'Each round renders a real phrase or 3-word trio in a Riso found-print style — spot the script, diacritics, and rhythm to name the language.',
+        tip: 'Every answer reveals the English translation and the visual tell!',
+        renderVisual: () => <VisLangClipping />,
+      },
+      {
+        title: '3 Difficulty Tiers',
+        body: 'Warm up with 12 distinct Scripts, move to 14 Global everyday languages, or brave 10 tricky Latin/Slavic Cousin pairs.',
+        tip: 'Switch between Sentences and compact Word Trios anytime.',
+        renderVisual: () => <VisLangTiers />,
+      },
+      {
+        title: '2-Step Hints & Endless 3-Hearts',
+        body: 'Tap Hint 1 to pull a fresh second snippet (−40 pts), or Hint 2 for the language family and region (−60 pts).',
+        tip: 'Play Daily, Endless 3-Hearts, Solo, Vs Bot, or 1v1 Duel!',
+        renderVisual: () => <VisLangHints />,
+      },
+    ],
+  },
+  wordsearch: {
+    id: 'wordsearch',
+    title: 'Word Search',
+    accent: 'pink',
+    players: '1–2 players',
+    pace: 'Chill / Race',
+    summary: 'The beloved newsstand Sopa de Letras — hunt crossing words across 40 themed magazine grids.',
+    slides: [
+      {
+        title: 'Drag or Tap First → Last',
+        body: 'Swipe straight across horizontal, vertical, or diagonal words — or tap the first and last letter to lock a match.',
+        tip: 'Words cross naturally just like classic printed puzzle books!',
+        renderVisual: () => (
+          <div className="flex flex-col items-center gap-2">
+            <div className="grid grid-cols-5 gap-1 rounded-xl border-2 border-ink bg-paper p-2 shadow-print-sm">
+              {'C,A,F,E,Z,M,L,O,V,E,T,R,A,C,E'.split(',').map((ch, i) => (
+                <span
+                  key={i}
+                  className={cn(
+                    'grid h-7 w-7 place-items-center rounded-full font-display text-xs font-black',
+                    i <= 3 ? 'bg-pink/55 text-ink' : i >= 6 && i <= 9 ? 'bg-sun/65 text-ink' : 'text-ink-soft'
+                  )}
+                >
+                  {ch}
+                </span>
+              ))}
+            </div>
+            <PillTag className="bg-pink text-on-pink">40 magazine themes</PillTag>
+          </div>
+        ),
+      },
+      {
+        title: 'Daily, Endless, 1v1 & Co-op',
+        body: 'Play Quick 8×8, Classic 10×10, or Mega 12×12 solo, race a friend 1v1, or highlight the same grid together in Co-op.',
+        tip: 'Stuck? Tap Hint (−40) to ping the start of a hidden word.',
+        renderVisual: () => (
+          <div className="flex items-center gap-2">
+            <PillTag className="bg-card text-ink">8×8</PillTag>
+            <PillTag className="bg-pink text-on-pink">10×10</PillTag>
+            <PillTag className="bg-sun text-on-sun">12×12</PillTag>
+          </div>
+        ),
       },
     ],
   },
@@ -2000,6 +2272,10 @@ export function inferHelpIdFromTitle(title: string): HowToId | null {
   if (t.includes('redacted') || t.includes('taboo')) return 'taboo';
   if (t.includes('flag')) return 'flags';
   if (t.includes('borderline') || t.includes('outline')) return 'outline';
+  if (t.includes('atlas')) return 'atlas';
+  if (t.includes('rootline') || t.includes('etymology')) return 'etymology';
+  if (t.includes('foreign') || t.includes('language')) return 'language';
+  if (t.includes('word search') || t.includes('sopa')) return 'wordsearch';
   if (t.includes('pop press') || t.includes('quiz')) return 'quiz';
   if (t.includes('hot type') || t.includes('bomb')) return 'bomb';
   if (t.includes('headlines') || t.includes('connections')) return 'connections';

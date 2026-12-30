@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   ArrowRight,
   Ban,
+  BookOpen,
   Clock,
   Dices,
   Drama,
@@ -14,6 +15,7 @@ import {
   Grid2x2,
   HelpCircle,
   KeyRound,
+  Languages,
   LayoutGrid,
   Newspaper,
   Puzzle,
@@ -70,6 +72,10 @@ export const CATALOG_ICONS: Record<CatalogGameId, LucideIcon> = {
   connections: LayoutGrid,
   wavelength: Radio,
   spymaster: KeyRound,
+  atlas: Globe2,
+  etymology: BookOpen,
+  language: Languages,
+  wordsearch: Search,
 };
 
 const ACCENT_CLS: Record<CatalogAccent, string> = {
@@ -95,13 +101,24 @@ const QUICK_FILTERS: { id: CatalogFilterMode; label: string; Icon: LucideIcon }[
   { id: 'timed', label: 'Timed', Icon: Clock },
 ];
 
-/** Display order for Word Arcade so Crossword & Headlines lead ahead of the Front Page sprints. */
+/** Display order for Word Arcade: Word Search & Headlines lead ahead of the Front Page sprints. */
 const ARCADE_ORDER: Partial<Record<CatalogGameId, number>> = {
-  crossword: 0,
+  wordsearch: 0,
   connections: 1,
   rack: 2,
   trail: 3,
   splice: 4,
+};
+
+/** Display order for Knowledge & Quizzes. */
+const WORLD_ORDER: Partial<Record<CatalogGameId, number>> = {
+  crossword: 0,
+  language: 1,
+  etymology: 2,
+  quiz: 3,
+  flags: 4,
+  outline: 5,
+  atlas: 6,
 };
 
 const EDITION_CYCLE: readonly CategoryTabId[] = ['arcade', 'party', 'world', 'all'] as const;
@@ -179,6 +196,9 @@ export function ArcadeFloor({
     if (!q && tab === 'arcade') {
       return [...list].sort((a, b) => (ARCADE_ORDER[a.id] ?? 99) - (ARCADE_ORDER[b.id] ?? 99));
     }
+    if (!q && tab === 'world') {
+      return [...list].sort((a, b) => (WORLD_ORDER[a.id] ?? 99) - (WORLD_ORDER[b.id] ?? 99));
+    }
     return list;
   }, [query, tab, modeFilter]);
 
@@ -191,7 +211,9 @@ export function ArcadeFloor({
       const sorted =
         catId === 'arcade'
           ? [...games].sort((a, b) => (ARCADE_ORDER[a.id] ?? 99) - (ARCADE_ORDER[b.id] ?? 99))
-          : games;
+          : catId === 'world'
+            ? [...games].sort((a, b) => (WORLD_ORDER[a.id] ?? 99) - (WORLD_ORDER[b.id] ?? 99))
+            : games;
       return { meta, games: sorted };
     });
   }, [tab, isSearchingOrFiltered]);
@@ -398,7 +420,7 @@ export function ArcadeFloor({
                 type="search"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Search all 17 games… (e.g. taboo, flags, crossword)"
+                placeholder={`Search all ${GAME_CATALOG.length} games… (e.g. taboo, flags, crossword)`}
                 aria-label="Search games"
                 className="h-9 w-full rounded-lg border-2 border-ink bg-paper pl-9 pr-8 text-sm font-semibold outline-none placeholder:font-normal placeholder:text-ink-soft focus-visible:border-cobalt"
               />

@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { BookOpen, Crown, Home, Info, LogOut, RotateCcw, Swords, X, Zap } from 'lucide-react';
+import { BookOpen, Crown, Info, LogOut, Swords, X, Zap } from 'lucide-react';
 import { DictionaryDefinition } from '@/components/daily/dictionary-definition';
 
 import { PlayArea, type SubmitResult } from '@/components/game/play-area';
@@ -29,6 +28,9 @@ import { CountdownOverlay } from './countdown-overlay';
 import { DemoGuess, ModeInfoPanel } from './mode-kit';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { RivalStartedBanner } from './invite-friend-button';
+import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
+import { ResultActions } from '@/components/play/result-actions';
+import { ResultStamp } from './result-stamp';
 import { PairRecord } from './pair-record';
 import { speedClockLabel, speedLettersLabel } from './speed-kit';
 import type { usePlay, PlayView } from './use-play';
@@ -42,7 +44,7 @@ import type { usePlay, PlayView } from './use-play';
 
 type Play = ReturnType<typeof usePlay>;
 type SpeedView = PlayView & { speed: NonNullable<PlayView['speed']> };
-type Live = { solved: number; streak: number; end: number; done?: boolean };
+type Live = { solved: number; streak: number; tries?: number; lastRows?: string[]; end: number; done?: boolean };
 
 /** How far this device's clock is from the server's, measured when the race starts. */
 const skewKey = (id: string) => `wm:speed-skew:${id}`;
@@ -209,13 +211,17 @@ function Notice({ title, body }: { title: string; body: string }) {
   );
 }
 
-function InvitePanel({ view }: { view: SpeedView }) {
+function InvitePanel({ view, me, act }: { view: SpeedView; me?: string; act?: Play['act'] }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
+  const canToggle = Boolean(me && act && view.createdBy === me && view.status === 'open');
   return (
     <LobbyInviteBar
       code={view.id}
       url={url}
-      isPrivate={Boolean(view.invitee)}
+      isPrivate={!view.isPublic}
+      canToggleVisibility={canToggle}
+      onToggleVisibility={canToggle ? (nextPublic) => act!('visibility', { isPublic: nextPublic }) : undefined}
+      initialInvitedUids={view.invitedUids ?? []}
       inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Speed', url }}
     />
   );
@@ -348,13 +354,16 @@ function Ready({ view, me, other, live, act, onLeave }: { view: SpeedView; me: s
 
   return (
     <section className="mx-auto mt-4 w-full max-w-md space-y-4 pb-8">
-      {view.status === 'open' && <InvitePanel view={view} />}
+      {view.status === 'open' && <InvitePanel view={view} me={me} act={act} />}
       {other && (
         <RivalStartedBanner
           rivalName={view.names[other] ?? 'Your rival'}
           rivalStarted={Boolean(view.startedAt[other])}
           rivalFinished={Boolean(view.finishedAt[other])}
         />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
       )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
       <RaceCard
@@ -483,11 +492,25 @@ function Running({
     void queue.current.then(() => act('finish')).catch(() => undefined);
   }, [left, act, playCue]);
 
-  // Tell the other side how it's going.
+  // Tell the other side how it's going (including compact color grid marks for live spectating).
   const out = left <= 0;
+  const lastRows = useMemo(
+    () =>
+      guesses.slice(-6).map((g) =>
+        g.evaluations.map((ev) => (ev === 'correct' ? 'c' : ev === 'present' ? 'p' : 'a')).join('')
+      ),
+    [guesses]
+  );
   useEffect(() => {
-    publish({ solved, streak, end: deadline, done: out });
-  }, [publish, solved, streak, deadline, out]);
+    publish({
+      solved,
+      streak,
+      tries: speedTries(log) + guesses.length,
+      lastRows,
+      end: deadline,
+      done: out,
+    });
+  }, [publish, solved, streak, log, guesses.length, lastRows, deadline, out]);
 
   const onSubmit = useCallback(
     async (guess: string): Promise<SubmitResult> => {
@@ -708,6 +731,15 @@ function Waiting({ view, me, other, live, here, onLeave }: { view: SpeedView; me
         <span className="numeral text-6xl font-black">{n}</span>
         <span className="ml-2 text-ink-soft">{n === 1 ? 'word' : 'words'} solved</span>
       </p>
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateCard
+          playId={view.id}
+          otherUid={other}
+          otherName={view.names[other] ?? 'Rival'}
+          mode="speed"
+          myScore={n}
+        />
+      )}
       <p className="font-semibold text-ink-soft" aria-live="polite">
         {other && !view.startedAt[other] ? `${view.names[other]} hasn’t started. ${here ? 'They’re on the page.' : 'You’ll see both scores here.'}` : rivalLine(view, other, live, now)}
       </p>
@@ -728,7 +760,6 @@ function Waiting({ view, me, other, live, here, onLeave }: { view: SpeedView; me
 }
 
 function Results({ view, me, spectator }: { view: SpeedView; me: string; spectator?: boolean }) {
-  const router = useRouter();
   const fx = useFx();
   const { claim } = useRewards();
   const r = view.result;
@@ -752,7 +783,7 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
     }
     void fx
       .fire({
-        kind: 'game',
+        kind: 'game', recapKey: JSON.stringify([me, view.id]),
         outcome,
         mode: 'speed',
         title: outcome === 'win' ? 'You win' : outcome === 'loss' ? `${name(right)} wins` : 'Dead heat',
@@ -762,16 +793,6 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
 
-  const [busy, setBusy] = useState(false);
-  const rematch = async () => {
-    setBusy(true);
-    try {
-      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch' });
-      if (v?.id) router.push(`/play/${v.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const side = (p: string | null, d: number) => {
     const label = p ? name(p) : '';
@@ -792,12 +813,8 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
 
   return (
     <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">
-      <div className="text-center">
-        {outcome && (
-          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
-            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Dead heat'}
-          </span>
-        )}
+      <div className="pt-2 text-center">
+        {outcome && <ResultStamp outcome={outcome} />}
         {tieBreak && <p className="mt-2 text-sm font-semibold text-ink-soft">Same count. Fewer guesses took it.</p>}
       </div>
 
@@ -807,26 +824,22 @@ function Results({ view, me, spectator }: { view: SpeedView; me: string; spectat
         {side(right, 120)}
       </div>
 
+      {!spectator && (
+        <div className="space-y-2">
+          <ResultActions
+            id={view.id}
+            rematchId={view.rematchId}
+            label={'Rematch'}
+            tone="bg-tomato text-on-tomato"
+          />
+        </div>
+      )}
+
       {other && !spectator && <PairRecord other={other} otherName={view.names[other]} mode="speed" kind="pvp" />}
 
       <RunColumns view={view} left={left} right={right} />
 
-      {!spectator && (
-        <div className="space-y-2 pt-2">
-          {view.rematchId ? (
-            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-tomato text-on-tomato [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Open the rematch
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void rematch()} className="btn-press h-12 w-full bg-tomato text-on-tomato [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Rematch
-            </button>
-          )}
-          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
-            <Home className="h-4 w-4" /> Front page
-          </button>
-        </div>
-      )}
+
     </section>
   );
 }

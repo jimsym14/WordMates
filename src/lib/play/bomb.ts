@@ -23,13 +23,8 @@ export type BombPace = keyof typeof BOMB_PACES;
 export type BombTier = 'common' | 'spicy' | 'hot';
 export type BombPhase = 'lobby' | 'live' | 'over';
 
-export const BOMB_RULES: string[] = [
-  'When the hot syllable slug lands on you, type any valid English word containing it before the fuse burns out.',
-  'No repeating words already played this match. Invalid words shake — they never cost a heart until time hits zero.',
-  'Every full pass around the table speeds up the fuse (down to a 5s floor) and escalates syllable tiers.',
-  'Clear all 20 letters on your Alphabet Rack to score +300 and earn +1 Heart (up to your starting cap).',
-  'Last press operator standing wins the edition.',
-];
+import { BOMB_RULES } from './options';
+export { BOMB_RULES };
 
 export const BOMB_SYLLABLES_COMMON: readonly string[] = [
   'AN', 'AR', 'AT', 'EN', 'ER', 'ES', 'IN', 'ON', 'OR', 'AL',

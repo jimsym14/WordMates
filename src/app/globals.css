@@ -169,8 +169,7 @@
     /* Newsprint: a faint static halftone. One layer, painted once. */
     background-image: radial-gradient(hsl(var(--ink) / 0.045) 0.6px, transparent 0.7px);
     background-size: 4px 4px;
-    min-height: 100dvh;
-    overflow-x: clip;
+    min-height: 100svh;
     overscroll-behavior-y: none;
     -webkit-user-select: none;
     user-select: none;
@@ -2738,6 +2737,70 @@ html.wm-keyboard .tabbar { display: none; }
   .game-badge-new::after { display: none; }
 }
 
+/* ── ChatDock in-place unread shake (never fights outer translate3d) ── */
+.chat-bubble-shake {
+  animation: chat-bubble-shake 3.6s cubic-bezier(0.36, 0.07, 0.19, 0.97) 2;
+}
+@keyframes chat-bubble-shake {
+  0%, 66%, 100% { transform: rotate(0deg) scale(1); }
+  70% { transform: rotate(-11deg) scale(1.07); }
+  74% { transform: rotate(10deg) scale(1.08); }
+  78% { transform: rotate(-8deg) scale(1.05); }
+  82% { transform: rotate(6deg) scale(1.03); }
+  86% { transform: rotate(-3deg) scale(1.01); }
+  90% { transform: rotate(0deg) scale(1); }
+}
+
+/* ── Result Stamp Seals: animated ink slam for Win / Loss / Draw ── */
+.result-stamp-win {
+  animation: result-stamp-slam 560ms cubic-bezier(0.18, 1.45, 0.32, 1) both;
+}
+.result-stamp-loss {
+  animation: result-stamp-thud 560ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+.result-stamp-draw {
+  animation: result-stamp-slam 520ms cubic-bezier(0.22, 1.35, 0.36, 1) both;
+}
+.result-stamp-sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(108deg, transparent 32%, hsl(0 0% 100% / 0.5) 50%, transparent 68%);
+  transform: translateX(-140%);
+  animation: result-stamp-sheen 1.65s ease-in-out 0.5s 1;
+}
+.result-stamp-ray {
+  animation: result-stamp-ray 680ms cubic-bezier(0.18, 0.9, 0.25, 1) both;
+}
+@keyframes result-stamp-slam {
+  0% { opacity: 0; transform: scale(1.16) translateY(-10px) rotate(-10deg); }
+  52% { opacity: 1; transform: scale(0.92) rotate(2.5deg); }
+  76% { opacity: 1; transform: scale(1.05) rotate(-3.5deg); }
+  100% { opacity: 1; transform: scale(1) rotate(-2.5deg); }
+}
+@keyframes result-stamp-thud {
+  0% { opacity: 0; transform: scale(1.12) translateY(-12px) rotate(7deg); }
+  45% { opacity: 1; transform: scale(0.95) translateY(3px) rotate(2.5deg); }
+  62% { transform: scale(1.02) translateX(-4px) rotate(4.2deg); }
+  76% { transform: scale(1) translateX(3px) rotate(2.2deg); }
+  88% { transform: scale(1) translateX(-1.5px) rotate(3.4deg); }
+  100% { opacity: 1; transform: scale(1) translateX(0) rotate(3deg); }
+}
+@keyframes result-stamp-sheen {
+  0% { transform: translateX(-140%); }
+  48%, 100% { transform: translateX(140%); }
+}
+@keyframes result-stamp-ray {
+  0% { opacity: 0; transform: rotate(var(--ray-a, 0deg)) translateY(-8px) scaleY(0.2); }
+  35% { opacity: 1; transform: rotate(var(--ray-a, 0deg)) translateY(-15px) scaleY(0.85); }
+  100% { opacity: 0; transform: rotate(var(--ray-a, 0deg)) translateY(-24px) scaleY(0.35); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chat-bubble-shake, .result-stamp-win, .result-stamp-loss, .result-stamp-draw, .result-stamp-ray { animation: none; }
+  .result-stamp-sheen::after, .result-stamp-ray { display: none; }
+}
+
 /* ── Game showcase visuals: tactile, GPU-composited living mini-stages ── */
 .gv-tile-wave { animation: gv-tile-wave 2.8s cubic-bezier(.3,1.5,.5,1) var(--d, 0ms) infinite; }
 .gv-float { animation: gv-float 3.4s ease-in-out var(--d, 0ms) infinite; }
@@ -2885,4 +2948,21 @@ html.wm-keyboard .tabbar { display: none; }
     animation: none;
   }
   .gv-path-draw { stroke-dashoffset: 0; }
+}
+
+.guess-ink {
+  transform: rotate(var(--tilt, -5deg));
+  animation: guess-impact 360ms cubic-bezier(.2,.8,.25,1.25) both;
+}
+@keyframes guess-impact {
+  from { opacity: 0; transform: translateY(-6px) scale(1.15) rotate(0); }
+  65% { opacity: 1; transform: scale(.94) rotate(var(--tilt, -5deg)); }
+  to { transform: scale(1) rotate(var(--tilt, -5deg)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .guess-ink { animation: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-tab-unread svg:last-of-type { animation: chat-bubble-shake 3.6s ease-in-out 2; }
 }

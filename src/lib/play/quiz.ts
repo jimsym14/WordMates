@@ -3,38 +3,31 @@
 
 import type { BotLevel } from './modes';
 
-export const QUIZ_MIN_PARTY = 2;
-export const QUIZ_MAX_PLAYERS = 8;
+import {
+  QUIZ_CATEGORIES,
+  QUIZ_COUNTS,
+  QUIZ_MAX_PLAYERS,
+  QUIZ_MIN_PARTY,
+  QUIZ_RULES,
+  QUIZ_TIMERS,
+  type QuizCategory,
+  type QuizCount,
+  type QuizTimerSeconds,
+} from './options';
+export {
+  QUIZ_CATEGORIES,
+  QUIZ_COUNTS,
+  QUIZ_MAX_PLAYERS,
+  QUIZ_MIN_PARTY,
+  QUIZ_RULES,
+  QUIZ_TIMERS,
+  type QuizCategory,
+  type QuizCount,
+  type QuizTimerSeconds,
+};
 
-export const QUIZ_CATEGORIES = [
-  'All mixed',
-  'Streaming & Cinema',
-  'Music & Charts',
-  'Gaming & Esports',
-  'Internet & Tech',
-  'Science & Space',
-  'World & Culture',
-  'Animals',
-  'Greek Mythology',
-  'History',
-] as const;
-
-export type QuizCategory = (typeof QUIZ_CATEGORIES)[number];
 export type QuizContentCategory = Exclude<QuizCategory, 'All mixed'>;
 export type QuizDifficulty = 'easy' | 'medium' | 'spicy';
-export type QuizCount = 7 | 10 | 15;
-export type QuizTimerSeconds = 12 | 15 | 20;
-
-export const QUIZ_COUNTS: readonly QuizCount[] = [7, 10, 15];
-export const QUIZ_TIMERS: readonly QuizTimerSeconds[] = [12, 15, 20];
-
-export const QUIZ_RULES: string[] = [
-  'Answer each multiple-choice edition before the press clock runs out — faster locks earn up to +150 speed bonus.',
-  'Consecutive right answers build a hot streak bonus (+25 per streak step, capped at +100).',
-  'Use your single 50/50 Ink Blot once per match to redact two wrong answers.',
-  'On the Final Edition, toggle 2× Double Down to double your points — or take a −150 penalty if you miss.',
-  'In Party Rooms (2–8 players), everyone locks in live together and reveals simultaneously with vote bars.',
-];
 
 export interface QuizQuestion {
   id: string;

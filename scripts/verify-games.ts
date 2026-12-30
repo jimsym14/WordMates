@@ -1,0 +1,474 @@
+/**
+ * Pure invariant verification across all 5 updated/new games:
+ *   1. Borderline (outline overhaul)
+ *   2. Headlines (connections cleanup)
+ *   3. Atlas Spin (borderless 2-color globe)
+ *   4. Rootline (verified etymology)
+ *   5. Foreign Press (real language identification)
+ */
+import assert from 'node:assert/strict';
+import { geoArea, geoContains, geoOrthographic, geoPath } from 'd3-geo';
+
+import {
+  COUNTRY_OUTLINES,
+  cleanOutlineSetup,
+  OUTLINE_EXCLUDED_CODES,
+  OUTLINE_REGIONS,
+  botOutlineRun,
+  buildOutlineDeck,
+  outlineDisplayCapital,
+  outlineLetterPattern,
+  outlineNeighborHint,
+  outlineRoundPoints,
+  poolForOutlineRegion,
+  type OutlineDifficulty,
+} from '../src/lib/play/outline';
+import { COUNTRY_BY_CODE } from '../src/lib/play/geo';
+import {
+  CONNECTIONS_PUZZLES,
+  connectionsScore,
+  evaluateConnectionsGuess,
+} from '../src/lib/play/connections';
+import {
+  ATLAS_COUNTRIES,
+  cleanAtlasSetup,
+  ATLAS_GLOBE,
+  botAtlasRun,
+  capitalChoicesFor,
+  evaluateAtlasCapital,
+  evaluateAtlasSpot,
+  pointInCountry,
+} from '../src/lib/play/atlas';
+import {
+  ETYMOLOGY_CATEGORIES,
+  ETYMOLOGY_HINT_PENALTY,
+  botEtymologyRun,
+  buildEtymologyDeck,
+  evaluateEtymologyAnswer,
+} from '../src/lib/play/etymology';
+import { ETYMOLOGY_ENTRIES } from '../src/lib/play/etymology-data';
+import {
+  LANGUAGE_HINT1_PENALTY,
+  LANGUAGE_HINT2_PENALTY,
+  botLanguageRun,
+  buildLanguageDeck,
+  languageChoicesFor,
+  languageRoundPoints,
+  type LanguageFormat,
+  type LanguageTier,
+} from '../src/lib/play/language';
+import { LANGUAGE_ENTRIES } from '../src/lib/play/language-data';
+import { STANDALONE_ENDLESS_DAILY_CAP, computeStandaloneReward } from '../src/lib/rewards/standalone';
+import {
+  botWordSearchRun,
+  dailyWordSearchPuzzle,
+  generateWordSearch,
+  matchWordSearchSelection,
+  snapLineCells,
+  WORD_SEARCH_SIZES,
+} from '../src/lib/play/word-search';
+import { WORD_SEARCH_THEMES } from '../src/lib/play/word-search-data';
+
+function countSvgCommands(d: string): number {
+  return (d.match(/[MLZ]/g) ?? []).length;
+}
+
+/* ── 1. Borderline ─────────────────────────────────────────────────────── */
+{
+  const auCmds = countSvgCommands(COUNTRY_OUTLINES['AU'] ?? '');
+  assert.ok(auCmds >= 100, `Expected AU >= 100 SVG commands, got ${auCmds}`);
+
+  const excluded = ['SG', 'MC', 'PW', 'BH', 'WS', 'TO', 'SB', 'LU', 'FJ'];
+  const fullPool = poolForOutlineRegion('World', 'all');
+  for (const code of excluded) {
+    assert.ok(OUTLINE_EXCLUDED_CODES.has(code), `Missing excluded code ${code}`);
+    assert.ok(!fullPool.some((c) => c.code === code), `Excluded code ${code} leaked into fullPool`);
+  }
+
+  for (const c of fullPool) {
+    const pattern = outlineLetterPattern(c.name);
+    assert.ok(pattern.totalLetters > 0 && pattern.words.length > 0, `Empty letter pattern for ${c.code}`);
+    const cap = outlineDisplayCapital(c);
+    assert.ok(cap.trim().length > 0, `Empty display capital for ${c.code}`);
+    const neighbor = outlineNeighborHint(c);
+    assert.ok(neighbor.trim().length > 0, `Empty neighbor hint for ${c.code}`);
+  }
+
+  assert.equal(outlineRoundPoints(false, 0, 0), 0, 'Skipped round must score 0 pts');
+
+  const diffs: OutlineDifficulty[] = ['iconic', 'standard', 'all'];
+  for (const region of OUTLINE_REGIONS) {
+    for (const diff of diffs) {
+      const deck = buildOutlineDeck('verify-seed', region, 5, diff);
+      assert.ok(deck.length > 0, `Empty outline deck for ${region}/${diff}`);
+      for (const c of deck) {
+        assert.ok(!OUTLINE_EXCLUDED_CODES.has(c.code), `Excluded ${c.code} in deck ${region}/${diff}`);
+      }
+      const bot = botOutlineRun('verify-seed', { region, count: 5, difficulty: diff }, 'steady');
+      assert.equal(bot.steps.length, deck.length);
+      assert.ok(bot.score >= 0);
+    }
+  }
+  console.log(`PASS Borderline: AU=${auCmds} cmds, fullPool=${fullPool.length}, excluded=${excluded.length}`);
+}
+
+/* ── 2. Headlines (Connections) ────────────────────────────────────────── */
+{
+  assert.equal(CONNECTIONS_PUZZLES.length, 40, `Expected 40 puzzles, got ${CONNECTIONS_PUZZLES.length}`);
+  const banned = ['SHIRRED', 'KEYLIME', 'NEON SIGN WORDS', 'BLUE PLATE'];
+  for (const p of CONNECTIONS_PUZZLES) {
+    const tiers = new Set(p.groups.map((g) => g.tier));
+    assert.deepEqual([...tiers].sort(), [0, 1, 2, 3], `Bad tiers in ${p.id}`);
+    const allWords = p.groups.flatMap((g) => g.words);
+    assert.equal(allWords.length, 16, `Expected 16 words in ${p.id}`);
+    const uniq = new Set(allWords);
+    assert.equal(uniq.size, 16, `Duplicate words in ${p.id}: ${allWords.join(', ')}`);
+    for (const w of allWords) {
+      assert.equal(w, w.toUpperCase(), `Non-uppercase word "${w}" in ${p.id}`);
+    }
+    const blob = JSON.stringify(p).toUpperCase();
+    for (const b of banned) {
+      assert.ok(!blob.includes(b), `Banned string "${b}" found in ${p.id}`);
+    }
+  }
+  const sample = CONNECTIONS_PUZZLES[0];
+  const exact = evaluateConnectionsGuess(sample, [...sample.groups[0].words], [], []);
+  assert.equal(exact.ok, true);
+  if (exact.ok) assert.equal(exact.matchedTier, 0);
+
+  const oneAwayGuess = [
+    sample.groups[0].words[0],
+    sample.groups[0].words[1],
+    sample.groups[0].words[2],
+    sample.groups[1].words[0],
+  ];
+  const near = evaluateConnectionsGuess(sample, oneAwayGuess, [], []);
+  assert.equal(near.ok, false);
+  if (!near.ok) assert.equal(near.oneAway, true);
+
+  const missGuess = [
+    sample.groups[0].words[0],
+    sample.groups[1].words[0],
+    sample.groups[2].words[0],
+    sample.groups[3].words[0],
+  ];
+  const miss = evaluateConnectionsGuess(sample, missGuess, [], []);
+  assert.equal(miss.ok, false);
+  if (!miss.ok) assert.equal(miss.oneAway, false);
+
+  assert.ok(connectionsScore([0, 1, 2, 3], 0, false) > connectionsScore([0, 1, 2, 3], 2, true));
+  console.log(`PASS Headlines: ${CONNECTIONS_PUZZLES.length} puzzles verified, 0 banned strings`);
+}
+
+/* ── 3. Atlas Spin ─────────────────────────────────────────────────────── */
+{
+  assert.ok(ATLAS_GLOBE.land.length >= 100, `Expected >= 100 land rings, got ${ATLAS_GLOBE.land.length}`);
+  assert.ok(ATLAS_COUNTRIES.length >= 100, `Expected >= 100 atlas countries, got ${ATLAS_COUNTRIES.length}`);
+
+  assert.equal(pointInCountry(36.7, -119.7, 'US'), true, 'California must be inside US');
+  assert.equal(pointInCountry(37.5, 14.1, 'IT'), true, 'Sicily must be inside IT');
+  assert.equal(pointInCountry(37.98, 23.73, 'GR'), true, 'Athens must be inside GR');
+  assert.equal(pointInCountry(-35.28, 149.13, 'AU'), true, 'Canberra must be inside AU');
+  assert.equal(pointInCountry(-25, 134, 'AU'), true, 'Central Australia must be inside AU');
+  assert.ok(evaluateAtlasSpot(-33.87, 151.21, COUNTRY_BY_CODE.get('AU')!).borderKm <= 15, 'Sydney Harbour must be within coastal simplification tolerance of AU');
+
+  const gr = COUNTRY_BY_CODE.get('GR')!;
+  for (const country of ATLAS_COUNTRIES) {
+    const pin = evaluateAtlasSpot(country.capitalLat!, country.capitalLon!, country);
+    assert.equal(pin.points, 1150, country.code + ' exact capital should earn full bonus');
+    const choices = capitalChoicesFor(country, 'verify', 0);
+    assert.equal(choices.filter((choice) => evaluateAtlasCapital(choice, country, 'choices', 1000, 0).correct).length, 1);
+  }
+  assert.equal(cleanAtlasSetup({ region: 'Oceania', count: 8 }).count, 3);
+  assert.equal(cleanOutlineSetup({ region: 'Oceania', count: 8 }).count, 3);
+  const spotCap = evaluateAtlasSpot(37.98, 23.73, gr);
+  assert.equal(spotCap.inside, true);
+  assert.equal(spotCap.capitalHit, true);
+  assert.equal(spotCap.points, 1150, `Expected 1150 for GR capital hit, got ${spotCap.points}`);
+
+  const spotIn = evaluateAtlasSpot(40.64, 22.94, gr);
+  assert.equal(spotIn.inside, true);
+  assert.equal(spotIn.capitalHit, false);
+  assert.equal(spotIn.points, 1000, `Expected 1000 for GR non-capital inside, got ${spotIn.points}`);
+
+  const spotOut = evaluateAtlasSpot(51.5, -0.1, gr);
+  assert.equal(spotOut.inside, false);
+  assert.ok(spotOut.borderKm > 1500, `Expected London->GR borderKm > 1500, got ${spotOut.borderKm}`);
+  assert.ok(spotOut.points > 0 && spotOut.points < 300, `Expected London->GR pts in (0,300), got ${spotOut.points}`);
+
+  const capGr = evaluateAtlasCapital('athens', gr, 'type', 3000, 0);
+  assert.equal(capGr.correct, true);
+  const lk = COUNTRY_BY_CODE.get('LK')!;
+  const capLk = evaluateAtlasCapital('colombo', lk, 'type', 3000, 0);
+  assert.equal(capLk.correct, true, 'Sri Lanka should accept Colombo alias');
+
+  const choices = capitalChoicesFor(gr, 'verify-seed', 0);
+  assert.equal(choices.length, 4);
+  assert.equal(new Set(choices).size, 4);
+  assert.ok(choices.includes(gr.commonCapital ?? gr.capital));
+
+  const botSpot = botAtlasRun('verify-seed', { mode: 'spot', region: 'World', inputMode: 'choices', count: 5 }, 'steady');
+  const botCap = botAtlasRun('verify-seed', { mode: 'capitals', region: 'Europe', inputMode: 'type', count: 5 }, 'sharp');
+  assert.equal(botSpot.steps.length, 5);
+  assert.equal(botCap.steps.length, 5);
+
+  // d3-geo spherical winding & hemisphere-clipping checks (guards against land/sea inversion & chords)
+  for (const [i, ring] of ATLAS_GLOBE.land.entries()) {
+    const a = geoArea({ type: 'Polygon', coordinates: [ring] });
+    assert.ok(Number.isFinite(a) && a > 0 && a < Math.PI * 2, `Land ring #${i} invalid spherical area: ${a}`);
+  }
+  for (const [code, rings] of Object.entries(ATLAS_GLOBE.countries)) {
+    for (const ring of rings) {
+      const a = geoArea({ type: 'Polygon', coordinates: [ring] });
+      assert.ok(Number.isFinite(a) && a > 0 && a < Math.PI * 2, `Country ${code} invalid spherical area: ${a}`);
+    }
+  }
+  const landFc: any = {
+    type: 'FeatureCollection',
+    features: ATLAS_GLOBE.land.map((r) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Polygon', coordinates: [r] },
+    })),
+  };
+  for (const [label, pt] of [
+    ['Tokyo', [139.69, 35.69]],
+    ['Sydney', [151.2, -33.87]],
+    ['London', [-0.12, 51.51]],
+    ['Cairo', [31.23, 30.04]],
+    ['Chicago', [-87.63, 41.88]],
+    ['Buenos Aires', [-58.38, -34.6]],
+  ] as const) {
+    assert.equal(geoContains(landFc, [pt[0], pt[1]]), true, `Expected ${label} to be land`);
+  }
+  for (const [label, pt] of [
+    ['Pacific', [160, 20]],
+    ['Indian', [80, -20]],
+    ['Atlantic', [-30, 25]],
+  ] as const) {
+    assert.equal(geoContains(landFc, [pt[0], pt[1]]), false, `Expected ${label} to be ocean`);
+  }
+  const rotations: [number, number][] = [
+    [115, 18], [0, 20], [180, 0], [-95, 38], [20, 0], [135, -25],
+    [-60, -20], [75, 22], [0, 75], [0, -75], [-150, 15], [45, 45],
+  ];
+  for (const [lon, lat] of rotations) {
+    const proj = geoOrthographic().clipAngle(90).translate([200, 200]).scale(180).rotate([-lon, -lat]);
+    const pathStr = geoPath(proj)(landFc) ?? '';
+    assert.ok(pathStr.length > 50, `Empty projected path at (${lon}, ${lat})`);
+    assert.ok(!pathStr.includes('NaN'), `NaN in projected path at (${lon}, ${lat})`);
+  }
+  console.log(`PASS Atlas Spin: ${ATLAS_GLOBE.land.length} land rings, ${ATLAS_COUNTRIES.length} countries, d3-geo winding + 12 rotations clean`);
+}
+
+/* ── 4. Rootline (Etymology) ───────────────────────────────────────────── */
+{
+  assert.ok(ETYMOLOGY_ENTRIES.length >= 140, `Expected >= 140 entries, got ${ETYMOLOGY_ENTRIES.length}`);
+  const greekCount = ETYMOLOGY_ENTRIES.filter((e) => e.category === 'Greek Roots' || /greek/i.test(e.originLang)).length;
+  assert.ok(greekCount >= 70, `Expected >= 70 Greek entries, got ${greekCount}`);
+
+  for (const cat of ETYMOLOGY_CATEGORIES) {
+    const deck = buildEtymologyDeck('verify-seed', cat, 5);
+    assert.equal(deck.length, 5, `Expected 5 questions for ${cat}`);
+    for (const q of deck) {
+      assert.equal(q.options.length, 4, `Expected 4 options for ${q.entryId}`);
+      assert.equal(new Set(q.options).size, 4, `Duplicate options for ${q.entryId}`);
+      assert.ok(q.options.includes(q.answer), `Missing answer in options for ${q.entryId}`);
+    }
+  }
+
+  const sampleDeck = buildEtymologyDeck('verify-seed', 'Greek Roots', 5);
+  const q0 = sampleDeck[0];
+  const noHint = evaluateEtymologyAnswer(q0, q0.answer, 4000, 0, false, 'choices');
+  const withHint = evaluateEtymologyAnswer(q0, q0.answer, 4000, 0, true, 'choices');
+  const typedOk = evaluateEtymologyAnswer(q0, q0.answer.toLowerCase(), 4000, 0, false, 'type');
+  assert.equal(noHint.correct, true);
+  assert.equal(withHint.correct, true);
+  assert.equal(typedOk.correct, true);
+  assert.equal(noHint.points - withHint.points, ETYMOLOGY_HINT_PENALTY, `Expected hint penalty ${ETYMOLOGY_HINT_PENALTY}`);
+
+  for (const lvl of ['easy', 'steady', 'sharp'] as const) {
+    const bot = botEtymologyRun('verify-seed', { category: 'All Origins', count: 5, inputMode: 'choices' }, lvl);
+    assert.equal(bot.steps.length, 5);
+  }
+  console.log(`PASS Rootline: ${ETYMOLOGY_ENTRIES.length} entries (${greekCount} Greek), hint penalty=-${ETYMOLOGY_HINT_PENALTY}`);
+}
+
+/* ── 5. Foreign Press (Language ID) ────────────────────────────────────── */
+{
+  assert.equal(LANGUAGE_ENTRIES.length, 36, `Expected 36 languages, got ${LANGUAGE_ENTRIES.length}`);
+  for (const lang of LANGUAGE_ENTRIES) {
+    const needle = lang.name.toLowerCase();
+    for (const s of lang.sentences) {
+      assert.ok(!s.text.toLowerCase().includes(needle), `Sentence leak for ${lang.code}: ${s.text}`);
+    }
+  }
+
+  const tiers: LanguageTier[] = ['scripts', 'global', 'cousins'];
+  const formats: LanguageFormat[] = ['sentences', 'words'];
+  for (const tier of tiers) {
+    for (const format of formats) {
+      const deck = buildLanguageDeck('verify-seed', tier, format, 5);
+      assert.equal(deck.length, 5, `Expected 5 cards for ${tier}/${format}`);
+      for (let i = 0; i < deck.length; i++) {
+        const choices = languageChoicesFor(deck[i].code, tier, 'verify-seed', i);
+        assert.equal(choices.length, 4, `Expected 4 choices for ${deck[i].code}`);
+        assert.equal(new Set(choices.map((c) => c.code)).size, 4, `Duplicate choices for ${deck[i].code}`);
+        assert.ok(choices.some((c) => c.code === deck[i].code), `Missing target in choices for ${deck[i].code}`);
+      }
+    }
+  }
+
+  const h0 = languageRoundPoints(true, 4000, 0, 0, 'choices');
+  const h1 = languageRoundPoints(true, 4000, 0, 1, 'choices');
+  const h2 = languageRoundPoints(true, 4000, 0, 2, 'choices');
+  assert.equal(h0 - h1, LANGUAGE_HINT1_PENALTY);
+  assert.equal(h0 - h2, LANGUAGE_HINT1_PENALTY + LANGUAGE_HINT2_PENALTY);
+  assert.equal(languageRoundPoints(false, 4000, 0, 0, 'choices'), 0);
+
+  const botLang = botLanguageRun('verify-seed', { tier: 'cousins', format: 'words', inputMode: 'choices', count: 5 }, 'steady');
+  assert.equal(botLang.steps.length, 5);
+  console.log(`PASS Foreign Press: ${LANGUAGE_ENTRIES.length} languages, hint penalties=-${LANGUAGE_HINT1_PENALTY}/-${LANGUAGE_HINT1_PENALTY + LANGUAGE_HINT2_PENALTY}`);
+}
+
+/* ── 6. Standalone Rewards Parity ──────────────────────────────────────── */
+{
+  const aDaily = computeStandaloneReward({
+    game: 'atlas',
+    mode: 'daily',
+    runId: '2026-12-30',
+    score: 4800,
+    rounds: 5,
+    solved: 5,
+  });
+  assert.equal(aDaily.xp, 80, `Expected atlas daily XP 80 (20 + min(60, 4800/80)), got ${aDaily.xp}`);
+  assert.equal(aDaily.coins, 27, `Expected atlas daily coins 27 (7 + 20), got ${aDaily.coins}`);
+  assert.equal(aDaily.throttled, false);
+
+  const eDaily = computeStandaloneReward({
+    game: 'etymology',
+    mode: 'daily',
+    runId: '2026-12-30',
+    score: 1000,
+    rounds: 5,
+    solved: 4,
+  });
+  assert.equal(eDaily.xp, 60);
+  assert.equal(eDaily.coins, 20);
+
+  const lDaily = computeStandaloneReward({
+    game: 'language',
+    mode: 'daily',
+    runId: '2026-12-30',
+    score: 999999,
+    rounds: 5,
+    solved: 99,
+  });
+  assert.equal(lDaily.clampedSolved, 5);
+  assert.equal(lDaily.clampedScore, 1500, 'Fake language score must clamp to rounds * 300');
+  assert.equal(lDaily.xp, 80);
+  assert.equal(lDaily.coins, 27);
+
+  const zero = computeStandaloneReward({
+    game: 'language',
+    mode: 'endless',
+    runId: 'fp-endless-123456',
+    score: 0,
+    rounds: 3,
+    solved: 0,
+  });
+  assert.equal(zero.xp, 0);
+  assert.equal(zero.coins, 0);
+
+  const shortEndless = computeStandaloneReward({
+    game: 'etymology',
+    mode: 'endless',
+    runId: 'rt-endless-1',
+    score: 250,
+    rounds: 1,
+    solved: 1,
+  });
+  const fullEndless = computeStandaloneReward({
+    game: 'etymology',
+    mode: 'endless',
+    runId: 'rt-endless-5',
+    score: 250,
+    rounds: 5,
+    solved: 1,
+  });
+  assert.ok(shortEndless.xp < fullEndless.xp, `Short endless (${shortEndless.xp}) should prorate below 5-round base (${fullEndless.xp})`);
+
+  const throttled = computeStandaloneReward(
+    {
+      game: 'atlas',
+      mode: 'endless',
+      runId: 'atlas-endless-cap',
+      score: 4800,
+      rounds: 5,
+      solved: 4,
+    },
+    STANDALONE_ENDLESS_DAILY_CAP
+  );
+  assert.equal(throttled.throttled, true);
+  assert.equal(throttled.xp, Math.round(74 * 0.1));
+  assert.equal(throttled.coins, Math.round(25 * 0.1));
+
+  const wsDaily = computeStandaloneReward({
+    game: 'wordsearch',
+    mode: 'daily',
+    runId: '2026-12-30',
+    score: 1600,
+    rounds: 1,
+    solved: 1,
+  });
+  assert.ok(wsDaily.xp >= 35 && wsDaily.coins >= 12, `Unexpected wsDaily reward: ${JSON.stringify(wsDaily)}`);
+
+  console.log(`PASS Standalone Rewards: daily(a=${aDaily.xp}/${aDaily.coins}, e=${eDaily.xp}/${eDaily.coins}, l=${lDaily.xp}/${lDaily.coins}, ws=${wsDaily.xp}/${wsDaily.coins}), throttled=${throttled.xp}/${throttled.coins}`);
+}
+
+/* ── 7. Word Search (Sopa de Letras) ──────────────────────────────────── */
+{
+  assert.equal(WORD_SEARCH_THEMES.length, 40, `Expected 40 themes, got ${WORD_SEARCH_THEMES.length}`);
+  const seenIds = new Set<string>();
+  for (const t of WORD_SEARCH_THEMES) {
+    assert.ok(!seenIds.has(t.id), `Duplicate theme id ${t.id}`);
+    seenIds.add(t.id);
+    assert.ok(t.words.length >= 10, `Theme ${t.id} has too few words: ${t.words.length}`);
+    assert.equal(new Set(t.words).size, t.words.length, `Duplicate words in theme ${t.id}`);
+    for (const w of t.words) {
+      assert.match(w, /^[A-Z]{4,9}$/, `Invalid word "${w}" in theme ${t.id}`);
+    }
+  }
+
+  for (const meta of WORD_SEARCH_SIZES) {
+    const p1 = generateWordSearch('ws-verify', meta.id);
+    const p2 = generateWordSearch('ws-verify', meta.id);
+    assert.deepEqual(p1.grid, p2.grid, `Non-deterministic Word Search grid for ${meta.id}`);
+    assert.equal(p1.rows, meta.dim);
+    assert.equal(p1.cols, meta.dim);
+    assert.equal(p1.grid.length, meta.dim * meta.dim);
+    assert.equal(p1.placements.length, p1.words.length);
+    for (const pl of p1.placements) {
+      const spelled = pl.cells.map((idx) => p1.grid[idx]).join('');
+      assert.equal(spelled, pl.word, `Placement mismatch for ${pl.word}: got ${spelled}`);
+      assert.ok(matchWordSearchSelection(p1, pl.cells)?.word === pl.word, `Forward match failed for ${pl.word}`);
+      assert.ok(matchWordSearchSelection(p1, [...pl.cells].reverse())?.word === pl.word, `Reverse match failed for ${pl.word}`);
+    }
+    const bot = botWordSearchRun('ws-verify', p1, 'steady');
+    assert.equal(bot.steps.length, p1.words.length);
+    assert.ok(bot.finalScore > 0);
+  }
+
+  const daily = dailyWordSearchPuzzle('2026-12-30');
+  assert.equal(daily.size, 'classic');
+  assert.equal(daily.words.length, 8);
+
+  // 8-way straight snapping check
+  assert.deepEqual(snapLineCells(10, 10, 0, 4), [0, 1, 2, 3, 4], 'Horizontal snap');
+  assert.deepEqual(snapLineCells(10, 10, 0, 30), [0, 10, 20, 30], 'Vertical snap');
+  assert.deepEqual(snapLineCells(10, 10, 0, 33), [0, 11, 22, 33], 'Diagonal snap');
+
+  console.log(`PASS Word Search: ${WORD_SEARCH_THEMES.length} themes, deterministic quick/classic/mega + daily + 8-way snap`);
+}
+
+console.log('\nALL 7 VERIFICATION SUITES PASSED!');

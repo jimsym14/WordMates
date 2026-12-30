@@ -19,13 +19,8 @@ export type WavelengthRoundCount = 4 | 6 | 8 | 10;
 
 export const WAVELENGTH_ROUNDS: readonly WavelengthRoundCount[] = [4, 6, 8, 10];
 
-export const WAVELENGTH_RULES: string[] = [
-  'One player is the Psychic each round and sees a hidden target wedge on the 0–100 dial.',
-  'The Psychic drops one short clue fitting that exact spot between the two opposite extremes.',
-  'Everyone else drags the dial needle and locks in where they think the wedge sits.',
-  'Reveal opens the shutter: bullseye ±4 = +4 pts, close ±10 = +3 pts, near ±16 = +2 pts.',
-  'The Psychic earns a sync bonus matching how closely the table read their mind!',
-];
+import { WAVELENGTH_RULES } from './options';
+export { WAVELENGTH_RULES };
 
 export interface WavelengthCard {
   id: string;

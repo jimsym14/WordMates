@@ -44,6 +44,7 @@ export function MatchStatusBar({
 
   useEffect(() => {
     if (!isUp) {
+      setShowBack(false);
       // Wait 2.5s when browser is truly offline, 6s when RTDB socket sleeps on mobile Safari while online.
       const delayMs = !browserOnline ? 2500 : 6000;
       const t = window.setTimeout(() => {
@@ -74,7 +75,7 @@ export function MatchStatusBar({
         )}
       >
         <WifiOff className="h-3.5 w-3.5 shrink-0" />
-        <span>{browserOnline ? 'Reconnecting… your progress is safe' : 'Offline — reconnecting…'}</span>
+        <span>{browserOnline ? 'Live updates paused. Reconnecting…' : 'Offline — reconnecting…'}</span>
       </div>
     );
   }

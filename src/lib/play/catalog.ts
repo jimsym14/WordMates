@@ -17,7 +17,11 @@ export type CatalogGameId =
   | 'bomb'
   | 'connections'
   | 'wavelength'
-  | 'spymaster';
+  | 'spymaster'
+  | 'atlas'
+  | 'etymology'
+  | 'language'
+  | 'wordsearch';
 
 export type CatalogCategory = 'party' | 'arcade' | 'world' | 'wordle';
 export type CatalogFilterMode = 'solo' | '1v1' | 'party' | 'timed';
@@ -39,9 +43,9 @@ export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
     label: 'Word Arcade',
     shortLabel: 'Arcade',
     subtitle: 'Grids & sprints',
-    preview: 'Crossword · Headlines · Rack · Trail · Splice',
+    preview: 'Word Search · Headlines · Rack · Trail · Splice',
     accent: 'cobalt',
-    blurb: 'Puzzles, interlocking grids, and rapid-fire wordplay — solo, vs bot, or 1v1.',
+    blurb: 'Classic newsstand word searches, headline connections, and rapid-fire sprints.',
   },
   {
     id: 'party',
@@ -54,12 +58,12 @@ export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
   },
   {
     id: 'world',
-    label: 'Quizzes & Atlas',
-    shortLabel: 'Quizzes',
-    subtitle: 'Trivia, flags & maps',
-    preview: 'Pop Press · Flag Dash · Borderline',
+    label: 'Knowledge & Quizzes',
+    shortLabel: 'Knowledge',
+    subtitle: 'Crossword, origins & maps',
+    preview: 'Crossword · Foreign Press · Rootline · Pop Press · Flags · Atlas',
     accent: 'sun',
-    blurb: 'Modern pop-culture trivia, crisp national flags, and country outline compass hunts.',
+    blurb: 'Crosswords, language & etymology puzzles, pop-culture trivia, flags, and borderless globe hunts.',
   },
   {
     id: 'wordle',
@@ -232,13 +236,69 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     id: 'outline',
     title: 'Borderline',
     hook: 'Country Silhouette Compass',
-    tagline: 'Guess real country borders in six tries using live distance, compass arrows, and proximity heat.',
+    tagline: 'Crack crisp country outlines with free letter-count blanks, Region → Capital → Neighbor hints, and a Skip button.',
     category: 'world',
     accent: 'kelly',
     artKey: 'outline',
     players: '1–2 players',
     pace: '6 tries',
     tags: ['outline', 'map', 'worldle', 'geography', 'countries', 'compass', 'daily', 'endless', 'duel'],
+    badge: 'New',
+    filterModes: ['solo', '1v1'],
+  },
+  {
+    id: 'atlas',
+    title: 'Atlas Spin',
+    hook: 'Borderless 2-Color Globe',
+    tagline: 'Spin a blank cartoony globe with zero borders — spot countries (+150 Capital bonus!) or name highlighted capitals.',
+    category: 'world',
+    accent: 'cobalt',
+    artKey: 'atlas',
+    players: '1–2 players',
+    pace: '5–10 rds',
+    tags: ['atlas', 'globe', 'geography', 'world', 'countries', 'capitals', 'pin', 'daily', 'duel', 'map'],
+    badge: 'New',
+    filterModes: ['solo', '1v1'],
+  },
+  {
+    id: 'etymology',
+    title: 'Rootline',
+    hook: 'Greek & World Etymology',
+    tagline: 'Crack Ancient Greek and world word origins across Root Alchemy, Original Meaning shifts, and False-Cousin imposters.',
+    category: 'world',
+    accent: 'sun',
+    artKey: 'etymology',
+    players: '1–2 players',
+    pace: '5–10 rds',
+    tags: ['etymology', 'rootline', 'roots', 'greek', 'latin', 'origin', 'words', 'quiz', 'daily', 'duel'],
+    badge: 'New',
+    filterModes: ['solo', '1v1'],
+  },
+  {
+    id: 'language',
+    title: 'Foreign Press',
+    hook: 'Spot 36 Real Languages',
+    tagline: 'Read authentic everyday clippings, café slips, tickets, and word trios to spot the language across 3 difficulty tiers.',
+    category: 'world',
+    accent: 'pink',
+    artKey: 'language',
+    players: '1–2 players',
+    pace: 'Fast',
+    tags: ['language', 'foreign press', 'scripts', 'translation', 'words', 'sentences', 'quiz', 'daily', 'endless', 'duel'],
+    badge: 'New',
+    filterModes: ['solo', '1v1'],
+  },
+  {
+    id: 'wordsearch',
+    title: 'Word Search',
+    hook: 'Classic Newsstand Word Grid',
+    tagline: 'The beloved magazine word find — hunt crossing words across 40 curated themes with Riso highlighter drags, solo or co-op.',
+    category: 'arcade',
+    accent: 'pink',
+    artKey: 'wordsearch',
+    players: '1–2 players',
+    pace: 'Chill / Race',
+    tags: ['word search', 'sopa de letras', 'magazine', 'find', 'grid', 'classic', 'daily', 'endless', 'co-op', '1v1'],
     badge: 'New',
     filterModes: ['solo', '1v1'],
   },
@@ -261,7 +321,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     title: 'Crossword',
     hook: 'Dictionary Clues or Codeword',
     tagline: 'Fresh interlocking grids every round — solve with dictionary definitions or crack clue-free number ciphers.',
-    category: 'arcade',
+    category: 'world',
     accent: 'cobalt',
     artKey: 'crossword',
     players: '1–2 players',
@@ -334,6 +394,7 @@ export const FRONT_SPRINT_IDS: readonly CatalogGameId[] = ['rack', 'trail', 'spl
 export const FRONT_PAGE_GAME_IDS = new Set<CatalogGameId>([...FRONT_WORDLE_IDS, ...FRONT_SPRINT_IDS]);
 
 export const ARCADE_AND_PARTY_IDS: CatalogGameId[] = [
+  'wordsearch',
   'crossword',
   'connections',
   'rack',
@@ -348,6 +409,9 @@ export const ARCADE_AND_PARTY_IDS: CatalogGameId[] = [
   'quiz',
   'flags',
   'outline',
+  'atlas',
+  'etymology',
+  'language',
 ];
 
 export const RECENT_GAMES_KEY = 'wm:recent-games';

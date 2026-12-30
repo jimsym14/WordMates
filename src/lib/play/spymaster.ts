@@ -22,12 +22,8 @@ export const SPY_MAX_PLAYERS = 10;
 export const SPY_CLUE_MAX = 24;
 export const SPY_COOP_TURNS = 7;
 
-export const SPYMASTER_RULES: string[] = [
-  'Two desks (Cobalt vs Pink) race to uncover all of their leads on a 5×5 grid — or play Co-op to clear 9 leads in 7 turns.',
-  'Each Desk Chief sees the color keycard and gives a single-word clue plus a number (e.g. OCEAN · 3).',
-  'Reporters tap up to clue + 1 leads. Hit a rival lead or neutral card and your turn ends immediately.',
-  'Never tap the Retraction card — hitting it ends the game on the spot!',
-];
+import { SPYMASTER_RULES } from './options';
+export { SPYMASTER_RULES };
 
 export interface SpyConfig {
   format: SpyFormat;

@@ -29,6 +29,7 @@ export function useVisualViewport() {
     if (!vv) return;
     users += 1;
     let frame = 0;
+    let focusOutTimer: number | null = null;
     const update = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
@@ -42,6 +43,19 @@ export function useVisualViewport() {
         root.classList.toggle('wm-keyboard', open);
       });
     };
+    const onFocusOut = () => {
+      if (focusOutTimer !== null) window.clearTimeout(focusOutTimer);
+      focusOutTimer = window.setTimeout(() => {
+        focusOutTimer = null;
+        if (!editable(document.activeElement)) {
+          fullHeight = Math.max(fullHeight, vv.height, window.innerHeight);
+          setKeyboardOpen(false);
+          root.classList.remove('wm-keyboard');
+          root.style.setProperty('--app-h', `${Math.round(vv.height)}px`);
+          root.style.setProperty('--app-top', `${Math.round(vv.offsetTop)}px`);
+        }
+      }, 120);
+    };
     const reset = () => {
       fullHeight = 0;
       update();
@@ -51,14 +65,15 @@ export function useVisualViewport() {
     vv.addEventListener('scroll', update);
     window.addEventListener('orientationchange', reset);
     document.addEventListener('focusin', update);
-    document.addEventListener('focusout', update);
+    document.addEventListener('focusout', onFocusOut);
     return () => {
       cancelAnimationFrame(frame);
+      if (focusOutTimer !== null) window.clearTimeout(focusOutTimer);
       vv.removeEventListener('resize', update);
       vv.removeEventListener('scroll', update);
       window.removeEventListener('orientationchange', reset);
       document.removeEventListener('focusin', update);
-      document.removeEventListener('focusout', update);
+      document.removeEventListener('focusout', onFocusOut);
       users = Math.max(0, users - 1);
       if (users === 0) {
         root.style.removeProperty('--app-h');

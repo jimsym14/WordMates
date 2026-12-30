@@ -253,14 +253,14 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
   });
 
   return (
-    <div className="flex flex-col items-center gap-3.5">
+    <div className="flex w-full min-w-0 flex-col items-center gap-3.5">
       <VerdictChip chip={chip} />
 
       {/* Word slots: clean empty slots immediately on submit, never refilled with the completed word */}
-      <div className="relative">
+      <div className="relative w-full max-w-[22.75rem]">
         <div
           className={cn(
-            'flex gap-1.5 rounded-2xl p-1 transition-colors duration-150',
+            'grid grid-cols-6 gap-1.5 rounded-2xl p-1 transition-colors duration-150',
             shaking && 'row-shake',
             alreadyWritten && 'bg-sun/20 ring-2 ring-sun'
           )}
@@ -278,7 +278,7 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
                 {...(filled ? instantTap(() => unpickAt(i)) : {})}
                 aria-label={ch ? `Remove ${ch.toUpperCase()}` : `Empty slot ${i + 1}`}
                 className={cn(
-                  'tile w-[clamp(2.6rem,12vw,3.4rem)] touch-manipulation select-none rounded-xl text-[clamp(1.4rem,6vw,1.9rem)] transition-[transform,background-color,border-color] duration-100 disabled:cursor-default',
+                  'tile min-w-0 w-full touch-manipulation select-none rounded-xl text-[clamp(1.4rem,6vw,1.9rem)] transition-[transform,background-color,border-color] duration-100 disabled:cursor-default',
                   filled && 'cursor-pointer active:scale-90',
                   popSlot === i && 'animate-[tile-boing_180ms_ease-out]'
                 )}
@@ -307,7 +307,7 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
 
       {/* Animated spring rack */}
       <div
-        className="board-paper flex gap-1.5 rounded-2xl border-2 border-ink bg-paper-sunk p-2.5 shadow-print-sm sm:gap-2"
+        className="board-paper grid w-full max-w-[25.5rem] grid-cols-6 gap-1.5 rounded-2xl border-2 border-ink bg-paper-sunk p-2.5 shadow-print-sm sm:gap-2"
         role="group"
         aria-label="Letters"
       >
@@ -326,7 +326,7 @@ export function RackBoard({ board, found, team, dict, disabled, onWord }: BoardP
               aria-label={used ? `Return ${ch.toUpperCase()} to rack` : ch.toUpperCase()}
               aria-pressed={used}
               className={cn(
-                'tile w-[clamp(2.7rem,12.5vw,3.6rem)] touch-manipulation select-none rounded-xl text-[clamp(1.5rem,6.5vw,2rem)] transition-[opacity,background-color,border-color,transform] duration-100',
+                'tile min-w-0 w-full touch-manipulation select-none rounded-xl text-[clamp(1.5rem,6.5vw,2rem)] transition-[opacity,background-color,border-color] duration-100',
                 used ? 'scale-90 border-dashed opacity-35' : 'shadow-[0_3px_0_var(--shadow-ink)] hover:-translate-y-0.5'
               )}
               data-filled="true"

@@ -120,3 +120,140 @@ export function FriendPicker({
 function Empty({ children }: { children: React.ReactNode }) {
   return <p className="rounded-lg border-2 border-dashed border-ink/30 p-3 text-center text-sm text-ink-soft">{children}</p>;
 }
+
+/**
+ * Multi-select circular friend avatar row for inline lobby invites.
+ * Online friends appear first with a green presence dot; already-invited
+ * friends show a green "Sent" check pill and can't be re-sent.
+ */
+export function MultiFriendPicker({
+  selected,
+  sentUids = [],
+  onToggle,
+  disabled,
+  accent = 'pink',
+}: {
+  selected: PickedFriend[];
+  sentUids?: string[];
+  onToggle: (friend: PickedFriend) => void;
+  disabled?: boolean;
+  accent?: Accent;
+}) {
+  const { playSound } = useSound();
+  const [friends, setFriends] = useState<FriendSummary[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [q, setQ] = useState('');
+
+  useEffect(() => {
+    if (disabled) return;
+    socialGet<{ friends: FriendSummary[] }>('/api/friends')
+      .then((r) => setFriends(r.friends))
+      .catch(() => setFailed(true));
+  }, [disabled]);
+
+  const presence = useFriendsPresence(useMemo(() => friends?.map((f) => f.userId) ?? [], [friends]));
+  const selectedIds = useMemo(() => new Set(selected.map((s) => s.uid)), [selected]);
+  const sentSet = useMemo(() => new Set(sentUids), [sentUids]);
+
+  const rows = useMemo(() => {
+    const list = (friends ?? []).filter((f) => !q || (f.username ?? f.displayName ?? '').toLowerCase().includes(q.toLowerCase()));
+    return list
+      .map((f) => ({ f, on: Boolean(presence[f.userId]?.online) }))
+      .sort((a, b) => Number(b.on) - Number(a.on) || (a.f.username ?? '').localeCompare(b.f.username ?? ''));
+  }, [friends, presence, q]);
+
+  const onlineCount = rows.filter((r) => r.on).length;
+  const a = ACCENT[accent];
+
+  if (disabled) return <Empty>Sign in to invite friends directly, or share the link above.</Empty>;
+  if (failed) return <p className="text-xs font-semibold text-tomato">Couldn’t load your friends.</p>;
+  if (!friends) {
+    return (
+      <div className="flex gap-2.5 py-1" aria-label="Loading friends">
+        {[0, 1, 2, 3].map((i) => (
+          <span key={i} className="h-[4.2rem] w-14 animate-pulse rounded-xl bg-ink/[0.06]" />
+        ))}
+      </div>
+    );
+  }
+  if (!friends.length) return <Empty>No friends yet. Copy the link above to invite anyone.</Empty>;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="flex items-center gap-1.5 text-[0.72rem] font-extrabold text-ink-soft">
+          <span className={cn('h-2 w-2 rounded-full', onlineCount ? 'bg-kelly' : 'bg-ink/30')} />
+          {onlineCount ? `${onlineCount} online` : 'Tap friends to ping them'}
+        </span>
+        {selected.length > 0 && (
+          <span className="ml-auto rounded-full border-[1.5px] border-ink bg-pink/15 px-2 py-0.5 text-[0.65rem] font-black text-ink">
+            {selected.length} picked
+          </span>
+        )}
+        {friends.length > 6 && (
+          <label className={cn('flex h-9 w-28 items-center gap-1 rounded-full border-[1.5px] border-ink bg-paper px-2', selected.length === 0 && 'ml-auto')}>
+            <Search className="h-3 w-3 shrink-0 text-ink-soft" />
+            <input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Find"
+              className="min-w-0 flex-1 bg-transparent text-base outline-none"
+              aria-label="Find a friend"
+              {...NO_AUTOFILL}
+              name="wm-multi-friend-filter"
+            />
+          </label>
+        )}
+      </div>
+
+      {!rows.length && <p className="py-2 text-sm text-ink-soft">No friends match that name.</p>}
+      <ul className="-mx-1 flex snap-x gap-1.5 overflow-x-auto overflow-y-hidden px-1 pb-1 pt-1.5 scrollbar-none touch-pan-x" aria-label="Invite friends">
+        {rows.map(({ f, on }) => {
+          const name = f.username ?? f.displayName ?? 'Friend';
+          const isSent = sentSet.has(f.userId);
+          const sel = !isSent && selectedIds.has(f.userId);
+          return (
+            <li key={f.userId} className="snap-start">
+              <button
+                type="button"
+                disabled={isSent}
+                aria-pressed={sel}
+                aria-label={`${name}${isSent ? ', invited' : on ? ', online' : ''}`}
+                onClick={() => {
+                  playSound(sel ? 'quick_pop' : 'click_pallo');
+                  onToggle({ uid: f.userId, name });
+                }}
+                className={cn(
+                  'relative flex w-[4.35rem] flex-col items-center gap-1 rounded-xl px-1 pb-1.5 pt-1.5 transition-[transform,background-color] duration-200 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)]',
+                  isSent
+                    ? 'cursor-default border-2 border-kelly/60 bg-kelly/10 opacity-85'
+                    : sel
+                      ? cn(a.bg, a.on, '-translate-y-0.5 border-2 border-ink shadow-print-sm')
+                      : 'border-2 border-transparent hover:border-ink/20 hover:bg-ink/[0.04]',
+                  !on && !sel && !isSent && 'opacity-90'
+                )}
+              >
+                <span className="relative">
+                  <ProfileFrame name={name} src={f.photoURL} frame={f.cosmetics?.frame} colors={f.cosmetics?.frameColors} size={44} online={on} />
+                  {sel && (
+                    <span className="absolute -right-1 -top-1 grid h-5 w-5 animate-stamp-in place-items-center rounded-full border-2 border-ink bg-paper text-ink">
+                      <Check className="h-3 w-3" strokeWidth={3.5} />
+                    </span>
+                  )}
+                  {isSent && (
+                    <span className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full border-2 border-ink bg-kelly text-on-kelly">
+                      <Check className="h-3 w-3" strokeWidth={3.5} />
+                    </span>
+                  )}
+                </span>
+                <span className="w-full truncate text-center text-[0.7rem] font-bold leading-tight">
+                  {name}
+                </span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}

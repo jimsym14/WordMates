@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { Bot, Check, Crown, Flag, Home, Info, LogOut, RotateCcw, Swords, User, X } from 'lucide-react';
+import { Bot, Check, Crown, Flag, Info, LogOut, Swords, User, X } from 'lucide-react';
 
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
@@ -31,6 +30,9 @@ import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { RivalStartedBanner } from './invite-friend-button';
+import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
+import { ResultActions } from '@/components/play/result-actions';
+import { ResultStamp } from './result-stamp';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import type { PlayView } from './use-play';
@@ -42,7 +44,7 @@ type FlagView = PlayView & {
   };
 };
 
-type LiveFlagState = { doneCount: number; score: number; finished: boolean };
+type LiveFlagState = { doneCount: number; score: number; marks?: ('hit' | 'miss')[]; finished: boolean };
 
 function useFlagLive(playId: string, other: string | null) {
   const { rtdb } = useFirebase();
@@ -113,7 +115,7 @@ export function FlagPlayRoom({
   } else if (view.finishedAt[me]) {
     body = <FlagWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
   } else if (!started) {
-    body = <FlagReady view={view} other={other} act={act} onLeave={onLeave} />;
+    body = <FlagReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
     body = <FlagRunning view={view} me={me} other={other} live={live} myAnswers={myAnswers} setView={setView} refresh={refresh} bump={bump} />;
   }
@@ -183,11 +185,13 @@ function JoinFlagCard({ view, act }: { view: FlagView; act: (a: string, e?: Reco
 
 function FlagReady({
   view,
+  me,
   other,
   act,
   onLeave,
 }: {
   view: FlagView;
+  me: string;
   other: string | null;
   act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
@@ -215,7 +219,10 @@ function FlagReady({
         <LobbyInviteBar
           code={view.id}
           url={url}
-          isPrivate={Boolean(view.invitee)}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Flag Dash', url }}
         />
       )}
@@ -225,6 +232,9 @@ function FlagReady({
           rivalStarted={Boolean(view.startedAt[other])}
           rivalFinished={Boolean(view.finishedAt[other])}
         />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
       )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="flags" kind="pvp" />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
@@ -318,8 +328,13 @@ function FlagRunning({
   // Publish progress ONLY when my answer count or score changes (zero 1Hz write storm!).
   useEffect(() => {
     if (view.style !== 'pvp') return;
-    publish({ doneCount: myAnswers.length, score: myScore, finished: myAnswers.length >= deck.length });
-  }, [view.style, publish, myAnswers.length, myScore, deck.length]);
+    publish({
+      doneCount: myAnswers.length,
+      score: myScore,
+      marks: myAnswers.map((a) => (a.correct ? 'hit' : 'miss')),
+      finished: myAnswers.length >= deck.length,
+    });
+  }, [view.style, publish, myAnswers, myScore, deck.length]);
 
   // Bot live pace.
   const [elapsedSinceStart, setElapsedSinceStart] = useState(0);
@@ -460,6 +475,16 @@ function FlagWaiting({
       <p className="text-sm font-bold text-ink-soft">
         {hits}/{view.flags.count} correct
       </p>
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateCard
+          playId={view.id}
+          otherUid={other}
+          otherName={view.names[other] ?? 'Rival'}
+          mode="flags"
+          total={view.flags.count}
+          myScore={score}
+        />
+      )}
       <p className="text-sm font-semibold text-ink-soft">
         {other
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.doneCount ?? view.flags.answerCounts?.[other] ?? 0}/${view.flags.count} done). You can head back — we’ll ping you!`
@@ -477,7 +502,6 @@ function FlagWaiting({
 }
 
 function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spectator?: boolean }) {
-  const router = useRouter();
   const fx = useFx();
   const { claim } = useRewards();
   const r = view.result;
@@ -496,7 +520,7 @@ function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spec
     if (outcome) {
       void fx
         .fire({
-          kind: 'game',
+          kind: 'game', recapKey: JSON.stringify([me, view.id]),
           outcome,
           mode: view.style === 'bot' ? 'solo' : 'pvp',
           title: outcome === 'win' ? 'You win!' : outcome === 'loss' ? `${nameOf(right)} wins` : 'Dead heat',
@@ -509,27 +533,13 @@ function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spec
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
 
-  const [busy, setBusy] = useState(false);
-  const rematch = async () => {
-    setBusy(true);
-    try {
-      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch' });
-      if (v?.id) router.push(`/play/${v.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const myAnswers = view.flags.answers[left] ?? [];
 
   return (
     <section className="mx-auto mt-5 w-full max-w-lg space-y-5 pb-10">
-      <div className="text-center">
-        {outcome && (
-          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
-            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Dead heat'}
-          </span>
-        )}
+      <div className="pt-2 text-center">
+        {outcome && <ResultStamp outcome={outcome} />}
         {view.style === 'solo' && <p className="kicker">Sprint finished</p>}
       </div>
 
@@ -540,7 +550,7 @@ function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spec
             <div className="min-w-0 animate-press-in" style={{ '--d': `${idx * 100}ms` } as CSSProperties}>
               {p !== 'bot' && <ProfileFrame uid={p} name={nameOf(p)} size={56} tone={idx ? 'cobalt' : 'pink'} className="mb-1.5" />}
               <p className="truncate font-display text-base font-bold">{p === 'bot' ? 'Bot' : <PlayerName uid={p} name={nameOf(p)} />}</p>
-              <p className="numeral flex items-center justify-center gap-1 text-4xl font-black">
+              <p className="numeral flex items-center justify-center gap-1 text-[clamp(1.6rem,8vw,2.25rem)] font-black">
                 {r?.winner === p && <Crown className="h-5 w-5 fill-sun text-ink" />}
                 {scoreOf(p).toLocaleString()}
               </p>
@@ -548,6 +558,17 @@ function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spec
           </div>
         ))}
       </div>
+
+      {!spectator && (
+        <div className="space-y-2">
+          <ResultActions
+            id={view.id}
+            rematchId={view.rematchId}
+            label={view.style === 'pvp' ? 'Rematch' : 'Play again'}
+            tone="bg-cobalt text-on-cobalt"
+          />
+        </div>
+      )}
 
       {/* Flag-by-flag recap grid */}
       <div className="sheet-flat rounded-xl border-2 border-ink bg-card p-3.5 shadow-print-sm">
@@ -577,22 +598,7 @@ function FlagResults({ view, me, spectator }: { view: FlagView; me: string; spec
         </ul>
       </div>
 
-      {!spectator && (
-        <div className="space-y-2">
-          {view.rematchId ? (
-            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-cobalt text-on-cobalt [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Open rematch
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void rematch()} className="btn-press h-12 w-full bg-cobalt text-on-cobalt [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> {view.style === 'pvp' ? 'Rematch' : 'Play again'}
-            </button>
-          )}
-          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
-            <Home className="h-4 w-4" /> Front page
-          </button>
-        </div>
-      )}
+
     </section>
   );
 }

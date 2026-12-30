@@ -8,6 +8,8 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
+import { setCachedPlayView } from '@/lib/play/client-cache';
+import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
 import { TABOO_CATEGORIES, type TabooCategory, type TabooFormat } from '@/lib/play/taboo';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
@@ -63,7 +65,7 @@ export function TabooModal({ open, onClose }: { open: boolean; onClose: () => vo
     setErr(null);
     playSound('ready');
     try {
-      const { id } = await socialPost<{ id: string }>('/api/play', {
+      const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'taboo',
         style: 'party',
         tabooConfig: {
@@ -77,8 +79,9 @@ export function TabooModal({ open, onClose }: { open: boolean; onClose: () => vo
         },
         passcode: visibility === 'private' ? passcode.trim() : undefined,
       });
+      if (userId && res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
-      router.push(`/play/${id}`);
+      router.push(`/play/${res.id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t open the table');
     } finally {

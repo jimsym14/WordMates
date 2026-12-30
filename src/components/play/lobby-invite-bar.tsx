@@ -1,18 +1,28 @@
 'use client';
 
 import { useState } from 'react';
-import { Check, Copy, Globe, Lock } from 'lucide-react';
+import { Check, Copy, Globe, Lock, Send } from 'lucide-react';
 
+import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
+import { useToast } from '@/hooks/use-toast';
+import { sendGameInviteAction } from '@/lib/actions/notifications';
+import { socialPost } from '@/lib/social-client';
+import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
-import { InviteFriendButton, type InviteTarget } from './invite-friend-button';
+import { MultiFriendPicker, type PickedFriend } from './friend-picker';
+import type { InviteTarget } from './invite-friend-button';
 
 export function LobbyInviteBar({
   code,
   url,
   isPrivate,
   inviteTarget,
+  canToggleVisibility = false,
+  onToggleVisibility,
+  initialInvitedUids = [],
+  compact = false,
   className,
 }: {
   /** Short lobby code (or passcode for private classic lobbies). */
@@ -21,15 +31,31 @@ export function LobbyInviteBar({
   url: string;
   /** Whether the lobby is private / invite-only or public / open. */
   isPrivate: boolean;
-  /** Optional target enabling an inline "Invite friend" button beside Copy link. */
+  /** Optional target enabling inline multi-select friend invites directly inside the card. */
   inviteTarget?: InviteTarget;
+  /** True when the viewer is the host and can toggle Private ↔ Public. */
+  canToggleVisibility?: boolean;
+  /** Callback to switch between private and public. */
+  onToggleVisibility?: (nextPublic: boolean) => Promise<unknown> | void;
+  /** Friend UIDs already invited to this table. */
+  initialInvitedUids?: string[];
+  /** Compact strip mode (hides the inline friend avatar row). */
+  compact?: boolean;
   className?: string;
 }) {
+  const { profile, user, userId } = useFirebase();
   const { playSound } = useSound();
+  const { toast } = useToast();
   const [copiedLink, setCopiedLink] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const [selected, setSelected] = useState<PickedFriend[]>([]);
+  const [sentUids, setSentUids] = useState<string[]>(initialInvitedUids);
+  const [sending, setSending] = useState(false);
+  const [togglingVis, setTogglingVis] = useState(false);
 
-  const displayCode = code.length > 8 ? code.slice(0, 6).toUpperCase() : code.toUpperCase();
+  const guest = profile ? isGuestProfile(profile) : false;
+  const showInlineFriends = Boolean(inviteTarget && !compact && userId && !guest);
+  const mergedSentUids = Array.from(new Set([...initialInvitedUids, ...sentUids]));
 
   const copyText = async (text: string, onDone: () => void) => {
     playSound('pop_tap');
@@ -39,7 +65,6 @@ export function LobbyInviteBar({
         onDone();
         return;
       }
-      // Fallback for restricted contexts
       const el = document.createElement('textarea');
       el.value = text;
       el.setAttribute('readonly', '');
@@ -47,11 +72,14 @@ export function LobbyInviteBar({
       el.style.opacity = '0';
       document.body.appendChild(el);
       el.select();
-      document.execCommand('copy');
-      document.body.removeChild(el);
+      try {
+        if (!document.execCommand('copy')) throw new Error('Clipboard unavailable');
+      } finally {
+        el.remove();
+      }
       onDone();
     } catch {
-      /* clipboard blocked */
+      toast({ variant: 'destructive', title: 'Couldn’t copy. Check clipboard permissions and try again.' });
     }
   };
 
@@ -67,48 +95,195 @@ export function LobbyInviteBar({
       window.setTimeout(() => setCopiedCode(false), 1800);
     });
 
+  const handleToggleFriend = (f: PickedFriend) => {
+    if (sending) return;
+    if (selected.length >= 12 && !selected.some((x) => x.uid === f.uid)) {
+      toast({ title: 'Send these 12 invites before adding more.' });
+      return;
+    }
+    setSelected((prev) => (prev.some((x) => x.uid === f.uid) ? prev.filter((x) => x.uid !== f.uid) : [...prev, f]));
+  };
+
+  const handleSendInvites = async () => {
+    if (!inviteTarget || !selected.length || sending) return;
+    setSending(true);
+    playSound('ready');
+    const batch = [...selected];
+    try {
+      if (inviteTarget.kind === 'play') {
+        await socialPost(`/api/play/${encodeURIComponent(inviteTarget.playId)}`, {
+          action: 'invite',
+          friendIds: batch.map((b) => b.uid),
+        });
+        void Promise.all(
+          batch.map((f) =>
+            socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
+              context: 'friend',
+              userId: f.uid,
+            })
+              .then((r) =>
+                r.chat?.chatId
+                  ? socialPost('/api/chats/message', {
+                      chatId: r.chat.chatId,
+                      text: `${inviteTarget.gameTitle}: ${inviteTarget.url}`,
+                    })
+                  : null
+              )
+              .catch(() => undefined)
+          )
+        );
+      } else {
+        const token = user ? await user.getIdToken() : '';
+        if (!token) throw new Error('Sign in again to invite friends');
+        await Promise.all(
+          batch.map(async (f) => {
+            await sendGameInviteAction(f.uid, inviteTarget.lobbyId, inviteTarget.passcode ?? null, token);
+            void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
+              context: 'friend',
+              userId: f.uid,
+            })
+              .then((r) =>
+                r.chat?.chatId
+                  ? socialPost('/api/chats/message', {
+                      chatId: r.chat.chatId,
+                      text: `Join my WordMates table: ${inviteTarget.url}`,
+                    })
+                  : null
+              )
+              .catch(() => undefined);
+          })
+        );
+      }
+
+      setSentUids((prev) => Array.from(new Set([...prev, ...batch.map((b) => b.uid)])));
+      setSelected([]);
+      toast({
+        title: batch.length === 1 ? `Invite sent to ${batch[0].name}` : `Invited ${batch.length} friends!`,
+      });
+    } catch (e) {
+      toast({
+        variant: 'destructive',
+        title: e instanceof Error ? e.message : 'Couldn’t send invites',
+      });
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const handleToggleVis = async () => {
+    if (!onToggleVisibility || togglingVis) return;
+    setTogglingVis(true);
+    playSound('click_pallo');
+    try {
+      await onToggleVisibility(isPrivate);
+    } catch (e) {
+      toast({ variant: 'destructive', title: e instanceof Error ? e.message : 'Couldn’t change visibility' });
+    } finally {
+      setTogglingVis(false);
+    }
+  };
+
+  const inviteLabel =
+    sending
+      ? 'Sending…'
+      : selected.length === 0
+        ? 'Tap friends above to invite'
+        : selected.length === 1
+          ? `Invite ${selected[0].name}`
+          : `Invite ${selected.length} friends`;
+
   return (
     <div
       className={cn(
-        'flex min-w-0 max-w-full flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm',
+        'min-w-0 max-w-full overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print-sm',
         className
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-2">
-        <span
-          className={cn(
-            'inline-flex shrink-0 items-center gap-1 rounded-md border-2 px-1.5 py-0.5 text-[0.7rem] font-extrabold uppercase tracking-wide',
-            isPrivate
-              ? 'border-tomato/60 bg-tomato/15 text-tomato'
-              : 'border-kelly/60 bg-kelly/15 text-kelly'
+      {/* Top control strip: Privacy toggle + full room code + Copy link */}
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5">
+        <div className="contents">
+          {canToggleVisibility && onToggleVisibility ? (
+            <button
+              type="button"
+              disabled={togglingVis}
+              onClick={() => void handleToggleVis()}
+              aria-pressed={!isPrivate}
+              title={isPrivate ? 'Switch to Public lobby' : 'Switch to Private lobby'}
+              className={cn(
+                'inline-flex h-10 w-fit items-center gap-1 rounded-full border-2 px-2.5 text-[0.7rem] font-extrabold uppercase tracking-wide transition-colors disabled:opacity-60',
+                isPrivate
+                  ? 'border-tomato bg-tomato/15 text-ink hover:bg-tomato/25'
+                  : 'border-kelly bg-kelly/15 text-ink hover:bg-kelly/25'
+              )}
+            >
+              {isPrivate ? <Lock className="h-3 w-3" strokeWidth={2.75} /> : <Globe className="h-3 w-3" strokeWidth={2.75} />}
+              <span>{isPrivate ? 'Private' : 'Public'}</span>
+            </button>
+          ) : (
+            <span
+              className={cn(
+                'inline-flex h-10 w-fit items-center gap-1 rounded-full border-2 px-2.5 text-[0.7rem] font-extrabold uppercase tracking-wide',
+                isPrivate
+                  ? 'border-tomato/60 bg-tomato/15 text-ink'
+                  : 'border-kelly/60 bg-kelly/15 text-ink'
+              )}
+            >
+              {isPrivate ? <Lock className="h-3 w-3" strokeWidth={2.75} /> : <Globe className="h-3 w-3" strokeWidth={2.75} />}
+              {isPrivate ? 'Private' : 'Public'}
+            </span>
           )}
-        >
-          {isPrivate ? <Lock className="h-3 w-3" strokeWidth={2.75} /> : <Globe className="h-3 w-3" strokeWidth={2.75} />}
-          {isPrivate ? 'Private' : 'Public'}
-        </span>
 
-        <button
-          type="button"
-          onClick={handleCopyCode}
-          title="Copy lobby code"
-          className="inline-flex min-w-0 items-center gap-1 rounded-md border border-dashed border-ink/40 bg-paper-sunk px-2 py-0.5 font-mono text-xs font-extrabold tracking-widest text-ink transition-colors hover:border-ink"
-        >
-          <span className="truncate">{displayCode}</span>
-          {copiedCode && <Check className="h-3 w-3 shrink-0 text-kelly" strokeWidth={3} />}
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={handleCopyCode}
+            title="Copy lobby code"
+            className="col-span-2 row-start-2 inline-flex min-h-9 min-w-0 items-center justify-center gap-1 [overflow-wrap:anywhere] rounded-lg border-[1.5px] border-dashed border-ink/40 bg-paper-sunk px-2 font-mono text-xs font-black tracking-widest text-ink transition-colors hover:border-ink"
+          >
+            <span>{code}</span>
+            {copiedCode && <Check className="h-3 w-3 shrink-0 text-kelly" strokeWidth={3} />}
+          </button>
+        </div>
 
-      <div className="flex shrink-0 items-center gap-1.5">
-        {inviteTarget && <InviteFriendButton target={inviteTarget} compact />}
         <button
           type="button"
           onClick={handleCopyLink}
-          className="btn-press h-8 shrink-0 bg-cobalt px-2.5 text-xs font-bold text-on-cobalt [--press:2px]"
+          className="btn-press h-10 shrink-0 bg-cobalt px-3 text-xs font-bold text-on-cobalt [--press:2px]"
         >
           {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           {copiedLink ? 'Copied' : 'Copy link'}
         </button>
       </div>
+
+      {inviteTarget?.kind === 'play' && canToggleVisibility && (
+        <p className="px-3 pb-2.5 text-center text-xs font-semibold text-ink-soft">
+          {isPrivate && mergedSentUids.length ? 'Only invited friends can take this seat.' :
+            isPrivate ? 'Anyone with the link can join until you invite a friend.' : 'Anyone with the link can join.'}
+        </p>
+      )}
+
+      {/* Inline multi-select friend invite strip (directly in the lobby page, no modal!) */}
+      {showInlineFriends && (
+        <div className="space-y-2 border-t-2 border-dashed border-ink/15 bg-paper/60 px-3 py-2.5">
+          <MultiFriendPicker
+            selected={selected}
+            sentUids={mergedSentUids}
+            onToggle={handleToggleFriend}
+            accent="pink"
+          />
+          <button
+            type="button"
+            disabled={selected.length === 0 || sending}
+            onClick={() => void handleSendInvites()}
+            className={cn(
+              'btn-press min-h-11 w-full px-3 py-2 text-sm font-black [--press:2px]',
+              selected.length > 0 ? 'bg-pink text-on-pink' : 'bg-paper-sunk text-ink-soft'
+            )}
+          >
+            <Send className="h-3.5 w-3.5" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{inviteLabel}</span>
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -113,11 +113,8 @@ export interface TabooClientState {
   overtime: boolean;
 }
 
-export const TABOO_RULES = [
-  'Get your team to guess the secret word — without saying it or any of the 5 redacted words.',
-  'Pass & Play turns one phone into a loud living-room buzzer; Online enforces clues automatically and lets rivals hit Buzz.',
-  'Score +1 for every hit, −1 on a buzz. Ties trigger Sudden Death overtime.',
-];
+import { TABOO_RULES } from './options';
+export { TABOO_RULES };
 
 type RawCard = [string, [string, string, string, string, string], TabooDifficulty];
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Handshake, HelpCircle, Home, Lock, LogOut, RotateCcw, Send, Sparkles, Target, X } from 'lucide-react';
+import { ArrowLeft, ArrowLeftRight, Armchair, Check, ChevronDown, Dices, Flag, Handshake, HelpCircle, Home, Lock, LogOut, RotateCcw, Send, Target, X } from 'lucide-react';
 
 import { InlineDock } from '@/components/dock/corner-dock';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
@@ -30,6 +30,7 @@ import {
 } from '@/lib/play/modes';
 import { cn } from '@/lib/utils';
 import { LobbyInviteBar } from '@/components/play/lobby-invite-bar';
+import { ResultStamp } from '@/components/play/result-stamp';
 import type { PlayView } from '@/components/play/use-play';
 
 import { DicePair, dieInk, inkKey, type DieInk } from './dice';
@@ -247,9 +248,9 @@ export function AnythingRoom({
             <ArrowLeft className="h-5 w-5" />
           </button>
           <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
-            <span className="truncate font-display text-[1.28rem] font-black italic leading-none sm:text-[1.35rem]">Anything</span>
+            <span className="masthead whitespace-nowrap py-1 pr-1 text-[clamp(1.05rem,5.6vw,1.5rem)] leading-tight sm:text-[1.7rem]">Anything</span>
             {round > 1 && (
-              <span className={cn('numeral shrink-0 rounded-full border-2 border-ink bg-sun text-[0.68rem] font-black leading-5 text-on-sun', keyboardOpen ? 'px-1.5' : 'px-2')}>
+              <span className={cn('numeral hidden shrink-0 rounded-full border-2 border-ink bg-sun text-[0.68rem] sm:inline-flex font-black leading-5 text-on-sun', keyboardOpen ? 'px-1.5' : 'px-2')}>
                 {keyboardOpen ? (
                   <>
                     <span className="sm:hidden">R{round}</span>
@@ -262,7 +263,7 @@ export function AnythingRoom({
             )}
           </div>
           {keyboardOpen && duel.phase === 'play' && !done && <LeftPill left={left} solved={solved} compact />}
-          <InlineDock className="shrink-0" />
+          <InlineDock className="shrink-0" compact settingsOnly={keyboardOpen} />
         </div>
         {!(keyboardOpen && typeof window !== 'undefined' && window.innerWidth < 640) && (
           <div className="mx-auto grid w-full max-w-2xl grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 px-3 pb-3 pt-1">
@@ -325,7 +326,7 @@ export function AnythingRoom({
               </div>
             )}
             {!other ? (
-              <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} onLeave={onLeave} />
+              <LobbyStage view={view} me={me} ink={inks[me]} looks={myLooks} act={act} onLeave={onLeave} />
             ) : (
               items.map((it) => <StreamItem key={it.key} item={it} me={me} asker={asker} inks={inks} name={name} />)
             )}
@@ -653,13 +654,75 @@ function StreamItem({ item, me, asker, inks, name }: { item: Item; me: string; a
   const { q, n } = item;
   const tone = q.a ? OPEN_ANSWER_TONE[q.a] : null;
   const askInk = asker ? inks[asker] : undefined;
-  const guessStyle: CSSProperties = {
-    backgroundImage: askInk
-      ? `linear-gradient(135deg, ${askInk.die} 0%, hsl(var(--pink)) 54%, hsl(var(--sun)) 100%)`
-      : 'linear-gradient(135deg, hsl(var(--cobalt)) 0%, hsl(var(--pink)) 54%, hsl(var(--sun)) 100%)',
-    color: '#FFFFFF',
-    textShadow: '0 1px 2px rgba(10, 12, 24, 0.55)',
-  };
+  const guessTone = q.a === 'got' ? 'correct' : q.a === 'miss' || q.a === 'no' ? 'wrong' : q.a ? 'other' : 'pending';
+  const guessBorderCls =
+    guessTone === 'correct'
+      ? 'border-kelly bg-kelly/10 dark:bg-kelly/15'
+      : guessTone === 'wrong'
+        ? 'border-tomato bg-tomato/10 dark:bg-tomato/15'
+        : guessTone === 'other'
+          ? 'border-sun bg-sun/15'
+          : 'border-ink/70 bg-paper/85 dark:bg-card/85';
+  const guessStampText =
+    q.a === 'got'
+      ? 'CORRECT!'
+      : q.a === 'miss' || q.a === 'no'
+        ? 'WRONG'
+        : q.a
+          ? OPEN_ANSWER_LABEL[q.a]
+          : '';
+  const guessStampCls =
+    q.a === 'got'
+      ? 'bg-kelly text-on-kelly'
+      : q.a === 'miss' || q.a === 'no'
+        ? 'bg-tomato text-on-tomato'
+        : tone
+          ? TONE_CLS[tone]
+          : 'bg-sun text-on-sun';
+
+  if (q.guess) {
+    return (
+      <div className={cn('flex flex-col gap-1', q.a && 'mb-4')}>
+        <div className={cn('flex min-w-0 animate-press-in items-start gap-1.5', iAsk ? 'flex-row-reverse' : '')}>
+          <span className="numeral mt-2 grid h-5 min-w-5 shrink-0 place-items-center rounded-full border-[1.5px] border-ink/30 bg-card/85 px-1 text-[0.62rem] font-black text-ink-soft backdrop-blur-[2px]">{n}</span>
+          <div className={cn('relative min-w-[8rem] max-w-[min(82%,22rem)] rounded-2xl border-[2.5px] border-dashed px-4 pt-2.5 text-ink [overflow-wrap:anywhere]', q.a ? 'pb-6' : 'pb-3', guessBorderCls)}>
+            <span className="mb-1 inline-flex items-center gap-1 rounded-full border border-ink/25 bg-card/90 px-2 py-0.5 text-[0.62rem] font-black uppercase tracking-wider text-ink-soft">
+              <Target className="h-3 w-3 text-pink" /> Guess
+            </span>
+            <span className="block whitespace-pre-wrap break-words font-display text-xl font-black leading-tight">{q.q}</span>
+            {q.a && (
+              <span
+                className={cn(
+                  'pointer-events-none absolute -bottom-3 z-10 inline-flex whitespace-nowrap guess-ink items-center gap-1 rounded-lg border-2 border-ink px-2.5 py-0.5 font-display text-sm font-black uppercase tracking-wide shadow-print-sm',
+                  iAsk ? 'left-1 [--tilt:-5deg]' : 'right-1 [--tilt:5deg]',
+                  guessStampCls
+                )}
+              >
+                {q.a === 'got' && <Check className="h-3.5 w-3.5" strokeWidth={3.5} />}
+                {(q.a === 'miss' || q.a === 'no') && <X className="h-3.5 w-3.5" strokeWidth={3.5} />}
+                <span>{guessStampText}</span>
+              </span>
+            )}
+          </div>
+        </div>
+        {q.a ? (
+          q.note ? (
+            <div className={cn('mt-2 flex min-w-0 animate-press-in items-end gap-1.5', iAsk ? '' : 'flex-row-reverse')}>
+              <span className="w-5 shrink-0" />
+              <p className={cn('max-w-[min(82%,22rem)] whitespace-pre-wrap break-words rounded-xl border-2 border-ink/25 bg-card px-3 py-1.5 text-left text-[0.92rem] leading-snug shadow-sm [overflow-wrap:anywhere]', iAsk ? 'rounded-tl-sm' : 'rounded-tr-sm')}>
+                {q.note}
+              </p>
+            </div>
+          ) : null
+        ) : (
+          <div className={cn('flex px-6', iAsk ? '' : 'justify-end')}>
+            <Dots />
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-1">
       <div className={cn('flex min-w-0 animate-press-in items-start gap-1.5', iAsk ? 'flex-row-reverse' : '')}>
@@ -667,17 +730,11 @@ function StreamItem({ item, me, asker, inks, name }: { item: Item; me: string; a
         <div
           className={cn(
             'min-w-0 max-w-[min(82%,22rem)] whitespace-pre-wrap break-words rounded-2xl border-2 border-ink px-3.5 py-2.5 text-[0.98rem] leading-snug shadow-print-sm [overflow-wrap:anywhere]',
-            iAsk ? 'rounded-br-md' : 'rounded-bl-md',
-            q.guess && 'ring-2 ring-sun/70'
+            iAsk ? 'rounded-br-md' : 'rounded-bl-md'
           )}
-          style={q.guess ? guessStyle : askInk ? { background: askInk.die, color: askInk.pip } : undefined}
+          style={askInk ? { background: askInk.die, color: askInk.pip } : undefined}
         >
-          {q.guess && (
-            <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-black/25 px-2 py-0.5 text-[0.66rem] font-black uppercase tracking-wider text-white">
-              <Sparkles className="h-3 w-3" /> Guess
-            </span>
-          )}
-          {q.guess ? <span className="block font-display text-lg font-black leading-tight">{q.q}</span> : <span>{q.q}</span>}
+          <span>{q.q}</span>
         </div>
       </div>
       {q.a && tone ? (
@@ -685,7 +742,6 @@ function StreamItem({ item, me, asker, inks, name }: { item: Item; me: string; a
           <span className="w-5 shrink-0" />
           <div className={cn('min-w-0 max-w-[min(82%,22rem)]', iAsk ? '' : 'text-right')}>
             <span className={cn('inline-block animate-stamp-in rounded-lg border-2 border-ink px-2.5 py-1 font-display text-base font-black shadow-print-sm', iAsk ? '-rotate-2' : 'rotate-2', TONE_CLS[tone])}>
-              {q.guess && q.a === 'got' && <Check className="mr-1 inline h-4 w-4 -translate-y-px" />}
               {OPEN_ANSWER_LABEL[q.a]}
             </span>
             {q.note && (
@@ -1023,7 +1079,7 @@ function HowStrip() {
   );
 }
 
-function LobbyStage({ view, me, ink, looks, onLeave }: { view: PlayView; me: string; ink: DieInk; looks: PlayerLooks | null; onLeave: () => void }) {
+function LobbyStage({ view, me, ink, looks, act, onLeave }: { view: PlayView; me: string; ink: DieInk; looks: PlayerLooks | null; act: Act; onLeave: () => void }) {
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   return (
     <div className="mx-auto my-auto w-full max-w-md space-y-4 py-2">
@@ -1043,7 +1099,10 @@ function LobbyStage({ view, me, ink, looks, onLeave }: { view: PlayView; me: str
       <LobbyInviteBar
         code={view.id}
         url={url}
-        isPrivate={Boolean(view.invitee)}
+        isPrivate={!view.isPublic}
+        canToggleVisibility={view.createdBy === me}
+        onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+        initialInvitedUids={view.invitedUids ?? []}
         inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Twenty-One (Anything)', url }}
       />
       <HowStrip />
@@ -1084,10 +1143,10 @@ function JoinStage({ view, act, onLeave }: { view: PlayView; act: Act; onLeave: 
         <button type="button" onClick={onLeave} className="grid h-10 w-10 place-items-center rounded-md hover:bg-ink/[0.06]" aria-label="Leave">
           <ArrowLeft className="h-5 w-5" />
         </button>
-        <span className="font-display text-[1.35rem] font-black italic">Anything</span>
-        <InlineDock className="ml-auto" />
+        <span className="masthead whitespace-nowrap py-1 pr-1 text-[clamp(1.05rem,5.6vw,1.5rem)] leading-tight sm:text-[1.7rem]">Anything</span>
+        <InlineDock className="ml-auto" compact />
       </header>
-      <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col justify-center overflow-y-auto px-4 py-6">
+      <div className="mx-auto flex min-h-0 w-full max-w-md flex-1 flex-col [justify-content:safe_center] overflow-y-auto px-4 py-6">
         <div className="flex items-center justify-center gap-5">
           <span className="flex flex-col items-center gap-1.5">
             <ProfileFrame uid={view.createdBy} name={host} frame={hostLooks?.frame} colors={hostLooks?.frameColors} size={76} online />
@@ -1486,9 +1545,9 @@ function AskComposer({
   }, [body]);
 
   const clean = body.trim().replace(/\?+$/, '');
-  const left = ASK_BUDGET - used;
+  const tooLong = guess && clean.length > 60;
   const send = async () => {
-    if (clean.length < 2 || busy || waiting) return;
+    if (clean.length < 2 || busy || waiting || tooLong || confirmQuit) return;
     setBusy(true);
     setErr(null);
     playSound('pop_tap');
@@ -1510,33 +1569,33 @@ function AskComposer({
         void send();
       }}
     >
-      <div className="mb-1.5 flex items-center justify-between gap-2 text-xs font-bold">
-        <span className="min-w-0 truncate text-ink-soft">{waiting ? `${them} is answering. Line up the next one.` : guess ? 'Name it. A wrong guess still costs a question.' : `Question ${used + 1}`}</span>
-        <div className="flex shrink-0 items-center gap-2">
-          {confirmQuit ? (
-            <span className="flex items-center gap-1.5 font-semibold">
-              Quit?
-              <button type="button" onClick={onGiveUp} className="text-tomato underline underline-offset-2">
-                Yes
-              </button>
-              <button type="button" onClick={() => setConfirmQuit(false)} className="underline underline-offset-2">
-                No
-              </button>
-            </span>
-          ) : (
-            <button type="button" onClick={() => setConfirmQuit(true)} className="text-ink-soft underline underline-offset-2">
-              Give up
-            </button>
-          )}
-          {!keyboardOpen && <LeftPill left={left} solved={false} />}
+      {confirmQuit ? (
+        <div className="mb-2 flex items-center justify-between gap-2 rounded-xl border-2 border-ink bg-paper-sunk p-1.5 text-sm font-bold" role="group" aria-label="End this round">
+          <button type="button" onClick={() => setConfirmQuit(false)} className="btn-press min-h-11 flex-1 bg-card px-2 [--press:2px]">
+            Keep playing
+          </button>
+          <button type="button" onClick={() => { setConfirmQuit(false); onGiveUp(); }} className="btn-press min-h-11 flex-1 bg-tomato px-2 text-on-tomato [--press:2px]">
+            <Flag className="h-4 w-4" /> End round
+          </button>
         </div>
-      </div>
+      ) : (
+        <div className="mb-1 flex items-center justify-between gap-2 text-xs font-bold">
+          <span className="min-w-0 text-ink-soft [overflow-wrap:anywhere]" aria-live="polite">
+            {tooLong ? 'Shorten your guess to 60 characters.' : waiting ? 'Waiting for an answer…' : guess ? 'A guess uses one question.' : `Question ${used + 1}`}
+          </span>
+          <button type="button" disabled={busy} onClick={() => setConfirmQuit(true)}
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-bold text-ink-soft hover:bg-tomato/10 hover:text-ink">
+            <Flag className="h-3.5 w-3.5" /> Give up
+          </button>
+        </div>
+      )}
       <div className="flex items-center gap-2">
         <button
           type="button"
           onPointerDown={(e) => e.preventDefault()}
           onClick={() => {
             playSound('click_pallo');
+            setConfirmQuit(false);
             setGuess((g) => !g);
             ref.current?.focus();
           }}
@@ -1551,9 +1610,9 @@ function AskComposer({
             ref={ref}
             value={body}
             onChange={(e) => setBody(e.target.value.replace(/^\s+/, '').replace(/\?+$/, '').slice(0, guess ? 60 : 139))}
-            placeholder={guess ? 'Is it… a lighthouse' : 'Is it alive'}
+            placeholder={guess ? 'Your guess' : 'Is it alive'}
             aria-label={guess ? 'Your guess' : 'Your question'}
-            className={cn(fieldCls, 'pr-10', guess && 'border-dashed bg-sun/20 font-display font-bold')}
+            className={cn(fieldCls, guess ? 'border-dashed bg-sun/20 font-display font-bold' : 'pr-10')}
             autoComplete="off"
             enterKeyHint="send"
           />
@@ -1571,7 +1630,7 @@ function AskComposer({
         <button
           type="submit"
           onPointerDown={(e) => e.preventDefault()}
-          disabled={busy || waiting || clean.length < 2}
+          disabled={busy || waiting || clean.length < 2 || tooLong || confirmQuit}
           className={cn('btn-press h-12 w-12 shrink-0 rounded-full [--press:3px]', guess ? 'bg-sun text-on-sun' : 'bg-ink text-paper')}
           aria-label={guess ? 'Send guess' : 'Ask'}
         >
@@ -1698,7 +1757,7 @@ function EndCard({ view, me, name }: { view: PlayView; me: string; name: (p: str
     if (fired.current || !r || !outcome) return;
     fired.current = true;
     void fx
-      .fire({ kind: 'game', outcome, mode: 'pvp', title: outcome === 'win' ? 'You win' : outcome === 'loss' ? `${name(r.winner as string)} wins` : 'No contest', detail: cracked ? `Cracked in ${log.length}` : 'The secret held' })
+      .fire({ kind: 'game', recapKey: JSON.stringify([me, view.id]), outcome, mode: 'pvp', title: outcome === 'win' ? 'You win' : outcome === 'loss' ? `${name(r.winner as string)} wins` : 'No contest', detail: cracked ? `Cracked in ${log.length}` : 'The secret held' })
       .then(() => void claim({ source: 'play', id: view.id }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
@@ -1708,16 +1767,22 @@ function EndCard({ view, me, name }: { view: PlayView; me: string; name: (p: str
 
   return (
     <div className="mx-auto mt-3 w-full max-w-sm animate-[tile-boing_620ms_cubic-bezier(.3,1.5,.5,1)_both] overflow-hidden rounded-xl border-2 border-ink bg-card text-center shadow-print">
-      <div className={cn('border-b-2 border-ink px-4 py-3', outcome === 'win' ? 'bg-kelly text-on-kelly' : outcome === 'loss' ? 'bg-tomato text-on-tomato' : 'bg-sun text-on-sun')}>
-        <p className="font-display text-3xl font-black italic leading-none">{outcome === 'win' ? 'You win!' : outcome === 'loss' ? `${name(r?.winner as string)} wins` : 'No contest'}</p>
-        <p className="mt-1 text-sm font-semibold">
+      <div className={cn('border-b-2 border-ink px-4 pb-3 pt-4', outcome === 'win' ? 'bg-kelly/15' : outcome === 'loss' ? 'bg-tomato/15' : 'bg-sun/20')}>
+        {outcome && (
+          <ResultStamp
+            outcome={outcome}
+            label={outcome === 'win' ? 'You win!' : outcome === 'loss' ? 'You lose' : 'No contest'}
+            size="md"
+          />
+        )}
+        <p className="mt-1.5 text-sm font-bold text-ink">
           {!asker ? 'The table closed before anyone asked.' : cracked ? `${name(asker)} cracked it in ${log.length}.` : d.quitter ? `${name(d.quitter)} walked away.` : `${name(asker)} ran out of questions.`}
         </p>
       </div>
       {secret && (
         <div className="px-4 pt-3">
           <p className="text-xs font-bold text-ink-soft">The secret was</p>
-          <p className="font-display text-3xl font-black leading-tight">{secret}</p>
+          <p className="font-display text-3xl font-black leading-tight [overflow-wrap:anywhere]">{secret}</p>
         </div>
       )}
       {asker && (

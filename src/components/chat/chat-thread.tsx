@@ -117,59 +117,104 @@ export function ChatThread({
   const [fullStickerTarget, setFullStickerTarget] = useState<ChatStickerMediaPayload | null>(null);
   const [below, setBelow] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
+  const contentRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const stick = useRef(true);
   const lastCount = useRef(0);
+  const lastMessageId = useRef<string | null>(null);
+  const lastScrollTopRef = useRef(0);
+  const initialLockUntilRef = useRef(Date.now() + 2500);
   const nameOf = (id: string | null | undefined) => (id === userId ? 'You' : (id && names?.[id]) || 'Player');
 
-  // Keep the newest message in view whenever the visible area changes size
-  // (keyboard opening, reply bar appearing, rotation) if you were at the bottom.
-  useEffect(() => {
+  const pinToBottom = () => {
     const el = listRef.current;
-    if (!el || typeof ResizeObserver === 'undefined') return;
+    if (!el) return;
+    el.scrollTop = el.scrollHeight;
+    lastScrollTopRef.current = el.scrollTop;
+  };
+
+  // Re-arm sticky bottom whenever opening a different conversation.
+  useLayoutEffect(() => {
+    stick.current = true;
+    lastMessageId.current = null;
+    setBelow(0);
+    lastCount.current = 0;
+    initialLockUntilRef.current = Date.now() + 2500;
+    const id = requestAnimationFrame(pinToBottom);
+    return () => cancelAnimationFrame(id);
+  }, [chatId]);
+
+  // Keep the newest message in view whenever the viewport OR inner message list resizes
+  // (keyboard opening, PlayChatCards expanding asynchronously, media loading).
+  useEffect(() => {
+    const listEl = listRef.current;
+    const contentEl = contentRef.current;
+    if (!listEl || typeof ResizeObserver === 'undefined') return;
     const ro = new ResizeObserver(() => {
-      if (stick.current) el.scrollTop = el.scrollHeight;
+      if (stick.current || Date.now() < initialLockUntilRef.current) pinToBottom();
     });
-    ro.observe(el);
+    ro.observe(listEl);
+    if (contentEl) ro.observe(contentEl);
     return () => ro.disconnect();
-  }, []);
+  }, [chatId]);
+
   useEffect(() => {
-    const el = listRef.current;
-    if (!el || !stick.current) return;
-    const id = requestAnimationFrame(() => (el.scrollTop = el.scrollHeight));
+    if (!stick.current) return;
+    const id = requestAnimationFrame(pinToBottom);
     return () => cancelAnimationFrame(id);
   }, [keyboardOpen]);
 
-  const [readAtOpen] = useState(() => Date.now());
+  const readAtOpen = useMemo(() => Date.now(), [chatId]);
   const lastReadAt = useMemo(() => {
     const raw = (membership as { lastReadAt?: unknown } | null | undefined)?.lastReadAt;
     const t = raw instanceof Date ? raw.getTime() : typeof raw === 'string' ? Date.parse(raw) : (raw as { toMillis?: () => number } | undefined)?.toMillis?.();
     return typeof t === 'number' && !Number.isNaN(t) ? t : readAtOpen;
     // Only the value at open matters; later reads shouldn't move the divider.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [Boolean(membership)]);
+  }, [Boolean(membership), chatId]);
   const firstNew = messages.findIndex((m) => m.senderId !== userId && m.sentAt && new Date(m.sentAt).getTime() > lastReadAt);
 
   const toBottom = (smooth = false) => {
     const el = listRef.current;
     if (!el) return;
     el.scrollTo({ top: el.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+    lastScrollTopRef.current = el.scrollTop;
     stick.current = true;
     setBelow(0);
   };
   const onScroll = () => {
     const el = listRef.current;
     if (!el) return;
-    stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
-    if (stick.current) setBelow(0);
+    const distFromBottom = el.scrollHeight - el.scrollTop - el.clientHeight;
+    const scrolledUp = el.scrollTop < lastScrollTopRef.current - 4;
+    if (distFromBottom < 80) {
+      stick.current = true;
+      setBelow(0);
+    } else if (scrolledUp && distFromBottom > 100) {
+      stick.current = false;
+      initialLockUntilRef.current = 0;
+    }
+    lastScrollTopRef.current = el.scrollTop;
     setMenuFor(null);
   };
   useLayoutEffect(() => {
     const el = listRef.current;
     if (!el) return;
-    const added = messages.length - lastCount.current;
-    if (stick.current || lastCount.current === 0) el.scrollTop = el.scrollHeight;
-    else if (added > 0) setBelow((b) => b + added);
+    // A sliding 100-message window can gain a message without growing.
+    const previous = lastMessageId.current;
+    const index = previous ? messages.findIndex((m) => m.id === previous) : -1;
+    const added = index >= 0 ? messages.length - index - 1 : Math.max(0, messages.length - lastCount.current);
+    lastMessageId.current = messages.at(-1)?.id ?? null;
+    if (lastCount.current === 0 && messages.length > 0) {
+      initialLockUntilRef.current = Date.now() + 2500;
+      stick.current = true;
+      pinToBottom();
+      requestAnimationFrame(() => { if (stick.current) pinToBottom(); });
+    } else if (stick.current || Date.now() < initialLockUntilRef.current) {
+      pinToBottom();
+    } else if (added > 0) {
+      setBelow((b) => b + added);
+    }
     if (added > 0 && lastCount.current > 0) {
       const last = messages[messages.length - 1];
       if (last && last.senderId !== userId) playSound('quick_pop');
@@ -199,6 +244,12 @@ export function ChatThread({
     try {
       await sendMessage(t, { replyTo: r });
     } catch (e) {
+      // Keep any newer draft intact if a slow send fails.
+      if (inputRef.current && !inputRef.current.value) {
+        setText(t);
+        setReplyTo((current) => current ?? r);
+        requestAnimationFrame(() => { if (inputRef.current) resize(inputRef.current); });
+      }
       toast({ variant: 'destructive', title: 'Message not sent', description: e instanceof Error ? e.message : 'Try again.' });
     }
   };
@@ -315,6 +366,8 @@ export function ChatThread({
     if (!id) return;
     const el = listRef.current?.querySelector(`[data-mid="${id}"]`) as HTMLElement | null;
     if (!el) return;
+    stick.current = false;
+    initialLockUntilRef.current = 0;
     el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     el.animate([{ backgroundColor: 'hsl(var(--sun) / 0.45)' }, { backgroundColor: 'transparent' }], { duration: 1200 });
   };
@@ -404,6 +457,7 @@ export function ChatThread({
         {/* Your equipped board paper as the chat backdrop, softened so messages stay crisp and readable */}
         {myBoard && <span aria-hidden className={cn('pointer-events-none opacity-80', `paper-swatch-${myBoard}`)} style={{ position: 'absolute', inset: 0, zIndex: -1 }} />}
         <div ref={listRef} onScroll={onScroll} className="h-full overflow-y-auto overflow-x-hidden overscroll-contain px-3 py-3" aria-live="polite">
+          <div ref={contentRef}>
           {status === 'loading' && <p className="py-10 text-center text-sm text-ink-soft">Loading…</p>}
           {status === 'error' && <p className="py-10 text-center text-sm text-tomato">{error ?? 'Chat unavailable'}</p>}
           {status === 'ready' && messages.length === 0 && (emptyState ?? <p className="py-10 text-center text-sm text-ink-soft">No messages yet. Say hi.</p>)}
@@ -458,6 +512,7 @@ export function ChatThread({
               ))}
             </div>
           )}
+          </div>
         </div>
         {below > 0 && (
           <button
@@ -563,7 +618,7 @@ export function ChatThread({
           onFocus={() => {
             setMediaOpen(false);
             // Once the keyboard has finished opening, show the latest message.
-            if (stick.current) window.setTimeout(() => toBottom(), 280);
+            if (stick.current) window.setTimeout(() => { if (stick.current) toBottom(); }, 280);
           }}
           rows={1}
           maxLength={1000}
@@ -574,7 +629,7 @@ export function ChatThread({
           autoCorrect="on"
           spellCheck
           disabled={status !== 'ready' || disabled}
-          className="min-h-11 flex-1 resize-none rounded-[1.4rem] border-2 border-ink bg-card px-4 py-2.5 text-base leading-snug outline-none focus-visible:border-cobalt disabled:opacity-60"
+          className="min-h-11 min-w-0 flex-1 resize-none rounded-[1.4rem] border-2 border-ink bg-card px-4 py-2.5 text-base leading-snug outline-none focus-visible:border-cobalt disabled:opacity-60"
         />
         <button
           type="submit"

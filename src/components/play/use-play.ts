@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import { socialGet, socialPost } from '@/lib/social-client';
+import { fetchPlayView, getCachedPlayView, setCachedPlayView } from '@/lib/play/client-cache';
+import { socialPost } from '@/lib/social-client';
 import type { PlayView } from '@/lib/play/server';
 import type { Ask, AskAnswer } from '@/lib/play/engine';
 
@@ -11,32 +12,43 @@ import { usePlayLive } from './use-play-live';
 export type { PlayView };
 
 /** Live state of one word game, polled while anyone is still playing. */
-export function usePlay(id: string) {
-  const [view, setView] = useState<PlayView | null>(null);
+export function usePlay(id: string, uid: string | null) {
+  const [view, setViewState] = useState<PlayView | null>(() => getCachedPlayView(uid, id));
   const [error, setError] = useState<string | null>(null);
   const alive = useRef(true);
 
-  const refresh = useCallback(async () => {
-    try {
-      const v = await socialGet<PlayView>(`/api/play/${id}`);
-      if (alive.current) {
-        setView(v);
-        setError(null);
+  const setView = useCallback(
+    (v: PlayView | null) => {
+      if (v) setCachedPlayView(uid, id, v);
+      setViewState(v);
+    },
+    [id, uid]
+  );
+
+  const refresh = useCallback(
+    async (force = true) => {
+      try {
+        const v = await fetchPlayView(uid, id, { force });
+        if (alive.current) {
+          setViewState(v);
+          setError(null);
+        }
+        return v;
+      } catch (e) {
+        if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t load the game');
+        return null;
       }
-      return v;
-    } catch (e) {
-      if (alive.current) setError(e instanceof Error ? e.message : 'Couldn’t load the game');
-      return null;
-    }
-  }, [id]);
+    },
+    [id, uid]
+  );
 
   useEffect(() => {
     alive.current = true;
-    void Promise.resolve().then(refresh);
+    void refresh(false);
     return () => {
       alive.current = false;
     };
-  }, [refresh]);
+  }, [id, refresh]);
 
   // The other player's changes arrive as a bump on the live channel; polling is only the fallback.
   const { here, focused, connected, bump, shaking, setShaking } = usePlayLive(id, refresh);
@@ -69,12 +81,13 @@ export function usePlay(id: string) {
     async (action: string, extra: Record<string, unknown> = {}) => {
       const v = await socialPost<PlayView>(`/api/play/${id}`, { action, ...extra });
       if (alive.current && v && typeof v === 'object' && 'players' in v && Array.isArray((v as PlayView).players)) {
-        setView(v);
+        setCachedPlayView(uid, id, v);
+        setViewState(v);
       }
       bump();
       return v;
     },
-    [id, bump]
+    [id, uid, bump]
   );
 
   const sendWord = useCallback(
@@ -83,7 +96,7 @@ export function usePlay(id: string) {
       if (r.ok) bump();
       return r;
     },
-    [id, bump]
+    [id, uid, bump]
   );
 
   const ask = useCallback(
@@ -102,11 +115,14 @@ export function usePlay(id: string) {
   const sendCrosswordChat = useCallback(
     async (text: string, kind: 'text' | 'quip' = 'text') => {
       const v = await socialPost<PlayView>(`/api/play/${id}`, { action: 'cw_chat', text, kind });
-      if (alive.current) setView(v);
+      if (alive.current) {
+        setCachedPlayView(uid, id, v);
+        setViewState(v);
+      }
       bump();
       return v;
     },
-    [id, bump]
+    [id, uid, bump]
   );
 
   return { view, error, refresh, act, sendWord, ask, sendCrosswordChat, setView, here, focused, connected, bump, shaking, setShaking };

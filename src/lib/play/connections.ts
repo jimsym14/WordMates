@@ -6,13 +6,8 @@ import type { BotLevel } from './modes';
 export const CONNECTIONS_MAX_MISTAKES = 4;
 export const CONNECTIONS_HINT_PENALTY = 150;
 
-export const CONNECTIONS_RULES: string[] = [
-  'Sort 16 tiles into 4 hidden groups of 4. Every puzzle has exactly one clean solution.',
-  'Watch out for red herrings — some words seem to fit more than one headline!',
-  'Guessing 3 out of 4 right flashes “One away…” without giving the fourth away.',
-  'You get 4 mistakes total. Need a nudge? Hint highlights 2 tiles from the easiest unsolved group (−150 pts).',
-  'Groups rank from Tier 0 (Sun) → Tier 1 (Kelly) → Tier 2 (Cobalt) → Tier 3 (Pink / Spicy Wordplay).',
-];
+import { CONNECTIONS_RULES } from './options';
+export { CONNECTIONS_RULES };
 
 export type ConnectionsTier = 0 | 1 | 2 | 3;
 
@@ -153,7 +148,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Tennis terms', words: ['VOLLEY', 'DEUCE', 'SERVE', 'FAULT'] },
       { tier: 1, title: 'Trial roles', words: ['JUDGE', 'JUROR', 'BAILIFF', 'CLERK'] },
-      { tier: 2, title: 'Poker hand ranks', words: ['FLUSH', 'PAIR', 'FULL', 'ROYAL'] },
+      { tier: 2, title: 'Poker hand terms', words: ['FLUSH', 'STRAIGHT', 'PAIR', 'ROYAL'] },
       { tier: 3, title: '“___ CARD”', words: ['WILD', 'CREDIT', 'YELLOW', 'TRUMP'] },
     ],
   },
@@ -163,7 +158,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Storm types', words: ['SQUALL', 'CYCLONE', 'BLIZZARD', 'MONSOON'] },
       { tier: 1, title: 'Time units', words: ['EPOCH', 'DECADE', 'MINUTE', 'FORTNIGHT'] },
-      { tier: 2, title: 'Web status verbs', words: ['CACHE', 'FETCH', 'PARSE', 'DEPLOY'] },
+      { tier: 2, title: 'Developer actions', words: ['CACHE', 'FETCH', 'PARSE', 'DEPLOY'] },
       { tier: 3, title: 'Hidden animals inside', words: ['SCATHE', 'CROWNS', 'BANTER', 'BEARD'] },
     ],
   },
@@ -223,7 +218,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Parts of a book', words: ['SPINE', 'JACKET', 'INDEX', 'PREFACE'] },
       { tier: 1, title: 'Poetry forms', words: ['HAIKU', 'SONNET', 'ODE', 'BALLAD'] },
-      { tier: 2, title: 'Sentence terms', words: ['PASSIVE', 'ACTIVE', 'VERB', 'CLAUSE'] },
+      { tier: 2, title: 'Parts of speech', words: ['NOUN', 'VERB', 'ADVERB', 'PRONOUN'] },
       { tier: 3, title: 'Palindromes', words: ['LEVEL', 'RADAR', 'CIVIC', 'KAYAK'] },
     ],
   },
@@ -231,9 +226,9 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     id: 'hl17',
     title: 'Backstage Pass',
     groups: [
-      { tier: 0, title: 'Stage lighting', words: ['SPOT', 'STROBE', 'WASH', 'GOBO'] },
+      { tier: 0, title: 'Theater stage areas', words: ['WINGS', 'APRON', 'PIT', 'BALCONY'] },
       { tier: 1, title: 'Dance styles', words: ['SALSA', 'WALTZ', 'TANGO', 'POLKA'] },
-      { tier: 2, title: 'Things that bounce', words: ['CHECK', 'EMAIL', 'SPRING', 'RUBBER'] },
+      { tier: 2, title: 'Showtime cues', words: ['CURTAIN', 'ENCORE', 'SPOTLIGHT', 'OVERTURE'] },
       { tier: 3, title: '“OPEN ___”', words: ['MIC', 'HOUSE', 'SOURCE', 'BOOK'] },
     ],
   },
@@ -273,7 +268,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'File formats', words: ['WEBP', 'FLAC', 'JSON', 'SVG'] },
       { tier: 1, title: 'Database verbs', words: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'] },
-      { tier: 2, title: 'Browser chrome', words: ['OMNIBOX', 'BOOKMARK', 'HISTORY', 'COOKIE'] },
+      { tier: 2, title: 'Browser features', words: ['TAB', 'BOOKMARK', 'HISTORY', 'CACHE'] },
       { tier: 3, title: '“CLOUD ___”', words: ['NINE', 'BURST', 'COVER', 'SEED'] },
     ],
   },
@@ -303,7 +298,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Word game types', words: ['ANAGRAM', 'REBUS', 'ACROSTIC', 'CRYPTIC'] },
       { tier: 1, title: 'Tableware', words: ['SAUCER', 'GOBLET', 'LADLE', 'PITCHER'] },
-      { tier: 2, title: 'Chess outcomes', words: ['MATE', 'DRAW', 'FORK', 'PIN'] },
+      { tier: 2, title: 'Chess tactics', words: ['FORK', 'PIN', 'SKEWER', 'CASTLE'] },
       { tier: 3, title: '“___ BREAK”', words: ['DAY', 'OUT', 'FAST', 'NEWS'] },
     ],
   },
@@ -333,7 +328,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Nautical knots', words: ['CLOVE', 'BOWLINE', 'REEF', 'HITCH'] },
       { tier: 1, title: 'Seafood staples', words: ['MUSSEL', 'SCALLOP', 'SHRIMP', 'SQUID'] },
-      { tier: 2, title: 'Weather instruments', words: ['VANE', 'GAUGE', 'DIAL', 'ROTOR'] },
+      { tier: 2, title: 'Weather instruments', words: ['BAROMETER', 'RADAR', 'VANE', 'THERMOMETER'] },
       { tier: 3, title: 'Homophones of numbers', words: ['ATE', 'FORE', 'WON', 'TOO'] },
     ],
   },
@@ -361,9 +356,9 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     id: 'hl30',
     title: 'Arcade Tokens',
     groups: [
-      { tier: 0, title: 'Board currencies', words: ['BELLS', 'RUPEES', 'GOLD', 'CREDITS'] },
+      { tier: 0, title: 'Game currencies', words: ['BELLS', 'RUPEES', 'GOLD', 'CREDITS'] },
       { tier: 1, title: 'Card game verbs', words: ['DEAL', 'FOLD', 'DRAW', 'SHUFFLE'] },
-      { tier: 2, title: 'Dice slang', words: ['PIPS', 'SNAKE', 'BOXCAR', 'SEVEN'] },
+      { tier: 2, title: 'Tabletop components', words: ['DICE', 'TOKEN', 'PAWN', 'SPINNER'] },
       { tier: 3, title: '“POWER ___”', words: ['UP', 'NAP', 'PLAY', 'PLANT'] },
     ],
   },
@@ -371,10 +366,10 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     id: 'hl31',
     title: 'Midnight Diner',
     groups: [
-      { tier: 0, title: 'Egg styles', words: ['FRIED', 'POACHED', 'SHIRRED', 'SCRAMBLE'] },
-      { tier: 1, title: 'Diner pies', words: ['PECAN', 'CHERRY', 'APPLE', 'KEYLIME'] },
-      { tier: 2, title: 'Neon sign words', words: ['OPEN', 'CAFE', 'VACANCY', 'LIVE'] },
-      { tier: 3, title: '“BLUE ___”', words: ['MOON', 'PRINT', 'JAY', 'PLATE'] },
+      { tier: 0, title: 'Egg styles', words: ['FRIED', 'POACHED', 'BOILED', 'SCRAMBLED'] },
+      { tier: 1, title: 'Classic pies', words: ['PECAN', 'CHERRY', 'APPLE', 'PUMPKIN'] },
+      { tier: 2, title: 'Diner drinks', words: ['SHAKE', 'FLOAT', 'MALT', 'SODA'] },
+      { tier: 3, title: '“BLUE ___”', words: ['MOON', 'PRINT', 'JAY', 'BERRY'] },
     ],
   },
   {
@@ -383,7 +378,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Solar bodies', words: ['PLUTO', 'CERES', 'TITAN', 'EUROPA'] },
       { tier: 1, title: 'Rocket parts', words: ['STAGE', 'NOZZLE', 'FAIRING', 'BOOSTER'] },
-      { tier: 2, title: 'Orbital maneuvers', words: ['BURN', 'DOCK', 'DECAY', 'SLING'] },
+      { tier: 2, title: 'Spacecraft actions', words: ['LAUNCH', 'DOCK', 'ORBIT', 'LAND'] },
       { tier: 3, title: '“STAR ___”', words: ['FISH', 'DUST', 'GAZER', 'LIGHT'] },
     ],
   },
@@ -391,7 +386,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     id: 'hl33',
     title: 'Fashion Desk',
     groups: [
-      { tier: 0, title: 'Collar styles', words: ['CREW', 'MOCK', 'SHAWL', 'PETER'] },
+      { tier: 0, title: 'Neckline styles', words: ['CREW', 'MOCK', 'SCOOP', 'TURTLE'] },
       { tier: 1, title: 'Fabric patterns', words: ['PLAID', 'STRIPE', 'CHECK', 'PAISLEY'] },
       { tier: 2, title: 'Fasteners', words: ['ZIPPER', 'CLASP', 'SNAP', 'VELCRO'] },
       { tier: 3, title: '“FAST ___”', words: ['LANE', 'FOOD', 'TRACK', 'BALL'] },
@@ -411,9 +406,9 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     id: 'hl35',
     title: 'Home Studio',
     groups: [
-      { tier: 0, title: 'Podcast gear', words: ['BOOM', 'POP', 'MIXER', 'CANS'] },
-      { tier: 1, title: 'Acoustic terms', words: ['ECHO', 'DAMPEN', 'PITCH', 'DECIBEL'] },
-      { tier: 2, title: 'Desk organizers', words: ['TRAY', 'CADDY', 'RISER', 'STAND'] },
+      { tier: 0, title: 'Studio audio gear', words: ['MIC', 'MIXER', 'AMP', 'SPEAKER'] },
+      { tier: 1, title: 'Sound terms', words: ['ECHO', 'PITCH', 'VOLUME', 'DECIBEL'] },
+      { tier: 2, title: 'Desk items', words: ['TRAY', 'LAMP', 'MUG', 'COASTER'] },
       { tier: 3, title: '“SOUND ___”', words: ['WAVE', 'BITE', 'PROOF', 'TRACK'] },
     ],
   },
@@ -422,7 +417,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     title: 'Road Trip',
     groups: [
       { tier: 0, title: 'Highway stops', words: ['MOTEL', 'PLAZA', 'LOOKOUT', 'DEPOT'] },
-      { tier: 1, title: 'Car gauges', words: ['TACH', 'ODOMETER', 'SPEEDO', 'FUEL'] },
+      { tier: 1, title: 'Car body parts', words: ['HOOD', 'TRUNK', 'FENDER', 'BUMPER'] },
       { tier: 2, title: 'Snack aisle hits', words: ['JERKY', 'CHIPS', 'PRETZEL', 'GUMMIES'] },
       { tier: 3, title: '“SIDE ___”', words: ['KICK', 'STEP', 'CAR', 'WALK'] },
     ],
@@ -443,7 +438,7 @@ export const CONNECTIONS_PUZZLES: ConnectionsPuzzle[] = [
     groups: [
       { tier: 0, title: 'Pastries', words: ['ECLAIR', 'DANISH', 'SCONE', 'CANNOLI'] },
       { tier: 1, title: 'Baking staples', words: ['FLOUR', 'YEAST', 'SUGAR', 'BUTTER'] },
-      { tier: 2, title: 'Cake textures', words: ['CRUMB', 'GLOSS', 'FROST', 'SPONGE'] },
+      { tier: 2, title: 'Dessert toppings', words: ['GLAZE', 'ICING', 'SPRINKLES', 'GANACHE'] },
       { tier: 3, title: '“SWEET ___”', words: ['SPOT', 'PEA', 'TOOTH', 'HEART'] },
     ],
   },

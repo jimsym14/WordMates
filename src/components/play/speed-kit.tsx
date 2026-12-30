@@ -28,10 +28,13 @@ import {
   type SpeedSetup,
 } from '@/lib/play/speed';
 
+import { setCachedPlayView } from '@/lib/play/client-cache';
+import type { PlayView } from '@/lib/play/server';
 import { howToSteps } from './how-to';
-import { DemoGuess, ModeHeader, ModeInfoPanel, type HowStep } from './mode-kit';
-import { BubbleChoice, BubbleCta, BubblePillGroup, WizardFrame, type WizardChip } from './setup-wizard';
-import { FriendPicker, type PickedFriend } from './friend-picker';
+import { ModeHeader, ModeInfoPanel, type HowStep } from './mode-kit';
+import { BubbleCta } from './setup-wizard';
+import { LettersPickerModal, LettersVisual, SettingCard, SpeedTimePickerModal, TimeBarVisual } from './picker-cards';
+import type { PickedFriend } from './friend-picker';
 
 /** Shared bits of the Speed intro: the front-page setup popup and the page's own intro. */
 
@@ -354,77 +357,63 @@ export function HowToList({ steps, className }: { steps: HowStep[]; className?: 
   );
 }
 
-/** Front-page setup popup for Speed: animated bubbly steps for solo rush or 1v1 race. */
+/** Front-page setup popup for Speed: single-page with stylized Letters & Clock cards. */
 export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose: () => void; invitee?: PickedFriend | null }) {
   const router = useRouter();
   const { toast } = useToast();
-  const { profile, userId } = useFirebase();
+  const { userId } = useFirebase();
   const { playSound } = useSound();
-  const guest = isGuestProfile(profile);
   const [info, setInfo] = useState(false);
+  const [picker, setPicker] = useState<'letters' | 'time' | null>(null);
   const [settings, setSettings] = useSpeedSettings();
   const best = useSpeedBest(settings);
   const seed = useQuipSeed(open);
-  const [step, setStep] = useState<'mode' | 'pace' | 'who' | 'friend'>('mode');
-  const [dir, setDir] = useState(1);
   const [style, setStyle] = useState<'solo' | 'pvp'>('solo');
-  const [how, setHow] = useState<'friend' | 'link'>('friend');
-  const [friend, setFriend] = useState<PickedFriend | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    void Promise.resolve().then(() => {
-      setDir(1);
-      setStyle(invitee ? 'pvp' : 'solo');
-      setFriend(invitee ?? null);
-      setHow(guest && !invitee ? 'link' : 'friend');
-      setStep(invitee ? 'pace' : 'mode');
-      setErr(null);
-      setBusy(false);
-    });
-  }, [open, invitee, guest]);
-
-  const go = (next: 'mode' | 'pace' | 'who' | 'friend', d: number) => {
+    setStyle(invitee ? 'pvp' : 'solo');
+    setPicker(null);
     setErr(null);
-    setDir(d);
-    setStep(next);
-  };
+    setBusy(false);
+    router.prefetch('/speed');
+  }, [open, invitee, router]);
 
   const versus = style === 'pvp';
 
-  const start = async (overrides?: { how?: 'friend' | 'link'; friend?: PickedFriend | null }) => {
+  const start = async () => {
     if (!versus) {
+      playSound('ready');
       onClose();
       router.push('/speed?go=1');
       return;
     }
-    const effHow = overrides?.how ?? how;
-    const effFriend = overrides?.friend !== undefined ? overrides.friend : friend;
-    if (!userId || (effHow === 'friend' && !effFriend) || busy) return;
+    if (!userId || busy) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
-      const { id } = await socialPost<{ id: string }>('/api/play', {
+      const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'speed',
         style: 'pvp',
         speed: { min: settings.min, letters: settings.letters, difficulty: settings.difficulty, noBonus: settings.noBonus },
-        invitee: effHow === 'friend' ? effFriend?.uid : undefined,
+        invitee: invitee?.uid,
       });
-      if (effHow === 'friend' && effFriend) {
-        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: effFriend.uid })
+      if (res.view) setCachedPlayView(userId, res.id, res.view);
+      if (invitee) {
+        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', { context: 'friend', userId: invitee.uid })
           .then((r) =>
             r.chat?.chatId
-              ? socialPost('/api/chats/message', { chatId: r.chat.chatId, text: `Speed, vs friend: ${window.location.origin}/play/${id}` })
+              ? socialPost('/api/chats/message', { chatId: r.chat.chatId, text: `Speed, vs friend: ${window.location.origin}/play/${res.id}` })
               : null
           )
           .catch(() => undefined);
-        toast({ title: `Invite sent to ${effFriend.name}` });
+        toast({ title: `Invite sent to ${invitee.name}` });
       }
       onClose();
-      router.push(`/play/${id}`);
+      router.push(`/play/${res.id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t set up the race');
     } finally {
@@ -432,22 +421,13 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
     }
   };
 
-  const totalSteps = versus && !invitee ? 3 : 2;
-  const stepIndex = step === 'mode' ? 0 : step === 'pace' ? 1 : 2;
-  const chips: WizardChip[] = [];
-  if (step !== 'mode') {
-    chips.push({ label: versus ? 'Vs friend' : 'Solo rush', accent: versus ? 'pink' : 'tomato', onClick: () => go('mode', -1) });
-  }
-  if (step === 'who' || step === 'friend') {
-    chips.push({ label: `${speedDifficultyLabel(settings.difficulty)} · ${speedLettersLabel(settings.letters)}`, accent: 'sun', onClick: () => go('pace', -1) });
-  }
-
   return (
     <Dialog
       open={open}
       onOpenChange={(o) => {
         if (o) return;
         setInfo(false);
+        setPicker(null);
         onClose();
       }}
     >
@@ -468,182 +448,91 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
             </DialogDescription>
           )}
         />
-        <PrintScroll contentClassName="px-5 py-4">
-          <WizardFrame
-            stepKey={step}
-            direction={dir}
-            stepIndex={Math.min(stepIndex, totalSteps - 1)}
-            totalSteps={totalSteps}
-            accent="tomato"
-            chips={chips}
-            onBack={
-              step === 'mode'
-                ? undefined
-                : () => {
-                    if (step === 'pace') go('mode', -1);
-                    else if (step === 'who') go('pace', -1);
-                    else go('who', -1);
-                  }
-            }
-            title={
-              step === 'mode'
-                ? 'Solo or 1v1?'
-                : step === 'pace'
-                  ? 'Set pace & letters'
-                  : step === 'who'
-                    ? 'Who are you racing?'
-                    : 'Pick a friend'
-            }
-            subtitle={
-              step === 'mode'
-                ? 'Beat the clock alone or race a friend word for word.'
-                : step === 'pace'
-                  ? 'Every solve buys extra seconds on the clock.'
-                  : step === 'who'
-                    ? 'Send an invite or create a shareable link.'
-                    : 'We’ll drop the race link in their chat.'
-            }
-          >
-            {step === 'mode' && (
-              <div className="space-y-2.5 pt-0.5">
-                <BubbleChoice
-                  icon={<User className="h-5 w-5" />}
-                  title="Solo rush"
-                  description="Chase your personal best against the clock."
-                  accent="tomato"
-                  onClick={() => {
-                    setStyle('solo');
-                    go('pace', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Swords className="h-5 w-5" />}
-                  title="Vs friend"
-                  badge="1v1"
-                  description="Same word list, live race, one winner."
-                  accent="pink"
-                  onClick={() => {
-                    setStyle('pvp');
-                    go('pace', 1);
-                  }}
-                />
-              </div>
-            )}
-
-            {step === 'pace' && (
-              <div className="space-y-3.5 pt-0.5">
-                <SpeedLengthPreview letters={settings.letters} />
-                <SpeedStats best={best} settings={settings} onChange={setSettings} hideBest={versus} />
-                <div className="space-y-1.5">
-                  <span className="text-sm font-bold">Clock mode</span>
-                  <div className="grid grid-cols-2 gap-1.5 rounded-xl border-2 border-ink bg-paper p-1">
-                    {(
-                      [
-                        { v: false, label: '+Bonus time', sub: 'Earn +5–16s/solve' },
-                        { v: true, label: 'No bonus', sub: 'Strict clock' },
-                      ] as const
-                    ).map((opt) => {
-                      const on = settings.noBonus === opt.v;
-                      return (
-                        <button
-                          key={String(opt.v)}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setSettings({ noBonus: opt.v });
-                          }}
-                          className={cn(
-                            'rounded-lg border-[1.5px] px-2 py-1.5 text-center transition-colors',
-                            on
-                              ? 'border-ink bg-tomato text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                              : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                          )}
-                        >
-                          <span className="block font-display text-xs font-black leading-tight">{opt.label}</span>
-                          <span className="block text-[0.65rem] font-semibold opacity-85">{opt.sub}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-                <SpeedLettersPicker value={settings.letters} onChange={(letters) => setSettings({ letters })} />
-                <BubbleCta
-                  accent="tomato"
-                  loading={busy}
-                  disabled={versus && !userId}
-                  icon={<Zap className="h-4 w-4 fill-current" />}
-                  onClick={() => {
-                    if (!versus) void start();
-                    else if (invitee) void start({ how: 'friend', friend: invitee });
-                    else go('who', 1);
-                  }}
-                >
-                  {!versus ? 'Start rush' : invitee ? `Race ${invitee.name}` : 'Pick opponent'}
-                </BubbleCta>
-              </div>
-            )}
-
-            {step === 'who' && (
-              <div className="space-y-2.5 pt-0.5">
-                {!guest && (
-                  <BubbleChoice
-                    icon={<UserPlus className="h-5 w-5" />}
-                    title="Invite a friend"
-                    description="Challenge someone straight from your list."
-                    accent="pink"
+        <PrintScroll contentClassName="space-y-4 px-5 py-4">
+          <div className="space-y-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
+            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+              {(
+                [
+                  { id: 'solo', label: 'Solo rush', Icon: User },
+                  { id: 'pvp', label: '1v1 Friend', Icon: Swords },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const active = style === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
                     onClick={() => {
-                      setHow('friend');
-                      go('friend', 1);
+                      playSound('click_pallo');
+                      setStyle(id);
                     }}
-                  />
-                )}
-                <BubbleChoice
-                  icon={<Link2 className="h-5 w-5" />}
-                  title="Create invite link"
-                  description="First friend to open it races you."
-                  accent="kelly"
-                  disabled={!userId || busy}
-                  onClick={() => {
-                    setHow('link');
-                    setFriend(null);
-                    void start({ how: 'link', friend: null });
-                  }}
-                />
-              </div>
-            )}
-
-            {step === 'friend' && (
-              <div className="space-y-3 pt-0.5">
-                <FriendPicker value={friend} onChange={setFriend} disabled={guest} accent="tomato" />
-                {friend && (
-                  <BubbleCta
-                    accent="tomato"
-                    loading={busy}
-                    disabled={!userId}
-                    icon={<Swords className="h-4 w-4" />}
-                    onClick={() => void start({ how: 'friend', friend })}
+                    className={cn(
+                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
+                      active
+                        ? 'border-ink bg-tomato text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
+                    )}
                   >
-                    {busy ? 'Setting up…' : `Race ${friend.name}`}
-                  </BubbleCta>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    setHow('link');
-                    setFriend(null);
-                    void start({ how: 'link', friend: null });
-                  }}
-                  className="btn-bubble h-10 w-full rounded-2xl bg-card text-xs text-ink"
-                >
-                  <Link2 className="h-3.5 w-3.5" />
-                  Create a shareable link instead
-                </button>
-              </div>
-            )}
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-            {err && <p className="rounded-xl border-2 border-tomato bg-tomato/15 px-3 py-2 text-sm font-bold text-tomato">{err}</p>}
-          </WizardFrame>
+          <div className="grid grid-cols-2 gap-3">
+            <SettingCard
+              label="Letters"
+              value={settings.letters === 'mix' ? 'Mix 3–6' : `${settings.letters} letters`}
+              sub={versus ? 'Same words' : `Best: ${best}`}
+              visual={<LettersVisual length={settings.letters} compact />}
+              accent="tomato"
+              onClick={() => setPicker('letters')}
+            />
+            <SettingCard
+              label="Clock"
+              value={formatSpeedClock(settings.min)}
+              sub={`${speedDifficultyLabel(settings.difficulty)} · ${settings.noBonus ? 'Strict' : '+Bonus'}`}
+              visual={<TimeBarVisual mode={settings.difficulty === 'easy' ? 'slow' : settings.difficulty === 'normal' ? 'medium' : 'fast'} />}
+              accent="tomato"
+              onClick={() => setPicker('time')}
+            />
+          </div>
+
+          {err && <p className="rounded-xl border-2 border-tomato bg-tomato/15 px-3 py-2 text-sm font-bold text-tomato">{err}</p>}
+
+          <BubbleCta
+            accent="tomato"
+            loading={busy}
+            disabled={versus && !userId}
+            icon={<Zap className="h-4 w-4 fill-current" />}
+            onClick={() => void start()}
+          >
+            {!versus ? 'Start rush' : invitee ? `Race ${invitee.name}` : 'Open 1v1 lobby'}
+          </BubbleCta>
         </PrintScroll>
+
+        <LettersPickerModal
+          open={picker === 'letters'}
+          value={settings.letters}
+          includeMix
+          accent="tomato"
+          onSelect={(letters) => setSettings({ letters })}
+          onClose={() => setPicker(null)}
+        />
+
+        <SpeedTimePickerModal
+          open={picker === 'time'}
+          difficulty={settings.difficulty}
+          letters={settings.letters}
+          noBonus={settings.noBonus}
+          onSelectDifficulty={(difficulty) => setSettings({ difficulty })}
+          onToggleNoBonus={(noBonus) => setSettings({ noBonus })}
+          onClose={() => setPicker(null)}
+        />
+
         <ModeInfoPanel open={info} onClose={() => setInfo(false)} accent="tomato" title="Speed" steps={howToSteps('speed')} />
       </DialogContent>
     </Dialog>

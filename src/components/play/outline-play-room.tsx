@@ -1,9 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
-import { Bot, Crown, Globe2, Home, Info, LogOut, RotateCcw, Swords, User } from 'lucide-react';
+import { Bot, Crown, Globe2, Info, LogOut, Swords, User } from 'lucide-react';
 
 import { GameBanner, type BannerPlayer } from '@/components/game/game-banner';
 import { MatchStatusBar } from '@/components/game/match-status-bar';
@@ -31,6 +30,9 @@ import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { RivalStartedBanner } from './invite-friend-button';
+import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
+import { ResultActions } from '@/components/play/result-actions';
+import { ResultStamp } from './result-stamp';
 import { ModeInfoPanel } from './mode-kit';
 import { OutlineArena } from './outline-arena';
 import { PairRecord } from './pair-record';
@@ -43,7 +45,7 @@ type OutlineView = PlayView & {
   };
 };
 
-type LiveOutlineState = { doneCount: number; score: number; finished: boolean };
+type LiveOutlineState = { doneCount: number; score: number; marks?: ('hit' | 'miss')[]; finished: boolean };
 
 function useOutlineLive(playId: string, other: string | null) {
   const { rtdb } = useFirebase();
@@ -114,7 +116,7 @@ export function OutlinePlayRoom({
   } else if (view.finishedAt[me]) {
     body = <OutlineWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
   } else if (!started) {
-    body = <OutlineReady view={view} other={other} act={act} onLeave={onLeave} />;
+    body = <OutlineReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
     body = <OutlineRunning view={view} me={me} other={other} live={live} act={act} setView={setView} refresh={refresh} bump={bump} />;
   }
@@ -190,11 +192,13 @@ function JoinOutlineCard({ view, act }: { view: OutlineView; act: (a: string, e?
 
 function OutlineReady({
   view,
+  me,
   other,
   act,
   onLeave,
 }: {
   view: OutlineView;
+  me: string;
   other: string | null;
   act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
@@ -222,7 +226,10 @@ function OutlineReady({
         <LobbyInviteBar
           code={view.id}
           url={url}
-          isPrivate={Boolean(view.invitee)}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Borderline', url }}
         />
       )}
@@ -232,6 +239,9 @@ function OutlineReady({
           rivalStarted={Boolean(view.startedAt[other])}
           rivalFinished={Boolean(view.finishedAt[other])}
         />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
       )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="outline" kind="pvp" />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
@@ -305,14 +315,20 @@ function OutlineRunning({
 }) {
   const { playSound, triggerHaptic } = useSound();
   const publish = useOutlinePublish(view.id);
-  const deck = useMemo(() => buildOutlineDeck(view.seed, view.outline.region, view.outline.count), [view.seed, view.outline.region, view.outline.count]);
+  const deck = useMemo(
+    () => buildOutlineDeck(view.seed, view.outline.region, view.outline.count, view.outline.difficulty ?? 'standard'),
+    [view.seed, view.outline.region, view.outline.count, view.outline.difficulty]
+  );
 
-  const myRounds = view.outline.rounds[me] ?? [];
+  const myRounds = useMemo(() => view.outline.rounds[me] ?? [], [view.outline.rounds, me]);
+  const isRoundDone = (rd?: OutlineRoundLog | null) =>
+    Boolean(rd && (rd.solved || rd.skipped || rd.guesses.length >= OUTLINE_MAX_TRIES));
+
   const initialIndex = useMemo(() => {
     const len = myRounds.length;
     if (len === 0) return 0;
     const last = myRounds[len - 1];
-    return last.solved || last.guesses.length >= OUTLINE_MAX_TRIES ? Math.min(deck.length - 1, len) : len - 1;
+    return isRoundDone(last) ? Math.min(deck.length - 1, len) : len - 1;
   }, [myRounds, deck.length]);
 
   const [index, setIndex] = useState(initialIndex);
@@ -322,15 +338,15 @@ function OutlineRunning({
   const pendingFinalViewRef = useRef<OutlineView | null>(null);
 
   const myScore = useMemo(() => myRounds.reduce((s, r) => s + r.points, 0), [myRounds]);
-  const doneCount = useMemo(
-    () => myRounds.filter((r) => r.solved || r.guesses.length >= OUTLINE_MAX_TRIES).length,
-    [myRounds]
-  );
+  const doneCount = useMemo(() => myRounds.filter((r) => isRoundDone(r)).length, [myRounds]);
 
   useEffect(() => {
     if (view.style !== 'pvp') return;
-    publish({ doneCount, score: myScore, finished: doneCount >= deck.length });
-  }, [view.style, publish, doneCount, myScore, deck.length]);
+    const marks: ('hit' | 'miss')[] = myRounds
+      .filter((r) => isRoundDone(r))
+      .map((r) => (r.solved ? 'hit' : 'miss'));
+    publish({ doneCount, score: myScore, marks, finished: doneCount >= deck.length });
+  }, [view.style, publish, myRounds, doneCount, myScore, deck.length]);
 
   // Bot live pace.
   const [elapsedMs, setElapsedMs] = useState(0);
@@ -352,7 +368,7 @@ function OutlineRunning({
 
   const country = deck[Math.min(index, deck.length - 1)];
   const curLog = finalRoundOverride ?? myRounds[index];
-  const roundDone = Boolean(curLog && (curLog.solved || curLog.guesses.length >= OUTLINE_MAX_TRIES));
+  const roundDone = isRoundDone(curLog);
 
   const handleGuess = async (guess: string) => {
     if (busy || roundDone) return;
@@ -381,6 +397,31 @@ function OutlineRunning({
     } catch (e) {
       playSound('cancel');
       setErr(e instanceof Error ? e.message : 'Pick a country from the list');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSkip = async () => {
+    if (busy || roundDone) return;
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await socialPost<{ round: OutlineRoundLog; view: OutlineView }>(`/api/play/${view.id}`, {
+        action: 'outline_skip',
+        index,
+      });
+      bump();
+      if (res.view.finishedAt[me] || res.view.status === 'done') {
+        pendingFinalViewRef.current = res.view;
+        setFinalRoundOverride(res.round);
+      } else {
+        setView(res.view);
+      }
+      playSound('cancel');
+      triggerHaptic('light');
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : 'Couldn’t skip outline');
     } finally {
       setBusy(false);
     }
@@ -433,11 +474,13 @@ function OutlineRunning({
         score={myScore}
         done={roundDone}
         solved={Boolean(curLog?.solved)}
+        skipped={Boolean(curLog?.skipped)}
         pointsEarned={curLog?.points ?? 0}
         busy={busy}
         fit
         onGuess={(g) => void handleGuess(g)}
         onUnlockHint={() => void handleHint()}
+        onSkip={() => void handleSkip()}
         onNext={handleNext}
         nextLabel={index + 1 >= deck.length ? 'Finish' : 'Next'}
         topSlot={
@@ -469,7 +512,7 @@ function OutlineWaiting({
   live: LiveOutlineState | null;
   onLeave: () => void;
 }) {
-  const myRounds = view.outline.rounds[me] ?? [];
+  const myRounds = useMemo(() => view.outline.rounds[me] ?? [], [view.outline.rounds, me]);
   const score = myRounds.reduce((s, r) => s + r.points, 0);
   const hits = myRounds.filter((r) => r.solved).length;
   return (
@@ -479,6 +522,16 @@ function OutlineWaiting({
       <p className="text-sm font-bold text-ink-soft">
         {hits}/{view.outline.count} outlines solved
       </p>
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateCard
+          playId={view.id}
+          otherUid={other}
+          otherName={view.names[other] ?? 'Rival'}
+          mode="outline"
+          total={view.outline.count}
+          myScore={score}
+        />
+      )}
       <p className="text-sm font-semibold text-ink-soft">
         {other
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.doneCount ?? view.outline.completedCounts?.[other] ?? 0}/${view.outline.count} done). You can head back — we’ll ping you!`
@@ -496,7 +549,6 @@ function OutlineWaiting({
 }
 
 function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string; spectator?: boolean }) {
-  const router = useRouter();
   const fx = useFx();
   const { claim } = useRewards();
   const r = view.result;
@@ -515,7 +567,7 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
     if (outcome) {
       void fx
         .fire({
-          kind: 'game',
+          kind: 'game', recapKey: JSON.stringify([me, view.id]),
           outcome,
           mode: view.style === 'bot' ? 'solo' : 'pvp',
           title: outcome === 'win' ? 'You win!' : outcome === 'loss' ? `${nameOf(right)} wins` : 'Dead heat',
@@ -528,27 +580,13 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
 
-  const [busy, setBusy] = useState(false);
-  const rematch = async () => {
-    setBusy(true);
-    try {
-      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch' });
-      if (v?.id) router.push(`/play/${v.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const myRounds = view.outline.rounds[left] ?? [];
 
   return (
     <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
-      <div className="text-center">
-        {outcome && (
-          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
-            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Dead heat'}
-          </span>
-        )}
+      <div className="pt-2 text-center">
+        {outcome && <ResultStamp outcome={outcome} />}
         {view.style === 'solo' && <p className="kicker">Expedition finished</p>}
       </div>
 
@@ -559,7 +597,7 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
             <div className="min-w-0 animate-press-in" style={{ '--d': `${idx * 100}ms` } as CSSProperties}>
               {p !== 'bot' && <ProfileFrame uid={p} name={nameOf(p)} size={56} tone={idx ? 'cobalt' : 'pink'} className="mb-1.5" />}
               <p className="truncate font-display text-base font-bold">{p === 'bot' ? 'Bot' : <PlayerName uid={p} name={nameOf(p)} />}</p>
-              <p className="numeral flex items-center justify-center gap-1 text-4xl font-black">
+              <p className="numeral flex items-center justify-center gap-1 text-[clamp(1.6rem,8vw,2.25rem)] font-black">
                 {r?.winner === p && <Crown className="h-5 w-5 fill-sun text-ink" />}
                 {scoreOf(p).toLocaleString()}
               </p>
@@ -567,6 +605,17 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
           </div>
         ))}
       </div>
+
+      {!spectator && (
+        <div className="space-y-2">
+          <ResultActions
+            id={view.id}
+            rematchId={view.rematchId}
+            label={view.style === 'pvp' ? 'Rematch' : 'Play again'}
+            tone="bg-kelly text-on-kelly"
+          />
+        </div>
+      )}
 
       <div className="sheet-flat rounded-xl border-2 border-ink bg-card p-3.5 shadow-print-sm">
         <p className="kicker mb-2.5 text-xs">Outline recap</p>
@@ -578,15 +627,15 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
                 key={`${rd.code}-${i}`}
                 className={cn(
                   'rounded-lg border-[1.5px] p-2 text-center',
-                  rd.solved ? 'border-kelly bg-kelly/10' : 'border-tomato bg-tomato/10'
+                  rd.solved ? 'border-kelly bg-kelly/10' : rd.skipped ? 'border-ink/30 bg-paper-sunk/60' : 'border-tomato bg-tomato/10'
                 )}
               >
                 <svg viewBox="0 0 240 200" className="mx-auto h-12 w-full">
-                  <path d={COUNTRY_OUTLINES[rd.code] ?? ''} className={cn('stroke-ink', rd.solved ? 'fill-kelly' : 'fill-tomato')} strokeWidth="2.5" />
+                  <path d={COUNTRY_OUTLINES[rd.code] ?? ''} className={cn('stroke-ink', rd.solved ? 'fill-kelly' : rd.skipped ? 'fill-ink-soft' : 'fill-tomato')} strokeWidth="2.5" />
                 </svg>
                 <p className="mt-1 truncate text-xs font-extrabold">{c?.name ?? rd.code}</p>
                 <p className="numeral text-[0.65rem] font-bold text-ink-soft">
-                  {rd.solved ? `${rd.guesses.length}/6 · +${rd.points}` : 'Missed'}
+                  {rd.solved ? `${rd.guesses.length}/6 · +${rd.points}` : rd.skipped ? 'Skipped' : 'Missed'}
                 </p>
               </li>
             );
@@ -594,22 +643,7 @@ function OutlineResults({ view, me, spectator }: { view: OutlineView; me: string
         </ul>
       </div>
 
-      {!spectator && (
-        <div className="space-y-2">
-          {view.rematchId ? (
-            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-kelly text-on-kelly [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Open rematch
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void rematch()} className="btn-press h-12 w-full bg-kelly text-on-kelly [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> {view.style === 'pvp' ? 'Rematch' : 'Play again'}
-            </button>
-          )}
-          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
-            <Home className="h-4 w-4" /> Front page
-          </button>
-        </div>
-      )}
+
     </section>
   );
 }

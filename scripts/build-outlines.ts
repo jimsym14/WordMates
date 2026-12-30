@@ -20,7 +20,7 @@ const VIEW_W = 240;
 const VIEW_H = 200;
 const PAD = 14;
 const MAX_DEG_DIST = 18;
-const DP_EPS = 1.0;
+const DP_EPS = 0.75;
 
 function bboxOfRing(ring: Ring) {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -78,27 +78,35 @@ function simplifyDP(points: Pos[], eps: number): Pos[] {
 }
 
 function main() {
-  const topoPath = path.join(process.cwd(), 'node_modules/world-atlas/countries-50m.json');
+  const topoPath = path.join(process.cwd(), 'node_modules/world-atlas/countries-10m.json');
   const topo = JSON.parse(fs.readFileSync(topoPath, 'utf8'));
   const fc = feature(topo, topo.objects.countries) as unknown as { features: GeoFeature[] };
 
-  const byNumeric = new Map<string, GeoFeature>();
+  // Merge all features sharing the same numeric ID (e.g. Australia '036' appears twice in world-atlas!).
+  const byNumeric = new Map<string, GeoFeature[]>();
   for (const f of fc.features) {
     if (f.id === undefined || f.id === null) continue;
     const key = String(f.id).padStart(3, '0');
-    byNumeric.set(key, f);
+    const list = byNumeric.get(key) ?? [];
+    list.push(f);
+    byNumeric.set(key, list);
   }
 
   const out: Record<string, string> = {};
 
   for (const country of COUNTRIES) {
-    const feat = byNumeric.get(country.numericId);
-    if (!feat?.geometry) continue;
+    const feats = byNumeric.get(country.numericId);
+    if (!feats?.length) continue;
 
-    const rawPolys: Poly[] =
-      feat.geometry.type === 'Polygon'
-        ? [feat.geometry.coordinates as Poly]
-        : (feat.geometry.coordinates as Poly[]);
+    const rawPolys: Poly[] = [];
+    for (const feat of feats) {
+      if (!feat.geometry) continue;
+      if (feat.geometry.type === 'Polygon') {
+        rawPolys.push(feat.geometry.coordinates as Poly);
+      } else {
+        rawPolys.push(...(feat.geometry.coordinates as Poly[]));
+      }
+    }
 
     if (!rawPolys.length) continue;
 
@@ -199,6 +207,16 @@ function main() {
   if (missingIconic.length > 0) {
     throw new Error(`Missing iconic outlines: ${missingIconic.join(', ')}`);
   }
+  for (const code of iconic) {
+    const cmds = (out[code].match(/[MLZ]/g) || []).length;
+    if (cmds < 25) {
+      throw new Error(`Iconic outline ${code} has too few commands: ${cmds}`);
+    }
+    if (code === 'AU' && cmds < 100) {
+      throw new Error(`Australia outline looks broken (${cmds} commands)`);
+    }
+  }
+  console.log('Iconic vertex check passed. AU commands:', (out['AU'].match(/[MLZ]/g) || []).length);
   if (count < 100) {
     throw new Error(`Expected >= 100 outlines, got ${count}`);
   }

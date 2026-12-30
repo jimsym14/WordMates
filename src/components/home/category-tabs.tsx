@@ -82,7 +82,7 @@ export function buildCategoryTabs(
       label: 'All Games',
       shortLabel: 'All',
       subtitle: 'Full floor & search',
-      preview: 'Search & filter all 17',
+      preview: `Search & filter all ${totalCount}`,
       count: totalCount,
       accent: 'ink',
     });

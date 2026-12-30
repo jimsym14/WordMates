@@ -47,6 +47,12 @@ export default {
         sun: 'hsl(var(--sun) / <alpha-value>)',
         kelly: 'hsl(var(--kelly) / <alpha-value>)',
         tomato: 'hsl(var(--tomato) / <alpha-value>)',
+        // Accent foregrounds adjusted for legibility on paper.
+        'pink-text': 'hsl(var(--pink-text) / <alpha-value>)',
+        'cobalt-text': 'hsl(var(--cobalt-text) / <alpha-value>)',
+        'kelly-text': 'hsl(var(--kelly-text) / <alpha-value>)',
+        'tomato-text': 'hsl(var(--tomato-text) / <alpha-value>)',
+        'sun-text': 'hsl(var(--sun-text) / <alpha-value>)',
         // Readable text on each accent; derived per theme in src/lib/themes.ts.
         on: {
           pink: 'hsl(var(--on-pink) / <alpha-value>)',

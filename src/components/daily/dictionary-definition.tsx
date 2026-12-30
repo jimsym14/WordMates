@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { Loader2 } from 'lucide-react';
+import { Compass, Loader2 } from 'lucide-react';
+import { WordInfoTabs } from '@/components/play/word-inspector-modal';
 
 interface DictionaryDefinitionProps {
     word: string;
@@ -89,6 +90,11 @@ export function DictionaryDefinition({ word, isWinState }: DictionaryDefinitionP
     const [data, setData] = useState<DictionaryResponse | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState(false);
+    const [showEtymology, setShowEtymology] = useState(false);
+
+    useEffect(() => {
+        setShowEtymology(false);
+    }, [word]);
     
 
     useEffect(() => {
@@ -287,19 +293,37 @@ export function DictionaryDefinition({ word, isWinState }: DictionaryDefinitionP
             <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
                 <h4 className={cn('font-display text-2xl font-extrabold lowercase leading-none', isWinState ? 'text-kelly' : 'text-tomato')}>{word}</h4>
                 {displayPhonetic && <span className="text-sm text-ink-soft">{displayPhonetic}</span>}
-                {primaryMeaning && <span className="ml-auto font-display text-sm italic text-ink-soft">{primaryMeaning.partOfSpeech}</span>}
+                {primaryMeaning && !showEtymology && <span className="ml-auto font-display text-sm italic text-ink-soft">{primaryMeaning.partOfSpeech}</span>}
+                <button
+                    type="button"
+                    onClick={() => setShowEtymology((s) => !s)}
+                    className={cn(
+                        'inline-flex h-6 items-center gap-1 rounded-full border-[1.5px] border-ink px-2 text-[0.65rem] font-extrabold transition-colors',
+                        !primaryMeaning || showEtymology ? 'ml-auto' : '',
+                        showEtymology ? 'bg-pink text-on-pink' : 'bg-card text-ink hover:bg-sun/35'
+                    )}
+                >
+                    <Compass className="h-3 w-3" />
+                    {showEtymology ? 'Definition' : 'Etymology'}
+                </button>
             </div>
-            <ol className="mt-2 space-y-2">
-                {definitionsToShow.map((def, idx) => (
-                    <li key={idx} className="flex gap-2">
-                        <span className="numeral shrink-0 font-bold">{idx + 1}.</span>
-                        <div>
-                            <p className="font-display text-[0.98rem] leading-snug">{def.definition}</p>
-                            {def.example && <p className="mt-0.5 font-display text-sm italic text-ink-soft">“{def.example}”</p>}
-                        </div>
-                    </li>
-                ))}
-            </ol>
+            {showEtymology ? (
+                <div className="mt-2">
+                    <WordInfoTabs word={word} initialTab="etym" compact />
+                </div>
+            ) : (
+                <ol className="mt-2 space-y-2">
+                    {definitionsToShow.map((def, idx) => (
+                        <li key={idx} className="flex gap-2">
+                            <span className="numeral shrink-0 font-bold">{idx + 1}.</span>
+                            <div>
+                                <p className="font-display text-[0.98rem] leading-snug">{def.definition}</p>
+                                {def.example && <p className="mt-0.5 font-display text-sm italic text-ink-soft">“{def.example}”</p>}
+                            </div>
+                        </li>
+                    ))}
+                </ol>
+            )}
         </div>
     );
 }

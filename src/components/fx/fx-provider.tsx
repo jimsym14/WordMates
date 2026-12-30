@@ -34,7 +34,7 @@ export type Outcome = 'win' | 'loss' | 'draw';
 
 export type FxEffect =
   | { kind: 'round'; outcome: Outcome; mode: FxMode; title: string; detail?: string; intensity?: number }
-  | { kind: 'game'; outcome: Outcome; mode: FxMode; title: string; detail?: string }
+  | { kind: 'game'; recapKey?: string; outcome: Outcome; mode: FxMode; title: string; detail?: string }
   | {
       kind: 'opening';
       mode: FxMode;
@@ -82,7 +82,18 @@ const DURATION: Record<FxEffect['kind'], number> = {
   packUnlock: 4800,
 };
 
+const routineReward = (effect: FxEffect) =>
+  effect.kind === 'reward' && !effect.level && !effect.achieved?.length && !effect.unlocked?.length;
+
+// Opening a completed game from chat should go straight to the recap.
+const seenRecaps = new Set<string>();
+export function markRecapSeen(key: string) {
+  seenRecaps.add(key);
+  if (seenRecaps.size > 200) seenRecaps.delete(seenRecaps.values().next().value!);
+}
+
 const durationOf = (e: FxEffect) => {
+  if (routineReward(e)) return 2000;
   if (e.kind === 'round' && e.outcome !== 'win') return 1250;
   if (e.kind === 'game' && e.outcome === 'loss') return 2400;
   if (e.kind === 'reward') {
@@ -139,6 +150,10 @@ export function FxProvider({ children }: { children: ReactNode }) {
   const fire = useCallback(
     (effect: FxEffect) =>
       new Promise<void>((resolve) => {
+        if (effect.kind === 'game' && effect.recapKey) {
+          if (seenRecaps.has(effect.recapKey)) return resolve();
+          markRecapSeen(effect.recapKey);
+        }
         clearTimers();
         setActive((prev) => {
           prev?.resolve();
@@ -194,7 +209,8 @@ export function FxProvider({ children }: { children: ReactNode }) {
   useEffect(() => () => clearTimers(), []);
 
   const value = useMemo(() => ({ fire, clear }), [fire, clear]);
-  useScrollLock(Boolean(active) && active?.kind !== 'combo');
+  const passive = active && (active.kind === 'combo' || routineReward(active));
+  useScrollLock(Boolean(active && !passive));
 
   return (
     <FxContext.Provider value={value}>
@@ -204,10 +220,10 @@ export function FxProvider({ children }: { children: ReactNode }) {
           key={active.id}
           className={cn(
             'no-pan fixed inset-0 z-[80] select-none overflow-hidden',
-            active.kind === 'combo' ? 'pointer-events-none' : 'cursor-pointer'
+            passive ? 'pointer-events-none' : 'cursor-pointer'
           )}
           style={leaving ? { animation: 'fx-out 220ms ease-in both' } : undefined}
-          onClick={active.kind === 'combo' ? undefined : finish}
+          onClick={passive ? undefined : finish}
           role="status"
           aria-live="polite"
         >
@@ -237,6 +253,14 @@ const FxScene = memo(function FxScene({ effect }: { effect: FxEffect }) {
     case 'combo':
       return <Combo {...effect} />;
     case 'reward':
+      if (routineReward(effect)) return (
+        <div className="absolute inset-x-0 top-[max(0.75rem,env(safe-area-inset-top))] flex justify-center">
+          <div className="flex items-center gap-3 rounded-full border-2 border-ink bg-card px-4 py-2 text-sm font-black text-ink shadow-print-sm motion-safe:animate-press-in">
+            {effect.xp > 0 && <span className="inline-flex items-center gap-1"><Sparkles className="h-4 w-4 text-cobalt-text" />+{effect.xp} XP</span>}
+            {effect.coins > 0 && <span className="inline-flex items-center gap-1"><Coins className="h-4 w-4 fill-sun" />+{effect.coins} coins</span>}
+          </div>
+        </div>
+      );
       return <Reward {...effect} />;
     case 'packUnlock':
       return <PackUnlock {...effect} />;

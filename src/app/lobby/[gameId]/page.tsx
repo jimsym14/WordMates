@@ -889,6 +889,34 @@ export default function LobbyPage() {
               code={passcodeDisplayValue || gameId}
               url={inviteLink}
               isPrivate={isPrivateLobby}
+              canToggleVisibility={game.creatorId === userId && waitingForPlayers}
+              initialInvitedUids={[]}
+              onToggleVisibility={
+                game.creatorId === userId && waitingForPlayers && db
+                  ? async (nextPublic: boolean) => {
+                      const gameRef = doc(db, 'games', gameId);
+                      if (nextPublic) {
+                        await updateDoc(gameRef, {
+                          visibility: 'public',
+                          hasPasscode: false,
+                          passcodeHash: null,
+                        });
+                      } else {
+                        const code =
+                          rememberedPasscode ||
+                          Array.from({ length: 5 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+                        const hashed = await hashToHex(code);
+                        rememberLobbyPasscode(gameId, code);
+                        setRememberedPasscode(code);
+                        await updateDoc(gameRef, {
+                          visibility: 'private',
+                          hasPasscode: true,
+                          passcodeHash: hashed,
+                        });
+                      }
+                    }
+                  : undefined
+              }
               inviteTarget={{
                 kind: 'classic',
                 lobbyId: gameId,

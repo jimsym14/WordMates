@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
-import { useRouter } from 'next/navigation';
 import { onValue, ref, set } from 'firebase/database';
 import {
   Bot,
@@ -52,6 +51,9 @@ import { howToSteps } from './how-to';
 import { CountdownOverlay } from './countdown-overlay';
 import { LobbyInviteBar } from './lobby-invite-bar';
 import { RivalStartedBanner } from './invite-friend-button';
+import { LiveSpectateCard, LiveSpectateLockedNote } from './live-spectate-card';
+import { ResultActions } from '@/components/play/result-actions';
+import { ResultStamp } from './result-stamp';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import { QuizArena, type QuizRevealInfo } from './quiz-arena';
@@ -60,7 +62,7 @@ import type { PlayView } from './use-play';
 type QuizSoloView = PlayView & { quiz: QuizClientState };
 type QuizPartyView = PlayView & { quizParty: QuizPartyClientState };
 
-type LiveQuizState = { answered: number; score: number; done: boolean };
+type LiveQuizState = { answered: number; score: number; marks?: ('hit' | 'miss')[]; done: boolean };
 
 function useQuizLive(playId: string, other: string | null) {
   const { rtdb } = useFirebase();
@@ -192,7 +194,7 @@ function QuizSoloRoom({
   } else if (view.finishedAt[me]) {
     body = <QuizWaiting view={view} me={me} other={other} live={live} onLeave={onLeave} />;
   } else if (!started) {
-    body = <QuizReady view={view} other={other} act={act} onLeave={onLeave} />;
+    body = <QuizReady view={view} me={me} other={other} act={act} onLeave={onLeave} />;
   } else if (running) {
     body = <QuizRunning view={view} me={me} other={other} live={live} setView={setView} refresh={refresh} bump={bump} />;
   }
@@ -282,11 +284,13 @@ function JoinQuizCard({
 
 function QuizReady({
   view,
+  me,
   other,
   act,
   onLeave,
 }: {
   view: QuizSoloView;
+  me: string;
   other: string | null;
   act: (a: string, e?: Record<string, unknown>) => Promise<PlayView>;
   onLeave: () => void;
@@ -314,7 +318,10 @@ function QuizReady({
         <LobbyInviteBar
           code={view.id}
           url={url}
-          isPrivate={Boolean(view.invitee)}
+          isPrivate={!view.isPublic}
+          canToggleVisibility={view.createdBy === me}
+          onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
+          initialInvitedUids={view.invitedUids ?? []}
           inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Pop Press', url }}
         />
       )}
@@ -324,6 +331,9 @@ function QuizReady({
           rivalStarted={Boolean(view.startedAt[other])}
           rivalFinished={Boolean(view.finishedAt[other])}
         />
+      )}
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />
       )}
       {other && <PairRecord other={other} otherName={view.names[other]} mode="quiz" kind="pvp" />}
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
@@ -425,8 +435,13 @@ function QuizRunning({
 
   useEffect(() => {
     if (view.style !== 'pvp') return;
-    publish({ answered: myAnswers.length, score: localScore, done: myAnswers.length >= deck.length });
-  }, [view.style, publish, myAnswers.length, localScore, deck.length]);
+    publish({
+      answered: myAnswers.length,
+      score: localScore,
+      marks: myAnswers.map((a) => (a.correct ? 'hit' : 'miss')),
+      done: myAnswers.length >= deck.length,
+    });
+  }, [view.style, publish, myAnswers, localScore, deck.length]);
 
   const botRun = useMemo(() => {
     if (view.style !== 'bot') return null;
@@ -589,6 +604,7 @@ function QuizRunning({
 
 function QuizWaiting({
   view,
+  me,
   other,
   live,
   onLeave,
@@ -607,6 +623,16 @@ function QuizWaiting({
       <p className="text-sm font-bold text-ink-soft">
         {myRun?.correctCount ?? 0}/{view.quiz.deck.length} correct
       </p>
+      {other && view.startedAt[other] && !view.finishedAt[other] && (
+        <LiveSpectateCard
+          playId={view.id}
+          otherUid={other}
+          otherName={view.names[other] ?? 'Rival'}
+          mode="quiz"
+          total={view.quiz.deck.length}
+          myScore={myRun?.score ?? 0}
+        />
+      )}
       <p className="text-sm font-semibold text-ink-soft">
         {other
           ? `Waiting for ${view.names[other] ?? 'your rival'} (${live?.answered ?? view.quiz.rivalProgress?.answered ?? 0}/${view.quiz.deck.length} done). Safe to leave — we’ll notify you!`
@@ -624,7 +650,6 @@ function QuizWaiting({
 }
 
 function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; spectator?: boolean }) {
-  const router = useRouter();
   const fx = useFx();
   const { claim } = useRewards();
   const r = view.result;
@@ -643,7 +668,7 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
     if (outcome) {
       void fx
         .fire({
-          kind: 'game',
+          kind: 'game', recapKey: JSON.stringify([me, view.id]),
           outcome,
           mode: view.style === 'bot' ? 'solo' : 'pvp',
           title: outcome === 'win' ? 'You win!' : outcome === 'loss' ? `${nameOf(right)} wins` : 'Dead heat',
@@ -656,16 +681,6 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
 
-  const [busy, setBusy] = useState(false);
-  const rematch = async () => {
-    setBusy(true);
-    try {
-      const v = await socialPost<{ id?: string }>(`/api/play/${view.id}`, { action: 'rematch' });
-      if (v?.id) router.push(`/play/${v.id}`);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   const myRun: QuizRunRecord | null = spectator ? null : view.quiz.myRun;
   const rivalRun: QuizRunRecord | null = view.style === 'bot' ? view.quiz.botRun : view.quiz.rivalRun;
@@ -674,16 +689,13 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
     for (const a of rivalRun?.answers ?? []) map.set(a.questionId, a);
     return map;
   }, [rivalRun]);
-  const recapAnswers = myRun?.answers ?? rivalRun?.answers ?? [];
+  const mineByQ = new Map((myRun?.answers ?? []).map((a) => [a.questionId, a]));
+  const recapAnswers = view.quiz.deck.flatMap((id) => mineByQ.get(id) ?? rightAnswerByQ.get(id) ?? []);
 
   return (
     <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
-      <div className="text-center">
-        {outcome && (
-          <span className={cn('stamp text-2xl', outcome === 'win' ? 'text-kelly' : outcome === 'loss' ? 'text-tomato' : 'text-ink')}>
-            {outcome === 'win' ? 'You win' : outcome === 'loss' ? 'You lose' : 'Dead heat'}
-          </span>
-        )}
+      <div className="pt-2 text-center">
+        {outcome && <ResultStamp outcome={outcome} />}
         {view.style === 'solo' && <p className="kicker">Final edition</p>}
       </div>
 
@@ -694,7 +706,7 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
             <div className="min-w-0 animate-press-in" style={{ '--d': `${idx * 100}ms` } as CSSProperties}>
               {p !== 'bot' && <ProfileFrame uid={p} name={nameOf(p)} size={56} tone={idx ? 'cobalt' : 'pink'} className="mb-1.5" />}
               <p className="truncate font-display text-base font-bold">{p === 'bot' ? 'Bot' : <PlayerName uid={p} name={nameOf(p)} />}</p>
-              <p className="numeral flex items-center justify-center gap-1 text-4xl font-black">
+              <p className="numeral flex items-center justify-center gap-1 text-[clamp(1.6rem,8vw,2.25rem)] font-black">
                 {r?.winner === p && <Crown className="h-5 w-5 fill-sun text-ink" />}
                 {scoreOf(p).toLocaleString()}
               </p>
@@ -703,6 +715,17 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
         ))}
       </div>
 
+      {!spectator && (
+        <div className="space-y-2">
+          <ResultActions
+            id={view.id}
+            rematchId={view.rematchId}
+            label={view.style === 'pvp' ? 'Rematch' : 'Play again'}
+            tone="bg-pink text-on-pink"
+          />
+        </div>
+      )}
+
       {recapAnswers.length > 0 && (
         <div className="sheet-flat rounded-xl border-2 border-ink bg-card p-3.5 shadow-print-sm">
           <p className="kicker mb-2.5 text-xs">Edition recap</p>
@@ -710,10 +733,14 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
             {recapAnswers.map((a, i) => {
               const q = quizQuestionById(a.questionId);
               if (!q) return null;
-              const mine = myRun ? a : null;
-              const theirs = right ? (rightAnswerByQ.get(a.questionId) ?? rivalRun?.answers[i] ?? null) : null;
+              const mine = mineByQ.get(a.questionId) ?? null;
+              const theirs = right ? (rightAnswerByQ.get(a.questionId) ?? null) : null;
               const renderPickPill = (label: string, log: QuizAnswerLog | null, tone: 'left' | 'right') => {
-                if (!log) return null;
+                if (!log) return (
+                  <div className="min-w-0 rounded-lg border border-dashed border-ink/30 px-2 py-1.5 text-ink-soft">
+                    <p className="truncate font-bold">{label}</p>No answer
+                  </div>
+                );
                 const chosen = log.choiceIndex >= 0 && log.choiceIndex <= 3 ? q.options[log.choiceIndex] : 'Timed out';
                 return (
                   <div
@@ -732,14 +759,14 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-1">
-                        <span className={cn('truncate font-black', tone === 'left' ? 'text-pink' : 'text-cobalt')}>
+                        <span className={cn('truncate font-black', tone === 'left' ? 'text-pink-text' : 'text-cobalt-text')}>
                           {label}
                         </span>
-                        <span className={cn('numeral shrink-0 font-black', log.points > 0 ? 'text-kelly' : log.points < 0 ? 'text-tomato' : 'text-ink-soft')}>
+                        <span className={cn('numeral shrink-0 font-black', log.points > 0 ? 'text-kelly-text' : log.points < 0 ? 'text-tomato-text' : 'text-ink-soft')}>
                           {log.points > 0 ? `+${log.points}` : log.points}
                         </span>
                       </div>
-                      <p className="truncate font-semibold text-ink-soft">
+                      <p className="font-semibold text-ink [overflow-wrap:anywhere]">
                         {chosen}
                         {log.doubled && <span className="ml-1 rounded bg-sun px-1 py-0.5 text-[0.58rem] font-black text-on-sun">2×</span>}
                       </p>
@@ -798,22 +825,7 @@ function QuizResults({ view, me, spectator }: { view: QuizSoloView; me: string; 
         </div>
       )}
 
-      {!spectator && (
-        <div className="space-y-2">
-          {view.rematchId ? (
-            <button type="button" onClick={() => router.push(`/play/${view.rematchId}`)} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> Open rematch
-            </button>
-          ) : (
-            <button type="button" disabled={busy} onClick={() => void rematch()} className="btn-press h-12 w-full bg-pink text-on-pink [--press:4px]">
-              <RotateCcw className="h-4 w-4" /> {view.style === 'pvp' ? 'Rematch' : 'Play again'}
-            </button>
-          )}
-          <button type="button" onClick={() => router.push('/')} className="btn-press h-11 w-full bg-card [--press:3px]">
-            <Home className="h-4 w-4" /> Front page
-          </button>
-        </div>
-      )}
+
     </section>
   );
 }

@@ -2,23 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Calendar, LayoutGrid, Swords } from 'lucide-react';
+import { Bot, LayoutGrid, Play, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
-import { socialPost } from '@/lib/social-client';
+import { setCachedPlayView } from '@/lib/play/client-cache';
 import type { BotLevel, PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
+import type { PlayView } from '@/lib/play/server';
+import { socialPost } from '@/lib/social-client';
 import { cn } from '@/lib/utils';
 
+import { DailyFeatureBanner } from './daily-feature-banner';
 import type { PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
 import { ModeHeader, ModeInfoPanel } from './mode-kit';
-import { BubbleChoice, BubbleCta, WizardFrame, type WizardChip } from './setup-wizard';
-
-type ConnectionsStep = 'style' | 'config';
+import { BubbleCta } from './setup-wizard';
 
 export function ConnectionsModal({
   open,
@@ -34,9 +35,7 @@ export function ConnectionsModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [step, setStep] = useState<ConnectionsStep>('style');
-  const [dir, setDir] = useState(1);
-  const [style, setStyle] = useState<PlayStyle>('bot');
+  const [style, setStyle] = useState<PlayStyle>('solo');
   const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -44,45 +43,41 @@ export function ConnectionsModal({
 
   useEffect(() => {
     if (!open) return;
-    setStep(invitee ? 'config' : 'style');
-    setStyle(invitee ? 'pvp' : 'bot');
-    setDir(1);
+    setStyle(invitee ? 'pvp' : 'solo');
     setErr(null);
     setInfo(false);
     setBusy(false);
-  }, [open, invitee]);
-
-  const go = (next: ConnectionsStep, d: number) => {
-    setErr(null);
-    setDir(d);
-    setStep(next);
-  };
+    router.prefetch('/headlines');
+  }, [open, invitee, router]);
 
   const launch = async () => {
-    if (!userId || busy) return;
+    if (busy) return;
+    if (style === 'solo') {
+      playSound('ready');
+      onClose();
+      router.push('/headlines?tab=archive');
+      return;
+    }
+    if (!userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
-      const { id } = await socialPost<{ id: string }>('/api/play', {
+      const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'connections',
         style,
         bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
       });
+      if (res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
-      router.push(`/play/${id}`);
+      router.push(`/play/${res.id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t launch Headlines');
     } finally {
       setBusy(false);
     }
   };
-
-  const chips: WizardChip[] =
-    step === 'config'
-      ? [{ label: style === 'pvp' ? '1v1 Duel' : 'Vs Bot', accent: 'cobalt', onClick: () => go('style', -1) }]
-      : [];
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -100,90 +95,84 @@ export function ConnectionsModal({
           descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
         />
 
-        <PrintScroll contentClassName="px-5 py-4">
-          <WizardFrame
-            stepKey={step}
-            direction={dir}
-            stepIndex={step === 'style' ? 0 : 1}
-            totalSteps={2}
+        <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
+          <DailyFeatureBanner
+            game="connections"
+            label="Daily 4×4 Headline"
+            subtitle="4 hidden groups · shareable emoji grid"
             accent="cobalt"
-            chips={chips}
-            onBack={step === 'config' && !invitee ? () => go('style', -1) : undefined}
-            title={step === 'style' ? 'Pick an edition' : style === 'pvp' ? 'Challenge a friend' : 'Pick your rival'}
-            subtitle={
-              step === 'style'
-                ? '40 handcrafted 4×4 puzzles with clever red herrings.'
-                : 'Same 16 tiles. Fewer mistakes and faster clears win ties.'
-            }
+            onOpen={() => {
+              onClose();
+              router.push('/headlines?tab=daily');
+            }}
+          />
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
+            <div className="grid grid-cols-3 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
+              {(
+                [
+                  { id: 'solo', label: 'Archive', Icon: User },
+                  { id: 'bot', label: 'Vs Bot', Icon: Bot },
+                  { id: 'pvp', label: '1v1', Icon: Swords },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const active = style === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setStyle(id);
+                    }}
+                    className={cn(
+                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
+                      active
+                        ? 'border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {style === 'bot' && (
+            <div className="flex gap-1.5">
+              {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => {
+                    playSound('click_pallo');
+                    setBot(lvl);
+                  }}
+                  className={cn(
+                    'h-9 flex-1 rounded-xl border-2 border-ink text-xs font-black capitalize',
+                    bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
+                  )}
+                >
+                  {lvl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
+
+          <BubbleCta
+            accent="cobalt"
+            loading={busy}
+            disabled={style !== 'solo' && !userId}
+            icon={<Play className="h-4 w-4 fill-current" />}
+            onClick={() => void launch()}
           >
-            {step === 'style' ? (
-              <div className="space-y-2.5 pt-0.5">
-                <BubbleChoice
-                  icon={<Calendar className="h-5 w-5" />}
-                  title="Daily & Archive (40)"
-                  badge="Share grid"
-                  description="Today’s edition with streaks, emoji grid & 40-puzzle archive."
-                  accent="cobalt"
-                  onClick={() => {
-                    onClose();
-                    router.push('/headlines');
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Bot className="h-5 w-5" />}
-                  title="Vs Bot"
-                  description="Race Easy, Steady, or Sharp on a fresh random edition."
-                  accent="sun"
-                  onClick={() => {
-                    setStyle('bot');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Swords className="h-5 w-5" />}
-                  title="1v1 Friend Duel"
-                  description="Share a link and untangle the exact same board head-to-head."
-                  accent="pink"
-                  onClick={() => {
-                    setStyle('pvp');
-                    go('config', 1);
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="space-y-4 pt-0.5">
-                {style === 'bot' && (
-                  <div>
-                    <p className="text-xs font-extrabold text-ink-soft">Bot level</p>
-                    <div className="mt-1.5 flex gap-1.5">
-                      {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
-                        <button
-                          key={lvl}
-                          type="button"
-                          onClick={() => {
-                            playSound('click_pallo');
-                            setBot(lvl);
-                          }}
-                          className={cn(
-                            'h-10 flex-1 rounded-xl border-2 border-ink text-xs font-black capitalize',
-                            bot === lvl ? 'bg-sun text-on-sun' : 'bg-card',
-                          )}
-                        >
-                          {lvl}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
-
-                <BubbleCta accent="cobalt" disabled={busy || !userId} onClick={() => void launch()}>
-                  {busy ? 'Printing…' : style === 'pvp' ? 'Create 1v1 Duel' : 'Start Headlines'}
-                </BubbleCta>
-              </div>
-            )}
-          </WizardFrame>
+            {style === 'solo' ? 'Browse 40-Puzzle Archive' : style === 'pvp' ? 'Create 1v1 Duel' : 'Play vs Bot'}
+          </BubbleCta>
         </PrintScroll>
 
         {info && (

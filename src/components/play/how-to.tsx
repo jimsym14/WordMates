@@ -3,6 +3,7 @@
 import { Flame, Trophy } from 'lucide-react';
 
 import {
+  DemoAtlas,
   DemoBomb,
   DemoBubbles,
   DemoConnections,
@@ -10,9 +11,11 @@ import {
   DemoClock,
   DemoCounter,
   DemoCrossword,
+  DemoEtymology,
   DemoFlags,
   DemoGuess,
   DemoImposter,
+  DemoLanguage,
   DemoMarks,
   DemoOutline,
   DemoPlayers,
@@ -49,7 +52,11 @@ export type HowToId =
   | 'bomb'
   | 'connections'
   | 'wavelength'
-  | 'spymaster';
+  | 'spymaster'
+  | 'atlas'
+  | 'etymology'
+  | 'language'
+  | 'wordsearch';
 
 /** Three short steps per mode, each shown next to a moving piece of the game. */
 export function howToSteps(id: HowToId): HowStep[] {
@@ -134,9 +141,9 @@ export function howToSteps(id: HowToId): HowStep[] {
       ];
     case 'outline':
       return [
-        { visual: <DemoOutline />, text: 'Identify real country outlines in 6 guesses.' },
-        { visual: <DemoBubbles q="France" a="↗ 910km" />, text: 'Every miss gives distance, a compass arrow, and proximity %.' },
-        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Play Daily Outline, Endless Atlas, Vs Bot, or 1v1 Friend Duel.' },
+        { visual: <DemoOutline />, text: 'Study the 10m silhouette and free letter-count blanks to guess in 6 tries.' },
+        { visual: <DemoBubbles q="Hint ladder" a="Region → Capital → Neighbor" />, text: 'Need help? Unlock Region (−60), Capital (−80), then one Neighbor (−100).' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Tough border? Tap Skip (0 pts) to reveal it and keep the game moving!' },
       ];
     case 'quiz':
       return [
@@ -167,6 +174,30 @@ export function howToSteps(id: HowToId): HowStep[] {
         { visual: <DemoSpymaster />, text: 'Each Desk Chief sees the color keycard showing Cobalt, Pink, neutral, and Retraction leads.' },
         { visual: <DemoBubbles q="OCEAN · 3" a="HARBOR → C" />, text: 'Drop a one-word clue plus a count. Reporters tap up to clue + 1 leads.' },
         { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Clear all your desk’s leads first — never tap the Retraction card!' },
+      ];
+    case 'atlas':
+      return [
+        { visual: <DemoAtlas />, text: 'Spin the plain 2-color blank globe (no country borders drawn!) and drop your pin.' },
+        { visual: <DemoBubbles q="Inside border" a="1,000 + ★150" />, text: 'Land inside the country for 1,000 pts — hit near the capital for ★ +150 bonus!' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Switch to Capitals mode to name the highlighted country’s capital.' },
+      ];
+    case 'etymology':
+      return [
+        { visual: <DemoEtymology />, text: 'Combine ancient root tiles (like 🐐 GOAT + 🎵 SONG) to deduce the English word.' },
+        { visual: <DemoBubbles q="Imposter" a="3 cousins link" />, text: 'Or decode surprising original meanings and catch false root cousins.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: '75 Greek roots plus Latin, Arabic, Nahuatl & myth word stories.' },
+      ];
+    case 'language':
+      return [
+        { visual: <DemoLanguage />, text: 'Spot the language from real everyday sentences or word trios.' },
+        { visual: <DemoBubbles q="Hint 1 / 2" a="2nd snippet / Family" />, text: 'Play World Scripts, Global Mix, or Tricky Sibling Cousins.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Every reveal stamps the translation plus one visual tell to remember.' },
+      ];
+    case 'wordsearch':
+      return [
+        { visual: <span className="flex gap-[3px]"><MiniTile ch="F" state="correct" /><MiniTile ch="I" state="correct" /><MiniTile ch="N" state="correct" /><MiniTile ch="D" state="correct" /></span>, text: 'Hunt every word from the magazine list inside the letter grid.' },
+        { visual: <DemoBubbles q="Drag or 2-tap" a="Across · Down · Diag" />, text: 'Swipe straight across a word, or tap its first and last letter.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Play Daily, Endless, Vs Bot, 1v1 Race, or Co-op with a friend!' },
       ];
   }
 }

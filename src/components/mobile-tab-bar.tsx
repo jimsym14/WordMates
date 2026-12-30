@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { usePathname, useRouter } from 'next/navigation';
 import { Compass, Home, MessageCircle, Palette, Trophy } from 'lucide-react';
 
@@ -31,7 +32,24 @@ export function MobileTabBar() {
   const { playSound } = useSound();
   const { unreadChatCount, pendingRequestCount } = useFriendsModal();
   const [hasActiveGame, setHasActiveGame] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const shown = SHOWN_ON.has(pathname);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  // Clear any stale wm-keyboard class on route changes when no input is focused.
+  useEffect(() => {
+    const active = document.activeElement;
+    const isEditable =
+      active instanceof HTMLTextAreaElement ||
+      (active instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button', 'submit'].includes(active.type)) ||
+      Boolean((active as HTMLElement | null)?.isContentEditable);
+    if (!isEditable) {
+      document.documentElement.classList.remove('wm-keyboard');
+    }
+  }, [pathname]);
 
   useEffect(() => {
     const sync = () => setHasActiveGame(Boolean(readActiveGame()));
@@ -51,14 +69,17 @@ export function MobileTabBar() {
     return () => root.classList.remove('wm-tabbar');
   }, [shown]);
 
-  if (!shown) return null;
+  if (!shown || !mounted) return null;
   const chatBadge = unreadChatCount + pendingRequestCount;
 
-  return (
+  return createPortal(
     <nav
       aria-label="Sections"
-      className="tabbar fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper/95 px-1.5 pt-1 backdrop-blur-md sm:hidden"
-      style={{ paddingBottom: 'max(env(safe-area-inset-bottom), 0.35rem)' }}
+      className="tabbar fixed inset-x-0 bottom-0 z-40 border-t-2 border-ink bg-paper px-1.5 pt-1 sm:hidden"
+      style={{
+        paddingBottom: 'max(env(safe-area-inset-bottom), 0.35rem)',
+        transform: 'translate3d(0, 0, 0)',
+      }}
     >
       <ul className="mx-auto grid max-w-md grid-cols-5">
         {TABS.map(({ href, label, Icon, match }) => {
@@ -105,6 +126,7 @@ export function MobileTabBar() {
           );
         })}
       </ul>
-    </nav>
+    </nav>,
+    document.body
   );
 }

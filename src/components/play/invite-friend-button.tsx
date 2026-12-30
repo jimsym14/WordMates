@@ -12,14 +12,14 @@ import { socialPost } from '@/lib/social-client';
 import { isGuestProfile } from '@/types/user';
 import { cn } from '@/lib/utils';
 
-import { FriendPicker, type PickedFriend } from './friend-picker';
+import { MultiFriendPicker, type PickedFriend } from './friend-picker';
 
 export type InviteTarget =
   | { kind: 'play'; playId: string; gameTitle: string; url: string }
   | { kind: 'classic'; lobbyId: string; passcode?: string | null; url: string };
 
 /**
- * Reusable "Invite friend" button + picker dialog usable inside ANY 1v1 or party lobby/game.
+ * Reusable "Invite friends" button + multi-select dialog fallback for compact strips.
  */
 export function InviteFriendButton({
   target,
@@ -34,58 +34,70 @@ export function InviteFriendButton({
   const { playSound } = useSound();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
-  const [friend, setFriend] = useState<PickedFriend | null>(null);
+  const [selected, setSelected] = useState<PickedFriend[]>([]);
   const [busy, setBusy] = useState(false);
   const [invitedUids, setInvitedUids] = useState<string[]>([]);
 
   const guest = profile ? isGuestProfile(profile) : false;
   if (!userId || guest) return null;
 
-  const alreadySent = Boolean(friend && invitedUids.includes(friend.uid));
+  const toggleFriend = (f: PickedFriend) => {
+    setSelected((prev) => (prev.some((x) => x.uid === f.uid) ? prev.filter((x) => x.uid !== f.uid) : [...prev, f]));
+  };
 
   const sendInvite = async () => {
-    if (!friend || busy || alreadySent) return;
+    if (!selected.length || busy) return;
     setBusy(true);
     playSound('ready');
+    const batch = [...selected];
     try {
       if (target.kind === 'play') {
         await socialPost(`/api/play/${encodeURIComponent(target.playId)}`, {
           action: 'invite',
-          friendId: friend.uid,
+          friendIds: batch.map((b) => b.uid),
         });
-        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
-          context: 'friend',
-          userId: friend.uid,
-        })
-          .then((r) =>
-            r.chat?.chatId
-              ? socialPost('/api/chats/message', {
-                  chatId: r.chat.chatId,
-                  text: `${target.gameTitle}: ${target.url}`,
-                })
-              : null
+        void Promise.all(
+          batch.map((f) =>
+            socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
+              context: 'friend',
+              userId: f.uid,
+            })
+              .then((r) =>
+                r.chat?.chatId
+                  ? socialPost('/api/chats/message', {
+                      chatId: r.chat.chatId,
+                      text: `${target.gameTitle}: ${target.url}`,
+                    })
+                  : null
+              )
+              .catch(() => undefined)
           )
-          .catch(() => undefined);
+        );
       } else {
         const token = user ? await user.getIdToken() : '';
         if (!token) throw new Error('Sign in again to invite friends');
-        await sendGameInviteAction(friend.uid, target.lobbyId, target.passcode ?? null, token);
-        void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
-          context: 'friend',
-          userId: friend.uid,
-        })
-          .then((r) =>
-            r.chat?.chatId
-              ? socialPost('/api/chats/message', {
-                  chatId: r.chat.chatId,
-                  text: `Join my WordMates table: ${target.url}`,
-                })
-              : null
-          )
-          .catch(() => undefined);
+        await Promise.all(
+          batch.map(async (f) => {
+            await sendGameInviteAction(f.uid, target.lobbyId, target.passcode ?? null, token);
+            void socialPost<{ chat?: { chatId?: string } }>('/api/chats/open', {
+              context: 'friend',
+              userId: f.uid,
+            })
+              .then((r) =>
+                r.chat?.chatId
+                  ? socialPost('/api/chats/message', {
+                      chatId: r.chat.chatId,
+                      text: `Join my WordMates table: ${target.url}`,
+                    })
+                  : null
+              )
+              .catch(() => undefined);
+          })
+        );
       }
-      setInvitedUids((prev) => (prev.includes(friend.uid) ? prev : [...prev, friend.uid]));
-      toast({ title: `Invite sent to ${friend.name}` });
+      setInvitedUids((prev) => Array.from(new Set([...prev, ...batch.map((b) => b.uid)])));
+      setSelected([]);
+      toast({ title: batch.length === 1 ? `Invite sent to ${batch[0].name}` : `Invited ${batch.length} friends!` });
     } catch (e) {
       toast({
         variant: 'destructive',
@@ -111,46 +123,43 @@ export function InviteFriendButton({
         )}
       >
         <UserPlus className="h-3.5 w-3.5" />
-        <span>{compact ? 'Invite' : 'Invite friend'}</span>
+        <span>{compact ? 'Invite' : 'Invite friends'}</span>
       </button>
 
       <Dialog
         open={open}
         onOpenChange={(next) => {
           setOpen(next);
-          if (!next) setFriend(null);
+          if (!next) setSelected([]);
         }}
       >
         <DialogContent className="z-[85] w-[calc(100vw-1.5rem)] max-w-sm rounded-2xl p-5" overlayClassName="z-[85]">
           <DialogHeader className="text-left">
-            <DialogTitle className="font-display text-2xl font-extrabold">Invite a friend</DialogTitle>
+            <DialogTitle className="font-display text-2xl font-extrabold">Invite friends</DialogTitle>
             <DialogDescription className="text-sm text-ink-soft">
-              We’ll ping them in-app and drop the link in your chat.
+              Pick one or more — we’ll ping them in-app and drop the link in your chat.
             </DialogDescription>
           </DialogHeader>
 
           <div className="mt-2 space-y-4">
-            <FriendPicker value={friend} onChange={setFriend} accent="pink" />
+            <MultiFriendPicker selected={selected} sentUids={invitedUids} onToggle={toggleFriend} accent="pink" />
             <button
               type="button"
-              disabled={!friend || busy || alreadySent}
+              disabled={!selected.length || busy}
               onClick={() => void sendInvite()}
               className={cn(
                 'btn-press h-11 w-full text-sm font-black [--press:3px]',
-                alreadySent ? 'bg-kelly text-on-kelly' : 'bg-pink text-on-pink'
+                selected.length > 0 ? 'bg-pink text-on-pink' : 'bg-paper-sunk text-ink-soft'
               )}
             >
-              {alreadySent ? (
-                <>
-                  <Check className="h-4 w-4" strokeWidth={3} />
-                  Sent to {friend?.name}
-                </>
-              ) : (
-                <>
-                  <Send className="h-4 w-4" />
-                  {busy ? 'Sending…' : friend ? `Send invite to ${friend.name}` : 'Pick a friend first'}
-                </>
-              )}
+              <Send className="h-4 w-4" />
+              {busy
+                ? 'Sending…'
+                : selected.length === 0
+                  ? 'Pick friends first'
+                  : selected.length === 1
+                    ? `Invite ${selected[0].name}`
+                    : `Invite ${selected.length} friends`}
             </button>
           </div>
         </DialogContent>

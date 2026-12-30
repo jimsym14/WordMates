@@ -40,6 +40,12 @@ import {
 } from '@/lib/rewards/events';
 import { openSolved, type OpenQ } from '@/lib/play/modes';
 import { asksSolved, type AskAnswer } from '@/lib/play/engine';
+import {
+  computeStandaloneReward,
+  isStandaloneRewardGame,
+  type StandaloneRewardGame,
+  type StandaloneRewardMode,
+} from '@/lib/rewards/standalone';
 
 /**
  * Rewards and ratings live in collections only the admin SDK can write
@@ -60,6 +66,7 @@ type RewardsDoc = {
   equipped?: Partial<Record<Slot, string>>;
   customColors?: Record<string, PatternColors>;
   speedClaims?: { day: string; count: number };
+  standaloneClaims?: { day: string; count: number };
   counts?: Partial<Counts>;
   achievements?: string[];
   eventProgress?: Record<string, EventCounts>;
@@ -417,6 +424,54 @@ export async function claimSpeed(uid: string, runId: string, solved: number, bes
   });
 }
 
+/** Standalone Daily & Endless reward for Atlas Spin, Rootline, and Foreign Press. */
+export async function claimStandalone(
+  uid: string,
+  input: {
+    game: StandaloneRewardGame;
+    mode: StandaloneRewardMode;
+    runId: string;
+    score: number;
+    rounds: number;
+    solved: number;
+  }
+): Promise<ClaimResult> {
+  if (!isStandaloneRewardGame(input.game)) throw new ApiError(400, 'Unknown standalone game');
+  if (input.mode !== 'daily' && input.mode !== 'endless') throw new ApiError(400, 'Unknown standalone mode');
+  if (!(Number(input.rounds) >= 1)) throw new ApiError(400, 'Complete at least one round first');
+  const day = today();
+  if (input.mode === 'daily') {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(input.runId)) throw new ApiError(400, 'Bad date');
+    if (input.runId !== day) throw new ApiError(409, 'Only today’s daily can be claimed');
+  } else if (!/^[a-z0-9_-]{6,80}$/i.test(input.runId)) {
+    throw new ApiError(400, 'Bad run id');
+  }
+
+  return adminDb.runTransaction(async (tx) => {
+    const r = (await tx.get(adminDb.collection(REWARDS).doc(uid))).data() as RewardsDoc | undefined;
+    const used = r?.standaloneClaims?.day === day ? r.standaloneClaims.count : 0;
+    const calc = computeStandaloneReward(input, used);
+    const won = calc.clampedSolved >= Math.ceil(calc.clampedRounds / 2);
+    return grant(
+      tx,
+      uid,
+      `${uid}_standalone_${calc.claimKeySuffix}`,
+      { xp: calc.xp, coins: calc.coins },
+      {
+        source: 'standalone',
+        game: input.game,
+        mode: input.mode,
+        score: calc.clampedScore,
+        rounds: calc.clampedRounds,
+        solved: calc.clampedSolved,
+      },
+      input.mode === 'endless' ? () => ({ standaloneClaims: { day, count: used + 1 } }) : undefined,
+      { words: 1, wordWins: won ? 1 : 0 },
+      { games: 1, wins: won ? 1 : 0 }
+    );
+  });
+}
+
 type PlayData = {
   game?: string;
   style?: string;
@@ -640,11 +695,17 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
           ? Math.min(60, Math.round(score / 35))
           : d.game === 'outline'
             ? Math.min(60, Math.round(score / 40))
-            : d.game === 'quiz'
-              ? Math.min(60, Math.round(score / 45))
-              : d.game === 'connections'
-                ? Math.min(60, Math.round(score / 30))
-                : Math.min(60, Math.round(score / 200));
+            : d.game === 'atlas'
+              ? Math.min(60, Math.round(score / 80))
+              : d.game === 'etymology'
+                ? Math.min(60, Math.round(score / 25))
+                : d.game === 'language'
+                  ? Math.min(60, Math.round(score / 25))
+                  : d.game === 'quiz'
+                    ? Math.min(60, Math.round(score / 45))
+                    : d.game === 'connections'
+                      ? Math.min(60, Math.round(score / 30))
+                      : Math.min(60, Math.round(score / 200));
     const xp = Math.min(100, 14 + effort + (won ? 20 : draw ? 10 : coop ? 12 : 0));
     const coins = Math.min(30, 5 + Math.floor(effort / 3) + (won ? 7 : draw ? 3 : coop ? 5 : 0));
 

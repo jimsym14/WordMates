@@ -9,6 +9,8 @@ import { Input } from '@/components/ui/input';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
+import { setCachedPlayView } from '@/lib/play/client-cache';
+import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
 import {
   SPY_CATEGORIES,
@@ -71,7 +73,7 @@ export function SpymasterModal({ open, onClose }: { open: boolean; onClose: () =
     setErr(null);
     playSound('ready');
     try {
-      const { id } = await socialPost<{ id: string }>('/api/play', {
+      const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'spymaster',
         style: 'party',
         passcode: !isPublic ? passcode.trim() : undefined,
@@ -82,8 +84,9 @@ export function SpymasterModal({ open, onClose }: { open: boolean; onClose: () =
           visibility: !isPublic ? 'private' : 'public',
         },
       });
+      if (userId && res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
-      router.push(`/play/${id}`);
+      router.push(`/play/${res.id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t open Press Desk');
     } finally {

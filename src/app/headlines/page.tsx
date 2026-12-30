@@ -9,6 +9,7 @@ import { useGameDock } from '@/components/dock/corner-dock';
 import { useSound } from '@/components/sound-provider';
 import { ConnectionsBoard } from '@/components/play/connections-board';
 import { GamePanel } from '@/components/play/game-surface';
+import { markStandaloneDailyChanged } from '@/lib/play/daily-status';
 import {
   CONNECTIONS_MAX_MISTAKES,
   CONNECTIONS_PUZZLES,
@@ -91,8 +92,21 @@ export default function HeadlinesPage() {
   const [copied, setCopied] = useState(false);
 
   useEffect(() => {
-    setStore(readStore());
-  }, []);
+    const raf = window.requestAnimationFrame(() => {
+      const loaded = readStore();
+      setStore(loaded);
+      const dailyIsDone = Boolean(loaded.runs?.[`daily:${todayStr}`]?.done);
+      try {
+        const qTab = new URLSearchParams(window.location.search).get('tab');
+        if (qTab === 'archive') setTab('archive');
+        else if (qTab === 'daily') setTab('daily');
+        else if (dailyIsDone) setTab('archive');
+      } catch {
+        if (dailyIsDone) setTab('archive');
+      }
+    });
+    return () => window.cancelAnimationFrame(raf);
+  }, [todayStr]);
 
   const dock = useMemo(
     () => ({
@@ -115,6 +129,7 @@ export default function HeadlinesPage() {
 
   const runKey = tab === 'daily' ? `daily:${todayStr}` : `archive:${activePuzzle.id}`;
   const run = store.runs[runKey] ?? emptyRun();
+  const dailyDone = Boolean(store.runs[`daily:${todayStr}`]?.done);
   const tiles = useMemo(() => shuffledTilesForPuzzle(activePuzzle, runKey), [activePuzzle, runKey]);
 
   const visibleGroups = useMemo(() => {
@@ -173,6 +188,7 @@ export default function HeadlinesPage() {
       };
       setStore(nextStore);
       writeStore(nextStore);
+    if (tab === 'daily' && nextRun.done) markStandaloneDailyChanged();
 
       if (evalRes.ok) {
         playSound('success_green');
@@ -233,34 +249,59 @@ export default function HeadlinesPage() {
         }
       />
 
-      {/* Tab switch */}
-      <div className="my-3 flex justify-center">
-        <div className="inline-flex rounded-full border-2 border-ink bg-card p-1 shadow-print-sm">
-          {(
-            [
-              { id: 'daily', label: `Daily #${daily.editionNumber}` },
-              { id: 'archive', label: `Archive (${CONNECTIONS_PUZZLES.length})` },
-            ] as const
-          ).map((t) => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => {
-                playSound('click_pallo');
-                setFeedback(null);
-                setTab(t.id);
-                if (t.id === 'daily') setArchiveId(null);
-              }}
-              className={cn(
-                'h-8 rounded-full px-3.5 text-xs font-black transition-colors',
-                tab === t.id ? 'bg-cobalt text-on-cobalt' : 'text-ink-soft hover:text-ink',
-              )}
-            >
-              {t.label}
-            </button>
-          ))}
+      {/* Tab switch (collapses Daily into a compact recap toggle once completed) */}
+      {!dailyDone ? (
+        <div className="my-3 flex justify-center">
+          <div className="inline-flex rounded-full border-2 border-ink bg-card p-1 shadow-print-sm">
+            {(
+              [
+                { id: 'daily', label: `Daily #${daily.editionNumber}` },
+                { id: 'archive', label: `Archive (${CONNECTIONS_PUZZLES.length})` },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  playSound('click_pallo');
+                  setFeedback(null);
+                  setTab(t.id);
+                  if (t.id === 'daily') setArchiveId(null);
+                }}
+                className={cn(
+                  'h-8 rounded-full px-3.5 text-xs font-black transition-colors',
+                  tab === t.id ? 'bg-cobalt text-on-cobalt' : 'text-ink-soft hover:text-ink',
+                )}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="my-3 flex items-center justify-between gap-2">
+          <span className="inline-flex h-8 items-center gap-1.5 rounded-full border-2 border-ink bg-cobalt px-3 text-xs font-black text-on-cobalt shadow-print-sm">
+            {tab === 'archive' ? <LayoutGrid className="h-3.5 w-3.5" /> : <Check className="h-3.5 w-3.5" />}
+            {tab === 'archive' ? `Archive (${CONNECTIONS_PUZZLES.length})` : `Daily #${daily.editionNumber} Recap`}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              playSound('click_pallo');
+              setFeedback(null);
+              if (tab === 'archive') {
+                setTab('daily');
+                setArchiveId(null);
+              } else {
+                setTab('archive');
+              }
+            }}
+            className="inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-card px-3 text-xs font-extrabold text-ink shadow-print-sm hover:bg-paper"
+          >
+            {tab === 'archive' ? `✓ Daily #${daily.editionNumber} Recap` : '← Back to Archive'}
+          </button>
+        </div>
+      )}
 
       {tab === 'archive' && !archiveId ? (
         <ul className="grid grid-cols-1 gap-2.5 pb-10 sm:grid-cols-2">

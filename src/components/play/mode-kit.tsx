@@ -231,15 +231,15 @@ export function DemoRack() {
   const word = ['S', 'T', 'A', 'R'].slice(0, Math.min(4, f));
   const done = f >= 5;
   return (
-    <span className="flex flex-col items-center gap-1">
-      <span className="flex h-[20px] gap-[3px]">
+    <span className="flex w-full max-w-[100px] flex-col items-center gap-1">
+      <span className="flex h-[18px] max-w-full items-center gap-[2px]">
         {(done ? ['S', 'T', 'A', 'R'] : word).map((c, i) => (
-          <MiniTile key={i} ch={c} state={done ? 'correct' : 'filled'} size={18} />
+          <MiniTile key={i} ch={c} state={done ? 'correct' : 'filled'} size={16} className="min-w-0 !shrink" />
         ))}
       </span>
-      <span className="flex gap-[3px] rounded border-[1.5px] border-ink bg-paper-sunk p-[3px]">
+      <span className="grid w-full grid-cols-6 gap-[2px] rounded border-[1.5px] border-ink bg-paper-sunk p-[3px]">
         {letters.map((c, i) => (
-          <MiniTile key={i} ch={c} size={16} className={cn((done ? ['S', 'T', 'A', 'R'] : word).includes(c) && 'opacity-30')} />
+          <MiniTile key={i} ch={c} size={13} className={cn('!h-auto !w-full min-w-0', (done ? ['S', 'T', 'A', 'R'] : word).includes(c) && 'opacity-30')} />
         ))}
       </span>
     </span>
@@ -578,6 +578,53 @@ export function DemoSpymaster() {
             f >= 2 && i === 0 && 'scale-105 ring-1 ring-ink',
           )}
         />
+      ))}
+    </span>
+  );
+}
+
+export function DemoAtlas() {
+  const f = useLoop(3, 900);
+  return (
+    <span className="relative grid h-12 w-12 place-items-center rounded-full border-2 border-ink bg-cobalt/25 shadow-print-sm">
+      <span className={cn('h-6 w-7 rounded-[40%] border-[1.5px] border-ink bg-kelly transition-transform duration-300', f === 1 && 'scale-110')} />
+      <span className={cn('absolute h-3 w-3 rounded-full border-[1.5px] border-ink bg-tomato transition-all duration-300', f === 0 ? 'translate-x-2 -translate-y-2' : f === 1 ? 'translate-x-0 translate-y-0 bg-sun' : '-translate-x-1 translate-y-1')} />
+    </span>
+  );
+}
+
+export function DemoEtymology() {
+  const f = useLoop(3, 950);
+  return (
+    <span className="flex items-center gap-1 font-display text-[0.65rem] font-black">
+      {f < 2 ? (
+        <>
+          <span className="rounded border-[1.5px] border-ink bg-sun px-1.5 py-0.5 text-on-sun">🐐 GOAT</span>
+          <span>+</span>
+          <span className="rounded border-[1.5px] border-ink bg-cobalt px-1.5 py-0.5 text-on-cobalt">🎵 SONG</span>
+        </>
+      ) : (
+        <span className="rounded border-2 border-ink bg-kelly px-2 py-0.5 text-on-kelly">TRAGEDY</span>
+      )}
+    </span>
+  );
+}
+
+export function DemoLanguage() {
+  const f = useLoop(4, 720);
+  const chars = ['Φ', 'ñ', '字', 'ش'];
+  return (
+    <span className="flex items-center gap-1">
+      {chars.map((c, i) => (
+        <span
+          key={c}
+          className={cn(
+            'grid h-7 w-7 place-items-center rounded-md border-[1.5px] border-ink font-display text-sm font-black transition-all',
+            i === f ? '-translate-y-0.5 bg-pink text-on-pink shadow-print-sm' : 'bg-paper text-ink'
+          )}
+        >
+          {c}
+        </span>
       ))}
     </span>
   );

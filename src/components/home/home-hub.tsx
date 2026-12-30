@@ -116,9 +116,9 @@ const EDITION_META: Record<
     activeText: 'text-on-pink',
   },
   world: {
-    masthead: 'Quizzes & Atlas',
-    label: 'Quizzes',
-    mobileLabel: 'Quizzes',
+    masthead: 'Knowledge & Quizzes',
+    label: 'Knowledge',
+    mobileLabel: 'Knowledge',
     Icon: Globe2,
     activePill: 'bg-sun',
     activeText: 'text-on-sun',
@@ -272,6 +272,18 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
       } else if (id === 'spymaster') {
         playSound('pop_tap');
         launcher.openSpymaster();
+      } else if (id === 'atlas') {
+        playSound('pop_tap');
+        launcher.openAtlas();
+      } else if (id === 'etymology') {
+        playSound('pop_tap');
+        launcher.openEtymology();
+      } else if (id === 'language') {
+        playSound('pop_tap');
+        launcher.openLanguage();
+      } else if (id === 'wordsearch') {
+        playSound('pop_tap');
+        launcher.openWordSearch();
       } else {
         playSound('pop_tap');
         launcher.openWordGame(id);
@@ -581,7 +593,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                       onClick={() => switchView('arcade', true)}
                       className="inline-flex items-center gap-1 text-xs font-extrabold text-ink underline decoration-ink/40 underline-offset-4 transition-colors hover:text-cobalt hover:decoration-cobalt"
                     >
-                      Crossword &amp; Headlines
+                      Word Search &amp; Headlines
                       <ArrowRight className="h-3.5 w-3.5" />
                     </button>
                   </div>
@@ -754,11 +766,11 @@ function CoreModeCard({
         <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-1.5', BAR_ACCENTS[entry.accent])} />
 
         {/* Icon + Title + Hook */}
-        <div className="relative z-10 flex items-start justify-between gap-2 pr-8 pt-0.5">
-          <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <div className="relative z-10 flex flex-col gap-1.5 pt-0.5">
+          <div className="flex items-center gap-2.5 pr-9">
             <span
               className={cn(
-                'home-mode-icon grid h-11 w-11 shrink-0 place-items-center rounded-lg border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110 sm:h-12 sm:w-12',
+                'home-mode-icon grid h-10 w-10 shrink-0 place-items-center rounded-lg border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
                 ACCENTS[entry.accent]
               )}
             >
@@ -766,18 +778,16 @@ function CoreModeCard({
                 {icon}
               </span>
             </span>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="font-display text-lg font-black leading-none tracking-tight sm:text-xl">
-                  {entry.title}
-                </span>
-                {entry.badge && <GameBadge label={entry.badge} />}
-              </div>
-              <span className="mt-1 block truncate text-[0.72rem] font-extrabold text-ink-soft sm:text-[0.75rem]">
-                {entry.hook}
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+              <span className="truncate font-display text-base font-black leading-tight tracking-tight sm:text-[1.02rem] xl:text-lg">
+                {entry.title}
               </span>
+              {entry.badge && <GameBadge label={entry.badge} />}
             </div>
           </div>
+          <span className="block line-clamp-1 text-[0.74rem] font-extrabold text-ink-soft">
+            {entry.hook}
+          </span>
         </div>
 
         {/* Always-visible compact board visualization (mobile + desktop) */}

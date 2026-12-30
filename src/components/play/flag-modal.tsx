@@ -2,24 +2,24 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bot, Flag, Heart, Swords, User } from 'lucide-react';
+import { Bot, Flag, Heart, Play, Swords, User } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
 import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
-import { socialPost } from '@/lib/social-client';
-import { FLAG_REGIONS, type FlagInputMode, type FlagRegionFilter } from '@/lib/play/geo';
+import { setCachedPlayView } from '@/lib/play/client-cache';
+import { FLAG_REGIONS, type FlagRegionFilter } from '@/lib/play/options';
 import type { BotLevel, PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
+import type { PlayView } from '@/lib/play/server';
+import { socialPost } from '@/lib/social-client';
 import { cn } from '@/lib/utils';
 
 import type { PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
 import { ModeHeader, ModeInfoPanel } from './mode-kit';
-import { BubbleChoice, BubbleCta, WizardFrame, type WizardChip } from './setup-wizard';
-
-type FlagStep = 'style' | 'config';
+import { BubbleCta } from './setup-wizard';
 
 export function FlagModal({
   open,
@@ -35,11 +35,9 @@ export function FlagModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [step, setStep] = useState<FlagStep>('style');
-  const [dir, setDir] = useState(1);
   const [style, setStyle] = useState<PlayStyle>('solo');
   const [region, setRegion] = useState<FlagRegionFilter>('World');
-  const [inputMode, setInputMode] = useState<FlagInputMode>('choices');
+  const [inputMode, setInputMode] = useState<'choices' | 'type'>('choices');
   const [count, setCount] = useState<5 | 10 | 15>(10);
   const [bot, setBot] = useState<BotLevel>('steady');
   const [busy, setBusy] = useState(false);
@@ -48,46 +46,42 @@ export function FlagModal({
 
   useEffect(() => {
     if (!open) return;
-    setStep(invitee ? 'config' : 'style');
     setStyle(invitee ? 'pvp' : 'solo');
-    setDir(1);
     setErr(null);
     setInfo(false);
     setBusy(false);
-  }, [open, invitee]);
-
-  const go = (next: FlagStep, d: number) => {
-    setErr(null);
-    setDir(d);
-    setStep(next);
-  };
+    router.prefetch('/flags');
+  }, [open, invitee, router]);
 
   const launchPlay = async () => {
-    if (!userId || busy) return;
+    if (busy) return;
+    if (style === 'party') {
+      playSound('ready');
+      onClose();
+      router.push('/flags');
+      return;
+    }
+    if (!userId) return;
     setBusy(true);
     setErr(null);
     playSound('ready');
     try {
-      const { id } = await socialPost<{ id: string }>('/api/play', {
+      const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'flags',
         style,
         bot: style === 'bot' ? bot : undefined,
         invitee: style === 'pvp' ? invitee?.uid : undefined,
         flags: { region, inputMode, count },
       });
+      if (res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
-      router.push(`/play/${id}`);
+      router.push(`/play/${res.id}`);
     } catch (e) {
       setErr(e instanceof Error ? e.message : 'Couldn’t start Flag Dash');
     } finally {
       setBusy(false);
     }
   };
-
-  const chips: WizardChip[] =
-    step === 'config'
-      ? [{ label: style === 'pvp' ? '1v1 Duel' : style === 'bot' ? 'Vs Bot' : 'Solo Sprint', accent: 'cobalt', onClick: () => go('style', -1) }]
-      : [];
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -105,118 +99,94 @@ export function FlagModal({
           descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
         />
 
-        <PrintScroll contentClassName="px-5 py-4">
-          <WizardFrame
-            stepKey={step}
-            direction={dir}
-            stepIndex={step === 'style' ? 0 : 1}
-            totalSteps={2}
-            accent="cobalt"
-            chips={chips}
-            onBack={step === 'config' && !invitee ? () => go('style', -1) : undefined}
-            title={step === 'style' ? 'Pick your run' : 'Region & style'}
-            subtitle={
-              step === 'style'
-                ? '120 crisp vector flags with Tricky Twins mode.'
-                : 'Faster answers and streaks rack up huge bonuses.'
-            }
-          >
-            {step === 'style' ? (
-              <div className="space-y-2.5 pt-0.5">
-                <BubbleChoice
-                  icon={<User className="h-5 w-5" />}
-                  title="Solo Sprint"
-                  badge="10 flags"
-                  description="Race yourself for a sharp score and flag recap."
-                  accent="cobalt"
-                  onClick={() => {
-                    setStyle('solo');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Heart className="h-5 w-5" />}
-                  title="Endless (3 Hearts)"
-                  badge="Survival"
-                  description="Keep going until you miss three flags."
-                  accent="tomato"
-                  onClick={() => {
-                    onClose();
-                    router.push('/flags');
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Bot className="h-5 w-5" />}
-                  title="Vs Bot"
-                  description="Same flags, live pace against Easy, Steady, or Sharp."
-                  accent="sun"
-                  onClick={() => {
-                    setStyle('bot');
-                    go('config', 1);
-                  }}
-                />
-                <BubbleChoice
-                  icon={<Swords className="h-5 w-5" />}
-                  title="1v1 Friend Duel"
-                  description="Share a link and race the exact same flag deck."
-                  accent="pink"
-                  onClick={() => {
-                    setStyle('pvp');
-                    go('config', 1);
-                  }}
-                />
-              </div>
-            ) : (
-              <div className="space-y-4 pt-0.5">
-                <div>
-                  <p className="text-xs font-extrabold text-ink-soft">Region</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1.5">
-                    {FLAG_REGIONS.map((reg) => (
-                      <button
-                        key={reg}
-                        type="button"
-                        onClick={() => {
-                          playSound('click_pallo');
-                          setRegion(reg);
-                        }}
-                        className={cn(
-                          'btn-bubble h-8 rounded-full px-3 text-xs font-extrabold',
-                          region === reg ? 'bg-cobalt text-on-cobalt' : 'bg-card text-ink'
-                        )}
-                      >
-                        {reg}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+        <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
+          <div className="space-y-1.5">
+            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
+            <div className="grid grid-cols-4 gap-1 rounded-2xl border-2 border-ink bg-paper p-1">
+              {(
+                [
+                  { id: 'solo', label: 'Sprint', Icon: User },
+                  { id: 'party', label: 'Endless', Icon: Heart },
+                  { id: 'bot', label: 'Bot', Icon: Bot },
+                  { id: 'pvp', label: '1v1', Icon: Swords },
+                ] as const
+              ).map(({ id, label, Icon }) => {
+                const active = style === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setStyle(id);
+                    }}
+                    className={cn(
+                      'flex h-10 flex-col items-center justify-center gap-0.5 rounded-xl border-[1.5px] text-[0.68rem] font-black transition-colors',
+                      active
+                        ? 'border-ink bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
+                    )}
+                  >
+                    <Icon className="h-3.5 w-3.5" />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
 
-                <div className="grid grid-cols-2 gap-2">
-                  {(
-                    [
-                      { id: 'choices', label: '4 Choices' },
-                      { id: 'type', label: 'Type It (+50)' },
-                    ] as const
-                  ).map((opt) => (
+          {style !== 'party' ? (
+            <>
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Region</p>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {FLAG_REGIONS.map((reg) => (
                     <button
-                      key={opt.id}
+                      key={reg}
                       type="button"
                       onClick={() => {
                         playSound('click_pallo');
-                        setInputMode(opt.id);
+                        setRegion(reg);
                       }}
                       className={cn(
-                        'h-10 rounded-xl border-2 border-ink text-xs font-black',
-                        inputMode === opt.id ? 'bg-ink text-paper' : 'bg-card'
+                        'btn-bubble h-8 rounded-full px-3 text-xs font-extrabold',
+                        region === reg ? 'bg-cobalt text-on-cobalt' : 'bg-card text-ink'
                       )}
                     >
-                      {opt.label}
+                      {reg}
                     </button>
                   ))}
                 </div>
+              </div>
 
+              <div className="grid grid-cols-2 gap-2">
+                {(
+                  [
+                    { id: 'choices', label: '4 Choices' },
+                    { id: 'type', label: 'Type It (+50)' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setInputMode(opt.id);
+                    }}
+                    className={cn(
+                      'h-9 rounded-xl border-2 border-ink text-xs font-black',
+                      inputMode === opt.id ? 'bg-ink text-paper' : 'bg-card'
+                    )}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-2.5">
                 <div>
-                  <p className="text-xs font-extrabold text-ink-soft">Flags per sprint</p>
-                  <div className="mt-1 flex gap-1.5">
+                  <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Flags</p>
+                  <div className="mt-1 flex gap-1">
                     {([5, 10, 15] as const).map((n) => (
                       <button
                         key={n}
@@ -235,11 +205,10 @@ export function FlagModal({
                     ))}
                   </div>
                 </div>
-
                 {style === 'bot' && (
                   <div>
-                    <p className="text-xs font-extrabold text-ink-soft">Bot level</p>
-                    <div className="mt-1 flex gap-1.5">
+                    <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Bot</p>
+                    <div className="mt-1 flex gap-1">
                       {(['easy', 'steady', 'sharp'] as const).map((lvl) => (
                         <button
                           key={lvl}
@@ -249,7 +218,7 @@ export function FlagModal({
                             setBot(lvl);
                           }}
                           className={cn(
-                            'h-9 flex-1 rounded-lg border-2 border-ink text-xs font-black capitalize',
+                            'h-9 flex-1 rounded-lg border-2 border-ink text-[0.65rem] font-black capitalize',
                             bot === lvl ? 'bg-sun text-on-sun' : 'bg-card'
                           )}
                         >
@@ -259,15 +228,31 @@ export function FlagModal({
                     </div>
                   </div>
                 )}
-
-                {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
-
-                <BubbleCta accent="cobalt" disabled={busy || !userId} onClick={() => void launchPlay()}>
-                  {busy ? 'Setting up…' : style === 'pvp' ? 'Create Flag Duel' : 'Start Flag Dash'}
-                </BubbleCta>
               </div>
-            )}
-          </WizardFrame>
+            </>
+          ) : (
+            <p className="rounded-xl border-2 border-dashed border-ink/25 bg-paper px-3 py-3 text-center text-xs font-bold text-ink-soft">
+              Endless 3-Hearts survival! Pick your region & mode directly on the Flag Dash floor.
+            </p>
+          )}
+
+          {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
+
+          <BubbleCta
+            accent="cobalt"
+            loading={busy}
+            disabled={style !== 'party' && !userId}
+            icon={<Play className="h-4 w-4 fill-current" />}
+            onClick={() => void launchPlay()}
+          >
+            {style === 'party'
+              ? 'Play Endless 3-Hearts'
+              : style === 'pvp'
+                ? 'Create Flag Duel'
+                : style === 'bot'
+                  ? 'Play vs Bot'
+                  : 'Start Flag Dash'}
+          </BubbleCta>
         </PrintScroll>
 
         {info && (
