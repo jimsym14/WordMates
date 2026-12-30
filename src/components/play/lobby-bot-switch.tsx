@@ -101,23 +101,19 @@ export function LobbyBotSwitch({
         </span>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 gap-2.5">
         <button
           type="button"
           disabled={soloBusy || busy}
           onClick={() => void handleSolo()}
-          className="group flex min-w-0 items-center gap-2 rounded-xl border-2 border-ink bg-card px-2.5 py-2 text-left shadow-print-sm transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-cobalt/10 active:translate-y-0.5 active:shadow-none disabled:opacity-60"
+          className="btn-press h-auto min-w-0 flex-col gap-0.5 rounded-2xl bg-cobalt px-3 py-2.5 text-center text-on-cobalt [--press:3px] disabled:opacity-60"
         >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border-[1.5px] border-ink bg-cobalt text-on-cobalt">
-            {soloBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <User className="h-4 w-4" strokeWidth={2.6} />}
+          <span className="inline-flex max-w-full items-center justify-center gap-1.5 font-display text-sm font-black leading-none">
+            {soloBusy ? <Loader2 className="h-4 w-4 shrink-0 animate-spin" /> : <User className="h-4 w-4 shrink-0" strokeWidth={2.75} />}
+            <span className="truncate">{soloBusy ? 'Starting…' : settled ? 'Finish Solo' : 'Play Solo'}</span>
           </span>
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate font-display text-xs font-black text-ink">
-              {soloBusy ? 'Starting…' : settled ? 'Finish Solo' : 'Play Solo'}
-            </span>
-            <span className="block truncate text-[0.6rem] font-bold text-ink-soft">
-              {settled ? 'Save solo run' : 'Just you · instant'}
-            </span>
+          <span className="max-w-full truncate text-[0.64rem] font-bold opacity-90">
+            {settled ? 'Save solo run' : 'Instant · full run'}
           </span>
         </button>
 
@@ -125,18 +121,14 @@ export function LobbyBotSwitch({
           type="button"
           disabled={soloBusy || busy}
           onClick={handleOpenBot}
-          className="group flex min-w-0 items-center gap-2 rounded-xl border-2 border-ink bg-card px-2.5 py-2 text-left shadow-print-sm transition-[transform,background-color] hover:-translate-y-0.5 hover:bg-sun/25 active:translate-y-0.5 active:shadow-none disabled:opacity-60"
+          className="btn-press h-auto min-w-0 flex-col gap-0.5 rounded-2xl bg-sun px-3 py-2.5 text-center text-on-sun [--press:3px] disabled:opacity-60"
         >
-          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border-[1.5px] border-ink bg-sun text-on-sun">
-            <Bot className="h-4 w-4" strokeWidth={2.5} />
+          <span className="inline-flex max-w-full items-center justify-center gap-1.5 font-display text-sm font-black leading-none">
+            <Bot className="h-4 w-4 shrink-0" strokeWidth={2.6} />
+            <span className="truncate">{settled ? 'Score vs Bot' : 'Play vs Bot'}</span>
           </span>
-          <span className="min-w-0 leading-tight">
-            <span className="block truncate font-display text-xs font-black text-ink">
-              {settled ? 'Score vs Bot' : 'Play vs Bot'}
-            </span>
-            <span className="block truncate text-[0.6rem] font-bold text-ink-soft">
-              3 levels · 50% XP
-            </span>
+          <span className="max-w-full truncate text-[0.64rem] font-bold opacity-85">
+            3 levels · 50% XP
           </span>
         </button>
       </div>

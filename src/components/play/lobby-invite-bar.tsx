@@ -210,9 +210,9 @@ export function LobbyInviteBar({
         className
       )}
     >
-      {/* Top control strip: Privacy toggle + full room code + Copy link */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2.5">
-        <div className="contents">
+      {/* Top control strip: Privacy toggle · Room code · Copy link in one unified pill */}
+      <div className="px-3 pb-2 pt-3">
+        <div className="flex min-w-0 items-center gap-1 rounded-full border-2 border-ink bg-paper p-1 shadow-print-sm">
           {canToggleVisibility && onToggleVisibility ? (
             <button
               type="button"
@@ -221,26 +221,26 @@ export function LobbyInviteBar({
               aria-pressed={!isPrivate}
               title={isPrivate ? 'Switch to Public lobby' : 'Switch to Private lobby'}
               className={cn(
-                'inline-flex h-10 w-fit items-center gap-1 rounded-full border-2 px-2.5 text-[0.7rem] font-extrabold uppercase tracking-wide transition-colors disabled:opacity-60',
+                'inline-flex h-9 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-black uppercase tracking-wide transition-colors disabled:opacity-60',
                 isPrivate
                   ? 'border-tomato bg-tomato/15 text-ink hover:bg-tomato/25'
                   : 'border-kelly bg-kelly/15 text-ink hover:bg-kelly/25'
               )}
             >
-              {isPrivate ? <Lock className="h-3 w-3" strokeWidth={2.75} /> : <Globe className="h-3 w-3" strokeWidth={2.75} />}
+              {isPrivate ? <Lock className="h-3 w-3 shrink-0" strokeWidth={2.75} /> : <Globe className="h-3 w-3 shrink-0" strokeWidth={2.75} />}
               <span>{isPrivate ? 'Private' : 'Public'}</span>
             </button>
           ) : (
             <span
               className={cn(
-                'inline-flex h-10 w-fit items-center gap-1 rounded-full border-2 px-2.5 text-[0.7rem] font-extrabold uppercase tracking-wide',
+                'inline-flex h-9 shrink-0 items-center gap-1 rounded-full border-[1.5px] px-2.5 text-[0.68rem] font-black uppercase tracking-wide',
                 isPrivate
                   ? 'border-tomato/60 bg-tomato/15 text-ink'
                   : 'border-kelly/60 bg-kelly/15 text-ink'
               )}
             >
-              {isPrivate ? <Lock className="h-3 w-3" strokeWidth={2.75} /> : <Globe className="h-3 w-3" strokeWidth={2.75} />}
-              {isPrivate ? 'Private' : 'Public'}
+              {isPrivate ? <Lock className="h-3 w-3 shrink-0" strokeWidth={2.75} /> : <Globe className="h-3 w-3 shrink-0" strokeWidth={2.75} />}
+              <span>{isPrivate ? 'Private' : 'Public'}</span>
             </span>
           )}
 
@@ -248,21 +248,24 @@ export function LobbyInviteBar({
             type="button"
             onClick={handleCopyCode}
             title="Copy lobby code"
-            className="col-span-2 row-start-2 inline-flex min-h-9 min-w-0 items-center justify-center gap-1 [overflow-wrap:anywhere] rounded-lg border-[1.5px] border-dashed border-ink/40 bg-paper-sunk px-2 font-mono text-xs font-black tracking-widest text-ink transition-colors hover:border-ink"
+            className="inline-flex h-9 min-w-0 flex-1 items-center justify-center gap-1 rounded-full px-1.5 font-mono text-xs font-black tracking-[0.14em] text-ink transition-colors hover:bg-paper-sunk active:scale-[0.98] sm:text-[0.82rem]"
           >
-            <span>{code}</span>
-            {copiedCode && <Check className="h-3 w-3 shrink-0 text-kelly" strokeWidth={3} />}
+            <span className="truncate">{code}</span>
+            {copiedCode && <Check className="h-3.5 w-3.5 shrink-0 text-kelly" strokeWidth={3} />}
+          </button>
+
+          <button
+            type="button"
+            onClick={handleCopyLink}
+            className={cn(
+              'inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border-[1.5px] border-ink px-3 text-xs font-black transition-transform active:translate-y-px',
+              copiedLink ? 'bg-kelly text-on-kelly' : 'bg-cobalt text-on-cobalt hover:brightness-105'
+            )}
+          >
+            {copiedLink ? <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={3} /> : <Copy className="h-3.5 w-3.5 shrink-0" />}
+            <span>{copiedLink ? 'Copied' : 'Copy link'}</span>
           </button>
         </div>
-
-        <button
-          type="button"
-          onClick={handleCopyLink}
-          className="btn-press h-10 shrink-0 bg-cobalt px-3 text-xs font-bold text-on-cobalt [--press:2px]"
-        >
-          {copiedLink ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {copiedLink ? 'Copied' : 'Copy link'}
-        </button>
       </div>
 
       {inviteTarget?.kind === 'play' && canToggleVisibility && (
