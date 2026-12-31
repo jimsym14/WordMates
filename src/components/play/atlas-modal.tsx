@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
 import { Globe2, MapPin, Play, Star } from 'lucide-react';
 
@@ -41,12 +42,14 @@ export function AtlasModal({
   const [requestedCount, setCount] = useState<3 | 5 | 8>(5);
   const available = ATLAS_REGION_COUNTS[region];
   const count = Math.min(requestedCount, available);
+  const [style, setStyle] = useState<'pvp' | 'solo'>('pvp');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setStyle('pvp');
     setErr(null);
     setInfo(false);
     setBusy(false);
@@ -61,8 +64,8 @@ export function AtlasModal({
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'atlas',
-        style: 'pvp',
-        invitee: invitee?.uid,
+        style,
+        invitee: style === 'pvp' ? invitee?.uid : undefined,
         atlas: { mode, region, inputMode, count },
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
@@ -106,6 +109,7 @@ export function AtlasModal({
         />
 
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
+          <MatchModePicker value={style} options={['pvp', 'solo']} onChange={setStyle} disabled={busy} />
           <DailyFeatureBanner
             game="atlas"
             label="Daily 5-Stop Globe"
@@ -225,7 +229,7 @@ export function AtlasModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {invitee ? `Challenge ${invitee.name}` : 'Open Globe Lobby'}
+            {style === 'solo' ? 'Play Solo' : invitee ? `Challenge ${invitee.name}` : 'Open 1v1 Lobby'}
           </BubbleCta>
         </PrintScroll>
 

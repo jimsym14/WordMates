@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
 import { Flag, Heart, Play } from 'lucide-react';
 
@@ -37,12 +38,14 @@ export function FlagModal({
   const [region, setRegion] = useState<FlagRegionFilter>('World');
   const [inputMode, setInputMode] = useState<'choices' | 'type'>('choices');
   const [count, setCount] = useState<5 | 10 | 15>(10);
+  const [style, setStyle] = useState<'pvp' | 'solo'>('pvp');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setStyle('pvp');
     setErr(null);
     setInfo(false);
     setBusy(false);
@@ -57,8 +60,8 @@ export function FlagModal({
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'flags',
-        style: 'pvp',
-        invitee: invitee?.uid,
+        style,
+        invitee: style === 'pvp' ? invitee?.uid : undefined,
         flags: { region, inputMode, count },
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
@@ -102,6 +105,7 @@ export function FlagModal({
         />
 
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
+          <MatchModePicker value={style} options={['pvp', 'solo']} onChange={setStyle} disabled={busy} />
           <div>
             <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Region</p>
             <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -179,7 +183,7 @@ export function FlagModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {invitee ? `Challenge ${invitee.name}` : 'Open Flag Lobby'}
+            {style === 'solo' ? 'Play Solo' : invitee ? `Challenge ${invitee.name}` : 'Open 1v1 Lobby'}
           </BubbleCta>
 
           <button

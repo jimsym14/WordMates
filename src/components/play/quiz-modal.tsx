@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
-import { Compass, Lock, Play, Sparkles, Swords, Users } from 'lucide-react';
+import { Compass, Lock, Play, Sparkles } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -20,7 +21,6 @@ import {
   type QuizCount,
   type QuizTimerSeconds,
 } from '@/lib/play/options';
-import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -45,7 +45,7 @@ export function QuizModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('pvp');
+  const [style, setStyle] = useState<'pvp' | 'solo' | 'party'>('pvp');
   const [category, setCategory] = useState<QuizCategory>('All mixed');
   const [count, setCount] = useState<QuizCount>(10);
   const [secondsPerQ, setSecondsPerQ] = useState<QuizTimerSeconds>(15);
@@ -130,9 +130,9 @@ export function QuizModal({
         />
 
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
-          <div className="space-y-1.5">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
+          <MatchModePicker value={style} options={['pvp', 'solo', 'party']} onChange={(next) => { setStyle(next); setErr(null); }} disabled={busy} />
+          {style === 'party' && (
+            <div className="flex justify-end">
               <button
                 type="button"
                 onClick={() => {
@@ -144,36 +144,7 @@ export function QuizModal({
                 <Compass className="h-3 w-3" /> Join live room
               </button>
             </div>
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {(
-                [
-                  { id: 'pvp', label: '1v1', Icon: Swords },
-                  { id: 'party', label: 'Party', Icon: Users },
-                ] as const
-              ).map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                      active
-                        ? 'border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          )}
 
           <div>
             <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Category</p>
@@ -314,7 +285,7 @@ export function QuizModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'party' ? 'Open Party Room' : invitee ? `Challenge ${invitee.name}` : 'Open Pop Press Lobby'}
+            {style === 'solo' ? 'Play Solo' : style === 'party' ? 'Open Party Room' : invitee ? `Challenge ${invitee.name}` : 'Open 1v1 Lobby'}
           </BubbleCta>
         </PrintScroll>
 

@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
-import { BookOpen, CaseSensitive, Dices, Grid2x2, Handshake, HelpCircle, KeyRound, MessageCircleQuestion, Play, Puzzle, Route, Shuffle, Swords, User, type LucideIcon } from 'lucide-react';
+import { BookOpen, CaseSensitive, Dices, Grid2x2, HelpCircle, KeyRound, MessageCircleQuestion, Play, Puzzle, Route, Shuffle, User, type LucideIcon } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { useFirebase } from '@/components/firebase-provider';
@@ -48,7 +49,7 @@ export function WordGameModal({
   const def = game ? WORD_GAME_BY_ID.get(game) : null;
   const seed = useQuipSeed(game);
 
-  const [style, setStyle] = useState<PlayStyle>('pvp');
+  const [style, setStyle] = useState<'pvp' | 'solo' | 'coop'>('pvp');
   const [word, setWord] = useState('');
   const [variant, setVariant] = useState<AsksVariant>('letters');
   const [cwVariant, setCwVariant] = useState<CrosswordVariant>('clues');
@@ -58,7 +59,7 @@ export function WordGameModal({
 
   useEffect(() => {
     if (!game) return;
-    const nextInitial = initialStyle === 'coop' && game !== 'asks' ? 'coop' : 'pvp';
+    const nextInitial = initialStyle === 'solo' && !invitee ? 'solo' : initialStyle === 'coop' && game !== 'asks' ? 'coop' : 'pvp';
     setStyle(nextInitial);
     setWord('');
     setVariant('letters');
@@ -74,9 +75,9 @@ export function WordGameModal({
   const effStyle: PlayStyle = open ? 'pvp' : style;
   const needsWord = game === 'asks' && effStyle === 'pvp' && !open;
 
-  const launch = async (overrideStyle?: PlayStyle) => {
+  const launch = async () => {
     if (!game || !userId || busy) return;
-    const s = open ? 'pvp' : (overrideStyle ?? style);
+    const s = effStyle;
     const social = s === 'pvp' || s === 'coop';
     const wantWord = game === 'asks' && s === 'pvp' && !open;
     if (wantWord && word.length !== 5) return;
@@ -118,14 +119,6 @@ export function WordGameModal({
       setBusy(false);
     }
   };
-
-  const modeButtons: { id: PlayStyle; label: string; Icon: LucideIcon }[] =
-    game === 'asks'
-      ? []
-      : [
-          { id: 'pvp', label: '1v1', Icon: Swords },
-          { id: 'coop', label: 'Co-op', Icon: Handshake },
-        ];
 
   return (
     <Dialog
@@ -237,34 +230,14 @@ export function WordGameModal({
             </div>
           )}
 
-          {!open && modeButtons.length > 0 && (
-            <div className="space-y-1.5">
-              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-              <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-                {modeButtons.map(({ id, label, Icon }) => {
-                  const active = style === id;
-                  return (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => {
-                        playSound('click_pallo');
-                        setStyle(id);
-                      }}
-                      className={cn(
-                        'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                        active
-                          ? 'border-ink bg-ink text-paper shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                          : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                      )}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+          {!open && (
+            <MatchModePicker
+              value={style}
+              options={game === 'asks' ? ['pvp', 'solo'] : ['pvp', 'solo', 'coop']}
+              onChange={(next) => { setStyle(next); setErr(null); }}
+              disabled={busy}
+              hint={game === 'asks' && style === 'pvp' ? 'Pick a secret word, then challenge a friend.' : undefined}
+            />
           )}
 
           {open && (
@@ -302,27 +275,14 @@ export function WordGameModal({
           >
             {needsWord && word.length !== 5
               ? `${5 - word.length} more letter${5 - word.length === 1 ? '' : 's'}`
-              : open
-                ? invitee
-                  ? `Challenge ${invitee.name}`
-                  : 'Open Anything Table'
+              : effStyle === 'solo'
+                ? 'Play Solo'
                 : effStyle === 'coop'
                   ? 'Open Co-op Table'
                   : invitee
                     ? `Challenge ${invitee.name}`
-                    : 'Open Lobby'}
+                    : open ? 'Open Anything Table' : 'Open 1v1 Lobby'}
           </BubbleCta>
-
-          {needsWord && (
-            <button
-              type="button"
-              disabled={!userId || busy}
-              onClick={() => void launch('solo')}
-              className="mx-auto block text-xs font-extrabold text-ink-soft underline underline-offset-4 hover:text-ink disabled:opacity-50"
-            >
-              Skip secret word &amp; play Solo instead
-            </button>
-          )}
         </PrintScroll>
 
         {def && (

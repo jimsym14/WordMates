@@ -113,7 +113,7 @@ export function LobbyBotSwitch({
             <span className="truncate">{soloBusy ? 'Starting…' : settled ? 'Finish Solo' : 'Play Solo'}</span>
           </span>
           <span className="max-w-full truncate text-[0.62rem] [@media(max-height:640px)]:sr-only font-bold opacity-90">
-            {settled ? 'Save solo run' : 'Instant · full run'}
+            {settled ? 'Save solo run' : 'Just you'}
           </span>
         </button>
 
@@ -128,7 +128,7 @@ export function LobbyBotSwitch({
             <span className="truncate">{settled ? 'Score vs Bot' : 'Play vs Bot'}</span>
           </span>
           <span className="max-w-full truncate text-[0.62rem] [@media(max-height:640px)]:sr-only font-bold opacity-85">
-            3 levels · 50% XP
+            1v1 · 50% XP
           </span>
         </button>
       </div>

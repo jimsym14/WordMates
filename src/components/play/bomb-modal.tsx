@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
 import { Compass, Flame, Lock, Play } from 'lucide-react';
 
@@ -36,12 +37,14 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
   const [maxPlayers, setMaxPlayers] = useState<number>(BOMB_MAX_PLAYERS);
   const [isPublic, setIsPublic] = useState(true);
   const [passcode, setPasscode] = useState('');
+  const [style, setStyle] = useState<'party' | 'solo'>('party');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setStyle('party');
     setErr(null);
     setInfo(false);
     setBusy(false);
@@ -50,6 +53,12 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
   }, [open]);
 
   const launch = async () => {
+    if (style === 'solo') {
+      playSound('ready');
+      onClose();
+      router.push('/hot-type');
+      return;
+    }
     if (!userId || busy) return;
     if (!isPublic && passcode.trim().length < 2) {
       setErr('Add a quick passcode (2+ chars) or switch to Public.');
@@ -111,119 +120,130 @@ export function BombModal({ open, onClose }: { open: boolean; onClose: () => voi
         />
 
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
-          <div className="flex items-center justify-between">
-            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Starting fuse</p>
-            <button
-              type="button"
-              onClick={() => {
-                onClose();
-                router.push('/lobbies?section=bomb');
-              }}
-              className="inline-flex items-center gap-1 text-[0.7rem] font-extrabold text-cobalt underline underline-offset-2"
-            >
-              <Compass className="h-3 w-3" /> Join live room
-            </button>
-          </div>
-          <div className="grid grid-cols-3 gap-2">
-            {(['fast', 'standard', 'chill'] as BombPace[]).map((p) => (
-              <button
-                key={p}
-                type="button"
-                onClick={() => {
-                  playSound('click_pallo');
-                  setPace(p);
-                }}
-                className={cn(
-                  'h-11 rounded-xl border-2 border-ink text-xs font-black',
-                  pace === p ? 'bg-tomato text-on-tomato shadow-print-sm' : 'bg-card'
-                )}
-              >
-                {BOMB_PACES[p].label} ({BOMB_PACES[p].seconds}s)
-              </button>
-            ))}
-          </div>
-
-          <div>
-            <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Starting hearts</p>
-            <div className="mt-1.5 grid grid-cols-2 gap-2">
-              {([2, 3] as const).map((h) => (
+          <MatchModePicker
+            value={style}
+            options={['party', 'solo']}
+            onChange={(next) => { setStyle(next); setErr(null); }}
+            hint={style === 'solo' ? 'Pick a fuse speed and practice on your own.' : undefined}
+            disabled={busy}
+          />
+          {style === 'party' && (
+            <>
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Starting fuse</p>
                 <button
-                  key={h}
                   type="button"
                   onClick={() => {
-                    playSound('click_pallo');
-                    setStartingHearts(h);
+                    onClose();
+                    router.push('/lobbies?section=bomb');
                   }}
-                  className={cn(
-                    'h-9 rounded-lg border-2 border-ink text-xs font-black',
-                    startingHearts === h ? 'bg-ink text-on-ink' : 'bg-card'
-                  )}
+                  className="inline-flex items-center gap-1 text-[0.7rem] font-extrabold text-cobalt underline underline-offset-2"
                 >
-                  {h} Hearts
+                  <Compass className="h-3 w-3" /> Join live room
                 </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-extrabold text-ink-soft">Max seats</span>
-              <div className="flex gap-1">
-                {[4, 6, 8].map((cap) => (
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {(['fast', 'standard', 'chill'] as BombPace[]).map((p) => (
                   <button
-                    key={cap}
+                    key={p}
                     type="button"
                     onClick={() => {
                       playSound('click_pallo');
-                      setMaxPlayers(Math.max(BOMB_MIN_PARTY, Math.min(BOMB_MAX_PLAYERS, cap)));
+                      setPace(p);
                     }}
                     className={cn(
-                      'h-7 w-9 rounded-md border-[1.5px] border-ink text-xs font-black',
-                      maxPlayers === cap ? 'bg-kelly text-on-kelly' : 'bg-card'
+                      'h-11 rounded-xl border-2 border-ink text-xs font-black',
+                      pace === p ? 'bg-tomato text-on-tomato shadow-print-sm' : 'bg-card'
                     )}
                   >
-                    {cap}
+                    {BOMB_PACES[p].label} ({BOMB_PACES[p].seconds}s)
                   </button>
                 ))}
               </div>
-            </div>
-            <div className="grid grid-cols-2 gap-1.5">
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('click_pallo');
-                  setIsPublic(true);
-                }}
-                className={cn('h-8 rounded-lg border-[1.5px] border-ink text-xs font-extrabold', isPublic ? 'bg-ink text-on-ink' : 'bg-card')}
-              >
-                Public room
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  playSound('click_pallo');
-                  setIsPublic(false);
-                }}
-                className={cn('inline-flex h-8 items-center justify-center gap-1 rounded-lg border-[1.5px] border-ink text-xs font-extrabold', !isPublic ? 'bg-ink text-on-ink' : 'bg-card')}
-              >
-                <Lock className="h-3 w-3" /> Passcode
-              </button>
-            </div>
-            {!isPublic && (
-              <Input
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value.slice(0, 12))}
-                placeholder="Room passcode"
-                {...NO_AUTOFILL}
-                className="h-9 bg-card text-sm font-bold"
-              />
-            )}
-          </div>
+
+              <div>
+                <p className="text-xs font-black uppercase tracking-wider text-ink-soft">Starting hearts</p>
+                <div className="mt-1.5 grid grid-cols-2 gap-2">
+                  {([2, 3] as const).map((h) => (
+                    <button
+                      key={h}
+                      type="button"
+                      onClick={() => {
+                        playSound('click_pallo');
+                        setStartingHearts(h);
+                      }}
+                      className={cn(
+                        'h-9 rounded-lg border-2 border-ink text-xs font-black',
+                        startingHearts === h ? 'bg-ink text-on-ink' : 'bg-card'
+                      )}
+                    >
+                      {h} Hearts
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-3 rounded-xl border-2 border-ink/20 bg-paper-sunk/60 p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-ink-soft">Max seats</span>
+                  <div className="flex gap-1">
+                    {[4, 6, 8].map((cap) => (
+                      <button
+                        key={cap}
+                        type="button"
+                        onClick={() => {
+                          playSound('click_pallo');
+                          setMaxPlayers(Math.max(BOMB_MIN_PARTY, Math.min(BOMB_MAX_PLAYERS, cap)));
+                        }}
+                        className={cn(
+                          'h-7 w-9 rounded-md border-[1.5px] border-ink text-xs font-black',
+                          maxPlayers === cap ? 'bg-kelly text-on-kelly' : 'bg-card'
+                        )}
+                      >
+                        {cap}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setIsPublic(true);
+                    }}
+                    className={cn('h-8 rounded-lg border-[1.5px] border-ink text-xs font-extrabold', isPublic ? 'bg-ink text-on-ink' : 'bg-card')}
+                  >
+                    Public room
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('click_pallo');
+                      setIsPublic(false);
+                    }}
+                    className={cn('inline-flex h-8 items-center justify-center gap-1 rounded-lg border-[1.5px] border-ink text-xs font-extrabold', !isPublic ? 'bg-ink text-on-ink' : 'bg-card')}
+                  >
+                    <Lock className="h-3 w-3" /> Passcode
+                  </button>
+                </div>
+                {!isPublic && (
+                  <Input
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value.slice(0, 12))}
+                    placeholder="Room passcode"
+                    {...NO_AUTOFILL}
+                    className="h-9 bg-card text-sm font-bold"
+                  />
+                )}
+              </div>
+            </>
+          )}
 
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
-          <BubbleCta accent="tomato" loading={busy} disabled={!userId} icon={<Play className="h-4 w-4 fill-current" />} onClick={() => void launch()}>
-            Open Hot Type Lobby
+          <BubbleCta accent="tomato" loading={busy} disabled={style !== 'solo' && !userId} icon={<Play className="h-4 w-4 fill-current" />} onClick={() => void launch()}>
+            {style === 'solo' ? 'Play Solo' : 'Open Party Room'}
           </BubbleCta>
         </PrintScroll>
 

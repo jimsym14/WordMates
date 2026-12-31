@@ -1,8 +1,9 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
-import { Handshake, Play, Search, Swords } from 'lucide-react';
+import { Play, Search } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -10,7 +11,6 @@ import { useFirebase } from '@/components/firebase-provider';
 import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import { WORD_SEARCH_SIZES, type WordSearchSizeId } from '@/lib/play/options';
-import type { PlayStyle } from '@/lib/play/modes';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
 import type { PlayView } from '@/lib/play/server';
 import { socialPost } from '@/lib/social-client';
@@ -36,7 +36,7 @@ export function WordSearchModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
-  const [style, setStyle] = useState<PlayStyle>('pvp');
+  const [style, setStyle] = useState<'pvp' | 'solo' | 'coop'>('pvp');
   const [size, setSize] = useState<WordSearchSizeId>('classic');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
@@ -72,11 +72,6 @@ export function WordSearchModal({
       setBusy(false);
     }
   };
-
-  const modes: { id: PlayStyle; label: string; Icon: typeof Swords }[] = [
-    { id: 'pvp', label: '1v1', Icon: Swords },
-    { id: 'coop', label: 'Co-op', Icon: Handshake },
-  ];
 
   return (
     <Dialog
@@ -120,33 +115,7 @@ export function WordSearchModal({
             }}
           />
 
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Mode</span>
-            <div className="grid grid-cols-2 gap-1.5 rounded-2xl border-2 border-ink bg-paper p-1">
-              {modes.map(({ id, label, Icon }) => {
-                const active = style === id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setStyle(id);
-                    }}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-1.5 rounded-xl border-[1.5px] text-xs font-black transition-colors',
-                      active
-                        ? 'border-ink bg-pink text-on-pink shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                        : 'border-transparent text-ink-soft hover:bg-card hover:text-ink'
-                    )}
-                  >
-                    <Icon className="h-3.5 w-3.5" />
-                    <span>{label}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+          <MatchModePicker value={style} options={['pvp', 'solo', 'coop']} onChange={setStyle} disabled={busy} />
 
           <div className="space-y-1.5">
             <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Grid size</span>
@@ -187,7 +156,7 @@ export function WordSearchModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launch()}
           >
-            {style === 'coop' ? 'Open Co-op Grid' : invitee ? `Challenge ${invitee.name}` : 'Open Word Search Lobby'}
+            {style === 'solo' ? 'Play Solo' : style === 'coop' ? 'Open Co-op Grid' : invitee ? `Challenge ${invitee.name}` : 'Open 1v1 Lobby'}
           </BubbleCta>
         </PrintScroll>
 

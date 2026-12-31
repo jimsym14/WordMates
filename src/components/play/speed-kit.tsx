@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
 import { Link2, Minus, Plus, Shuffle, UserPlus, Zap } from 'lucide-react';
 
@@ -368,11 +369,13 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
   const [settings, setSettings] = useSpeedSettings();
   const best = useSpeedBest(settings);
   const seed = useQuipSeed(open);
+  const [style, setStyle] = useState<'pvp' | 'solo'>('pvp');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open) return;
+    setStyle('pvp');
     setPicker(null);
     setErr(null);
     setBusy(false);
@@ -380,6 +383,12 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
   }, [open, router]);
 
   const start = async () => {
+    if (style === 'solo') {
+      playSound('ready');
+      onClose();
+      router.push('/speed?go=1');
+      return;
+    }
     if (!userId || busy) return;
     setBusy(true);
     setErr(null);
@@ -440,7 +449,7 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
           accent="tomato"
           icon={<Zap className="h-6 w-6 fill-current" />}
           title="Speed"
-          blurb={pickQuip('style-pvp', seed)}
+          blurb={pickQuip(style === 'solo' ? 'style-solo' : 'style-pvp', seed)}
           onInfo={() => {
             playSound('pop_tap');
             setInfo(true);
@@ -453,6 +462,13 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
           )}
         />
         <PrintScroll contentClassName="space-y-4 px-5 py-4">
+          <MatchModePicker
+            value={style}
+            options={['pvp', 'solo']}
+            onChange={(next) => { setStyle(next); setErr(null); }}
+            hint={style === 'pvp' ? 'Race a friend on the same clock.' : undefined}
+            disabled={busy}
+          />
           <div className="grid grid-cols-2 gap-3">
             <SettingCard
               label="Letters"
@@ -477,11 +493,11 @@ export function SpeedModal({ open, onClose, invitee }: { open: boolean; onClose:
           <BubbleCta
             accent="tomato"
             loading={busy}
-            disabled={!userId}
+            disabled={style !== 'solo' && !userId}
             icon={<Zap className="h-4 w-4 fill-current" />}
             onClick={() => void start()}
           >
-            {invitee ? `Race ${invitee.name}` : 'Open Speed Lobby'}
+            {style === 'solo' ? 'Play Solo' : invitee ? `Race ${invitee.name}` : 'Open 1v1 Lobby'}
           </BubbleCta>
         </PrintScroll>
 

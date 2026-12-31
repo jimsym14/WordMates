@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { MatchModePicker } from './match-mode-picker';
 import { useRouter } from 'next/navigation';
 import { BookOpen, LayoutGrid, Play } from 'lucide-react';
 
@@ -34,12 +35,14 @@ export function ConnectionsModal({
   const { playSound } = useSound();
   const seed = useQuipSeed(open);
 
+  const [style, setStyle] = useState<'pvp' | 'solo'>('pvp');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [info, setInfo] = useState(false);
 
   useEffect(() => {
     if (!open) return;
+    setStyle('pvp');
     setErr(null);
     setInfo(false);
     setBusy(false);
@@ -54,8 +57,8 @@ export function ConnectionsModal({
     try {
       const res = await socialPost<{ id: string; view?: PlayView }>('/api/play', {
         game: 'connections',
-        style: 'pvp',
-        invitee: invitee?.uid,
+        style,
+        invitee: style === 'pvp' ? invitee?.uid : undefined,
       });
       if (res.view) setCachedPlayView(userId, res.id, res.view);
       onClose();
@@ -98,6 +101,7 @@ export function ConnectionsModal({
         />
 
         <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
+          <MatchModePicker value={style} options={['pvp', 'solo']} onChange={setStyle} disabled={busy} />
           <DailyFeatureBanner
             game="connections"
             label="Daily 4×4 Headline"
@@ -118,7 +122,7 @@ export function ConnectionsModal({
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launch()}
           >
-            {invitee ? `Challenge ${invitee.name}` : 'Open Headlines Lobby'}
+            {style === 'solo' ? 'Play Solo' : invitee ? `Challenge ${invitee.name}` : 'Open 1v1 Lobby'}
           </BubbleCta>
 
           <button

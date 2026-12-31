@@ -808,7 +808,7 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
   const seated = view.players.includes(me) ? [me, ...view.players.filter((p) => p !== me)] : view.players;
   const out = seated.map(seat);
   if (view.style === 'bot') out.push({ id: BOT_ID, name: `${BOT_LEVELS.find((b) => b.id === view.bot)?.name ?? 'Steady'} bot`, bot: true, here: true });
-  else if (out.length === 1) out.push({ id: 'open-seat', name: 'Waiting for a friend', pending: true });
+  else if (out.length === 1) out.push({ id: 'open-seat', name: view.style === 'coop' ? 'Waiting for teammate' : '1v1 · Waiting', pending: true });
   return out;
 }
 
@@ -1174,7 +1174,7 @@ function Ready({ view, me, other, act, here, onLeave }: { view: PlayView; me: st
         )}
         <div className="flex flex-col gap-2 [@media(max-height:810px)]:flex-row [@media(max-height:810px)]:gap-3">
           <button type="button" onClick={begin} disabled={count !== null} className={cn('btn-press h-12 w-full min-w-0 text-base [--press:4px]', ACCENT[accent].bg, ACCENT[accent].on)}>
-            Start the clock
+            {canBotFallback ? 'Start my 1v1 run' : 'Start the clock'}
           </button>
           {view.style !== 'solo' && (
             <button
