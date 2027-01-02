@@ -21,7 +21,8 @@ export type CatalogGameId =
   | 'atlas'
   | 'etymology'
   | 'language'
-  | 'wordsearch';
+  | 'wordsearch'
+  | 'phrasebook';
 
 export type CatalogCategory = 'party' | 'arcade' | 'world' | 'wordle';
 export type CatalogFilterMode = 'solo' | '1v1' | 'party' | 'timed';
@@ -61,7 +62,7 @@ export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
     label: 'Knowledge & Quizzes',
     shortLabel: 'Knowledge',
     subtitle: 'Crossword, origins & maps',
-    preview: 'Crossword · Foreign Press · Rootline · Pop Press · Flags · Atlas',
+    preview: 'Crossword · Phrasebook · Foreign Press · Rootline · Pop Press · Flags',
     accent: 'sun',
     blurb: 'Crosswords, language & etymology puzzles, pop-culture trivia, flags, and borderless globe hunts.',
   },
@@ -289,6 +290,20 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     filterModes: ['solo', '1v1'],
   },
   {
+    id: 'phrasebook',
+    title: 'Phrasebook',
+    hook: 'Learn Greek & Spanish by Play',
+    tagline: '150 curated Greek & Spanish drills across fill-in blanks, word meanings, sentence building, synonym pairs, and forgiving typing with native audio.',
+    category: 'world',
+    accent: 'kelly',
+    artKey: 'phrasebook',
+    players: '1–2 players',
+    pace: '6–10 drills',
+    tags: ['phrasebook', 'greek', 'spanish', 'learn', 'duolingo', 'language', 'vocabulary', 'synonyms', 'translation', 'audio', 'daily', 'duel'],
+    badge: 'New',
+    filterModes: ['solo', '1v1'],
+  },
+  {
     id: 'wordsearch',
     title: 'Word Search',
     hook: 'Classic Newsstand Word Grid',
@@ -412,6 +427,7 @@ export const ARCADE_AND_PARTY_IDS: CatalogGameId[] = [
   'atlas',
   'etymology',
   'language',
+  'phrasebook',
 ];
 
 export const RECENT_GAMES_KEY = 'wm:recent-games';

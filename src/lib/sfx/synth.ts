@@ -39,7 +39,13 @@ export type Cue =
   | { kind: 'diceRoll' }
   | { kind: 'diceWin' }
   | { kind: 'diceLoss' }
-  | { kind: 'diceTie' };
+  | { kind: 'diceTie' }
+  | { kind: 'tilePick'; step?: number }
+  | { kind: 'tileReturn' }
+  | { kind: 'pairMatch'; pairIndex: number }
+  | { kind: 'lessonCorrect'; streak: number }
+  | { kind: 'lessonWrong' }
+  | { kind: 'lessonFanfare'; perfect?: boolean };
 
 type Wave = OscillatorType;
 
@@ -469,6 +475,74 @@ export class Synth {
         const v: Voice = { wave: 'sine', partial: [2.5, 0.16], attack: 0.004, decay: 0.18, brightness: 5, level: 0.32 };
         this.note(now, midiToHz(74), v, { bendTo: midiToHz(76), send: 0.35 });
         this.note(now + 0.14, midiToHz(74), v, { bendTo: midiToHz(71), send: 0.35 });
+        return;
+      }
+      case 'tilePick': {
+        const step = Math.max(0, Math.min(8, cue.step ?? 0));
+        this.hiss(now, 0.028, { from: 2900 + step * 180, to: 1800, q: 2.8, gain: 0.065, type: 'bandpass' });
+        this.note(now, midiToHz(degree(76, step)), { wave: 'sine', partial: [3.99, 0.16], attack: 0.002, decay: 0.09, brightness: 6, level: 0.18 }, { send: 0.15 });
+        return;
+      }
+      case 'tileReturn': {
+        this.hiss(now, 0.032, { from: 1900, to: 1000, q: 2, gain: 0.055, type: 'bandpass' });
+        this.note(now, midiToHz(72), { wave: 'triangle', attack: 0.002, decay: 0.075, brightness: 4, level: 0.14 }, { bendTo: midiToHz(64) });
+        return;
+      }
+      case 'pairMatch': {
+        const idx = Math.max(0, Math.min(3, Math.round(cue.pairIndex)));
+        const base = degree(72, idx * 2);
+        const marimba: Voice = { wave: 'sine', partial: [3.99, 0.24], attack: 0.003, decay: 0.28, brightness: 8, level: 0.36 };
+        const pan = -0.25 + idx * 0.16;
+        this.note(now, midiToHz(base), marimba, { gain: 0.85, send: 0.3, pan });
+        this.note(now + 0.065, midiToHz(base + 4), { ...marimba, decay: 0.36 }, { gain: 0.95, send: 0.38, pan });
+        if (idx === 3) {
+          this.note(now + 0.13, midiToHz(base + 12), { wave: 'sine', partial: [2.76, 0.22], attack: 0.003, decay: 0.55, brightness: 10, level: 0.24 }, { send: 0.5 });
+        }
+        return;
+      }
+      case 'lessonCorrect': {
+        const streak = Math.max(1, Math.min(10, Math.round(cue.streak)));
+        const lift = Math.min(7, streak - 1);
+        const root = 72 + lift;
+        const lead: Voice = { wave: 'sine', partial: [2.76, 0.24], attack: 0.003, decay: 0.36, brightness: 9, level: 0.38 };
+        // Gentle paper stamp thump + crisp rising two-note interval
+        this.thump(now, 118, 0.22, 0.14);
+        this.hiss(now, 0.04, { from: 2600, to: 1400, q: 2.2, gain: 0.05 });
+        this.note(now + 0.015, midiToHz(root), lead, { gain: 0.85, send: 0.32, pan: -0.15 });
+        this.note(now + 0.105, midiToHz(root + 7), { ...lead, decay: 0.5 }, { gain: 0.95, send: 0.44, pan: 0.15 });
+        if (streak >= 3) {
+          this.note(now + 0.19, midiToHz(root + 12), { wave: 'sine', partial: [2, 0.2], attack: 0.003, decay: 0.42, brightness: 10, level: 0.18 }, { send: 0.52 });
+        }
+        return;
+      }
+      case 'lessonWrong': {
+        const soft: Voice = { wave: 'triangle', attack: 0.008, decay: 0.17, brightness: 2.8, level: 0.28 };
+        this.note(now, midiToHz(64), soft, { send: 0.2 });
+        this.note(now + 0.115, midiToHz(60), { ...soft, decay: 0.24 }, { bendTo: midiToHz(58), send: 0.22 });
+        this.hiss(now, 0.09, { from: 680, to: 360, q: 1, gain: 0.035 });
+        return;
+      }
+      case 'lessonFanfare': {
+        const lead: Voice = { wave: 'sine', partial: [3.99, 0.2], attack: 0.004, decay: 0.45, brightness: 9, level: 0.38 };
+        const pad: Voice = { wave: 'triangle', partial: [2, 0.16], attack: 0.03, decay: 1.9, brightness: 4.5, level: 0.22 };
+        this.thump(now, 96, 0.34, 0.3);
+        const steps = [0, 2, 4, 5, 7];
+        steps.forEach((s, i) => {
+          this.note(now + 0.05 + i * 0.068, midiToHz(degree(72, s)), lead, { gain: 0.85, send: 0.4, pan: -0.32 + i * 0.16 });
+        });
+        const hold = now + 0.05 + steps.length * 0.068;
+        [0, 4, 7, 12].forEach((semi, i) => {
+          this.note(hold, midiToHz(72 + semi), pad, { gain: 0.85 - i * 0.08, send: 0.55 });
+        });
+        const sparkles = cue.perfect ? 6 : 3;
+        for (let i = 0; i < sparkles; i++) {
+          this.note(
+            hold + 0.1 + i * 0.085,
+            midiToHz(degree(cue.perfect ? 96 : 84, (i * 2) % 6)),
+            { wave: 'sine', partial: [2.76, 0.28], attack: 0.002, decay: 0.38, brightness: 10, level: cue.perfect ? 0.16 : 0.11 },
+            { send: 0.68, pan: Math.sin(i * 1.4) * 0.5 }
+          );
+        }
         return;
       }
     }

@@ -704,8 +704,10 @@ export async function claimPlay(uid: string, playId: string): Promise<ClaimResul
                 ? Math.min(60, Math.round(score / 25))
                 : d.game === 'language'
                   ? Math.min(60, Math.round(score / 25))
-                  : d.game === 'quiz'
-                    ? Math.min(60, Math.round(score / 45))
+                  : d.game === 'phrasebook'
+                    ? Math.min(60, Math.round(score / 30))
+                    : d.game === 'quiz'
+                      ? Math.min(60, Math.round(score / 45))
                     : d.game === 'connections'
                       ? Math.min(60, Math.round(score / 30))
                       : Math.min(60, Math.round(score / 200));

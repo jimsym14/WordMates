@@ -635,6 +635,19 @@ export function DemoLanguage() {
   );
 }
 
+export function DemoPhrasebook() {
+  const f = useLoop(3, 850);
+  return (
+    <span className="flex items-center gap-1.5 font-display text-[0.68rem] font-black">
+      <span className="rounded border-[1.5px] border-ink bg-cobalt px-1.5 py-0.5 text-on-cobalt">γεια</span>
+      <span className="rounded border-[1.5px] border-ink bg-sun px-1.5 py-0.5 text-on-sun">hola</span>
+      <span className={cn('rounded border-[1.5px] border-ink px-1.5 py-0.5 transition-transform', f === 2 ? 'scale-110 bg-kelly text-on-kelly' : 'bg-paper text-ink')}>
+        {f === 2 ? '✓ +180' : '···'}
+      </span>
+    </span>
+  );
+}
+
 /* ── Pickers ───────────────────────────────────────────────────────────── */
 
 /** Word length as rows of blank tiles: you can see how long the word is. */

@@ -77,6 +77,21 @@ import {
   WORD_SEARCH_SIZES,
 } from '../src/lib/play/word-search';
 import { WORD_SEARCH_THEMES } from '../src/lib/play/word-search-data';
+import {
+  PHRASEBOOK_ALL_KINDS,
+  PHRASEBOOK_BY_ID,
+  PHRASEBOOK_EXERCISES,
+  botPhrasebookRun,
+  buildPhrasebookDeck,
+  dailyPhrasebookDeck,
+  encodeSynonymSubmission,
+  evaluatePhrasebookAnswer,
+  phrasebookChoicesFor,
+  phrasebookSynonymColumnsFor,
+  phrasebookTileBankFor,
+  type PhraseLang,
+  type PhraseTier,
+} from '../src/lib/play/phrasebook';
 
 function countSvgCommands(d: string): number {
   return (d.match(/[MLZ]/g) ?? []).length;
@@ -569,4 +584,131 @@ function countSvgCommands(d: string): number {
   console.log(`PASS Play Dictionary: ${words.size} words, comparatives/superlatives & CVC inflections verified`);
 }
 
-console.log('\nALL 8 VERIFICATION SUITES PASSED!');
+/* ── 9. Phrasebook (Greek & Spanish Word Studio) ───────────────────────── */
+{
+  assert.equal(PHRASEBOOK_EXERCISES.length, 150, `Expected 150 exercises, got ${PHRASEBOOK_EXERCISES.length}`);
+  const ids = new Set(PHRASEBOOK_EXERCISES.map((e) => e.id));
+  assert.equal(ids.size, 150, 'Duplicate exercise IDs in Phrasebook');
+
+  const langs: PhraseLang[] = ['el', 'es'];
+  const tiers: PhraseTier[] = ['starter', 'everyday', 'fluent'];
+  for (const lang of langs) {
+    for (const tier of tiers) {
+      for (const kind of PHRASEBOOK_ALL_KINDS) {
+        const subset = PHRASEBOOK_EXERCISES.filter((e) => e.lang === lang && e.tier === tier && e.kind === kind);
+        assert.equal(subset.length, 5, `Expected 5 ${lang}/${tier}/${kind}, got ${subset.length}`);
+      }
+    }
+  }
+
+  let mp3Count = 0;
+  for (const ex of PHRASEBOOK_EXERCISES) {
+    assert.ok(ex.audioText.trim().length > 0, `Empty audioText in ${ex.id}`);
+    assert.ok(ex.note.trim().length >= 10, `Short/missing linguistic note in ${ex.id}`);
+    assert.ok(ex.vocabWord.trim().length > 0 && ex.vocabMeaning.trim().length > 0, `Missing vocab card in ${ex.id}`);
+    if (ex.lang === 'el') {
+      assert.ok(Boolean(ex.phonetic?.trim()), `Greek entry ${ex.id} missing phonetic guide`);
+    }
+
+    if (ex.kind === 'cloze') {
+      const blanks = ex.sentence.split('___').length - 1;
+      assert.equal(blanks, 1, `Cloze ${ex.id} must have exactly one ___, found ${blanks}`);
+      assert.equal(new Set([ex.answer, ...ex.distractors]).size, 4, `Duplicate choices in ${ex.id}`);
+      assert.equal(phrasebookChoicesFor(ex, 'seed', 0).length, 4);
+    } else if (ex.kind === 'word_meaning') {
+      assert.equal(new Set([ex.answer, ...ex.distractors]).size, 4, `Duplicate choices in ${ex.id}`);
+    } else if (ex.kind === 'sentence_meaning') {
+      if (ex.style === 'tiles') {
+        assert.ok(ex.answerTokens && ex.answerTokens.length >= 2, `Missing tokens in ${ex.id}`);
+        assert.equal(ex.answerTokens.join(' '), ex.answer, `Tokens do not join cleanly to answer in ${ex.id}`);
+        const bank = phrasebookTileBankFor(ex, 'seed', 0);
+        assert.equal(new Set(bank.map((t) => t.uid)).size, bank.length, `Duplicate tile uids in ${ex.id}`);
+      } else {
+        assert.ok(ex.distractors && ex.distractors.length === 3, `Missing distractors in ${ex.id}`);
+        assert.equal(new Set([ex.answer, ...ex.distractors]).size, 4, `Duplicate choices in ${ex.id}`);
+      }
+    } else if (ex.kind === 'synonyms') {
+      const all = ex.pairs.flatMap((p) => [p.left, p.right]);
+      assert.equal(new Set(all).size, 8, `Duplicate words in synonym board ${ex.id}`);
+      const cols = phrasebookSynonymColumnsFor(ex, 'seed', 0);
+      assert.equal(cols.left.length, 4);
+      assert.equal(cols.right.length, 4);
+    } else if (ex.kind === 'translate_type') {
+      const exact = evaluatePhrasebookAnswer(ex, ex.canonical, 2500, 0, false);
+      assert.equal(exact.correct, true, `Canonical rejected for ${ex.id}`);
+      assert.equal(exact.quality, 'exact', `Expected exact for ${ex.id}`);
+    }
+
+    const mp3Path = join(process.cwd(), 'public', 'audio', 'phrasebook', `${ex.id}.mp3`);
+    assert.ok(existsSync(mp3Path), `Missing Phrasebook MP3: ${mp3Path}`);
+    assert.ok(statSync(mp3Path).size > 1500, `Phrasebook MP3 too small: ${mp3Path}`);
+    mp3Count++;
+  }
+
+  // Forgiving grader checks
+  const elNight = PHRASEBOOK_BY_ID.get('el-a1-type-01')!;
+  const romRes = evaluatePhrasebookAnswer(elNight, 'kalinixta', 2000, 0, false);
+  assert.equal(romRes.correct, true);
+  assert.equal(romRes.quality, 'romanized');
+
+  const esThink = PHRASEBOOK_BY_ID.get('es-b1-type-01')!;
+  const typoRes = evaluatePhrasebookAnswer(esThink, 'estoy pensandp en ti', 2000, 0, false);
+  assert.equal(typoRes.correct, true);
+  assert.equal(typoRes.quality, 'typo');
+
+  // Accent-missing check on Spanish
+  const elNoWorry = PHRASEBOOK_BY_ID.get('el-b1-type-03')!;
+  const accentEl = evaluatePhrasebookAnswer(elNoWorry, 'μην ανησυχεις', 2000, 0, false);
+  assert.equal(accentEl.correct, true);
+  assert.equal(accentEl.quality, 'accent');
+
+  // Negation guard: never forgive flipping "don't worry" into affirmative
+  const negFail = evaluatePhrasebookAnswer(elNoWorry, 'ανησυχείς', 2000, 0, false);
+  assert.equal(negFail.correct, false);
+
+  // Synonym pair verification
+  const synEx = PHRASEBOOK_BY_ID.get('el-a1-syn-01')!;
+  const synOk = evaluatePhrasebookAnswer(synEx, encodeSynonymSubmission([[0, 0], [1, 1], [2, 2], [3, 3]], 1), 4000, 0, false);
+  assert.equal(synOk.correct, true);
+  assert.ok(synOk.points >= 95);
+  const synBad = evaluatePhrasebookAnswer(synEx, encodeSynonymSubmission([[0, 1], [1, 0], [2, 2], [3, 3]], 0), 4000, 0, false);
+  assert.equal(synBad.correct, false);
+
+  // Variety wave deck invariants across 20 seeds
+  for (let s = 0; s < 20; s++) {
+    const deck6 = buildPhrasebookDeck(`v-${s}`, 'both', 'starter', 'all', 6);
+    assert.equal(deck6.length, 6);
+    assert.equal(new Set(deck6.map((e) => e.kind)).size, 5, `6-card deck seed v-${s} missed an exercise kind`);
+    assert.ok(deck6.some((e) => e.lang === 'el') && deck6.some((e) => e.lang === 'es'), `Bilingual deck missing a language`);
+    const focused10 = buildPhrasebookDeck(`f-${s}`, 'el', 'everyday', 'cloze', 10);
+    assert.equal(focused10.length, 10);
+    assert.equal(new Set(focused10.map((e) => e.id)).size, 10, `Duplicate IDs in focused 10-card deck`);
+  }
+
+  // Daily escalating deck check
+  const dailyPb = dailyPhrasebookDeck('2027-01-02', 'both');
+  assert.equal(dailyPb.length, 6);
+  assert.equal(dailyPb[0].tier, 'starter');
+  assert.equal(dailyPb[5].tier, 'fluent');
+  assert.equal(new Set(dailyPb.map((e) => e.kind)).size, 5);
+
+  // Bot run & standalone rewards checks
+  for (const level of ['easy', 'steady', 'sharp'] as const) {
+    const bot = botPhrasebookRun('pb-seed', { lang: 'both', tier: 'everyday', focus: 'all', count: 6 }, level);
+    assert.equal(bot.steps.length, 6);
+    assert.ok(bot.score >= 0);
+  }
+  const pbReward = computeStandaloneReward({
+    game: 'phrasebook',
+    mode: 'daily',
+    runId: '2027-01-02',
+    score: 1200,
+    rounds: 6,
+    solved: 6,
+  });
+  assert.ok(pbReward.xp >= 20 && pbReward.xp <= 90 && pbReward.coins >= 7 && pbReward.coins <= 28);
+
+  console.log(`PASS Phrasebook: 150 exercises (75 EL + 75 ES), ${mp3Count} MP3s verified, grader + waves + rewards OK`);
+}
+
+console.log('\nALL 9 VERIFICATION SUITES PASSED!');

@@ -562,6 +562,29 @@ function renderScene(id: CatalogGameId): ReactNode {
         </div>
       );
 
+    case 'phrasebook':
+      return (
+        <div className="flex flex-col items-center gap-2">
+          <div className="flex items-center gap-2">
+            <span
+              className="gv-float rounded-lg border-2 border-ink bg-cobalt px-2.5 py-1 font-display text-xs font-black text-on-cobalt shadow-print-sm"
+              style={{ '--r': '-3deg' } as CSSProperties}
+            >
+              γεια σου
+            </span>
+            <span
+              className="gv-float rounded-lg border-2 border-ink bg-sun px-2.5 py-1 font-display text-xs font-black text-on-sun shadow-print-sm"
+              style={{ '--r': '3deg', '--d': '350ms' } as CSSProperties}
+            >
+              ¡hola!
+            </span>
+          </div>
+          <StampChip className="gv-stamp-pop bg-kelly px-3 py-1 text-on-kelly" style={{ '--r': '-1deg' } as CSSProperties}>
+            ★ A1 → C1 ✓
+          </StampChip>
+        </div>
+      );
+
     case 'wordsearch':
       return (
         <div className="flex items-center gap-3">

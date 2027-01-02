@@ -11,6 +11,7 @@ import { cleanOutlineSetup } from '@/lib/play/outline';
 import { cleanAtlasSetup } from '@/lib/play/atlas';
 import { cleanEtymologySetup } from '@/lib/play/etymology';
 import { cleanLanguageSetup } from '@/lib/play/language';
+import { cleanPhrasebookSetup } from '@/lib/play/phrasebook';
 import { cleanWordSearchSetup } from '@/lib/play/word-search';
 import { cleanQuizSetup } from '@/lib/play/quiz';
 import { cleanBombConfig } from '@/lib/play/bomb';
@@ -45,8 +46,10 @@ export async function POST(request: NextRequest) {
                     ? 'etymology'
                     : body.game === 'language'
                       ? 'language'
-                      : body.game === 'wordsearch'
-                        ? 'wordsearch'
+                      : body.game === 'phrasebook'
+                        ? 'phrasebook'
+                        : body.game === 'wordsearch'
+                          ? 'wordsearch'
                       : body.game === 'quiz'
                         ? 'quiz'
                         : body.game === 'bomb'
@@ -80,6 +83,7 @@ export async function POST(request: NextRequest) {
       atlas: game === 'atlas' ? cleanAtlasSetup(body.atlas) : null,
       etymology: game === 'etymology' ? cleanEtymologySetup(body.etymology) : null,
       language: game === 'language' ? cleanLanguageSetup(body.language) : null,
+      phrasebook: game === 'phrasebook' ? cleanPhrasebookSetup(body.phrasebook) : null,
       wordsearch: game === 'wordsearch' ? cleanWordSearchSetup(body.wordsearch) : null,
       quiz: game === 'quiz' ? cleanQuizSetup(body.quiz) : null,
       bombConfig: game === 'bomb' ? cleanBombConfig(body.bombConfig) : null,

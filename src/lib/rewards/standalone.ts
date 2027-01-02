@@ -4,7 +4,7 @@
  * Shared by server (`claimStandalone`) and tests (`scripts/verify-games.ts`).
  */
 
-export const STANDALONE_REWARD_GAMES = ['atlas', 'etymology', 'language', 'wordsearch'] as const;
+export const STANDALONE_REWARD_GAMES = ['atlas', 'etymology', 'language', 'wordsearch', 'phrasebook'] as const;
 export type StandaloneRewardGame = (typeof STANDALONE_REWARD_GAMES)[number];
 export type StandaloneRewardMode = 'daily' | 'endless';
 
@@ -30,7 +30,7 @@ export interface StandaloneRewardCalc {
 }
 
 export function isStandaloneRewardGame(v: unknown): v is StandaloneRewardGame {
-  return v === 'atlas' || v === 'etymology' || v === 'language' || v === 'wordsearch';
+  return v === 'atlas' || v === 'etymology' || v === 'language' || v === 'wordsearch' || v === 'phrasebook';
 }
 
 export function computeStandaloneReward(
@@ -44,9 +44,11 @@ export function computeStandaloneReward(
       ? 1150
       : input.game === 'etymology'
         ? 375
-        : input.game === 'wordsearch'
-          ? 2400
-          : 300;
+        : input.game === 'phrasebook'
+          ? 420
+          : input.game === 'wordsearch'
+            ? 2400
+            : 300;
   const clampedScore = Math.max(
     0,
     Math.min(clampedRounds * maxPerRound, Math.floor(Number.isFinite(input.score) ? input.score : 0))
@@ -56,7 +58,9 @@ export function computeStandaloneReward(
   const effort =
     input.game === 'atlas' || input.game === 'wordsearch'
       ? Math.min(60, Math.round(clampedScore / 80))
-      : Math.min(60, Math.round(clampedScore / 25));
+      : input.game === 'phrasebook'
+        ? Math.min(60, Math.round(clampedScore / 30))
+        : Math.min(60, Math.round(clampedScore / 25));
 
   if (input.mode === 'daily') {
     return {

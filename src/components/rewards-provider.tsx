@@ -217,7 +217,7 @@ type ClaimInput =
   | { source: 'game' | 'daily' | 'speed' | 'play'; id: string; solved?: number; best?: number; minutes?: number }
   | {
       source: 'standalone';
-      game: 'atlas' | 'etymology' | 'language' | 'wordsearch';
+      game: 'atlas' | 'etymology' | 'language' | 'wordsearch' | 'phrasebook';
       mode: 'daily' | 'endless';
       id: string;
       score: number;

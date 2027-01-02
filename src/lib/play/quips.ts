@@ -28,6 +28,7 @@ const QUIPS = {
   atlas: ['Zero borders. All instinct.', 'Hit the capital for ★ +150.', 'Spin it like a cartoon villain.'],
   etymology: ['Goat + song = tragedy.', 'Every word has a plot twist.', 'Catch the false cousin.'],
   language: ['Spot the letters, not the flags.', '36 languages, zero cheating.', 'Cyrillic or Greek? Look closer.'],
+  phrasebook: ['Καλημέρα & ¡hola!, no flashcards.', 'Five ways to make words stick.', 'Greek & Spanish, fresh off the press.'],
   wordsearch: ['Straight from the newsstand rack.', 'Highlighter ready.', 'Classic Sopa de Letras vibes.'],
   'style-solo': ['You vs. yourself', 'Me time', 'No witnesses'],
   'style-bot': ['Beat the clanker', 'Humble a toaster', 'Bully the robot'],

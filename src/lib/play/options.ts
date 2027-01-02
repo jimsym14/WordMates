@@ -183,3 +183,34 @@ export const WORD_SEARCH_RULES: string[] = [
   'Words cross naturally just like classic newsstand puzzle books.',
   'Need a nudge? Hint (−40 pts) pings the starting letter of an unfound word.',
 ];
+
+export const PHRASEBOOK_LANGUAGES = [
+  { id: 'el', label: 'Greek', native: 'Ελληνικά', badge: 'ΕΛ', blurb: '75 curated lessons' },
+  { id: 'es', label: 'Spanish', native: 'Español', badge: 'ES', blurb: '75 curated lessons' },
+  { id: 'both', label: 'EL + ES Mix', native: 'Both', badge: '2×', blurb: 'Alternating rounds' },
+] as const;
+export type PhrasebookLangOption = (typeof PHRASEBOOK_LANGUAGES)[number]['id'];
+
+export const PHRASEBOOK_TIERS = [
+  { id: 'starter', label: 'First Steps', cefr: 'A1', stars: 1, accent: 'kelly' as const, blurb: 'Warm essentials & greetings' },
+  { id: 'everyday', label: 'Everyday', cefr: 'A2–B1', stars: 2, accent: 'cobalt' as const, blurb: 'Natural talk & false friends' },
+  { id: 'fluent', label: 'Wordsmith', cefr: 'B2–C1', stars: 3, accent: 'pink' as const, blurb: 'Idioms, nuance & culture' },
+] as const;
+export type PhrasebookTierOption = (typeof PHRASEBOOK_TIERS)[number]['id'];
+
+export const PHRASEBOOK_FOCUS_OPTIONS = [
+  { id: 'all', label: 'All 5' },
+  { id: 'cloze', label: 'Fill-in' },
+  { id: 'word_meaning', label: 'Words' },
+  { id: 'sentence_meaning', label: 'Sentences' },
+  { id: 'synonyms', label: 'Synonyms' },
+  { id: 'translate_type', label: 'Type' },
+] as const;
+export type PhrasebookFocusOption = (typeof PHRASEBOOK_FOCUS_OPTIONS)[number]['id'];
+
+export const PHRASEBOOK_RULES: string[] = [
+  'Practice Greek & Spanish across 5 curated drills: Fill-in, Word Meaning, Sentence Builder, Synonym Pairs, and Translate by Typing.',
+  'Pick your difficulty crest: First Steps (A1), Everyday (A2–B1), or Wordsmith (B2–C1) — every card includes native neural audio & a 0.8× slow toggle.',
+  'Forgiving grader: missing Spanish accents, tiny typos, and Greeklish still count with gentle coaching so you stay in flow.',
+  'Every completed lesson stamps new vocabulary into your personal Wordbook with 3-star mastery tracking.',
+];

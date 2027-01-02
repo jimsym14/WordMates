@@ -281,6 +281,9 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
       } else if (id === 'language') {
         playSound('pop_tap');
         launcher.openLanguage();
+      } else if (id === 'phrasebook') {
+        playSound('pop_tap');
+        launcher.openPhrasebook();
       } else if (id === 'wordsearch') {
         playSound('pop_tap');
         launcher.openWordSearch();

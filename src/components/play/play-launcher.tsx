@@ -21,6 +21,7 @@ const SpymasterModal = dynamic(() => import('./spymaster-modal').then((m) => m.S
 const AtlasModal = dynamic(() => import('./atlas-modal').then((m) => m.AtlasModal), { ssr: false });
 const EtymologyModal = dynamic(() => import('./etymology-modal').then((m) => m.EtymologyModal), { ssr: false });
 const LanguageModal = dynamic(() => import('./language-modal').then((m) => m.LanguageModal), { ssr: false });
+const PhrasebookModal = dynamic(() => import('./phrasebook-modal').then((m) => m.PhrasebookModal), { ssr: false });
 const WordSearchModal = dynamic(() => import('./word-search-modal').then((m) => m.WordSearchModal), { ssr: false });
 
 /**
@@ -44,6 +45,7 @@ interface Launcher {
   openAtlas: (opts?: { invitee?: PickedFriend }) => void;
   openEtymology: (opts?: { invitee?: PickedFriend }) => void;
   openLanguage: (opts?: { invitee?: PickedFriend }) => void;
+  openPhrasebook: (opts?: { invitee?: PickedFriend }) => void;
   openWordSearch: (opts?: { invitee?: PickedFriend }) => void;
 }
 
@@ -65,6 +67,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
   const [atlas, setAtlas] = useState<{ invitee?: PickedFriend } | null>(null);
   const [etymology, setEtymology] = useState<{ invitee?: PickedFriend } | null>(null);
   const [language, setLanguage] = useState<{ invitee?: PickedFriend } | null>(null);
+  const [phrasebook, setPhrasebook] = useState<{ invitee?: PickedFriend } | null>(null);
   const [wordsearch, setWordsearch] = useState<{ invitee?: PickedFriend } | null>(null);
 
   const openWordGame = useCallback<Launcher['openWordGame']>((game, opts) => setWord({ game, ...opts }), []);
@@ -82,6 +85,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
   const openAtlas = useCallback<Launcher['openAtlas']>((opts) => setAtlas({ ...opts }), []);
   const openEtymology = useCallback<Launcher['openEtymology']>((opts) => setEtymology({ ...opts }), []);
   const openLanguage = useCallback<Launcher['openLanguage']>((opts) => setLanguage({ ...opts }), []);
+  const openPhrasebook = useCallback<Launcher['openPhrasebook']>((opts) => setPhrasebook({ ...opts }), []);
   const openWordSearch = useCallback<Launcher['openWordSearch']>((opts) => setWordsearch({ ...opts }), []);
 
   const value = useMemo(
@@ -101,6 +105,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
       openAtlas,
       openEtymology,
       openLanguage,
+      openPhrasebook,
       openWordSearch,
     }),
     [
@@ -119,6 +124,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
       openAtlas,
       openEtymology,
       openLanguage,
+      openPhrasebook,
       openWordSearch,
     ]
   );
@@ -158,6 +164,7 @@ export function PlayLauncherProvider({ children }: { children: ReactNode }) {
       {atlas && <AtlasModal open invitee={atlas.invitee ?? null} onClose={() => setAtlas(null)} />}
       {etymology && <EtymologyModal open invitee={etymology.invitee ?? null} onClose={() => setEtymology(null)} />}
       {language && <LanguageModal open invitee={language.invitee ?? null} onClose={() => setLanguage(null)} />}
+      {phrasebook && <PhrasebookModal open invitee={phrasebook.invitee ?? null} onClose={() => setPhrasebook(null)} />}
       {wordsearch && (
         <WordSearchModal open invitee={wordsearch.invitee ?? null} onClose={() => setWordsearch(null)} />
       )}

@@ -72,6 +72,8 @@ import {
   submitEtymologyAnswer,
   unlockLanguageHint,
   submitLanguageAnswer,
+  unlockPhrasebookHint,
+  submitPhrasebookAnswer,
   unlockWordSearchHint,
   submitWordSearchWord,
   submitQuizAnswer,
@@ -268,6 +270,13 @@ export async function POST(request: NextRequest, { params }: Ctx) {
       case 'language_hint':
         await unlockLanguageHint(user, id, Number(body.index));
         break;
+      case 'phrasebook_hint':
+        await unlockPhrasebookHint(user, id, Number(body.index));
+        break;
+      case 'phrasebook_answer': {
+        const r = await submitPhrasebookAnswer(user, id, Number(body.index), body.guess, body.elapsedMs, body.hintUsed);
+        return NextResponse.json({ ...r, view: await readPlay(user.uid, id) });
+      }
       case 'ws_hint':
         await unlockWordSearchHint(user, id);
         break;

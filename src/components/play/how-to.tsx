@@ -18,6 +18,7 @@ import {
   DemoLanguage,
   DemoMarks,
   DemoOutline,
+  DemoPhrasebook,
   DemoPlayers,
   DemoPoints,
   DemoQuiz,
@@ -56,6 +57,7 @@ export type HowToId =
   | 'atlas'
   | 'etymology'
   | 'language'
+  | 'phrasebook'
   | 'wordsearch';
 
 /** Three short steps per mode, each shown next to a moving piece of the game. */
@@ -192,6 +194,12 @@ export function howToSteps(id: HowToId): HowStep[] {
         { visual: <DemoLanguage />, text: 'Hear native radio dispatches across 54 languages — from World Scripts to Indian & rare Deep Cuts.' },
         { visual: <DemoBubbles q="Hint 1 → 2" a="Transcribe → 4 Pick" />, text: 'Type with autocomplete for +100 Pure Ear, or unlock text & 4 sound-alike picks.' },
         { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Every reveal stamps the transcript, translation, and an ear or script tell to remember.' },
+      ];
+    case 'phrasebook':
+      return [
+        { visual: <DemoPhrasebook />, text: 'Practice Greek & Spanish across 5 curated drills: Fill-in, Word Meaning, Sentences, Synonyms, and Typing.' },
+        { visual: <DemoBubbles q="A1 → C1" a="Greeklish & accents OK" />, text: 'Pick First Steps, Everyday, or Wordsmith — native audio & 0.8× slow replay on every card.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Every completed drill stamps new vocabulary into your Wordbook with 3-star mastery tracking.' },
       ];
     case 'wordsearch':
       return [

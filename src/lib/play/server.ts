@@ -131,6 +131,14 @@ import {
   type LanguageSetup,
 } from './language';
 import {
+  botPhrasebookRun,
+  buildPhrasebookDeck,
+  cleanPhrasebookSetup,
+  evaluatePhrasebookAnswer,
+  type PhrasebookAnswerLog,
+  type PhrasebookSetup,
+} from './phrasebook';
+import {
   botWordSearchRun,
   cleanWordSearchSetup,
   generateWordSearch,
@@ -302,6 +310,8 @@ export interface PlayDoc {
   etymology?: (EtymologySetup & { answers: Record<string, EtymologyAnswerLog[]>; hints?: Record<string, number[]> }) | null;
   /** Foreign Press (Language ID) setup, per-player answer logs & hint counts per card. */
   language?: (LanguageSetup & { answers: Record<string, LanguageAnswerLog[]>; hints?: Record<string, Record<string, number>> }) | null;
+  /** Phrasebook (Greek & Spanish learning) setup, answer logs & unlocked hint indexes. */
+  phrasebook?: (PhrasebookSetup & { answers: Record<string, PhrasebookAnswerLog[]>; hints?: Record<string, number[]> }) | null;
   /** Word Search (Sopa de Letras) setup, found words per player, and hint counts. */
   wordsearch?: (WordSearchSetup & { found: Record<string, string[]>; hints: Record<string, number> }) | null;
   /** Pop Press (Quiz) solo/bot/1v1 state. */
@@ -388,6 +398,7 @@ async function createPlayInternal(
     atlas?: Partial<AtlasSetup> | null;
     etymology?: Partial<EtymologySetup> | null;
     language?: Partial<LanguageSetup> | null;
+    phrasebook?: Partial<PhrasebookSetup> | null;
     wordsearch?: Partial<WordSearchSetup> | null;
     quiz?: Partial<QuizSetup> | null;
     bombConfig?: Partial<BombConfig> | null;
@@ -421,9 +432,9 @@ async function createPlayInternal(
             : input.style === 'coop'
               ? 'pvp'
               : input.style
-          : (game === 'flags' || game === 'outline' || game === 'atlas' || game === 'etymology' || game === 'language' || game === 'connections') && input.style === 'coop'
+          : (game === 'flags' || game === 'outline' || game === 'atlas' || game === 'etymology' || game === 'language' || game === 'phrasebook' || game === 'connections') && input.style === 'coop'
             ? 'pvp'
-            : (game === 'atlas' || game === 'etymology' || game === 'language' || game === 'connections') && input.style === 'party'
+            : (game === 'atlas' || game === 'etymology' || game === 'language' || game === 'phrasebook' || game === 'connections') && input.style === 'party'
               ? 'solo'
               : open || game === 'speed' || (game === 'asks' && input.style === 'coop')
                 ? 'pvp'
@@ -448,7 +459,7 @@ async function createPlayInternal(
     status: style === 'solo' || style === 'bot' ? 'live' : 'open',
     day: today(),
     createdAt: now,
-    startedAt: (game === 'crossword' || game === 'flags' || game === 'outline' || game === 'atlas' || game === 'etymology' || game === 'language' || game === 'wordsearch' || game === 'quiz' || game === 'connections') && style !== 'pvp' && style !== 'coop' && style !== 'party' ? { [user.uid]: Date.now() } : {},
+    startedAt: (game === 'crossword' || game === 'flags' || game === 'outline' || game === 'atlas' || game === 'etymology' || game === 'language' || game === 'phrasebook' || game === 'wordsearch' || game === 'quiz' || game === 'connections') && style !== 'pvp' && style !== 'coop' && style !== 'party' ? { [user.uid]: Date.now() } : {},
     finishedAt: {},
     words: {},
     result: null,
@@ -467,6 +478,8 @@ async function createPlayInternal(
     doc.etymology = { ...cleanEtymologySetup(input.etymology), answers: {}, hints: {} };
   } else if (game === 'language') {
     doc.language = { ...cleanLanguageSetup(input.language), answers: {}, hints: {} };
+  } else if (game === 'phrasebook') {
+    doc.phrasebook = { ...cleanPhrasebookSetup(input.phrasebook), answers: {}, hints: {} };
   } else if (game === 'wordsearch') {
     doc.wordsearch = { ...cleanWordSearchSetup(input.wordsearch), found: {}, hints: {} };
   } else if (game === 'quiz') {
@@ -795,7 +808,7 @@ export async function joinPlay(user: RequestUser, id: string, wordForThem?: stri
       [`names.${user.uid}`]: nameOf(user),
       status: 'live',
     };
-    if (d.game === 'crossword' || d.game === 'flags' || d.game === 'outline' || d.game === 'atlas' || d.game === 'etymology' || d.game === 'language' || d.game === 'wordsearch' || d.game === 'quiz' || d.game === 'connections') {
+    if (d.game === 'crossword' || d.game === 'flags' || d.game === 'outline' || d.game === 'atlas' || d.game === 'etymology' || d.game === 'language' || d.game === 'phrasebook' || d.game === 'wordsearch' || d.game === 'quiz' || d.game === 'connections') {
       // Leave startedAt unset so Player 2 gets the same Ready screen & 3-2-1 countdown as Player 1.
     } else if (d.variant === 'open' && d.duel) {
       // Nothing to write yet: the table decides who picks the secret.
@@ -1359,6 +1372,7 @@ export async function switchPlayToBot(user: RequestUser, id: string, rawBot?: un
         d.game === 'atlas' ||
         d.game === 'etymology' ||
         d.game === 'language' ||
+        d.game === 'phrasebook' ||
         d.game === 'wordsearch' ||
         d.game === 'connections' ||
         (d.game === 'quiz' && Boolean(d.quiz)) ||
@@ -1409,6 +1423,7 @@ export async function switchPlayToSolo(user: RequestUser, id: string) {
         d.game === 'atlas' ||
         d.game === 'etymology' ||
         d.game === 'language' ||
+        d.game === 'phrasebook' ||
         d.game === 'wordsearch' ||
         d.game === 'connections' ||
         (d.game === 'quiz' && Boolean(d.quiz)) ||
@@ -1476,7 +1491,7 @@ export async function submitWord(user: RequestUser, id: string, raw: string) {
   const word = String(raw ?? '').toLowerCase().trim();
   const { ref, d } = await load(id);
   mustPlay(d, user.uid);
-  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'flags' || d.game === 'outline' || d.game === 'atlas' || d.game === 'etymology' || d.game === 'language' || d.game === 'wordsearch' || d.game === 'quiz' || d.game === 'bomb' || d.game === 'connections' || d.game === 'wavelength' || d.game === 'spymaster') throw new ApiError(400, 'Wrong game');
+  if (d.game === 'asks' || d.game === 'speed' || d.game === 'crossword' || d.game === 'imposter' || d.game === 'taboo' || d.game === 'flags' || d.game === 'outline' || d.game === 'atlas' || d.game === 'etymology' || d.game === 'language' || d.game === 'phrasebook' || d.game === 'wordsearch' || d.game === 'quiz' || d.game === 'bomb' || d.game === 'connections' || d.game === 'wavelength' || d.game === 'spymaster') throw new ApiError(400, 'Wrong game');
   if (d.finishedAt[user.uid]) throw new ApiError(409, 'Your round is over', { code: 'finished' });
   const started = d.startedAt[user.uid];
   const secs = secondsOf(d.game);
@@ -1919,6 +1934,73 @@ export async function submitLanguageAnswer(
     };
     const nextAnswers = [...prev, answer];
     const patch: Patch = { [`language.answers.${user.uid}`]: nextAnswers };
+    if (index + 1 >= deck.length) {
+      patch[`finishedAt.${user.uid}`] = Date.now();
+      finishedNow = true;
+    }
+    tx.update(ref, patch);
+    answerResult = answer;
+  });
+
+  if (finishedNow) await maybeFinalize(id);
+  return { answer: answerResult! };
+}
+
+/* ── Phrasebook (Greek & Spanish linguistic learning) ─────────────────── */
+
+export async function unlockPhrasebookHint(user: RequestUser, id: string, index: number) {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'phrasebook' || !d.phrasebook) throw new ApiError(404, 'Phrasebook game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your lesson is already over');
+    if (!Number.isInteger(index) || index < 0 || index >= d.phrasebook.count) {
+      throw new ApiError(400, 'Invalid card index');
+    }
+    const prev = d.phrasebook.hints?.[user.uid] ?? [];
+    if (prev.includes(index)) return;
+    tx.update(ref, { [`phrasebook.hints.${user.uid}`]: [...prev, index] });
+  });
+}
+
+export async function submitPhrasebookAnswer(
+  user: RequestUser,
+  id: string,
+  index: number,
+  rawGuess: unknown,
+  rawElapsedMs: unknown,
+  hintUsedRaw: unknown
+): Promise<{ answer: PhrasebookAnswerLog }> {
+  const ref = adminDb.collection(PLAYS).doc(id);
+  const guess = String(rawGuess ?? '').trim().slice(0, 220);
+  const elapsedMs = Math.max(0, Math.min(180_000, Math.round(Number(rawElapsedMs) || 0)));
+  let finishedNow = false;
+  let answerResult: PhrasebookAnswerLog | null = null;
+
+  await adminDb.runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() as PlayDoc | undefined;
+    if (!d || d.game !== 'phrasebook' || !d.phrasebook) throw new ApiError(404, 'Phrasebook game not found');
+    mustPlay(d, user.uid);
+    if (d.finishedAt[user.uid] || d.status === 'done') throw new ApiError(409, 'Your lesson is already over');
+    const deck = buildPhrasebookDeck(d.seed, d.phrasebook.lang, d.phrasebook.tier, d.phrasebook.focus, d.phrasebook.count);
+    const prev = d.phrasebook.answers[user.uid] ?? [];
+    if (index !== prev.length || index < 0 || index >= deck.length) {
+      throw new ApiError(409, 'Out of sync — refreshing', { code: 'out_of_sync' });
+    }
+    const exercise = deck[index];
+    if (!exercise) throw new ApiError(400, 'Invalid card index');
+
+    let streakBefore = 0;
+    for (let i = prev.length - 1; i >= 0; i--) {
+      if (prev[i].correct) streakBefore++;
+      else break;
+    }
+
+    const effectiveHint = hintUsedRaw === true || (d.phrasebook.hints?.[user.uid] ?? []).includes(index);
+    const answer = evaluatePhrasebookAnswer(exercise, guess, elapsedMs, streakBefore, effectiveHint);
+    const nextAnswers = [...prev, answer];
+    const patch: Patch = { [`phrasebook.answers.${user.uid}`]: nextAnswers };
     if (index + 1 >= deck.length) {
       patch[`finishedAt.${user.uid}`] = Date.now();
       finishedNow = true;
@@ -5256,6 +5338,14 @@ async function maybeFinalize(id: string) {
       const botRun = botLanguageRun(d.seed, d.language, d.bot ?? 'steady');
       bot = { score: botRun.score };
     }
+  } else if (d.game === 'phrasebook' && d.phrasebook) {
+    for (const p of humans) {
+      scores[p] = (d.phrasebook.answers[p] ?? []).reduce((sum, a) => sum + a.points, 0);
+    }
+    if (d.style === 'bot') {
+      const botRun = botPhrasebookRun(d.seed, d.phrasebook, d.bot ?? 'steady');
+      bot = { score: botRun.score };
+    }
   } else if (d.game === 'wordsearch' && d.wordsearch) {
     const puzzle = generateWordSearch(d.seed, d.wordsearch.size, d.wordsearch.themeId);
     if (d.style === 'coop') {
@@ -5334,7 +5424,7 @@ async function maybeFinalize(id: string) {
       const team = [...new Set(humans.flatMap((p) => d.words[p] ?? []))];
       for (const p of humans) scores[p] = scoreOf(team);
     } else for (const p of humans) scores[p] = scoreOf(d.words[p] ?? []);
-    if (d.style === 'bot' && d.game !== 'flags' && d.game !== 'outline' && d.game !== 'atlas' && d.game !== 'etymology' && d.game !== 'language' && d.game !== 'wordsearch' && d.game !== 'quiz' && d.game !== 'connections') {
+    if (d.style === 'bot' && d.game !== 'flags' && d.game !== 'outline' && d.game !== 'atlas' && d.game !== 'etymology' && d.game !== 'language' && d.game !== 'phrasebook' && d.game !== 'wordsearch' && d.game !== 'quiz' && d.game !== 'connections') {
       const all = solve(makeBoard(d.game, d.seed), await playDictionary());
       const plays = botPlays(d.game, d.seed, d.bot ?? 'steady', all, secondsOf(d.game) ?? 60);
       bot = { score: scoreOf(plays.map((p) => p.word)), words: plays.map((p) => p.word) };
@@ -5381,6 +5471,11 @@ async function maybeFinalize(id: string) {
     const [a, b] = humans;
     const tA = (d.language.answers[a] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
     const tB = (d.language.answers[b] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
+  } else if (d.style === 'pvp' && d.game === 'phrasebook' && d.phrasebook) {
+    const [a, b] = humans;
+    const tA = (d.phrasebook.answers[a] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
+    const tB = (d.phrasebook.answers[b] ?? []).reduce((s, x) => s + x.elapsedMs, 0);
     winner = scores[a] !== scores[b] ? (scores[a] > scores[b] ? a : b) : tA !== tB ? (tA < tB ? a : b) : 'draw';
   } else if (d.style === 'pvp' && d.game === 'wordsearch' && d.wordsearch) {
     const [a, b] = humans;
@@ -5951,6 +6046,25 @@ function projectPlayView(uid: string, id: string, d: PlayDoc) {
           ),
         }
       : null,
+    /** Phrasebook: setup, answers (rival stripped until done/meDone), and own hints. */
+    phrasebook: d.game === 'phrasebook' && d.phrasebook
+      ? {
+          lang: d.phrasebook.lang,
+          tier: d.phrasebook.tier,
+          focus: d.phrasebook.focus,
+          count: d.phrasebook.count,
+          answers: Object.fromEntries(
+            Object.entries(d.phrasebook.answers ?? {}).map(([p, list]) => [
+              p,
+              p === uid || done || meDone ? list : [],
+            ])
+          ),
+          hints: d.phrasebook.hints?.[uid] ? { [uid]: d.phrasebook.hints[uid] } : {},
+          answerCounts: Object.fromEntries(
+            Object.entries(d.phrasebook.answers ?? {}).map(([p, list]) => [p, list.length])
+          ),
+        }
+      : null,
     /** Word Search: setup, found words (visible live in co-op; stripped for pvp until done/meDone), and hints. */
     wordsearch: d.game === 'wordsearch' && d.wordsearch
       ? {
@@ -5998,6 +6112,14 @@ export async function rematch(user: RequestUser, id: string, wordForThem?: strin
           presentation: d.language.presentation === 'print' ? ('print' as const) : ('radio' as const),
           inputMode: d.language.inputMode ?? ('type' as const),
           count: d.language.count,
+        }
+      : null,
+    phrasebook: d.phrasebook
+      ? {
+          lang: d.phrasebook.lang,
+          tier: d.phrasebook.tier,
+          focus: d.phrasebook.focus,
+          count: d.phrasebook.count,
         }
       : null,
     wordsearch: d.wordsearch ? { size: d.wordsearch.size, themeId: d.wordsearch.themeId ?? null } : null,

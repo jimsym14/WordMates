@@ -86,7 +86,7 @@ export function LiveSpectateCard({
   playId: string;
   otherUid: string;
   otherName: string;
-  mode: 'rack' | 'trail' | 'splice' | 'crossword' | 'connections' | 'flags' | 'outline' | 'quiz' | 'speed' | 'atlas' | 'etymology' | 'language';
+  mode: 'rack' | 'trail' | 'splice' | 'crossword' | 'connections' | 'flags' | 'outline' | 'quiz' | 'speed' | 'atlas' | 'etymology' | 'language' | 'phrasebook';
   total?: number;
   myScore?: number;
   /** Supplied by the viewer-filtered play API, never the public progress feed. */
@@ -123,7 +123,9 @@ export function LiveSpectateCard({
                       ? 'etymology'
                       : mode === 'language'
                         ? 'language'
-                        : 'speed';
+                        : mode === 'phrasebook'
+                          ? 'phrasebook'
+                          : 'speed';
 
     return onValue(
       ref(rtdb, `games/play_${playId}/typing/${otherUid}/${node}`),
@@ -288,7 +290,7 @@ export function LiveSpectateCard({
           )}
 
           {/* FLAGS / OUTLINE / QUIZ / ATLAS / ETYMOLOGY / LANGUAGE PIPS */}
-          {(mode === 'flags' || mode === 'outline' || mode === 'quiz' || mode === 'atlas' || mode === 'etymology' || mode === 'language') && (
+          {(mode === 'flags' || mode === 'outline' || mode === 'quiz' || mode === 'atlas' || mode === 'etymology' || mode === 'language' || mode === 'phrasebook') && (
             <div className="space-y-2">
               <div className="flex items-center justify-between text-xs font-extrabold">
                 <span>

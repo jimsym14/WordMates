@@ -6,6 +6,7 @@ import {
   ArrowRight,
   Ban,
   BookOpen,
+  BookOpenText,
   Clock,
   Dices,
   Drama,
@@ -75,6 +76,7 @@ export const CATALOG_ICONS: Record<CatalogGameId, LucideIcon> = {
   atlas: Globe2,
   etymology: BookOpen,
   language: Languages,
+  phrasebook: BookOpenText,
   wordsearch: Search,
 };
 
@@ -113,12 +115,13 @@ const ARCADE_ORDER: Partial<Record<CatalogGameId, number>> = {
 /** Display order for Knowledge & Quizzes. */
 const WORLD_ORDER: Partial<Record<CatalogGameId, number>> = {
   crossword: 0,
-  language: 1,
-  etymology: 2,
-  quiz: 3,
-  flags: 4,
-  outline: 5,
-  atlas: 6,
+  phrasebook: 1,
+  language: 2,
+  etymology: 3,
+  quiz: 4,
+  flags: 5,
+  outline: 6,
+  atlas: 7,
 };
 
 const EDITION_CYCLE: readonly CategoryTabId[] = ['arcade', 'party', 'world', 'all'] as const;

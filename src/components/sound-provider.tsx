@@ -303,18 +303,22 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
     (cue: Cue) => {
       switch (cue.kind) {
         case 'invalid':
+        case 'lessonWrong':
           triggerHaptic('warning');
           break;
         case 'roundWin':
         case 'combo':
         case 'coin':
         case 'unlock':
+        case 'pairMatch':
+        case 'lessonCorrect':
           triggerHaptic('success');
           break;
         case 'gameWin':
         case 'gameLoss':
         case 'opening':
         case 'levelUp':
+        case 'lessonFanfare':
           triggerHaptic('heavy');
           break;
         case 'roundLoss':
@@ -322,6 +326,10 @@ export function SoundProvider({ children }: { children: React.ReactNode }) {
           break;
         case 'reveal':
           if (cue.marks.includes('correct')) triggerHaptic('light');
+          break;
+        case 'tilePick':
+        case 'tileReturn':
+          triggerHaptic('light');
           break;
         default:
           break;

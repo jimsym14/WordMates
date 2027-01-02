@@ -2196,6 +2196,63 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
       },
     ],
   },
+  phrasebook: {
+    id: 'phrasebook',
+    title: 'Phrasebook',
+    accent: 'kelly',
+    players: '1–2 players',
+    pace: '6–10 drills',
+    summary: '150 curated Greek & Spanish exercises across Fill-in, Word Meaning, Sentence Building, Synonym Pairs, and Typing.',
+    slides: [
+      {
+        title: '5 Tactile Ways to Learn',
+        body: 'Snap tiles into sentence blanks, build translations word-by-word, match 4×2 synonym boards, decode idioms, and type with forgiving accent & Greeklish grading.',
+        tip: 'Every card includes native neural audio + 0.8× slow playback!',
+        renderVisual: () => (
+          <div className="flex flex-col items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <PillTag className="bg-cobalt text-on-cobalt">Ελληνικά</PillTag>
+              <PillTag className="bg-sun text-on-sun">Español</PillTag>
+              <PillTag className="bg-kelly text-on-kelly">150 Drills</PillTag>
+            </div>
+            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-3 py-2 font-display text-sm font-black shadow-print-sm">
+              <span>Μου</span>
+              <span className="rounded-lg border-2 border-ink bg-kelly px-2 py-0.5 text-on-kelly">λείπεις</span>
+              <span>πολύ</span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        title: '3 Clear Difficulty Crests',
+        body: 'Climb from First Steps (A1 ★☆☆) to Everyday (A2–B1 ★★☆) and Wordsmith (B2–C1 ★★★) with curated linguistic micro-notes on every answer.',
+        tip: 'Missed cards can be replayed in one tap right after any lesson.',
+        renderVisual: () => (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <PillTag className="bg-kelly text-on-kelly">★ A1 First Steps</PillTag>
+            <PillTag className="bg-cobalt text-on-cobalt">★★ A2–B1 Everyday</PillTag>
+            <PillTag className="bg-pink text-on-pink">★★★ B2–C1 Wordsmith</PillTag>
+          </div>
+        ),
+      },
+      {
+        title: 'Build Your Personal Wordbook',
+        body: 'Every Daily 6 and Practice lesson automatically stamps new vocabulary into your Wordbook with 3-star mastery tracking and instant audio replay.',
+        tip: 'Play Daily, Practice, Solo, Vs Bot, or 1v1 Friend Duel!',
+        renderVisual: () => (
+          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm">
+            <span className="font-display text-sm font-black text-ink">μεράκι</span>
+            <span className="text-xs font-bold text-ink-soft">soul &amp; passion</span>
+            <span className="flex gap-0.5 text-sun">
+              <Star className="h-3.5 w-3.5 fill-current stroke-ink" />
+              <Star className="h-3.5 w-3.5 fill-current stroke-ink" />
+              <Star className="h-3.5 w-3.5 fill-current stroke-ink" />
+            </span>
+          </div>
+        ),
+      },
+    ],
+  },
   wordsearch: {
     id: 'wordsearch',
     title: 'Word Search',
@@ -2275,6 +2332,7 @@ export function inferHelpIdFromTitle(title: string): HowToId | null {
   if (t.includes('atlas')) return 'atlas';
   if (t.includes('rootline') || t.includes('etymology')) return 'etymology';
   if (t.includes('foreign') || t.includes('language')) return 'language';
+  if (t.includes('phrasebook') || t.includes('greek') || t.includes('spanish')) return 'phrasebook';
   if (t.includes('word search') || t.includes('sopa')) return 'wordsearch';
   if (t.includes('pop press') || t.includes('quiz')) return 'quiz';
   if (t.includes('hot type') || t.includes('bomb')) return 'bomb';

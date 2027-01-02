@@ -37,6 +37,7 @@ const OutlinePlayRoom = dynamic(() => import('@/components/play/outline-play-roo
 const AtlasPlayRoom = dynamic(() => import('@/components/play/atlas-play-room').then((m) => m.AtlasPlayRoom), { loading: () => <PlayRoomFallback /> });
 const EtymologyPlayRoom = dynamic(() => import('@/components/play/etymology-play-room').then((m) => m.EtymologyPlayRoom), { loading: () => <PlayRoomFallback /> });
 const LanguagePlayRoom = dynamic(() => import('@/components/play/language-play-room').then((m) => m.LanguagePlayRoom), { loading: () => <PlayRoomFallback /> });
+const PhrasebookPlayRoom = dynamic(() => import('@/components/play/phrasebook-play-room').then((m) => m.PhrasebookPlayRoom), { loading: () => <PlayRoomFallback /> });
 const WordSearchPlayRoom = dynamic(() => import('@/components/play/word-search-play-room').then((m) => m.WordSearchPlayRoom), { loading: () => <PlayRoomFallback /> });
 const QuizPlayRoom = dynamic(() => import('@/components/play/quiz-play-room').then((m) => m.QuizPlayRoom), { loading: () => <PlayRoomFallback /> });
 const BombRoom = dynamic(() => import('@/components/play/bomb-room').then((m) => m.BombRoom), { loading: () => <PlayRoomFallback /> });
@@ -72,6 +73,7 @@ import {
   IMPOSTER_RULES,
   LANGUAGE_RULES,
   OUTLINE_RULES,
+  PHRASEBOOK_RULES,
   QUIZ_RULES,
   SPYMASTER_RULES,
   TABOO_RULES,
@@ -509,6 +511,39 @@ function PlaySession({ id }: { id: string }) {
     );
   }
 
+  // Phrasebook (Greek & Spanish learning) solo/bot/1v1 room.
+  if (view?.game === 'phrasebook' && view.phrasebook && userId) {
+    const pbRunning = view.players.includes(userId) && view.status !== 'done' && (Boolean(view.startedAt[userId]) || view.style !== 'pvp') && !view.finishedAt[userId];
+    return (
+      <>
+        <PhrasebookPlayRoom
+          view={{ ...view, phrasebook: view.phrasebook }}
+          me={userId}
+          act={act}
+          setView={setView}
+          refresh={refresh}
+          bump={bump}
+          here={here}
+          focused={focused}
+          connected={connected}
+          players={bannerPlayers(view, userId, here, focused)}
+          onLeave={pbRunning && view.style === 'pvp' ? requestMatchLeave : leave}
+        />
+        <LeaveMatchDialog
+          open={matchLeaveOpen}
+          onOpenChange={setMatchLeaveOpen}
+          mode="step-away-or-forfeit"
+          title="Leave Phrasebook?"
+          description="Step away briefly to keep your seat, or finish the lesson now."
+          busy={leaving}
+          onStepAway={stepAway}
+          onForfeit={forfeitAndLeave}
+        />
+        {playChatDock}
+      </>
+    );
+  }
+
   // Pop Press (modern pop quiz: Solo/Bot/1v1 Duel or 2–8 player Party Room).
   if (view?.game === 'quiz' && (view.quiz || view.quizParty) && userId) {
     const quizRunning =
@@ -778,6 +813,10 @@ function bannerPlayers(view: PlayView, me: string, here: Record<string, boolean>
       const done = view.language.answerCounts?.[p] ?? (view.language.answers?.[p]?.length ?? 0);
       return `${done}/${view.language.count}`;
     }
+    if (view.game === 'phrasebook' && view.phrasebook) {
+      const done = view.phrasebook.answerCounts?.[p] ?? (view.phrasebook.answers?.[p]?.length ?? 0);
+      return `${done}/${view.phrasebook.count}`;
+    }
     if (view.game === 'wordsearch' && view.wordsearch) {
       const done = view.wordsearch.foundCounts?.[p] ?? (view.wordsearch.found?.[p]?.length ?? 0);
       return `${done}`;
@@ -830,6 +869,7 @@ function rulesFor(view: PlayView) {
   if (view.game === 'atlas') return ATLAS_RULES;
   if (view.game === 'etymology') return ETYMOLOGY_RULES;
   if (view.game === 'language') return LANGUAGE_RULES;
+  if (view.game === 'phrasebook') return PHRASEBOOK_RULES;
   if (view.game === 'wordsearch') return WORD_SEARCH_RULES;
   if (view.game === 'quiz') return QUIZ_RULES;
   if (view.game === 'bomb') return BOMB_RULES;
