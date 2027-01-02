@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
  * Keys: 'classic', 'speed', the word games ('rack', 'trail', 'splice', 'asks'),
  * and 'anything' (Twenty-One played as a chat).
  */
-export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything' | 'crossword' | 'imposter' | 'taboo' | 'flags' | 'outline' | 'quiz' | 'bomb' | 'connections' | 'wavelength' | 'spymaster' | 'atlas' | 'etymology' | 'language' | 'phrasebook' | 'wordsearch';
+export type ModeKey = 'classic' | 'speed' | 'rack' | 'trail' | 'splice' | 'asks' | 'anything' | 'crossword' | 'imposter' | 'taboo' | 'flags' | 'outline' | 'quiz' | 'bomb' | 'connections' | 'wavelength' | 'spymaster' | 'atlas' | 'etymology' | 'language' | 'phrasebook' | 'greek' | 'spanish' | 'wordsearch';
 
 export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: string; tint: string; dot: string }> = {
   classic: { name: 'Classic', Icon: Grid3x3, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
@@ -37,9 +37,11 @@ export const MODE_META: Record<ModeKey, { name: string; Icon: LucideIcon; band: 
   etymology: { name: 'Rootline', Icon: BookOpen, band: 'bg-sun text-on-sun', tint: 'bg-sun/15', dot: 'hsl(var(--sun))' },
   language: { name: 'Foreign Press', Icon: Languages, band: 'bg-pink text-on-pink', tint: 'bg-pink/10', dot: 'hsl(var(--pink))' },
   phrasebook: { name: 'Phrasebook', Icon: BookOpenText, band: 'bg-kelly text-on-kelly', tint: 'bg-kelly/10', dot: 'hsl(var(--kelly))' },
+  greek: { name: 'Greek', Icon: BookOpenText, band: 'bg-cobalt text-on-cobalt', tint: 'bg-cobalt/10', dot: 'hsl(var(--cobalt))' },
+  spanish: { name: 'Spanish', Icon: BookOpenText, band: 'bg-tomato text-on-tomato', tint: 'bg-tomato/10', dot: 'hsl(var(--tomato))' },
   wordsearch: { name: 'Word Search', Icon: Search, band: 'bg-pink text-on-pink', tint: 'bg-pink/10', dot: 'hsl(var(--pink))' },
 };
-export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything', 'crossword', 'imposter', 'taboo', 'flags', 'outline', 'quiz', 'bomb', 'connections', 'wavelength', 'spymaster', 'atlas', 'etymology', 'language', 'phrasebook', 'wordsearch'];
+export const MODE_ORDER: ModeKey[] = ['classic', 'speed', 'rack', 'trail', 'splice', 'asks', 'anything', 'crossword', 'imposter', 'taboo', 'flags', 'outline', 'quiz', 'bomb', 'connections', 'wavelength', 'spymaster', 'atlas', 'etymology', 'language', 'phrasebook', 'greek', 'spanish', 'wordsearch'];
 export const modeMeta = (k: string) => MODE_META[(k in MODE_META ? k : 'classic') as ModeKey];
 
 /** A thumbnail of each game's board, drawn small. Decorative. */
@@ -248,6 +250,28 @@ export function ModeArt({ mode, className }: { mode: ModeKey; className?: string
         <span className="rounded border-[1.5px] border-ink bg-paper px-1.5 py-0.5 font-display text-xs font-black text-ink">Δ</span>
         <span className="rounded border-[1.5px] border-ink bg-pink px-1.5 py-0.5 font-display text-xs font-black text-on-pink">ñ</span>
         <span className="rounded border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display text-xs font-black text-on-sun">字</span>
+      </span>
+    );
+  if (mode === 'greek')
+    return (
+      <span className={cn(wrap, 'flex items-center gap-1')} aria-hidden>
+        <span className="grid h-6 w-9 grid-rows-3 overflow-hidden rounded-[4px] border-[1.5px] border-ink shadow-[1.5px_1.5px_0_hsl(var(--ink))]">
+          <span className="bg-cobalt" />
+          <span className="bg-paper" />
+          <span className="bg-cobalt" />
+        </span>
+        <span className="rounded border-[1.5px] border-ink bg-cobalt px-1.5 py-0.5 font-display text-[0.68rem] font-black text-on-cobalt">Ω</span>
+      </span>
+    );
+  if (mode === 'spanish')
+    return (
+      <span className={cn(wrap, 'flex items-center gap-1')} aria-hidden>
+        <span className="grid h-6 w-9 grid-rows-[1fr_2fr_1fr] overflow-hidden rounded-[4px] border-[1.5px] border-ink shadow-[1.5px_1.5px_0_hsl(var(--ink))]">
+          <span className="bg-tomato" />
+          <span className="bg-sun" />
+          <span className="bg-tomato" />
+        </span>
+        <span className="rounded border-[1.5px] border-ink bg-sun px-1.5 py-0.5 font-display text-[0.68rem] font-black text-on-sun">ñ</span>
       </span>
     );
   if (mode === 'phrasebook')

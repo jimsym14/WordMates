@@ -22,7 +22,8 @@ export type CatalogGameId =
   | 'etymology'
   | 'language'
   | 'wordsearch'
-  | 'phrasebook';
+  | 'greek'
+  | 'spanish';
 
 export type CatalogCategory = 'party' | 'arcade' | 'world' | 'wordle';
 export type CatalogFilterMode = 'solo' | '1v1' | 'party' | 'timed';
@@ -62,7 +63,7 @@ export const CATALOG_CATEGORIES: readonly CatalogCategoryMeta[] = [
     label: 'Knowledge & Quizzes',
     shortLabel: 'Knowledge',
     subtitle: 'Crossword, origins & maps',
-    preview: 'Crossword · Phrasebook · Foreign Press · Rootline · Pop Press · Flags',
+    preview: 'Crossword · Greek · Spanish · Foreign Press · Rootline · Flags',
     accent: 'sun',
     blurb: 'Crosswords, language & etymology puzzles, pop-culture trivia, flags, and borderless globe hunts.',
   },
@@ -90,8 +91,43 @@ export interface CatalogGameEntry {
   players: string;
   pace: string;
   tags: string[];
+  /** Permanent semantic sticker (e.g. Timed, Party, Duel). "New" is computed automatically from `addedAt`. */
   badge?: string;
+  /** ISO calendar date (YYYY-MM-DD) when the game was added; powers the automatic 30-day "New" badge. */
+  addedAt?: string;
   filterModes: CatalogFilterMode[];
+}
+
+export const NEW_GAME_WINDOW_DAYS = 30;
+const DAY_MS = 86_400_000;
+
+/** Floors a Date or timestamp to UTC midnight so SSR and client calendar-day math always match. */
+export function utcDayStartMs(now: Date | number = Date.now()): number {
+  const d = typeof now === 'number' ? new Date(now) : now;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+}
+
+/** True when a game was added within the last 30 UTC calendar days. */
+export function isGameNew(
+  entry: Pick<CatalogGameEntry, 'addedAt'>,
+  now: Date | number = Date.now()
+): boolean {
+  if (!entry.addedAt) return false;
+  const addedMs = Date.parse(`${entry.addedAt}T00:00:00Z`);
+  if (!Number.isFinite(addedMs)) return false;
+  const ageMs = utcDayStartMs(now) - addedMs;
+  return ageMs >= 0 && ageMs < NEW_GAME_WINDOW_DAYS * DAY_MS;
+}
+
+/** Computes the sticker label for a catalog card, auto-expiring "New" after 30 days. */
+export function catalogGameBadge(
+  entry: Pick<CatalogGameEntry, 'badge' | 'addedAt'>,
+  now: Date | number = Date.now()
+): string | undefined {
+  if (entry.badge && entry.badge.trim().toLowerCase() !== 'new') {
+    return entry.badge;
+  }
+  return isGameNew(entry, now) ? 'New' : undefined;
 }
 
 export const GAME_CATALOG: CatalogGameEntry[] = [
@@ -106,6 +142,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1 player',
     pace: 'Chill',
     tags: ['wordle', 'classic', 'daily', 'solo', 'letters'],
+    addedAt: '2025-11-17',
     filterModes: ['solo'],
   },
   {
@@ -119,6 +156,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '2 players',
     pace: 'Turn-based',
     tags: ['wordle', 'pvp', 'versus', 'co-op', 'ranked', 'elo', 'friends'],
+    addedAt: '2025-11-17',
     filterModes: ['1v1'],
   },
   {
@@ -133,6 +171,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     pace: '3–6 min',
     tags: ['blitz', 'clock', 'timer', 'race', 'fast', 'streak', 'wordle'],
     badge: 'Timed',
+    addedAt: '2025-11-17',
     filterModes: ['solo', '1v1', 'timed'],
   },
   {
@@ -146,7 +185,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '2–10 / Pass & Play',
     pace: '60s turns',
     tags: ['taboo', 'redacted', 'party', 'pass and play', 'teams', 'buzzer', 'clues', 'friends'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['1v1', 'party', 'timed'],
   },
   {
@@ -160,7 +199,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '2–10 / Pass & Play',
     pace: '4–10 rds',
     tags: ['wavelength', 'spectrum', 'dial', 'party', 'pass and play', 'teams', 'co-op', 'clues', 'friends'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['party'],
   },
   {
@@ -174,7 +213,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '2–10 / Pass & Play',
     pace: 'Teams / Co-op',
     tags: ['spymaster', 'codenames', 'press desk', 'party', 'teams', 'co-op', 'clues', 'deduction', 'pass and play'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['party'],
   },
   {
@@ -188,7 +227,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–8 players',
     pace: '8–13s fuse',
     tags: ['word bomb', 'bomb', 'hot potato', 'syllable', 'fast', 'typing', 'elimination', 'party', 'survival'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['solo', '1v1', 'party', 'timed'],
   },
   {
@@ -202,7 +241,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '4 mistakes',
     tags: ['connections', 'categories', 'daily', 'groups', 'red herring', 'wordplay', 'puzzle', 'duel', 'archive'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -216,7 +255,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–8 players',
     pace: '12–20s / Q',
     tags: ['quiz', 'trivia', 'pop culture', 'music', 'gaming', 'movies', 'tech', 'science', 'party', 'duel', '50/50'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['solo', '1v1', 'party', 'timed'],
   },
   {
@@ -230,7 +269,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: 'Fast',
     tags: ['flags', 'geography', 'world', 'countries', 'quiz', 'trivia', 'endless', 'duel', 'tricky twins'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['solo', '1v1', 'timed'],
   },
   {
@@ -244,7 +283,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '6 tries',
     tags: ['outline', 'map', 'worldle', 'geography', 'countries', 'compass', 'daily', 'endless', 'duel'],
-    badge: 'New',
+    addedAt: '2026-12-27',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -258,7 +297,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '5–10 rds',
     tags: ['atlas', 'globe', 'geography', 'world', 'countries', 'capitals', 'pin', 'daily', 'duel', 'map'],
-    badge: 'New',
+    addedAt: '2026-12-30',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -272,7 +311,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '5–10 rds',
     tags: ['etymology', 'rootline', 'roots', 'greek', 'latin', 'origin', 'words', 'quiz', 'daily', 'duel'],
-    badge: 'New',
+    addedAt: '2026-12-30',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -286,21 +325,35 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: 'Fast',
     tags: ['language', 'foreign press', 'radio', 'audio', 'deep cuts', 'india', 'scripts', 'translation', 'words', 'sentences', 'quiz', 'daily', 'endless', 'duel'],
-    badge: 'New',
+    addedAt: '2026-12-30',
     filterModes: ['solo', '1v1'],
   },
   {
-    id: 'phrasebook',
-    title: 'Phrasebook',
-    hook: 'Learn Greek & Spanish by Play',
-    tagline: '150 curated Greek & Spanish drills across fill-in blanks, word meanings, sentence building, synonym pairs, and forgiving typing with native audio.',
+    id: 'greek',
+    title: 'Greek',
+    hook: 'Ελληνικά · Word & Phrase Studio',
+    tagline: '75 curated Modern Greek drills — fill-in blanks, word meanings, sentence builders, synonym pairs, and forgiving Greek/Greeklish typing with native audio.',
     category: 'world',
-    accent: 'kelly',
-    artKey: 'phrasebook',
+    accent: 'cobalt',
+    artKey: 'greek',
     players: '1–2 players',
     pace: '6–10 drills',
-    tags: ['phrasebook', 'greek', 'spanish', 'learn', 'duolingo', 'language', 'vocabulary', 'synonyms', 'translation', 'audio', 'daily', 'duel'],
-    badge: 'New',
+    tags: ['greek', 'hellenic', 'ελληνικά', 'phrasebook', 'learn', 'duolingo', 'language', 'vocabulary', 'synonyms', 'translation', 'audio', 'daily', 'duel'],
+    addedAt: '2027-01-02',
+    filterModes: ['solo', '1v1'],
+  },
+  {
+    id: 'spanish',
+    title: 'Spanish',
+    hook: 'Español · Word & Phrase Studio',
+    tagline: '75 curated Spanish drills — fill-in blanks, false friends, sentence builders, synonym pairs, and forgiving accent-friendly typing with native audio.',
+    category: 'world',
+    accent: 'tomato',
+    artKey: 'spanish',
+    players: '1–2 players',
+    pace: '6–10 drills',
+    tags: ['spanish', 'español', 'phrasebook', 'learn', 'duolingo', 'language', 'vocabulary', 'synonyms', 'translation', 'audio', 'daily', 'duel'],
+    addedAt: '2027-01-02',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -314,7 +367,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: 'Chill / Race',
     tags: ['word search', 'sopa de letras', 'magazine', 'find', 'grid', 'classic', 'daily', 'endless', 'co-op', '1v1'],
-    badge: 'New',
+    addedAt: '2026-12-30',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -329,6 +382,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     pace: 'Rounds',
     tags: ['social', 'deduction', 'bluff', 'party', 'vote', 'group', 'friends'],
     badge: 'Party',
+    addedAt: '2026-12-04',
     filterModes: ['party'],
   },
   {
@@ -342,7 +396,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: 'Untimed',
     tags: ['clues', 'dictionary', 'codeword', 'cipher', 'grid', 'bot', 'co-op', 'pvp'],
-    badge: 'New',
+    addedAt: '2026-12-04',
     filterModes: ['solo', '1v1'],
   },
   {
@@ -356,6 +410,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '60s',
     tags: ['anagram', 'scramble', 'letters', 'fast', 'timed', 'bot', 'co-op'],
+    addedAt: '2025-11-17',
     filterModes: ['solo', '1v1', 'timed'],
   },
   {
@@ -369,6 +424,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '80s',
     tags: ['boggle', 'drag', 'path', 'swipe', 'grid', 'timed', 'bot', 'co-op'],
+    addedAt: '2025-11-17',
     filterModes: ['solo', '1v1', 'timed'],
   },
   {
@@ -382,6 +438,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     players: '1–2 players',
     pace: '90s',
     tags: ['blocks', 'surgery', 'tiles', 'puzzle', 'timed', 'bot', 'co-op'],
+    addedAt: '2025-11-17',
     filterModes: ['solo', '1v1', 'timed'],
   },
   {
@@ -396,6 +453,7 @@ export const GAME_CATALOG: CatalogGameEntry[] = [
     pace: 'Untimed',
     tags: ['21 questions', 'anything', 'deduction', 'dice', 'chat', 'social', 'party'],
     badge: 'Duel',
+    addedAt: '2025-11-17',
     filterModes: ['solo', '1v1'],
   },
 ];
@@ -427,7 +485,8 @@ export const ARCADE_AND_PARTY_IDS: CatalogGameId[] = [
   'atlas',
   'etymology',
   'language',
-  'phrasebook',
+  'greek',
+  'spanish',
 ];
 
 export const RECENT_GAMES_KEY = 'wm:recent-games';

@@ -648,6 +648,30 @@ export function DemoPhrasebook() {
   );
 }
 
+export function DemoGreek() {
+  const f = useLoop(3, 850);
+  return (
+    <span className="flex items-center gap-1.5 font-display text-[0.68rem] font-black">
+      <span className="rounded border-[1.5px] border-ink bg-cobalt px-1.5 py-0.5 text-on-cobalt">γεια</span>
+      <span className={cn('rounded border-[1.5px] border-ink px-1.5 py-0.5 transition-transform', f === 2 ? 'scale-110 bg-paper text-cobalt-text' : 'bg-paper text-ink')}>
+        {f === 2 ? 'hi ✓' : '···'}
+      </span>
+    </span>
+  );
+}
+
+export function DemoSpanish() {
+  const f = useLoop(3, 850);
+  return (
+    <span className="flex items-center gap-1.5 font-display text-[0.68rem] font-black">
+      <span className="rounded border-[1.5px] border-ink bg-tomato px-1.5 py-0.5 text-on-tomato">¡hola!</span>
+      <span className={cn('rounded border-[1.5px] border-ink px-1.5 py-0.5 transition-transform', f === 2 ? 'scale-110 bg-sun text-on-sun' : 'bg-paper text-ink')}>
+        {f === 2 ? 'hi ✓' : '···'}
+      </span>
+    </span>
+  );
+}
+
 /* ── Pickers ───────────────────────────────────────────────────────────── */
 
 /** Word length as rows of blank tiles: you can see how long the word is. */

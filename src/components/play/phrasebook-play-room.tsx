@@ -34,9 +34,47 @@ import { LobbyInviteBar } from './lobby-invite-bar';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import { PhrasebookArena } from './phrasebook-arena';
+import { GreekFlagStamp, SpanishFlagStamp } from './phrasebook-art';
 import { ResultActions } from './result-actions';
 import { ResultStamp } from './result-stamp';
 import type { PlayView } from './use-play';
+
+function skinForLang(lang: string) {
+  if (lang === 'el') {
+    return {
+      title: 'Greek',
+      native: 'Ελληνικά',
+      accent: 'cobalt' as const,
+      bgCls: 'bg-cobalt text-on-cobalt',
+      textCls: 'text-cobalt-text',
+      modeKey: 'greek' as const,
+      helpId: 'greek' as const,
+      Flag: GreekFlagStamp,
+    };
+  }
+  if (lang === 'es') {
+    return {
+      title: 'Spanish',
+      native: 'Español',
+      accent: 'tomato' as const,
+      bgCls: 'bg-tomato text-on-tomato',
+      textCls: 'text-tomato-text',
+      modeKey: 'spanish' as const,
+      helpId: 'spanish' as const,
+      Flag: SpanishFlagStamp,
+    };
+  }
+  return {
+    title: 'Phrasebook',
+    native: 'EL + ES',
+    accent: 'kelly' as const,
+    bgCls: 'bg-kelly text-on-kelly',
+    textCls: 'text-kelly-text',
+    modeKey: 'phrasebook' as const,
+    helpId: 'phrasebook' as const,
+    Flag: null,
+  };
+}
 
 export type PhrasebookPlayView = PlayView & {
   phrasebook: PhrasebookSetup & {
@@ -107,7 +145,8 @@ export function PhrasebookPlayRoom({
 
   const langLabel = PHRASEBOOK_LANGUAGES.find((l) => l.id === view.phrasebook.lang)?.label ?? view.phrasebook.lang;
   const tierLabel = PHRASEBOOK_TIERS.find((t) => t.id === view.phrasebook.tier)?.cefr ?? view.phrasebook.tier;
-  const detail = `${langLabel} · ${tierLabel} · ${view.phrasebook.count} cards`;
+  const skin = skinForLang(view.phrasebook.lang);
+  const detail = `${skin.native} · ${tierLabel} · ${view.phrasebook.count} cards`;
 
   let body: React.ReactNode = null;
   if (!isPlayer) {
@@ -128,7 +167,7 @@ export function PhrasebookPlayRoom({
     <div className="mx-auto flex min-h-[100dvh] w-full max-w-2xl flex-col px-4 pb-safe">
       <GameBanner
         className="px-0"
-        title="Phrasebook"
+        title={skin.title || langLabel}
         onBack={onLeave}
         mode={{
           icon: view.style === 'pvp' ? Swords : view.style === 'bot' ? Bot : User,
@@ -163,8 +202,9 @@ function JoinPhrasebookCard({
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const host = view.names[view.createdBy] ?? 'A friend';
-  const langLabel = PHRASEBOOK_LANGUAGES.find((l) => l.id === view.phrasebook.lang)?.label ?? view.phrasebook.lang;
+  const skin = skinForLang(view.phrasebook.lang);
   const tierLabel = PHRASEBOOK_TIERS.find((t) => t.id === view.phrasebook.tier)?.label ?? view.phrasebook.tier;
+  const FlagStamp = skin.Flag;
 
   const join = async () => {
     setBusy(true);
@@ -182,22 +222,28 @@ function JoinPhrasebookCard({
   return (
     <section className="mx-auto mt-8 w-full max-w-md">
       <div className="sheet p-6 text-center">
-        <div className="mx-auto grid h-14 w-14 -rotate-3 place-items-center rounded-xl border-2 border-ink bg-kelly text-on-kelly shadow-print-sm">
-          <BookOpenText className="h-7 w-7" />
-        </div>
-        <p className="kicker mt-3">Phrasebook Duel</p>
+        {FlagStamp ? (
+          <div className="mx-auto h-12 w-16 -rotate-3 overflow-hidden rounded-xl border-2 border-ink bg-paper p-1 shadow-print-sm">
+            <FlagStamp className="rounded-[4px]" />
+          </div>
+        ) : (
+          <div className="mx-auto grid h-14 w-14 -rotate-3 place-items-center rounded-xl border-2 border-ink bg-kelly text-on-kelly shadow-print-sm">
+            <BookOpenText className="h-7 w-7" />
+          </div>
+        )}
+        <p className="kicker mt-3">{skin.title} Duel</p>
         <h1 className="mt-1 font-display text-3xl font-extrabold leading-tight">
           <PlayerName uid={view.createdBy} name={host} /> challenged you
         </h1>
         <p className="mt-2 text-sm text-ink-soft">
-          {langLabel} · {tierLabel} · {view.phrasebook.count} curated drills
+          {skin.native} · {tierLabel} · {view.phrasebook.count} curated drills
         </p>
         {err && <p className="mt-3 text-sm font-bold text-tomato">{err}</p>}
         <button
           type="button"
           disabled={busy}
           onClick={() => void join()}
-          className="btn-press mt-5 h-12 w-full bg-kelly text-on-kelly [--press:4px]"
+          className={cn('btn-press mt-5 h-12 w-full [--press:4px]', skin.bgCls)}
         >
           {busy ? 'Joining…' : 'Accept challenge'}
         </button>
@@ -238,31 +284,65 @@ function PhrasebookReady({
   const url = typeof window === 'undefined' ? `/play/${view.id}` : `${window.location.origin}/play/${view.id}`;
   const rivalStarted = Boolean(other && view.startedAt[other]);
   const isOpenSoloHost = view.status === 'open' && view.createdBy === me && view.style === 'pvp' && view.players.length === 1;
-  const langLabel = PHRASEBOOK_LANGUAGES.find((l) => l.id === view.phrasebook.lang)?.label ?? view.phrasebook.lang;
+  const skin = skinForLang(view.phrasebook.lang);
   const tierLabel = PHRASEBOOK_TIERS.find((t) => t.id === view.phrasebook.tier)?.label ?? view.phrasebook.tier;
 
   return (
     <section className="mx-auto mt-2.5 w-full max-w-md space-y-2.5 pb-6">
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
-        <div className="bg-kelly px-4 py-2.5 text-on-kelly">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <p className="text-[0.68rem] font-extrabold opacity-85">
-                {langLabel} · {tierLabel}
-              </p>
-              <h2 className="font-display text-xl font-black leading-none">{view.phrasebook.count} lessons</h2>
+        {view.phrasebook.lang === 'es' ? (
+          <div>
+            <div aria-hidden className="h-2.5 bg-tomato" />
+            <div className="bg-sun px-4 py-2.5 text-on-sun">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <p className="text-[0.68rem] font-extrabold opacity-85">
+                    {skin.native} · {tierLabel}
+                  </p>
+                  <h2 className="font-display text-xl font-black leading-none">{view.phrasebook.count} lessons</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setInfo(true)}
+                  className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink"
+                >
+                  <Info className="h-3 w-3" /> Rules
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setInfo(true)}
-              className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink"
-            >
-              <Info className="h-3 w-3" /> Rules
-            </button>
+            <div aria-hidden className="h-2.5 bg-tomato" />
           </div>
-        </div>
+        ) : (
+          <div
+            className={cn('px-4 py-2.5', skin.bgCls)}
+            style={
+              view.phrasebook.lang === 'el'
+                ? {
+                    backgroundImage:
+                      'repeating-linear-gradient(180deg, transparent 0px, transparent 10px, hsl(var(--paper) / 0.16) 10px, hsl(var(--paper) / 0.16) 20px)',
+                  }
+                : undefined
+            }
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[0.68rem] font-extrabold opacity-85">
+                  {skin.native} · {tierLabel}
+                </p>
+                <h2 className="font-display text-xl font-black leading-none">{view.phrasebook.count} lessons</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInfo(true)}
+                className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink"
+              >
+                <Info className="h-3 w-3" /> Rules
+              </button>
+            </div>
+          </div>
+        )}
         <div className="px-3.5 py-2 text-center text-xs font-semibold text-ink-soft">
-          Same curated Greek &amp; Spanish cards for both players — native audio, hints, and forgiving grading.
+          Same curated {skin.title} cards for both players — native audio, hints, and forgiving grading.
         </div>
       </div>
 
@@ -274,10 +354,10 @@ function PhrasebookReady({
           canToggleVisibility={view.createdBy === me}
           onToggleVisibility={(nextPublic) => act('visibility', { isPublic: nextPublic })}
           initialInvitedUids={view.invitedUids ?? []}
-          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: 'Phrasebook', url }}
+          inviteTarget={{ kind: 'play', playId: view.id, gameTitle: skin.title, url }}
         />
       )}
-      {other && <PairRecord other={other} otherName={view.names[other]} mode="phrasebook" kind="pvp" />}
+      {other && <PairRecord other={other} otherName={view.names[other]} mode={skin.modeKey} kind="pvp" />}
       {rivalStarted && other && <LiveSpectateLockedNote rivalName={view.names[other] ?? 'Your rival'} />}
 
       {isOpenSoloHost && (
@@ -296,9 +376,9 @@ function PhrasebookReady({
             playSound('ready');
             setCount(3);
           }}
-          className="btn-press h-12 w-full bg-kelly text-base text-on-kelly [--press:4px]"
+          className={cn('btn-press h-12 w-full text-base [--press:4px]', skin.bgCls)}
         >
-          Start Phrasebook
+          Start {skin.title}
         </button>
         <button
           type="button"
@@ -311,10 +391,10 @@ function PhrasebookReady({
 
       {info && (
         <div className="fixed inset-0 z-50">
-          <ModeInfoPanel open onClose={() => setInfo(false)} accent="kelly" title="Phrasebook" steps={howToSteps('phrasebook')} />
+          <ModeInfoPanel open onClose={() => setInfo(false)} accent={skin.accent} title={skin.title} helpId={skin.helpId} steps={howToSteps(skin.helpId)} />
         </div>
       )}
-      <CountdownOverlay count={count} accent="kelly" />
+      <CountdownOverlay count={count} accent={skin.accent} />
     </section>
   );
 }
@@ -546,6 +626,7 @@ function PhrasebookResults({
   const fx = useFx();
   const { claim } = useRewards();
   const r = view.result;
+  const skin = skinForLang(view.phrasebook.lang);
   const other = view.players.find((p) => p !== me) ?? null;
   const left = spectator ? view.players[0] : me;
   const right = view.style === 'bot' ? 'bot' : spectator ? (view.players[1] ?? null) : other;
@@ -591,7 +672,7 @@ function PhrasebookResults({
     <section className="mx-auto mt-4 w-full max-w-lg space-y-5 pt-2 pb-10">
       <div className="pt-2 text-center">
         {outcome && <ResultStamp outcome={outcome} />}
-        {view.style === 'solo' && <p className="kicker">Phrasebook complete</p>}
+        {view.style === 'solo' && <p className="kicker">{skin.title} complete</p>}
       </div>
 
       <div className={cn('grid items-end gap-3 text-center', right ? 'grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]' : 'grid-cols-1')}>
@@ -617,7 +698,7 @@ function PhrasebookResults({
           id={view.id}
           rematchId={view.rematchId}
           label={view.style === 'pvp' ? 'Rematch' : 'Play again'}
-          tone="bg-kelly text-on-kelly"
+          tone={skin.bgCls}
         />
       )}
 

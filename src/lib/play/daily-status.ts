@@ -9,7 +9,9 @@ export type DailyGameKey =
   | 'outline'
   | 'connections'
   | 'wordsearch'
-  | 'phrasebook';
+  | 'phrasebook'
+  | 'greek'
+  | 'spanish';
 
 const DAILY_EVENT = 'wm:daily-status-change';
 
@@ -37,6 +39,8 @@ export function isStandaloneDailyDone(game: DailyGameKey, date = todayIso()): bo
       outline: 'wm:borderline-daily-v1',
       wordsearch: 'wm:wordsearch-daily-v1',
       phrasebook: 'wm:phrasebook-daily-v1',
+      greek: 'wm:greek-daily-v1',
+      spanish: 'wm:spanish-daily-v1',
     };
     const raw = window.localStorage.getItem(keyMap[game]);
     if (!raw) return false;

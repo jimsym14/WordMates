@@ -12,13 +12,14 @@ const modes = {
 };
 
 export function MatchModePicker<T extends keyof typeof modes>({
-  value, options, onChange, hint, disabled,
+  value, options, onChange, hint, disabled, activeClassName,
 }: {
   value: T;
   options: readonly T[];
   onChange: (mode: T) => void;
   hint?: string;
   disabled?: boolean;
+  activeClassName?: string;
 }) {
   const { playSound } = useSound();
   return (
@@ -38,7 +39,9 @@ export function MatchModePicker<T extends keyof typeof modes>({
               }}
               className={cn(
                 'flex h-11 items-center justify-center gap-1 rounded-xl text-xs font-black transition-colors',
-                value === id ? 'bg-ink text-paper shadow-print-sm' : 'text-ink-soft hover:bg-card hover:text-ink'
+                value === id
+                  ? (activeClassName ?? 'bg-ink text-paper shadow-print-sm')
+                  : 'text-ink-soft hover:bg-card hover:text-ink'
               )}
             >
               <Icon className="h-4 w-4" aria-hidden /> {label}

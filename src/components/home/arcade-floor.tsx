@@ -46,7 +46,9 @@ import {
   CATALOG_CATEGORIES,
   GAME_CATALOG,
   RECENT_GAMES_EVENT,
+  catalogGameBadge,
   readRecentGames,
+  utcDayStartMs,
   type CatalogAccent,
   type CatalogCategory,
   type CatalogFilterMode,
@@ -76,7 +78,8 @@ export const CATALOG_ICONS: Record<CatalogGameId, LucideIcon> = {
   atlas: Globe2,
   etymology: BookOpen,
   language: Languages,
-  phrasebook: BookOpenText,
+  greek: BookOpenText,
+  spanish: BookOpenText,
   wordsearch: Search,
 };
 
@@ -115,13 +118,14 @@ const ARCADE_ORDER: Partial<Record<CatalogGameId, number>> = {
 /** Display order for Knowledge & Quizzes. */
 const WORLD_ORDER: Partial<Record<CatalogGameId, number>> = {
   crossword: 0,
-  phrasebook: 1,
-  language: 2,
-  etymology: 3,
-  quiz: 4,
-  flags: 5,
-  outline: 6,
-  atlas: 7,
+  greek: 1,
+  spanish: 2,
+  language: 3,
+  etymology: 4,
+  quiz: 5,
+  flags: 6,
+  outline: 7,
+  atlas: 8,
 };
 
 const EDITION_CYCLE: readonly CategoryTabId[] = ['arcade', 'party', 'world', 'all'] as const;
@@ -153,6 +157,17 @@ export function ArcadeFloor({
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [recent, setRecent] = useState<CatalogGameId[]>([]);
   const [helpId, setHelpId] = useState<HowToId | null>(null);
+  const [todayMs, setTodayMs] = useState(() => utcDayStartMs());
+
+  useEffect(() => {
+    const syncDay = () => setTodayMs(utcDayStartMs());
+    const timer = window.setInterval(syncDay, 3_600_000);
+    document.addEventListener('visibilitychange', syncDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncDay);
+    };
+  }, []);
 
   const tab = activeTab ?? internalTab;
 
@@ -253,6 +268,7 @@ export function ArcadeFloor({
   const renderGameCard = (g: CatalogGameEntry, idx: number) => {
     const Icon = CATALOG_ICONS[g.id];
     const tilt = idx % 2 ? 1.1 : -1.1;
+    const badge = catalogGameBadge(g, todayMs);
     return (
       <li key={g.id} className="relative">
         <button
@@ -282,7 +298,7 @@ export function ArcadeFloor({
                   <span className="font-display text-2xl font-black leading-none tracking-tight">
                     {g.title}
                   </span>
-                  {g.badge && <GameBadge label={g.badge} delay={idx * 140} />}
+                  {badge && <GameBadge label={badge} delay={idx * 140} />}
                 </div>
                 <span className="mt-1 block font-display text-sm font-extrabold text-ink">
                   {g.hook}

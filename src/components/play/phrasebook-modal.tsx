@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpenText, Play, Star } from 'lucide-react';
+import { Info, Play, Star } from 'lucide-react';
 
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { PrintScroll } from '@/components/print-scroll';
@@ -11,10 +11,8 @@ import { useSound } from '@/components/sound-provider';
 import { setCachedPlayView } from '@/lib/play/client-cache';
 import {
   PHRASEBOOK_FOCUS_OPTIONS,
-  PHRASEBOOK_LANGUAGES,
   PHRASEBOOK_TIERS,
   type PhrasebookFocusOption,
-  type PhrasebookLangOption,
   type PhrasebookTierOption,
 } from '@/lib/play/options';
 import { pickQuip, useQuipSeed } from '@/lib/play/quips';
@@ -26,30 +24,32 @@ import { DailyFeatureBanner } from './daily-feature-banner';
 import type { PickedFriend } from './friend-picker';
 import { howToSteps } from './how-to';
 import { MatchModePicker } from './match-mode-picker';
-import { ModeHeader, ModeInfoPanel } from './mode-kit';
+import { ModeInfoPanel } from './mode-kit';
+import { GreekFlagStamp, SpanishFlagStamp } from './phrasebook-art';
 import { BubbleCta } from './setup-wizard';
-
-const TIER_ACTIVE_CLS: Record<PhrasebookTierOption, string> = {
-  starter: 'bg-kelly text-on-kelly shadow-print-sm',
-  everyday: 'bg-cobalt text-on-cobalt shadow-print-sm',
-  fluent: 'bg-pink text-on-pink shadow-print-sm',
-};
 
 export function PhrasebookModal({
   open,
+  lang,
   invitee,
   onClose,
 }: {
   open: boolean;
+  lang: 'el' | 'es';
   invitee?: PickedFriend | null;
   onClose: () => void;
 }) {
   const router = useRouter();
   const { userId } = useFirebase();
   const { playSound } = useSound();
-  const seed = useQuipSeed(open);
+  const seed = useQuipSeed(`${open}-${lang}`);
 
-  const [lang, setLang] = useState<PhrasebookLangOption>('both');
+  const isGreek = lang === 'el';
+  const title = isGreek ? 'Greek' : 'Spanish';
+  const nativeLabel = isGreek ? 'Ελληνικά' : 'Español';
+  const routePath = isGreek ? '/greek' : '/spanish';
+  const helpId = isGreek ? 'greek' : 'spanish';
+
   const [tier, setTier] = useState<PhrasebookTierOption>('starter');
   const [focus, setFocus] = useState<PhrasebookFocusOption>('all');
   const [count, setCount] = useState<6 | 10>(6);
@@ -64,8 +64,8 @@ export function PhrasebookModal({
     setErr(null);
     setInfo(false);
     setBusy(false);
-    router.prefetch('/phrasebook');
-  }, [open, router]);
+    router.prefetch(routePath);
+  }, [open, router, routePath]);
 
   const launchPlay = async () => {
     if (busy || !userId) return;
@@ -83,7 +83,7 @@ export function PhrasebookModal({
       onClose();
       router.push(`/play/${res.id}`);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : 'Couldn’t start Phrasebook');
+      setErr(e instanceof Error ? e.message : `Couldn’t start ${title}`);
     } finally {
       setBusy(false);
     }
@@ -104,70 +104,135 @@ export function PhrasebookModal({
       <DialogContent
         topLayerOpen={info}
         onCloseTopLayer={() => setInfo(false)}
-        className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink"
+        className="flex max-h-[min(92dvh,48rem)] w-[calc(100vw-1.5rem)] max-w-md flex-col gap-0 overflow-hidden rounded-3xl border-2 border-ink p-0 [&>button:last-child]:z-20 [&>button:last-child]:rounded-full [&>button:last-child]:border-2 [&>button:last-child]:border-ink [&>button:last-child]:bg-paper [&>button:last-child]:text-ink"
       >
-        <ModeHeader
-          accent="kelly"
-          icon={<BookOpenText className="h-6 w-6" />}
-          title="Phrasebook"
-          blurb={pickQuip('phrasebook', seed)}
-          onInfo={() => {
-            playSound('pop_tap');
-            setInfo(true);
-          }}
-          titleSlot={(c, cls) => <DialogTitle className={cls}>{c}</DialogTitle>}
-          descSlot={(c, cls) => <DialogDescription className={cn(cls, 'text-current')}>{c}</DialogDescription>}
-        />
+        {/* Completely flag-stylized Risograph header */}
+        {isGreek ? (
+          <div
+            className="relative shrink-0 overflow-hidden border-b-2 border-ink bg-cobalt px-5 pb-4 pt-5 text-on-cobalt"
+            style={{
+              backgroundImage:
+                'repeating-linear-gradient(180deg, transparent 0px, transparent 11px, hsl(var(--paper) / 0.16) 11px, hsl(var(--paper) / 0.16) 22px)',
+            }}
+          >
+            {/* Subtle top-left canton accent corner */}
+            <span
+              aria-hidden
+              className="pointer-events-none absolute -right-10 -top-10 h-40 w-40 rounded-full halftone opacity-25"
+            />
+            <div className="relative flex items-center gap-3.5 pr-10">
+              <div className="h-[3.25rem] w-[4.25rem] shrink-0 -rotate-3 overflow-hidden rounded-xl border-2 border-ink bg-paper p-1 shadow-print-sm">
+                <GreekFlagStamp className="rounded-[4px] border border-ink/25" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <DialogTitle className="font-display text-[1.85rem] font-black leading-none text-on-cobalt">
+                    Greek
+                  </DialogTitle>
+                  <span className="rounded-full border-[1.5px] border-ink bg-paper px-2 py-0.5 font-display text-[0.62rem] font-black uppercase tracking-wide text-cobalt-text shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
+                    {nativeLabel}
+                  </span>
+                </div>
+                <DialogDescription className="mt-1 text-[0.9rem] font-semibold leading-snug text-on-cobalt/90">
+                  {pickQuip('greek', seed)}
+                </DialogDescription>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playSound('pop_tap');
+                    setInfo(true);
+                  }}
+                  className="mt-2.5 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm transition-transform active:translate-x-px active:translate-y-px active:shadow-none"
+                  aria-label="How Greek works"
+                >
+                  <Info className="h-3.5 w-3.5 text-cobalt-text" strokeWidth={2.75} /> How to play
+                </button>
+              </div>
+            </div>
+            {/* Authentic Aegean stripe footline */}
+            <div className="mt-3 flex h-1.5 w-full overflow-hidden rounded-full border border-ink/40">
+              <span className="flex-1 bg-paper" />
+              <span className="flex-1 bg-cobalt" />
+              <span className="flex-1 bg-paper" />
+              <span className="flex-1 bg-cobalt" />
+              <span className="flex-1 bg-paper" />
+            </div>
+          </div>
+        ) : (
+          <div className="relative shrink-0 overflow-hidden border-b-2 border-ink">
+            {/* Authentic Spanish Rojigualda 1:2:1 triband */}
+            <div aria-hidden className="h-3 w-full border-b-[1.5px] border-ink/30 bg-tomato" />
+            <div className="relative bg-sun px-5 py-3.5 text-on-sun">
+              <span
+                aria-hidden
+                className="halftone pointer-events-none absolute -right-10 -top-10 h-36 w-36 rounded-full opacity-25"
+              />
+              <div className="relative flex items-center gap-3.5 pr-10">
+                <div className="h-[3.25rem] w-[4.25rem] shrink-0 -rotate-3 overflow-hidden rounded-xl border-2 border-ink bg-paper p-1 shadow-print-sm">
+                  <SpanishFlagStamp className="rounded-[4px] border border-ink/25" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <DialogTitle className="font-display text-[1.85rem] font-black leading-none text-on-sun">
+                      Spanish
+                    </DialogTitle>
+                    <span className="rounded-full border-[1.5px] border-ink bg-tomato px-2 py-0.5 font-display text-[0.62rem] font-black uppercase tracking-wide text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]">
+                      {nativeLabel}
+                    </span>
+                  </div>
+                  <DialogDescription className="mt-1 text-[0.9rem] font-semibold leading-snug text-on-sun/90">
+                    {pickQuip('spanish', seed)}
+                  </DialogDescription>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playSound('pop_tap');
+                      setInfo(true);
+                    }}
+                    className="mt-2.5 inline-flex h-8 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink shadow-print-sm transition-transform active:translate-x-px active:translate-y-px active:shadow-none"
+                    aria-label="How Spanish works"
+                  >
+                    <Info className="h-3.5 w-3.5 text-tomato-text" strokeWidth={2.75} /> How to play
+                  </button>
+                </div>
+              </div>
+            </div>
+            <div aria-hidden className="h-3 w-full border-t-[1.5px] border-ink/30 bg-tomato" />
+          </div>
+        )}
 
-        <PrintScroll contentClassName="space-y-3.5 px-5 py-4">
-          <MatchModePicker value={style} options={['pvp', 'solo']} onChange={setStyle} disabled={busy} />
+        <PrintScroll
+          className={cn(isGreek ? 'bg-cobalt/[0.06]' : 'bg-sun/[0.08]')}
+          contentClassName="space-y-3.5 px-5 py-4"
+        >
+          <MatchModePicker
+            value={style}
+            options={['pvp', 'solo']}
+            onChange={setStyle}
+            disabled={busy}
+            activeClassName={
+              isGreek
+                ? 'bg-cobalt text-on-cobalt shadow-print-sm'
+                : 'bg-tomato text-on-tomato shadow-print-sm'
+            }
+          />
 
           <DailyFeatureBanner
-            game="phrasebook"
-            label="Daily 6 Lesson"
-            subtitle="Greek & Spanish drills escalating from A1 to C1"
-            accent="kelly"
+            game={isGreek ? 'greek' : 'spanish'}
+            label={`Daily 6 ${title}`}
+            subtitle={`6 curated ${nativeLabel} drills climbing A1 → C1`}
+            accent={isGreek ? 'cobalt' : 'tomato'}
             onOpen={() => {
               onClose();
-              router.push(`/phrasebook?tab=daily&lang=${lang}`);
+              router.push(`${routePath}?tab=daily`);
             }}
           />
 
-          {/* Language Selection */}
+          {/* Flag-styled CEFR Difficulty Ladder */}
           <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Language</span>
-            <div className="grid grid-cols-3 gap-1.5">
-              {PHRASEBOOK_LANGUAGES.map((l) => {
-                const active = lang === l.id;
-                return (
-                  <button
-                    key={l.id}
-                    type="button"
-                    onClick={() => {
-                      playSound('click_pallo');
-                      setLang(l.id);
-                    }}
-                    className={cn(
-                      'flex min-w-0 flex-col items-start overflow-hidden rounded-xl border-2 border-ink px-2.5 py-2 text-left leading-tight transition-colors',
-                      active ? 'bg-kelly text-on-kelly shadow-print-sm' : 'bg-card text-ink hover:bg-paper'
-                    )}
-                  >
-                    <span className="rounded border border-ink bg-paper px-1 text-[0.58rem] font-black text-ink">
-                      {l.badge}
-                    </span>
-                    <span className="mt-1 block w-full truncate text-xs font-black">{l.label}</span>
-                    <span className="block w-full truncate text-[0.58rem] font-semibold opacity-80">
-                      {l.native}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* CEFR Difficulty Ladder */}
-          <div className="space-y-1.5">
-            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Difficulty crest</span>
+            <span className="text-xs font-black uppercase tracking-wider text-ink-soft">
+              Difficulty crest
+            </span>
             <div className="grid grid-cols-3 gap-1.5">
               {PHRASEBOOK_TIERS.map((t) => {
                 const active = tier === t.id;
@@ -180,10 +245,26 @@ export function PhrasebookModal({
                       setTier(t.id);
                     }}
                     className={cn(
-                      'flex min-w-0 flex-col items-start overflow-hidden rounded-xl border-2 border-ink px-2.5 py-2 text-left leading-tight transition-colors',
-                      active ? TIER_ACTIVE_CLS[t.id] : 'bg-card text-ink hover:bg-paper'
+                      'relative flex min-w-0 flex-col items-start overflow-hidden rounded-xl border-2 border-ink px-2.5 pb-2 pt-2.5 text-left leading-tight transition-colors',
+                      active
+                        ? isGreek
+                          ? 'bg-cobalt text-on-cobalt shadow-print-sm'
+                          : 'bg-sun text-on-sun shadow-print-sm'
+                        : 'bg-card text-ink hover:bg-paper'
                     )}
                   >
+                    {/* Tiny flag stripe accent along top edge of each difficulty card */}
+                    <span
+                      aria-hidden
+                      className={cn(
+                        'absolute inset-x-0 top-0 h-1',
+                        isGreek
+                          ? active
+                            ? 'bg-paper'
+                            : 'bg-cobalt/70'
+                          : 'bg-tomato'
+                      )}
+                    />
                     <span className="inline-flex items-center gap-[1px]">
                       {[0, 1, 2].map((s) => (
                         <Star
@@ -194,7 +275,7 @@ export function PhrasebookModal({
                       ))}
                     </span>
                     <span className="mt-1 block w-full truncate text-xs font-black">{t.label}</span>
-                    <span className="block w-full truncate text-[0.58rem] font-bold opacity-80">
+                    <span className="block w-full truncate text-[0.58rem] font-bold opacity-85">
                       {t.cefr}
                     </span>
                   </button>
@@ -206,7 +287,9 @@ export function PhrasebookModal({
           {/* Exercise Style & Length */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">Exercise mix</span>
+              <span className="text-xs font-black uppercase tracking-wider text-ink-soft">
+                Exercise mix
+              </span>
               <div className="flex gap-1">
                 {([6, 10] as const).map((n) => (
                   <button
@@ -217,8 +300,12 @@ export function PhrasebookModal({
                       setCount(n);
                     }}
                     className={cn(
-                      'h-6 rounded-full border-[1.5px] border-ink px-2.5 text-[0.66rem] font-black',
-                      count === n ? 'bg-ink text-paper' : 'bg-card text-ink'
+                      'h-6 rounded-full border-[1.5px] border-ink px-2.5 text-[0.66rem] font-black transition-colors',
+                      count === n
+                        ? isGreek
+                          ? 'bg-cobalt text-on-cobalt'
+                          : 'bg-sun text-on-sun'
+                        : 'bg-card text-ink'
                     )}
                   >
                     {n} cards
@@ -239,7 +326,11 @@ export function PhrasebookModal({
                     }}
                     className={cn(
                       'rounded-full border-[1.5px] border-ink px-2.5 py-1 text-[0.7rem] font-black transition-colors',
-                      active ? 'bg-sun text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)]' : 'bg-paper text-ink hover:bg-card'
+                      active
+                        ? isGreek
+                          ? 'bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                          : 'bg-tomato text-on-tomato shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                        : 'bg-paper text-ink hover:bg-card'
                     )}
                   >
                     {f.label}
@@ -252,22 +343,44 @@ export function PhrasebookModal({
           {err && <p className="text-center text-xs font-bold text-tomato">{err}</p>}
 
           <BubbleCta
-            accent="kelly"
+            accent={isGreek ? 'cobalt' : 'tomato'}
             loading={busy}
             disabled={!userId}
             icon={<Play className="h-4 w-4 fill-current" />}
             onClick={() => void launchPlay()}
           >
-            {style === 'solo' ? 'Play Solo' : invitee ? `Challenge ${invitee.name}` : 'Open 1v1 Lobby'}
+            {style === 'solo'
+              ? `Play ${title} Solo`
+              : invitee
+                ? `Challenge ${invitee.name}`
+                : `Open ${title} 1v1 Lobby`}
           </BubbleCta>
         </PrintScroll>
+
+        {/* Bottom authentic flag ribbon rim */}
+        {isGreek ? (
+          <div aria-hidden className="grid h-2 shrink-0 grid-cols-5 border-t-2 border-ink">
+            <span className="bg-cobalt" />
+            <span className="bg-paper" />
+            <span className="bg-cobalt" />
+            <span className="bg-paper" />
+            <span className="bg-cobalt" />
+          </div>
+        ) : (
+          <div aria-hidden className="grid h-2.5 shrink-0 grid-cols-[1fr_2fr_1fr] border-t-2 border-ink">
+            <span className="bg-tomato" />
+            <span className="bg-sun" />
+            <span className="bg-tomato" />
+          </div>
+        )}
 
         <ModeInfoPanel
           open={info}
           onClose={() => setInfo(false)}
-          accent="kelly"
-          title="Phrasebook"
-          steps={howToSteps('phrasebook')}
+          accent={isGreek ? 'cobalt' : 'tomato'}
+          title={title}
+          helpId={helpId}
+          steps={howToSteps(helpId)}
         />
       </DialogContent>
     </Dialog>

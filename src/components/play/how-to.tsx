@@ -13,6 +13,7 @@ import {
   DemoCrossword,
   DemoEtymology,
   DemoFlags,
+  DemoGreek,
   DemoGuess,
   DemoImposter,
   DemoLanguage,
@@ -23,6 +24,7 @@ import {
   DemoPoints,
   DemoQuiz,
   DemoRack,
+  DemoSpanish,
   DemoSplice,
   DemoTaboo,
   DemoTrail,
@@ -58,6 +60,8 @@ export type HowToId =
   | 'etymology'
   | 'language'
   | 'phrasebook'
+  | 'greek'
+  | 'spanish'
   | 'wordsearch';
 
 /** Three short steps per mode, each shown next to a moving piece of the game. */
@@ -200,6 +204,18 @@ export function howToSteps(id: HowToId): HowStep[] {
         { visual: <DemoPhrasebook />, text: 'Practice Greek & Spanish across 5 curated drills: Fill-in, Word Meaning, Sentences, Synonyms, and Typing.' },
         { visual: <DemoBubbles q="A1 → C1" a="Greeklish & accents OK" />, text: 'Pick First Steps, Everyday, or Wordsmith — native audio & 0.8× slow replay on every card.' },
         { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Every completed drill stamps new vocabulary into your Wordbook with 3-star mastery tracking.' },
+      ];
+    case 'greek':
+      return [
+        { visual: <DemoGreek />, text: '75 curated Modern Greek drills across Fill-in, Word Meaning, Sentences, Synonyms, and Typing.' },
+        { visual: <DemoBubbles q="A1 → C1" a="Greek or Greeklish OK" />, text: 'Every card includes tonos accents, sound guides, native Greek audio & 0.8× slow replay.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Collect stamped Greek words in your personal Wordbook with 3-star mastery.' },
+      ];
+    case 'spanish':
+      return [
+        { visual: <DemoSpanish />, text: '75 curated Spanish drills across Fill-in, False Friends, Sentences, Synonyms, and Typing.' },
+        { visual: <DemoBubbles q="A1 → C1" a="Accents gently coached" />, text: 'Every card includes native Spanish audio, 0.8× slow replay, and quick-accent typing chips.' },
+        { visual: <DemoTrophy><Trophy className="h-5 w-5" /></DemoTrophy>, text: 'Collect stamped Spanish words in your personal Wordbook with 3-star mastery.' },
       ];
     case 'wordsearch':
       return [

@@ -2196,6 +2196,102 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
       },
     ],
   },
+  greek: {
+    id: 'greek',
+    title: 'Greek',
+    accent: 'cobalt',
+    players: '1–2 players',
+    pace: '6–10 drills',
+    summary: '75 curated Modern Greek exercises across Fill-in, Word Meaning, Sentence Building, Synonym Pairs, and Greek/Greeklish Typing.',
+    slides: [
+      {
+        title: '5 Tactile Ways to Learn Greek',
+        body: 'Snap Greek tiles into blanks, translate sentences word-by-word, match 4×2 synonym boards, and type in Greek script or Greeklish.',
+        tip: 'Native Greek neural audio + 0.8× slow playback on every card!',
+        renderVisual: () => (
+          <div className="flex flex-col items-center gap-2">
+            <PillTag className="bg-cobalt text-on-cobalt">Ελληνικά · 75 Drills</PillTag>
+            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-3 py-2 font-display text-sm font-black shadow-print-sm">
+              <span>Μου</span>
+              <span className="rounded-lg border-2 border-ink bg-cobalt px-2 py-0.5 text-on-cobalt">λείπεις</span>
+              <span>πολύ</span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        title: '3 Difficulty Crests (A1 → C1)',
+        body: 'Climb from First Steps (A1 ★☆☆) to Everyday (A2–B1 ★★☆) and Wordsmith (B2–C1 ★★★) with phonetic sound guides and cultural notes.',
+        tip: 'Missed cards can be replayed in one tap right after any lesson.',
+        renderVisual: () => (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <PillTag className="bg-cobalt text-on-cobalt">★ A1</PillTag>
+            <PillTag className="bg-cobalt text-on-cobalt">★★ A2–B1</PillTag>
+            <PillTag className="bg-cobalt text-on-cobalt">★★★ B2–C1</PillTag>
+          </div>
+        ),
+      },
+      {
+        title: 'Your Greek Wordbook',
+        body: 'Every Daily 6 and Practice lesson stamps words like μεράκι and φιλότιμο into your Wordbook with 3-star mastery tracking.',
+        tip: 'Play Daily, Practice, Solo, Vs Bot, or 1v1 Friend Duel!',
+        renderVisual: () => (
+          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm">
+            <span className="font-display text-sm font-black text-ink">μεράκι</span>
+            <span className="text-xs font-bold text-ink-soft">soul &amp; passion</span>
+          </div>
+        ),
+      },
+    ],
+  },
+  spanish: {
+    id: 'spanish',
+    title: 'Spanish',
+    accent: 'tomato',
+    players: '1–2 players',
+    pace: '6–10 drills',
+    summary: '75 curated Spanish exercises across Fill-in, False Friends, Sentence Building, Synonym Pairs, and forgiving Typing.',
+    slides: [
+      {
+        title: '5 Tactile Ways to Learn Spanish',
+        body: 'Snap tiles into blanks, spot false friends like éxito vs. exit, build sentences, match 4×2 synonyms, and type with quick-accent chips.',
+        tip: 'Native Spanish neural audio + 0.8× slow playback on every card!',
+        renderVisual: () => (
+          <div className="flex flex-col items-center gap-2">
+            <PillTag className="bg-tomato text-on-tomato">Español · 75 Drills</PillTag>
+            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-3 py-2 font-display text-sm font-black shadow-print-sm">
+              <span>¡Qué</span>
+              <span className="rounded-lg border-2 border-ink bg-sun px-2 py-0.5 text-on-sun">alegría</span>
+              <span>verte!</span>
+            </div>
+          </div>
+        ),
+      },
+      {
+        title: '3 Difficulty Crests (A1 → C1)',
+        body: 'Climb from First Steps (A1 ★☆☆) to Everyday (A2–B1 ★★☆) and Wordsmith (B2–C1 ★★★) with forgiving accent coaching.',
+        tip: 'Missing an accent or tiny typo still counts — with a gentle tip.',
+        renderVisual: () => (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <PillTag className="bg-sun text-on-sun">★ A1</PillTag>
+            <PillTag className="bg-sun text-on-sun">★★ A2–B1</PillTag>
+            <PillTag className="bg-tomato text-on-tomato">★★★ B2–C1</PillTag>
+          </div>
+        ),
+      },
+      {
+        title: 'Your Spanish Wordbook',
+        body: 'Every Daily 6 and Practice lesson stamps gems like sobremesa and madrugar into your Wordbook with 3-star mastery tracking.',
+        tip: 'Play Daily, Practice, Solo, Vs Bot, or 1v1 Friend Duel!',
+        renderVisual: () => (
+          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm">
+            <span className="font-display text-sm font-black text-ink">sobremesa</span>
+            <span className="text-xs font-bold text-ink-soft">post-meal chat</span>
+          </div>
+        ),
+      },
+    ],
+  },
   phrasebook: {
     id: 'phrasebook',
     title: 'Phrasebook',
@@ -2332,7 +2428,9 @@ export function inferHelpIdFromTitle(title: string): HowToId | null {
   if (t.includes('atlas')) return 'atlas';
   if (t.includes('rootline') || t.includes('etymology')) return 'etymology';
   if (t.includes('foreign') || t.includes('language')) return 'language';
-  if (t.includes('phrasebook') || t.includes('greek') || t.includes('spanish')) return 'phrasebook';
+  if (t === 'greek') return 'greek';
+  if (t === 'spanish') return 'spanish';
+  if (t.includes('phrasebook')) return 'phrasebook';
   if (t.includes('word search') || t.includes('sopa')) return 'wordsearch';
   if (t.includes('pop press') || t.includes('quiz')) return 'quiz';
   if (t.includes('hot type') || t.includes('bomb')) return 'bomb';

@@ -78,6 +78,12 @@ import {
 } from '../src/lib/play/word-search';
 import { WORD_SEARCH_THEMES } from '../src/lib/play/word-search-data';
 import {
+  GAME_CATALOG,
+  NEW_GAME_WINDOW_DAYS,
+  catalogGameBadge,
+  isGameNew,
+} from '../src/lib/play/catalog';
+import {
   PHRASEBOOK_ALL_KINDS,
   PHRASEBOOK_BY_ID,
   PHRASEBOOK_EXERCISES,
@@ -711,4 +717,37 @@ function countSvgCommands(d: string): number {
   console.log(`PASS Phrasebook: 150 exercises (75 EL + 75 ES), ${mp3Count} MP3s verified, grader + waves + rewards OK`);
 }
 
-console.log('\nALL 9 VERIFICATION SUITES PASSED!');
+/* ── 10. Auto-expiring 30-day "New" Badges & Separate Greek/Spanish ────── */
+{
+  assert.equal(NEW_GAME_WINDOW_DAYS, 30);
+  // Zero hardcoded 'New' badge strings anywhere in catalog
+  for (const entry of GAME_CATALOG) {
+    assert.notEqual(entry.badge?.trim().toLowerCase(), 'new', `Found hardcoded New badge on ${entry.id}`);
+  }
+  const greekEntry = GAME_CATALOG.find((e) => e.id === 'greek');
+  const spanishEntry = GAME_CATALOG.find((e) => e.id === 'spanish');
+  assert.ok(greekEntry && spanishEntry, 'Expected separate greek and spanish catalog entries');
+  assert.equal(greekEntry.addedAt, '2027-01-02');
+  assert.equal(spanishEntry.addedAt, '2027-01-02');
+  assert.equal(catalogGameBadge(greekEntry, Date.parse('2027-01-02T12:00:00Z')), 'New');
+  assert.equal(catalogGameBadge(greekEntry, Date.parse('2027-01-31T12:00:00Z')), 'New'); // 29 days old
+  assert.equal(isGameNew(greekEntry, Date.parse('2027-02-01T00:00:00Z')), false); // 30 days old
+  assert.equal(catalogGameBadge(greekEntry, Date.parse('2027-02-01T12:00:00Z')), undefined);
+  assert.equal(catalogGameBadge(spanishEntry, Date.parse('2027-02-16T12:00:00Z')), undefined);
+
+  // Permanent badges remain intact regardless of age
+  const speedEntry = GAME_CATALOG.find((e) => e.id === 'speed')!;
+  const imposterEntry = GAME_CATALOG.find((e) => e.id === 'imposter')!;
+  const asksEntry = GAME_CATALOG.find((e) => e.id === 'asks')!;
+  assert.equal(catalogGameBadge(speedEntry, Date.parse('2027-05-01T00:00:00Z')), 'Timed');
+  assert.equal(catalogGameBadge(imposterEntry, Date.parse('2027-05-01T00:00:00Z')), 'Party');
+  assert.equal(catalogGameBadge(asksEntry, Date.parse('2027-05-01T00:00:00Z')), 'Duel');
+
+  // Games added 2026-12-27 are New on 2027-01-02 (6 days old) and auto-expire on 2027-01-26 (30 days old)
+  const tabooEntry = GAME_CATALOG.find((e) => e.id === 'taboo')!;
+  assert.equal(catalogGameBadge(tabooEntry, Date.parse('2027-01-02T12:00:00Z')), 'New');
+  assert.equal(catalogGameBadge(tabooEntry, Date.parse('2027-01-26T12:00:00Z')), undefined);
+  console.log(`PASS Catalog Badges: ${GAME_CATALOG.length} games, 30-day auto-expiry + separate Greek/Spanish verified`);
+}
+
+console.log('\nALL 10 VERIFICATION SUITES PASSED!');

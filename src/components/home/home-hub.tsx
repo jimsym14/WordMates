@@ -59,8 +59,10 @@ import {
   FRONT_PAGE_GAME_IDS,
   GAME_CATALOG,
   RECENT_GAMES_EVENT,
+  catalogGameBadge,
   readRecentGames,
   recordRecentGame,
+  utcDayStartMs,
   type CatalogAccent,
   type CatalogCategory,
   type CatalogGameEntry,
@@ -171,6 +173,17 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
   const [modal, setModal] = useState<ModalState>({ isOpen: false, gameType: null });
   const [helpId, setHelpId] = useState<HowToId | null>(null);
   const [recentIds, setRecentIds] = useState<CatalogGameId[]>([]);
+  const [todayMs, setTodayMs] = useState(() => utcDayStartMs());
+
+  useEffect(() => {
+    const syncDay = () => setTodayMs(utcDayStartMs());
+    const timer = window.setInterval(syncDay, 3_600_000);
+    document.addEventListener('visibilitychange', syncDay);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', syncDay);
+    };
+  }, []);
 
   useEffect(() => {
     // Allow deep-linking via `/games?tab=party|world|arcade|all` or `/?tab=...` without SSR hydration mismatch.
@@ -281,9 +294,12 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
       } else if (id === 'language') {
         playSound('pop_tap');
         launcher.openLanguage();
-      } else if (id === 'phrasebook') {
+      } else if (id === 'greek') {
         playSound('pop_tap');
-        launcher.openPhrasebook();
+        launcher.openGreek();
+      } else if (id === 'spanish') {
+        playSound('pop_tap');
+        launcher.openSpanish();
       } else if (id === 'wordsearch') {
         playSound('pop_tap');
         launcher.openWordSearch();
@@ -552,6 +568,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                     icon={<User className="h-5 w-5 sm:h-6 sm:w-6" />}
                     tilt={-1.2}
                     idle={0}
+                    todayMs={todayMs}
                     onClick={() => openMode('solo')}
                     onHelp={() => {
                       playSound('pop_tap');
@@ -563,6 +580,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                     icon={<Swords className="h-5 w-5 sm:h-6 sm:w-6" />}
                     tilt={1}
                     idle={1}
+                    todayMs={todayMs}
                     onClick={() => openMode('multiplayer')}
                     onHelp={() => {
                       playSound('pop_tap');
@@ -574,6 +592,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                     icon={<Zap className="h-5 w-5 sm:h-6 sm:w-6" />}
                     tilt={-0.9}
                     idle={2}
+                    todayMs={todayMs}
                     onClick={() => launchGame('speed')}
                     onHelp={() => {
                       playSound('pop_tap');
@@ -607,6 +626,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                       icon={<Shuffle className="h-5 w-5 sm:h-6 sm:w-6" />}
                       tilt={1.1}
                       idle={0}
+                      todayMs={todayMs}
                       onClick={() => launchGame('rack')}
                       onHelp={() => {
                         playSound('pop_tap');
@@ -618,6 +638,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                       icon={<Route className="h-5 w-5 sm:h-6 sm:w-6" />}
                       tilt={-1}
                       idle={1}
+                      todayMs={todayMs}
                       onClick={() => launchGame('trail')}
                       onHelp={() => {
                         playSound('pop_tap');
@@ -629,6 +650,7 @@ export function HomeHub({ initialView = 'front' }: { initialView?: HubView }) {
                       icon={<Puzzle className="h-5 w-5 sm:h-6 sm:w-6" />}
                       tilt={0.9}
                       idle={2}
+                      todayMs={todayMs}
                       onClick={() => launchGame('splice')}
                       onHelp={() => {
                         playSound('pop_tap');
@@ -750,6 +772,7 @@ function CoreModeCard({
   onHelp,
   tilt,
   idle,
+  todayMs,
 }: {
   entry: CatalogGameEntry;
   icon: React.ReactNode;
@@ -757,7 +780,9 @@ function CoreModeCard({
   onHelp: () => void;
   tilt: number;
   idle?: number;
+  todayMs?: number;
 }) {
+  const badge = catalogGameBadge(entry, todayMs);
   return (
     <li className="relative">
       <button
@@ -785,7 +810,7 @@ function CoreModeCard({
               <span className="truncate font-display text-base font-black leading-tight tracking-tight sm:text-[1.02rem] xl:text-lg">
                 {entry.title}
               </span>
-              {entry.badge && <GameBadge label={entry.badge} />}
+              {badge && <GameBadge label={badge} />}
             </div>
           </div>
           <span className="block line-clamp-1 text-[0.74rem] font-extrabold text-ink-soft">

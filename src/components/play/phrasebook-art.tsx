@@ -393,3 +393,64 @@ export function AudioPlayButton({
     </div>
   );
 }
+
+/** Authentic 9-stripe Greek flag stamp drawn purely with WordMates semantic tokens. */
+export function GreekFlagStamp({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 27 18"
+      className={cn('block h-full w-full overflow-hidden rounded-[6px]', className)}
+      aria-hidden
+    >
+      <rect width="27" height="18" fill="hsl(var(--paper))" />
+      <rect y="0" width="27" height="2" fill="hsl(var(--cobalt))" />
+      <rect y="4" width="27" height="2" fill="hsl(var(--cobalt))" />
+      <rect y="8" width="27" height="2" fill="hsl(var(--cobalt))" />
+      <rect y="12" width="27" height="2" fill="hsl(var(--cobalt))" />
+      <rect y="16" width="27" height="2" fill="hsl(var(--cobalt))" />
+      <rect width="10" height="10" fill="hsl(var(--cobalt))" />
+      <rect x="4" width="2" height="10" fill="hsl(var(--paper))" />
+      <rect y="4" width="10" height="2" fill="hsl(var(--paper))" />
+    </svg>
+  );
+}
+
+/** Authentic 1:2:1 Spanish Rojigualda flag stamp with Risograph Pillars-of-Hercules & crown crest. */
+export function SpanishFlagStamp({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 27 18"
+      className={cn('block h-full w-full overflow-hidden rounded-[6px]', className)}
+      aria-hidden
+    >
+      <rect width="27" height="18" fill="hsl(var(--tomato))" />
+      <rect y="4.5" width="27" height="9" fill="hsl(var(--sun))" />
+      {/* Minimalist Risograph crest inspired by the Spanish coat of arms */}
+      <g transform="translate(8.4 6.2)">
+        {/* Pillars of Hercules */}
+        <rect x="0.1" y="1.4" width="0.7" height="4.2" rx="0.25" fill="hsl(var(--paper))" stroke="hsl(var(--ink))" strokeWidth="0.35" />
+        <rect x="4.4" y="1.4" width="0.7" height="4.2" rx="0.25" fill="hsl(var(--paper))" stroke="hsl(var(--ink))" strokeWidth="0.35" />
+        {/* Scroll ribbons */}
+        <rect x="-0.2" y="2.8" width="1.3" height="0.55" rx="0.2" fill="hsl(var(--tomato))" />
+        <rect x="4.1" y="2.8" width="1.3" height="0.55" rx="0.2" fill="hsl(var(--tomato))" />
+        {/* Shield */}
+        <path
+          d="M1.15 1.5 H4.05 V3.9 C4.05 4.85 3.35 5.55 2.6 5.75 C1.85 5.55 1.15 4.85 1.15 3.9 Z"
+          fill="hsl(var(--tomato))"
+          stroke="hsl(var(--ink))"
+          strokeWidth="0.4"
+        />
+        <path d="M2.6 1.5 V5.7 M1.15 3.45 H4.05" stroke="hsl(var(--sun))" strokeWidth="0.45" />
+        <rect x="2.15" y="2.95" width="0.9" height="0.95" rx="0.4" fill="hsl(var(--cobalt))" stroke="hsl(var(--paper))" strokeWidth="0.2" />
+        {/* Crown */}
+        <path
+          d="M1.3 1.25 L1.55 0.35 L2.15 0.85 L2.6 0.1 L3.05 0.85 L3.65 0.35 L3.9 1.25 Z"
+          fill="hsl(var(--sun))"
+          stroke="hsl(var(--ink))"
+          strokeWidth="0.32"
+          strokeLinejoin="round"
+        />
+      </g>
+    </svg>
+  );
+}
