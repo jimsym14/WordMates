@@ -280,14 +280,32 @@ export function ArcadeFloor({
           className="group sheet board-paper home-mode-card relative flex h-full w-full flex-col items-stretch justify-between gap-4 overflow-hidden rounded-2xl p-4 text-left transition-[transform,box-shadow] duration-150 hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_var(--shadow-ink)] active:translate-x-1 active:translate-y-1 active:shadow-none sm:p-5"
           style={{ '--tilt': `${tilt}deg` } as CSSProperties}
         >
-          <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-2', BAR_CLS[g.accent])} />
+          {g.id === 'greek' ? (
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 grid h-2.5 grid-cols-9">
+              {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+                <span key={i} className={i % 2 === 0 ? 'bg-[#0D5EAF]' : 'bg-white'} />
+              ))}
+            </span>
+          ) : g.id === 'spanish' ? (
+            <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 grid h-2.5 grid-cols-[1fr_2fr_1fr]">
+              <span className="bg-[#C60B1E]" />
+              <span className="bg-[#F5C000]" />
+              <span className="bg-[#C60B1E]" />
+            </span>
+          ) : (
+            <span aria-hidden className={cn('pointer-events-none absolute inset-x-0 top-0 h-2', BAR_CLS[g.accent])} />
+          )}
 
           <div className="relative z-10 flex items-start justify-between gap-3 pr-10 pt-1">
             <div className="flex min-w-0 items-center gap-3.5">
               <span
                 className={cn(
                   'home-mode-icon gv-icon-alive grid h-14 w-14 shrink-0 place-items-center rounded-xl border-2 border-ink shadow-print-sm transition-transform duration-300 [transition-timing-function:cubic-bezier(.3,1.6,.5,1)] group-hover:rotate-[var(--tilt)] group-hover:scale-110',
-                  ACCENT_CLS[g.accent]
+                  g.id === 'greek'
+                    ? 'bg-[#0D5EAF] text-white'
+                    : g.id === 'spanish'
+                      ? 'bg-[#C60B1E] text-[#F5C000]'
+                      : ACCENT_CLS[g.accent]
                 )}
                 style={{ '--d': `${idx * 650}ms` } as CSSProperties}
               >
@@ -321,7 +339,11 @@ export function ArcadeFloor({
             <span
               className={cn(
                 'inline-flex items-center gap-1 rounded-lg border-2 border-ink px-3 py-1 font-display text-xs font-black shadow-[2px_2px_0_var(--shadow-ink)] transition-transform duration-150 group-hover:translate-x-0.5',
-                ACCENT_CLS[g.accent]
+                g.id === 'greek'
+                  ? 'bg-[#0D5EAF] text-white'
+                  : g.id === 'spanish'
+                    ? 'bg-[#C60B1E] text-white'
+                    : ACCENT_CLS[g.accent]
               )}
             >
               Play

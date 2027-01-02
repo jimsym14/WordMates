@@ -42,9 +42,11 @@ import {
   AudioPlayButton,
   DifficultyCrest,
   FloatingScorePill,
+  GreekMeanderBand,
   InkBurst,
   LiquidProgressBar,
   PhraseMascot,
+  SpanishAzulejoBand,
   type MascotMood,
 } from './phrasebook-art';
 
@@ -263,6 +265,7 @@ export function PhrasebookArena({
           current={done ? roundIndex + 1 : roundIndex}
           total={totalRounds}
           streak={streak}
+          lang={exercise.lang}
           className="flex-1"
         />
         <AnimatePresence>
@@ -288,13 +291,13 @@ export function PhrasebookArena({
         <div className="flex flex-wrap items-center gap-1.5">
           <span
             className={cn(
-              'inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink px-2 py-0.5 font-display text-[0.66rem] font-black',
-              exercise.lang === 'el' ? 'bg-cobalt text-on-cobalt' : 'bg-sun text-on-sun'
+              'inline-flex items-center gap-1 rounded-full border-[1.5px] border-ink px-2.5 py-0.5 font-display text-[0.66rem] font-black shadow-[1.5px_1.5px_0_var(--shadow-ink)]',
+              exercise.lang === 'el' ? 'bg-[#0D5EAF] text-white' : 'bg-[#C60B1E] text-white'
             )}
           >
             {exercise.lang === 'el' ? 'ΕΛ · Greek' : 'ES · Spanish'}
           </span>
-          <DifficultyCrest tier={exercise.tier} compact />
+          <DifficultyCrest tier={exercise.tier} lang={exercise.lang} compact />
         </div>
         <span className="numeral text-[0.72rem] font-extrabold text-ink-soft">
           {roundIndex + 1} / {totalRounds} · {exercise.topic}
@@ -311,8 +314,21 @@ export function PhrasebookArena({
           transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
           className="sheet board-paper relative overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print"
         >
+          {/* National cultural frieze crowning the card */}
+          {exercise.lang === 'el' ? (
+            <GreekMeanderBand className="border-b-2 border-ink" />
+          ) : (
+            <SpanishAzulejoBand className="border-b-2 border-ink" />
+          )}
           {/* Card Masthead */}
-          <div className="flex items-center justify-between gap-2 border-b-2 border-ink bg-paper px-4 py-2.5">
+          <div
+            className={cn(
+              'flex items-center justify-between gap-2 border-b-2 border-ink px-4 py-2',
+              exercise.lang === 'el'
+                ? 'bg-[#EEF5FC] dark:bg-[#102033]'
+                : 'bg-[#FFF6E0] dark:bg-[#241612]'
+            )}
+          >
             <span
               className={cn(
                 'rounded-full border-[1.5px] border-ink px-2.5 py-0.5 font-display text-[0.66rem] font-black uppercase tracking-wide',
@@ -321,7 +337,7 @@ export function PhrasebookArena({
             >
               {kindMeta.label}
             </span>
-            <PhraseMascot mood={mascotMood} size={34} />
+            <PhraseMascot mood={mascotMood} lang={exercise.lang} size={44} />
           </div>
 
           <div className="space-y-4 p-4 sm:p-5">
@@ -475,7 +491,7 @@ export function PhrasebookArena({
             <div className="flex items-start gap-3">
               <div className="relative shrink-0">
                 {result.correct && <InkBurst trigger={lastBurstId} />}
-                <PhraseMascot mood={mascotMood} size={50} />
+                <PhraseMascot mood={mascotMood} lang={exercise.lang} size={58} />
               </div>
 
               <div className="min-w-0 flex-1 space-y-1.5">
@@ -613,6 +629,7 @@ function ClozeView({
         <div className="flex items-center justify-between gap-2">
           <AudioPlayButton
             compact
+            lang={ex.lang}
             label="Listen"
             playing={playing}
             slowPlaying={slowPlaying}
@@ -782,6 +799,7 @@ function WordMeaningView({
 
         <div className="mt-3">
           <AudioPlayButton
+            lang={ex.lang}
             label="Play audio"
             playing={playing}
             slowPlaying={slowPlaying}
@@ -959,6 +977,7 @@ function SentenceTilesSubView({
           <div className="flex items-center justify-between gap-2">
             <AudioPlayButton
               compact
+              lang={ex.lang}
               label="Listen"
               playing={playing}
               slowPlaying={slowPlaying}
@@ -1103,6 +1122,7 @@ function SentenceNuanceSubView({
         <div className="flex items-center justify-between gap-2">
           <AudioPlayButton
             compact
+            lang={ex.lang}
             label="Hear phrase"
             playing={playing}
             slowPlaying={slowPlaying}
@@ -1411,6 +1431,7 @@ function TranslateTypeView({
           {ex.direction === 'to_en' && (
             <AudioPlayButton
               compact
+              lang={ex.lang}
               label="Listen"
               playing={playing}
               slowPlaying={slowPlaying}

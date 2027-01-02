@@ -34,7 +34,13 @@ import { LobbyInviteBar } from './lobby-invite-bar';
 import { ModeInfoPanel } from './mode-kit';
 import { PairRecord } from './pair-record';
 import { PhrasebookArena } from './phrasebook-arena';
-import { GreekFlagStamp, SpanishFlagStamp } from './phrasebook-art';
+import {
+  GreekFlagStamp,
+  GreekMeanderBand,
+  SpanishAzulejoBand,
+  SpanishFlagStamp,
+  WordMatesBuddy,
+} from './phrasebook-art';
 import { ResultActions } from './result-actions';
 import { ResultStamp } from './result-stamp';
 import type { PlayView } from './use-play';
@@ -45,8 +51,8 @@ function skinForLang(lang: string) {
       title: 'Greek',
       native: 'Ελληνικά',
       accent: 'cobalt' as const,
-      bgCls: 'bg-cobalt text-on-cobalt',
-      textCls: 'text-cobalt-text',
+      bgCls: 'bg-[#0D5EAF] text-white',
+      textCls: 'text-[#0D5EAF] dark:text-[#6EB2F5]',
       modeKey: 'greek' as const,
       helpId: 'greek' as const,
       Flag: GreekFlagStamp,
@@ -57,8 +63,8 @@ function skinForLang(lang: string) {
       title: 'Spanish',
       native: 'Español',
       accent: 'tomato' as const,
-      bgCls: 'bg-tomato text-on-tomato',
-      textCls: 'text-tomato-text',
+      bgCls: 'bg-[#C60B1E] text-white',
+      textCls: 'text-[#C60B1E] dark:text-[#FF7A85]',
       modeKey: 'spanish' as const,
       helpId: 'spanish' as const,
       Flag: SpanishFlagStamp,
@@ -292,44 +298,53 @@ function PhrasebookReady({
       <div className="sheet overflow-hidden rounded-2xl border-2 border-ink bg-card shadow-print">
         {view.phrasebook.lang === 'es' ? (
           <div>
-            <div aria-hidden className="h-2.5 bg-tomato" />
-            <div className="bg-sun px-4 py-2.5 text-on-sun">
-              <div className="flex items-center justify-between gap-2">
+            <div aria-hidden className="h-2.5 bg-[#C60B1E]" />
+            <div className="flex items-center justify-between gap-2 bg-[#F5C000] px-4 py-2 text-[#1B130C]">
+              <div className="flex items-center gap-2.5">
+                <WordMatesBuddy mood="idle" lang="es" size={44} />
                 <div>
                   <p className="text-[0.68rem] font-extrabold opacity-85">
                     {skin.native} · {tierLabel}
                   </p>
                   <h2 className="font-display text-xl font-black leading-none">{view.phrasebook.count} lessons</h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setInfo(true)}
-                  className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-paper px-2.5 text-xs font-bold text-ink"
-                >
-                  <Info className="h-3 w-3" /> Rules
-                </button>
               </div>
+              <button
+                type="button"
+                onClick={() => setInfo(true)}
+                className="inline-flex h-7 items-center gap-1 rounded-full border-2 border-ink bg-[#FFF9EC] px-2.5 text-xs font-bold text-[#C60B1E]"
+              >
+                <Info className="h-3 w-3" /> Rules
+              </button>
             </div>
-            <div aria-hidden className="h-2.5 bg-tomato" />
+            <div aria-hidden className="h-2.5 bg-[#C60B1E]" />
+            <SpanishAzulejoBand className="border-t-2 border-ink" />
           </div>
         ) : (
-          <div
-            className={cn('px-4 py-2.5', skin.bgCls)}
-            style={
-              view.phrasebook.lang === 'el'
-                ? {
-                    backgroundImage:
-                      'repeating-linear-gradient(180deg, transparent 0px, transparent 10px, hsl(var(--paper) / 0.16) 10px, hsl(var(--paper) / 0.16) 20px)',
-                  }
-                : undefined
-            }
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <p className="text-[0.68rem] font-extrabold opacity-85">
-                  {skin.native} · {tierLabel}
-                </p>
-                <h2 className="font-display text-xl font-black leading-none">{view.phrasebook.count} lessons</h2>
+          <div>
+            <div
+              className={cn('flex items-center justify-between gap-2 px-4 py-2', skin.bgCls)}
+              style={
+                view.phrasebook.lang === 'el'
+                  ? {
+                      backgroundImage:
+                        'repeating-linear-gradient(180deg, transparent 0px, transparent 10px, rgba(255,255,255,0.14) 10px, rgba(255,255,255,0.14) 20px)',
+                    }
+                  : undefined
+              }
+            >
+              <div className="flex items-center gap-2.5">
+                <WordMatesBuddy
+                  mood="idle"
+                  lang={view.phrasebook.lang === 'el' ? 'el' : 'both'}
+                  size={44}
+                />
+                <div>
+                  <p className="text-[0.68rem] font-extrabold opacity-85">
+                    {skin.native} · {tierLabel}
+                  </p>
+                  <h2 className="font-display text-xl font-black leading-none">{view.phrasebook.count} lessons</h2>
+                </div>
               </div>
               <button
                 type="button"
@@ -339,6 +354,9 @@ function PhrasebookReady({
                 <Info className="h-3 w-3" /> Rules
               </button>
             </div>
+            {view.phrasebook.lang === 'el' && (
+              <GreekMeanderBand className="border-t-2 border-ink" />
+            )}
           </div>
         )}
         <div className="px-3.5 py-2 text-center text-xs font-semibold text-ink-soft">

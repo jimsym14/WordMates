@@ -52,6 +52,7 @@ export function DailyFeatureBanner({
   label,
   subtitle,
   accent,
+  nationalTheme,
   onOpen,
   className,
 }: {
@@ -59,11 +60,14 @@ export function DailyFeatureBanner({
   label: string;
   subtitle: string;
   accent: Accent;
+  nationalTheme?: 'greek' | 'spanish';
   onOpen: () => void;
   className?: string;
 }) {
   const done = useStandaloneDailyDone(game);
   const a = ACCENT[accent];
+  const isGreekTheme = nationalTheme === 'greek';
+  const isSpanishTheme = nationalTheme === 'spanish';
   const dateTag = useMemo(() => shortTodayLabel(), []);
   const [timeLeft, setTimeLeft] = useState<string>('');
 
@@ -101,9 +105,32 @@ export function DailyFeatureBanner({
       onClick={onOpen}
       className={cn(
         'daily-paper group relative block w-full overflow-hidden rounded-2xl border-2 border-ink bg-card px-4 py-3 text-left transition-[transform,box-shadow] hover:-translate-y-0.5 hover:shadow-[5px_5px_0_var(--shadow-ink)] active:translate-y-0.5 active:shadow-none',
+        isGreekTheme && 'bg-[#F8FBFF] dark:bg-[#102033]',
+        isSpanishTheme && 'bg-[#FFFBF0] dark:bg-[#241612]',
         className
       )}
     >
+      {/* National top stripe trim when themed for Greek / Spanish */}
+      {isGreekTheme && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 grid h-1.5 grid-cols-9"
+        >
+          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+            <span key={i} className={i % 2 === 0 ? 'bg-[#0D5EAF]' : 'bg-white'} />
+          ))}
+        </span>
+      )}
+      {isSpanishTheme && (
+        <span
+          aria-hidden
+          className="pointer-events-none absolute inset-x-0 top-0 grid h-1.5 grid-cols-[1fr_2fr_1fr]"
+        >
+          <span className="bg-[#C60B1E]" />
+          <span className="bg-[#F5C000]" />
+          <span className="bg-[#C60B1E]" />
+        </span>
+      )}
       {/* Subtle accent corner print grain */}
       <span
         aria-hidden
@@ -111,9 +138,18 @@ export function DailyFeatureBanner({
       />
 
       {/* Broadsheet folio top row: press mark + date on left, live scarcity countdown on right */}
-      <div className="relative z-10 flex items-center justify-between gap-2 border-b border-dashed border-ink/25 pb-2">
+      <div className={cn('relative z-10 flex items-center justify-between gap-2 border-b border-dashed border-ink/25 pb-2', (isGreekTheme || isSpanishTheme) && 'pt-1')}>
         <span className="inline-flex items-center gap-1.5 text-[0.64rem] font-black uppercase tracking-[0.14em] text-ink">
-          <span className={cn('grid h-4 w-4 place-items-center rounded-[4px] border border-ink', a.bg, a.on)}>
+          <span
+            className={cn(
+              'grid h-4 w-4 place-items-center rounded-[4px] border border-ink',
+              isGreekTheme
+                ? 'bg-[#0D5EAF] text-white'
+                : isSpanishTheme
+                  ? 'bg-[#C60B1E] text-[#F5C000]'
+                  : cn(a.bg, a.on)
+            )}
+          >
             <PressMark className="h-2.5 w-2.5" />
           </span>
           <span>Limited Daily</span>
@@ -140,8 +176,11 @@ export function DailyFeatureBanner({
         <span
           className={cn(
             'inline-flex h-9 shrink-0 items-center gap-1 rounded-xl border-2 border-ink px-3 font-display text-xs font-black shadow-[2px_2px_0_var(--shadow-ink)] transition-transform group-hover:translate-x-0.5',
-            a.bg,
-            a.on
+            isGreekTheme
+              ? 'bg-[#0D5EAF] text-white'
+              : isSpanishTheme
+                ? 'bg-[#C60B1E] text-white'
+                : cn(a.bg, a.on)
           )}
         >
           Play

@@ -4,7 +4,13 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Heart, Swords } from 'lucide-react';
 
 import type { CatalogAccent, CatalogGameId } from '@/lib/play/catalog';
-import { GreekFlagStamp, SpanishFlagStamp } from '@/components/play/phrasebook-art';
+import {
+  GreekFlagStamp,
+  GreekMeanderBand,
+  SpanishAzulejoBand,
+  SpanishFlagStamp,
+  WordMatesBuddy,
+} from '@/components/play/phrasebook-art';
 import { cn } from '@/lib/utils';
 
 const STAGE_TINT: Record<CatalogAccent, string> = {
@@ -42,13 +48,35 @@ export function GameVisual({
       aria-hidden
       className={cn(
         'pointer-events-none relative flex w-full select-none items-center justify-center overflow-hidden rounded-xl border-2 border-ink/85 bg-paper shadow-[inset_0_0_0_1px_hsl(var(--line)/0.08)]',
-        STAGE_TINT[accent],
+        id === 'greek'
+          ? 'bg-[#EAF3FD] dark:bg-[#0D1E33]'
+          : id === 'spanish'
+            ? 'bg-[#FFF3CF] dark:bg-[#261611]'
+            : STAGE_TINT[accent],
         size === 'compact' && 'h-[5.75rem] px-3 py-2',
         size === 'card' && 'h-[8rem] px-4 py-3 sm:h-[8.75rem]',
         size === 'hero' && 'h-[9.75rem] px-4 py-4 sm:h-[10.75rem]',
         className
       )}
     >
+      {id === 'greek' && (
+        <span
+          className="absolute inset-0 opacity-45"
+          style={{
+            backgroundImage:
+              'repeating-linear-gradient(180deg, transparent 0px, transparent 10px, rgba(13,94,175,0.16) 10px, rgba(13,94,175,0.16) 20px)',
+          }}
+        />
+      )}
+      {id === 'spanish' && (
+        <span
+          className="absolute inset-0 opacity-60"
+          style={{
+            backgroundImage:
+              'linear-gradient(180deg, rgba(198,11,30,0.22) 0%, rgba(198,11,30,0.22) 18%, rgba(245,192,0,0.26) 18%, rgba(245,192,0,0.26) 82%, rgba(198,11,30,0.22) 82%, rgba(198,11,30,0.22) 100%)',
+          }}
+        />
+      )}
       <span
         className="absolute inset-0 opacity-[0.12]"
         style={{
@@ -65,6 +93,12 @@ export function GameVisual({
       >
         {renderScene(id)}
       </div>
+      {id === 'greek' && (
+        <GreekMeanderBand className="absolute inset-x-0 bottom-0 border-t-[1.5px] border-ink" />
+      )}
+      {id === 'spanish' && (
+        <SpanishAzulejoBand className="absolute inset-x-0 bottom-0 border-t-[1.5px] border-ink" />
+      )}
     </div>
   );
 }
@@ -565,41 +599,33 @@ function renderScene(id: CatalogGameId): ReactNode {
 
     case 'greek':
       return (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 pb-1.5">
           <div
-            className="gv-float h-[3.6rem] w-[5.1rem] overflow-hidden rounded-lg border-2 border-ink bg-paper p-0.5 shadow-print-sm"
-            style={{ '--r': '-3deg' } as CSSProperties}
+            className="gv-float h-[3.2rem] w-[4.6rem] overflow-hidden rounded-lg border-2 border-ink bg-white p-0.5 shadow-print-sm"
+            style={{ '--r': '-4deg' } as CSSProperties}
           >
             <GreekFlagStamp className="rounded-[4px]" />
           </div>
-          <div className="flex flex-col items-start gap-1.5">
-            <StampChip className="gv-stamp-pop bg-cobalt px-2.5 py-1 text-on-cobalt" style={{ '--r': '2deg' } as CSSProperties}>
-              γεια σου
-            </StampChip>
-            <StampChip className="gv-stamp-pop bg-paper px-2 py-0.5 text-[0.6rem] text-cobalt-text" style={{ '--r': '-2deg', '--d': '300ms' } as CSSProperties}>
-              A1 → C1
-            </StampChip>
-          </div>
+          <WordMatesBuddy mood="idle" lang="el" size={58} />
+          <StampChip className="gv-stamp-pop bg-[#0D5EAF] px-2.5 py-1 text-white" style={{ '--r': '3deg' } as CSSProperties}>
+            γεια σου
+          </StampChip>
         </div>
       );
 
     case 'spanish':
       return (
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 pb-1.5">
           <div
-            className="gv-float h-[3.6rem] w-[5.1rem] overflow-hidden rounded-lg border-2 border-ink bg-paper p-0.5 shadow-print-sm"
-            style={{ '--r': '-3deg' } as CSSProperties}
+            className="gv-float h-[3.2rem] w-[4.6rem] overflow-hidden rounded-lg border-2 border-ink bg-white p-0.5 shadow-print-sm"
+            style={{ '--r': '-4deg' } as CSSProperties}
           >
             <SpanishFlagStamp className="rounded-[4px]" />
           </div>
-          <div className="flex flex-col items-start gap-1.5">
-            <StampChip className="gv-stamp-pop bg-sun px-2.5 py-1 text-on-sun" style={{ '--r': '2deg' } as CSSProperties}>
-              ¡hola!
-            </StampChip>
-            <StampChip className="gv-stamp-pop bg-tomato px-2 py-0.5 text-[0.6rem] text-on-tomato" style={{ '--r': '-2deg', '--d': '300ms' } as CSSProperties}>
-              A1 → C1
-            </StampChip>
-          </div>
+          <WordMatesBuddy mood="idle" lang="es" size={58} />
+          <StampChip className="gv-stamp-pop bg-[#C60B1E] px-2.5 py-1 text-white" style={{ '--r': '3deg' } as CSSProperties}>
+            ¡hola!
+          </StampChip>
         </div>
       );
 

@@ -2210,10 +2210,10 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         tip: 'Native Greek neural audio + 0.8× slow playback on every card!',
         renderVisual: () => (
           <div className="flex flex-col items-center gap-2">
-            <PillTag className="bg-cobalt text-on-cobalt">Ελληνικά · 75 Drills</PillTag>
-            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-3 py-2 font-display text-sm font-black shadow-print-sm">
+            <PillTag className="bg-[#0D5EAF] text-white">Ελληνικά · 75 Drills</PillTag>
+            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-[#F3F8FE] px-3 py-2 font-display text-sm font-black text-[#1B1A1F] shadow-print-sm">
               <span>Μου</span>
-              <span className="rounded-lg border-2 border-ink bg-cobalt px-2 py-0.5 text-on-cobalt">λείπεις</span>
+              <span className="rounded-lg border-2 border-ink bg-[#0D5EAF] px-2 py-0.5 text-white">λείπεις</span>
               <span>πολύ</span>
             </div>
           </div>
@@ -2225,9 +2225,9 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         tip: 'Missed cards can be replayed in one tap right after any lesson.',
         renderVisual: () => (
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <PillTag className="bg-cobalt text-on-cobalt">★ A1</PillTag>
-            <PillTag className="bg-cobalt text-on-cobalt">★★ A2–B1</PillTag>
-            <PillTag className="bg-cobalt text-on-cobalt">★★★ B2–C1</PillTag>
+            <PillTag className="bg-[#FAF8F2] text-[#0D5EAF]">★ A1</PillTag>
+            <PillTag className="bg-[#0D5EAF] text-white">★★ A2–B1</PillTag>
+            <PillTag className="bg-[#093E78] text-[#FAF8F2]">★★★ B2–C1</PillTag>
           </div>
         ),
       },
@@ -2236,9 +2236,9 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         body: 'Every Daily 6 and Practice lesson stamps words like μεράκι and φιλότιμο into your Wordbook with 3-star mastery tracking.',
         tip: 'Play Daily, Practice, Solo, Vs Bot, or 1v1 Friend Duel!',
         renderVisual: () => (
-          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm">
-            <span className="font-display text-sm font-black text-ink">μεράκι</span>
-            <span className="text-xs font-bold text-ink-soft">soul &amp; passion</span>
+          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-[#F3F8FE] px-3 py-2 text-[#1B1A1F] shadow-print-sm">
+            <span className="font-display text-sm font-black">μεράκι</span>
+            <span className="text-xs font-bold opacity-75">soul &amp; passion</span>
           </div>
         ),
       },
@@ -2258,10 +2258,10 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         tip: 'Native Spanish neural audio + 0.8× slow playback on every card!',
         renderVisual: () => (
           <div className="flex flex-col items-center gap-2">
-            <PillTag className="bg-tomato text-on-tomato">Español · 75 Drills</PillTag>
-            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-card px-3 py-2 font-display text-sm font-black shadow-print-sm">
+            <PillTag className="bg-[#C60B1E] text-white">Español · 75 Drills</PillTag>
+            <div className="flex items-center gap-1.5 rounded-xl border-2 border-ink bg-[#FFF9EB] px-3 py-2 font-display text-sm font-black text-[#1B130C] shadow-print-sm">
               <span>¡Qué</span>
-              <span className="rounded-lg border-2 border-ink bg-sun px-2 py-0.5 text-on-sun">alegría</span>
+              <span className="rounded-lg border-2 border-ink bg-[#F5C000] px-2 py-0.5 text-[#1B130C]">alegría</span>
               <span>verte!</span>
             </div>
           </div>
@@ -2273,9 +2273,9 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         tip: 'Missing an accent or tiny typo still counts — with a gentle tip.',
         renderVisual: () => (
           <div className="flex flex-wrap items-center justify-center gap-2">
-            <PillTag className="bg-sun text-on-sun">★ A1</PillTag>
-            <PillTag className="bg-sun text-on-sun">★★ A2–B1</PillTag>
-            <PillTag className="bg-tomato text-on-tomato">★★★ B2–C1</PillTag>
+            <PillTag className="bg-[#F5C000] text-[#1B130C]">★ A1</PillTag>
+            <PillTag className="bg-[#C60B1E] text-white">★★ A2–B1</PillTag>
+            <PillTag className="bg-[#8F0816] text-[#F5C000]">★★★ B2–C1</PillTag>
           </div>
         ),
       },
@@ -2284,9 +2284,9 @@ export const HELP_GUIDES: Record<HowToId, GameHelpGuide> = {
         body: 'Every Daily 6 and Practice lesson stamps gems like sobremesa and madrugar into your Wordbook with 3-star mastery tracking.',
         tip: 'Play Daily, Practice, Solo, Vs Bot, or 1v1 Friend Duel!',
         renderVisual: () => (
-          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-card px-3 py-2 shadow-print-sm">
-            <span className="font-display text-sm font-black text-ink">sobremesa</span>
-            <span className="text-xs font-bold text-ink-soft">post-meal chat</span>
+          <div className="flex items-center gap-2 rounded-xl border-2 border-ink bg-[#FFF9EB] px-3 py-2 text-[#1B130C] shadow-print-sm">
+            <span className="font-display text-sm font-black">sobremesa</span>
+            <span className="text-xs font-bold opacity-75">post-meal chat</span>
           </div>
         ),
       },

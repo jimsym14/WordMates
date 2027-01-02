@@ -26,8 +26,10 @@ import { PhrasebookArena } from '@/components/play/phrasebook-arena';
 import {
   DifficultyCrest,
   GreekFlagStamp,
+  GreekMeanderBand,
   InkBurst,
   PhraseMascot,
+  SpanishAzulejoBand,
   SpanishFlagStamp,
 } from '@/components/play/phrasebook-art';
 import { markStandaloneDailyChanged } from '@/lib/play/daily-status';
@@ -307,24 +309,30 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
         }}
       />
 
-      {/* Flag ribbon accent under banner */}
+      {/* Authentic national flag ribbon + cultural frieze under banner */}
       {isGreek ? (
-        <div aria-hidden className="mt-1 grid h-2 w-full grid-cols-9 overflow-hidden rounded-full border-[1.5px] border-ink shadow-print-sm">
-          {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-            <span key={i} className={i % 2 === 0 ? 'bg-cobalt' : 'bg-paper'} />
-          ))}
+        <div aria-hidden className="mt-1 overflow-hidden rounded-xl border-2 border-ink shadow-print-sm">
+          <div className="grid h-2 w-full grid-cols-9">
+            {[0, 1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
+              <span key={i} className={i % 2 === 0 ? 'bg-[#0D5EAF]' : 'bg-white'} />
+            ))}
+          </div>
+          <GreekMeanderBand className="border-t-[1.5px] border-ink/40" />
         </div>
       ) : (
-        <div aria-hidden className="mt-1 grid h-2 w-full grid-cols-[1fr_2fr_1fr] overflow-hidden rounded-full border-[1.5px] border-ink shadow-print-sm">
-          <span className="bg-tomato" />
-          <span className="bg-sun" />
-          <span className="bg-tomato" />
+        <div aria-hidden className="mt-1 overflow-hidden rounded-xl border-2 border-ink shadow-print-sm">
+          <div className="grid h-2 w-full grid-cols-[1fr_2fr_1fr]">
+            <span className="bg-[#C60B1E]" />
+            <span className="bg-[#F5C000]" />
+            <span className="bg-[#C60B1E]" />
+          </div>
+          <SpanishAzulejoBand className="border-t-[1.5px] border-ink/40" />
         </div>
       )}
 
       {/* Flag-themed 3-Tab Switcher */}
       <div className="mx-auto mt-3 flex w-full max-w-sm items-center gap-2">
-        <div className="h-9 w-12 shrink-0 overflow-hidden rounded-xl border-2 border-ink bg-paper p-0.5 shadow-print-sm">
+        <div className="h-9 w-12 shrink-0 overflow-hidden rounded-xl border-2 border-ink bg-white p-0.5 shadow-print-sm">
           <FlagStamp className="rounded-[4px]" />
         </div>
         <div className="grid flex-1 grid-cols-3 rounded-full border-2 border-ink bg-card p-1 shadow-print-sm">
@@ -349,8 +357,8 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
                   'inline-flex h-8 items-center justify-center gap-1 rounded-full text-xs font-black transition-colors',
                   active
                     ? isGreek
-                      ? 'bg-cobalt text-on-cobalt'
-                      : 'bg-tomato text-on-tomato'
+                      ? 'bg-[#0D5EAF] text-white'
+                      : 'bg-[#C60B1E] text-white'
                     : 'text-ink-soft hover:text-ink'
                 )}
               >
@@ -423,8 +431,8 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
                       'rounded-full border-[1.5px] border-ink px-2.5 py-1 text-[0.68rem] font-black',
                       pTier === t.id && !reviewIds
                         ? isGreek
-                          ? 'bg-cobalt text-on-cobalt shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
-                          : 'bg-sun text-on-sun shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                          ? 'bg-[#0D5EAF] text-white shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
+                          : 'bg-[#F5C000] text-[#1B130C] shadow-[1.5px_1.5px_0_var(--shadow-ink)]'
                         : 'bg-card text-ink'
                     )}
                   >
@@ -504,8 +512,8 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
         {tab === 'wordbook' && (
           <section className="mx-auto max-w-lg space-y-4 pb-10">
             <div className="sheet grid grid-cols-3 gap-2 rounded-2xl border-2 border-ink bg-card p-3.5 text-center shadow-print">
-              <div className={cn('rounded-xl border border-ink/20 p-2', isGreek ? 'bg-cobalt/15' : 'bg-tomato/15')}>
-                <p className={cn('numeral font-display text-2xl font-black', isGreek ? 'text-cobalt-text' : 'text-tomato-text')}>
+              <div className={cn('rounded-xl border border-ink/20 p-2', isGreek ? 'bg-[#0D5EAF]/12' : 'bg-[#C60B1E]/12')}>
+                <p className={cn('numeral font-display text-2xl font-black', isGreek ? 'text-[#0D5EAF] dark:text-[#6EB2F5]' : 'text-[#C60B1E] dark:text-[#FF7A85]')}>
                   {masteredCount}
                 </p>
                 <p className="text-[0.62rem] font-black uppercase text-ink-soft">Words saved</p>
@@ -527,7 +535,7 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
 
             {wordbookList.length === 0 ? (
               <div className="rounded-2xl border-2 border-dashed border-ink/30 bg-card p-8 text-center">
-                <PhraseMascot mood="idle" size={56} className="mx-auto" />
+                <PhraseMascot mood="idle" lang={fixedLang} size={74} className="mx-auto" />
                 <p className="mt-2 font-display text-lg font-black">
                   Your {title} Wordbook is waiting!
                 </p>
@@ -539,7 +547,7 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
                   onClick={() => setTab('daily')}
                   className={cn(
                     'btn-press mt-4 h-10 px-5 text-sm font-black [--press:3px]',
-                    isGreek ? 'bg-cobalt text-on-cobalt' : 'bg-tomato text-on-tomato'
+                    isGreek ? 'bg-[#0D5EAF] text-white' : 'bg-[#C60B1E] text-white'
                   )}
                 >
                   Start Daily 6
@@ -553,7 +561,7 @@ export function LanguageStudioPage({ fixedLang }: { fixedLang: PhraseLang }) {
                     className="flex items-start justify-between gap-2 rounded-2xl border-2 border-ink bg-card p-3 shadow-print-sm"
                   >
                     <div className="min-w-0 flex-1 space-y-1">
-                      <DifficultyCrest tier={entry.tier} compact className="px-1.5 py-0 text-[0.55rem]" />
+                      <DifficultyCrest tier={entry.tier} lang={fixedLang} compact className="px-1.5 py-0 text-[0.55rem]" />
                       <p className="truncate font-display text-base font-black leading-tight text-ink">
                         {entry.vocabWord}
                       </p>
@@ -639,10 +647,10 @@ function LessonCertificate({
       <div className="sheet board-paper relative overflow-hidden rounded-3xl border-2 border-ink bg-card p-5 text-center shadow-print">
         <div className="relative mx-auto w-fit">
           {perfect && <InkBurst trigger="cert" />}
-          <PhraseMascot mood={perfect ? 'streak' : 'celebrate'} size={70} className="mx-auto" />
+          <PhraseMascot mood={perfect ? 'streak' : 'celebrate'} lang={isGreek ? 'el' : 'es'} size={86} className="mx-auto" />
         </div>
 
-        <p className={cn('kicker mt-2', isGreek ? 'text-cobalt-text' : 'text-tomato-text')}>
+        <p className={cn('kicker mt-2', isGreek ? 'text-[#0D5EAF] dark:text-[#6EB2F5]' : 'text-[#C60B1E] dark:text-[#FF7A85]')}>
           {perfect ? (
             <span className="inline-flex items-center gap-1">
               <Sparkles className="h-3.5 w-3.5" /> Spotless Edition
@@ -732,7 +740,7 @@ function LessonCertificate({
           onClick={onPrimary}
           className={cn(
             'btn-press inline-flex h-12 items-center justify-center gap-1.5 text-sm font-black [--press:4px]',
-            isGreek ? 'bg-cobalt text-on-cobalt' : 'bg-tomato text-on-tomato'
+            isGreek ? 'bg-[#0D5EAF] text-white' : 'bg-[#C60B1E] text-white'
           )}
         >
           <RefreshCw className="h-4 w-4" />
